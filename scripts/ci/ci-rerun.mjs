@@ -16,6 +16,11 @@
 // past its commit: the re-run would join the dev concurrency group and be
 // cancelled by, or displace, the newer commit's run, and the commit would read
 // "cancelled" instead of red. The newer run tests a tree that contains it.
+// The same holds for a pull request run whose commit is no longer the head of
+// an open pull request: its re-run would join the pull request's concurrency
+// group and cancel the newer commit's run. When the pull request cannot be
+// found or read, the run is not re-run either: a missed re-run costs a manual
+// click, a wrong one silently cancels the head's CI.
 //
 // dev-status: warns, never fails, when the newest finished CI run on dev is
 // red, so an author knows before merging on top of it.
@@ -86,9 +91,26 @@ export function failedTestNames(log, limit = MAX_NAMES) {
   return names.slice(0, limit);
 }
 
+// prState says whether a pull request run's commit is still worth re-running.
+// pulls holds the run's pull requests as the pulls API returns them now (the
+// run object's own copy of each head is a snapshot), or an Error when they
+// could not be read. null means the run is current.
+export function prState(run, pulls) {
+  const sha = run.head_sha.slice(0, 8);
+  if (pulls instanceof Error)
+    return `its pull request could not be read (${pulls.message}), so it is not known whether ${sha} is still the head`;
+  const open = pulls.filter((p) => p.state === "open");
+  if (!open.length)
+    return `no open pull request has ${sha} as its head (closed, merged or not found)`;
+  if (open.some((p) => p.head?.sha === run.head_sha)) return null;
+  const pr = open[0];
+  return `pull request #${pr.number} has moved to ${String(pr.head?.sha).slice(0, 8)} since ${sha}; the newer commit's run covers it, so this run is left red rather than re-run`;
+}
+
 // decide says what to do with a finished CI run. devTip is dev's head commit,
-// read only for a push to dev.
-export function decide(run, devTip) {
+// read only for a push to dev; pulls is read only for a pull request run (see
+// prState), and a pull request run without it is not re-run.
+export function decide(run, devTip, pulls = null) {
   if (run.path !== CI_PATH) return { action: "error", why: `run ${run.id} is not a CI run` };
   if (run.status !== "completed") return { action: "none", why: "the run did not finish in time" };
   if (run.run_attempt !== 1) return { action: "none", why: "a later attempt was already re-run" };
@@ -101,7 +123,35 @@ export function decide(run, devTip) {
       why: `dev has moved to ${devTip.slice(0, 8)} since ${run.head_sha.slice(0, 8)}; the newer commit's run covers this tree, so this run is left red rather than re-run`,
     };
   }
+  if (run.event === "pull_request") {
+    const why = prState(run, pulls ?? new Error("not read"));
+    if (why) return { action: "keep-red", why };
+  }
   return { action: "rerun", why: "first attempt failed" };
+}
+
+// runPulls reads the current state of a pull request run's pull requests. The
+// run lists same-repository pull requests by number; when it lists none (a
+// closed pull request drops out of the list), the head branch is searched.
+// Errors come back as the value, so the caller records them.
+export async function runPulls(api, repo, run) {
+  try {
+    // The run's list also carries pull requests whose base is this branch.
+    const numbers = (run.pull_requests ?? [])
+      .filter((p) => p.head?.ref === run.head_branch)
+      .map((p) => p.number)
+      .filter(Number.isInteger);
+    if (numbers.length)
+      return await Promise.all(numbers.map((n) => api.get(`/repos/${repo}/pulls/${n}`)));
+    const owner = run.head_repository?.owner?.login;
+    if (!owner || !run.head_branch) throw new Error("the run names no head branch");
+    const head = encodeURIComponent(`${owner}:${run.head_branch}`);
+    const found = await api.get(`/repos/${repo}/pulls?state=all&head=${head}&per_page=100`);
+    if (!Array.isArray(found)) throw new Error("unexpected reply from the pulls API");
+    return found;
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
 }
 
 // One pass that escapes backslashes along with the table and markup
@@ -178,7 +228,16 @@ export async function rerun({
   if (run.event === "push" && run.head_branch === "dev" && run.conclusion === "failure") {
     devTip = (await api.get(`/repos/${repo}/branches/dev`)).commit.sha;
   }
-  const decision = decide(run, devTip);
+  let pulls = null;
+  if (
+    run.event === "pull_request" &&
+    run.status === "completed" &&
+    run.conclusion === "failure" &&
+    run.run_attempt === 1
+  ) {
+    pulls = await runPulls(api, repo, run);
+  }
+  const decision = decide(run, devTip, pulls);
   if (decision.action === "error") throw new Error(decision.why);
 
   if (decision.action !== "none") {

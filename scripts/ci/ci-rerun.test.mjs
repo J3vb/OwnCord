@@ -10,6 +10,7 @@ import {
   latestDevVerdict,
   renderSummary,
   rerun,
+  runPulls,
 } from "./ci-rerun.mjs";
 
 const REPO = "o/r";
@@ -27,6 +28,16 @@ const baseRun = (over = {}) => ({
   head_sha: SHA,
   ...over,
 });
+
+const prRun = (over = {}) =>
+  baseRun({
+    event: "pull_request",
+    head_branch: "feature",
+    head_repository: { owner: { login: "o" } },
+    pull_requests: [{ number: 7, head: { ref: "feature", sha: SHA } }],
+    ...over,
+  });
+const pull = (sha, state = "open") => ({ number: 7, state, head: { sha } });
 
 const jobs = [
   {
@@ -58,12 +69,14 @@ function fakeApi(routes, state) {
   };
 }
 
-function harness(run, { tip = SHA, logs = {} } = {}) {
+function harness(run, { tip = SHA, logs = {}, pr = () => pull(SHA), search = () => [] } = {}) {
   const state = { summary: "" };
   const api = fakeApi(
     [
       [/^GET \/repos\/o\/r\/actions\/runs\/42$/, () => run],
       [/^GET \/repos\/o\/r\/branches\/dev$/, { commit: { sha: tip } }],
+      [/^GET \/repos\/o\/r\/pulls\/7$/, pr],
+      [/^GET \/repos\/o\/r\/pulls\?state=all&head=o%3Afeature&/, search],
       [/attempts\/1\/jobs/, { jobs }],
       [
         /^GET \/repos\/o\/r\/actions\/jobs\/\d+\/logs$/,
@@ -126,10 +139,7 @@ test("failedTestNames reads go, cargo, vitest, node:test and Playwright failures
 
 test("decide re-runs a first failed attempt and leaves everything else alone", () => {
   assert.equal(decide(baseRun(), SHA).action, "rerun");
-  assert.equal(
-    decide(baseRun({ event: "pull_request", head_branch: "feature" }), null).action,
-    "rerun",
-  );
+  assert.equal(decide(prRun(), null, [pull(SHA)]).action, "rerun");
   assert.equal(decide(baseRun({ conclusion: "cancelled" }), SHA).action, "none");
   assert.equal(decide(baseRun({ conclusion: "success" }), SHA).action, "none");
   assert.equal(decide(baseRun({ run_attempt: 2 }), SHA).action, "none");
@@ -141,8 +151,9 @@ test("decide keeps a dev push red once dev has moved past its commit", () => {
   const d = decide(baseRun(), NEWER);
   assert.equal(d.action, "keep-red");
   assert.match(d.why, /bbbbbbbb since aaaaaaaa/);
-  // Only a push to dev: a PR's head moving is handled by its own cancellation.
-  assert.equal(decide(baseRun({ event: "pull_request" }), NEWER).action, "rerun");
+  // Only a push to dev compares dev's tip; a pull request run compares its
+  // pull request's head instead.
+  assert.equal(decide(prRun(), NEWER, [pull(SHA)]).action, "rerun");
   assert.equal(decide(baseRun({ head_branch: "main" }), NEWER).action, "rerun");
 });
 
@@ -169,6 +180,63 @@ test("rerun leaves a dev run red, with its record, when a newer commit has lande
   assert.match(h.state.summary, /Server Build & Test \(windows-latest\)/);
   assert.match(h.state.summary, /Not re-run: dev has moved to bbbbbbbb/);
   assert.ok(h.out.some((l) => l.startsWith("::warning title=CI run 42 left red::")));
+});
+
+test("decide keeps a pull request run red unless its commit is an open pull request's head", () => {
+  const stale = decide(prRun(), null, [pull(NEWER)]);
+  assert.equal(stale.action, "keep-red");
+  assert.match(stale.why, /#7 has moved to bbbbbbbb since aaaaaaaa/);
+  for (const pulls of [[pull(SHA, "closed")], [], new Error("403"), null]) {
+    assert.equal(decide(prRun(), null, pulls).action, "keep-red", String(pulls));
+  }
+  // Two pull requests from one branch share its head; one open match is enough.
+  assert.equal(decide(prRun(), null, [pull(SHA, "closed"), pull(SHA)]).action, "rerun");
+});
+
+test("rerun re-runs a pull request run whose commit is still the head", async () => {
+  const h = harness(prRun());
+  assert.equal((await h.go()).action, "rerun");
+  assert.ok(h.api.calls.some((c) => c.path === "/repos/o/r/pulls/7"));
+  assert.equal(posted(h.api), true);
+});
+
+test("rerun leaves a pull request run red, with its record, once the pull request has moved or closed", async () => {
+  for (const [pr, reason] of [
+    [() => pull(NEWER), /Not re-run: pull request #7 has moved to bbbbbbbb since aaaaaaaa/],
+    [() => pull(SHA, "closed"), /Not re-run: no open pull request has aaaaaaaa as its head/],
+    [
+      () => {
+        throw new Error("GET /repos/o/r/pulls/7: 403 denied");
+      },
+      /Not re-run: its pull request could not be read \(GET \/repos\/o\/r\/pulls\/7: 403 denied\)/,
+    ],
+  ]) {
+    const h = harness(prRun(), { pr });
+    assert.equal((await h.go()).action, "keep-red");
+    assert.equal(posted(h.api), false);
+    assert.match(h.state.summary, /Server Build & Test \(windows-latest\)/);
+    assert.match(h.state.summary, reason);
+    assert.ok(h.out.some((l) => l.startsWith("::warning title=CI run 42 left red::")));
+  }
+});
+
+test("runPulls searches the head branch when the run lists no pull request", async () => {
+  const h = harness(prRun({ pull_requests: [] }), { search: () => [pull(SHA, "closed")] });
+  assert.equal((await h.go()).action, "keep-red");
+  assert.equal(posted(h.api), false);
+  const found = harness(prRun({ pull_requests: [] }), { search: () => [pull(SHA)] });
+  assert.equal((await found.go()).action, "rerun");
+  // A listed pull request based on this branch is not the run's own.
+  const based = [{ number: 9, head: { ref: "other", sha: NEWER } }];
+  const listed = harness(prRun({ pull_requests: based }), { search: () => [pull(SHA)] });
+  assert.equal((await listed.go()).action, "rerun");
+  assert.ok(!listed.api.calls.some((c) => c.path.endsWith("/pulls/9")));
+  const nameless = await runPulls(
+    listed.api,
+    REPO,
+    prRun({ pull_requests: [], head_branch: null }),
+  );
+  assert.match(nameless.message, /names no head branch/);
 });
 
 test("rerun still re-runs when a job log cannot be read", async () => {
