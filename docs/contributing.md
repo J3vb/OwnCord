@@ -207,6 +207,11 @@ Good to know:
   and browser tests. A change to CI, scripts or a lockfile runs everything. How
   to see what your branch will run:
   [How CI picks its jobs](contributing-reference.md#how-ci-picks-its-jobs).
+- **A draft PR runs only the quick checks.** Lint, static checks, unit tests
+  and the scans report in a few minutes; the server, Rust, Android and browser
+  tests wait. Mark the PR ready for review to run everything, and merge only
+  after that run is green on the latest commit. The `Full CI gate` check stays
+  waiting until then.
 - **Squash merge**, with a conventional commit subject.
 
 ### Branch Naming
