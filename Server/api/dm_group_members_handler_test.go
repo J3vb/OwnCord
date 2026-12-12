@@ -237,7 +237,11 @@ func TestAddMembers_Errors(t *testing.T) {
 	}
 
 	oneToOne := decodeCreateDM(t, dmPost(t, f.router, "/api/v1/dms", f.tokens[0], map[string]any{"recipient_id": 2}))
-	f.bc.reset() // creating the 1:1 DM tells its creator; only the refused calls below must send nothing
+	// Everything above was refused and sent nothing; creating the 1:1 DM tells only its creator.
+	if got := f.bc.kinds(); !slices.Equal(got, []string{"open:1"}) {
+		t.Fatalf("events before the 1:1 checks = %v, want only the creator's open", got)
+	}
+	f.bc.reset()
 	rr := dmDo(t, f.router, http.MethodPost, fmt.Sprintf("/api/v1/dms/%d/members", oneToOne), f.tokens[0], map[string]any{"user_ids": []int64{4}})
 	expectStatus(t, rr, http.StatusBadRequest)
 
@@ -352,7 +356,11 @@ func TestRemoveMember_Errors(t *testing.T) {
 		t.Errorf("remove by a non-member = %d, want 404", got)
 	}
 	oneToOne := decodeCreateDM(t, dmPost(t, f.router, "/api/v1/dms", f.tokens[0], map[string]any{"recipient_id": 2}))
-	f.bc.reset() // creating the 1:1 DM tells its creator; only the refused calls below must send nothing
+	// Everything above was refused and sent nothing; creating the 1:1 DM tells only its creator.
+	if got := f.bc.kinds(); !slices.Equal(got, []string{"open:1"}) {
+		t.Fatalf("events before the 1:1 checks = %v, want only the creator's open", got)
+	}
+	f.bc.reset()
 	rr := dmDo(t, f.router, http.MethodDelete, fmt.Sprintf("/api/v1/dms/%d/members/2", oneToOne), f.tokens[0], nil)
 	expectStatus(t, rr, http.StatusBadRequest)
 	if len(f.bc.kinds()) != 0 || f.groupRowCount(t) != 0 {
