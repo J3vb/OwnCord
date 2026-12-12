@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -26,7 +27,7 @@ import (
 // through Serving with trusted_proxies set and asserts both the log line and
 // the audit row name the client IP, never the proxy hop.
 func TestServeWS_TrustedProxy_LogsAndAuditsClientIP(t *testing.T) {
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubWith(t, ws.HubOptions{
 		DB:             database,
@@ -93,7 +94,7 @@ func TestServeWS_TrustedProxy_LogsAndAuditsClientIP(t *testing.T) {
 // TestServeWS_TrustedProxy_FailedAuthLogsClientIP covers the failure branch:
 // a rejected token behind a trusted proxy must log the client, not the proxy.
 func TestServeWS_TrustedProxy_FailedAuthLogsClientIP(t *testing.T) {
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{
 		DB:             database,
 		Limiter:        auth.NewRateLimiter(),

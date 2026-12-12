@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The approval queue (B4-1): list, approve, deny — each decision once.
@@ -61,10 +62,10 @@ func TestAdminAPI_Registrations_ListApproveDeny(t *testing.T) {
 }
 
 func TestAdminAPI_Registrations_RequireManageServer(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	createAdminUser(t, database)
-	member := createUserWithRole(t, database, "plain-member", 3)
+	member := createUserWithRole(t, database, "plain-member", 4)
 	pending, err := database.CreatePendingUser(context.Background(), "applicant", "hash", 3, 100)
 	if err != nil {
 		t.Fatalf("CreatePendingUser: %v", err)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Category permission templates (migration 076, WP 6.5d) at the db seam.
@@ -22,7 +23,7 @@ type catFixture struct {
 
 func newCatFixture(t *testing.T, channels int) *catFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	f := &catFixture{database: database, role: 4}
 	cat, err := database.CreateChannelCategory(ctx, "Games")

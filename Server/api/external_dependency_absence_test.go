@@ -16,6 +16,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -214,7 +215,7 @@ func TestAbsenceContract_NoMailConfigKeyOrRoute(t *testing.T) {
 
 func TestAbsenceContract_NoEmailColumn(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	tables, hits, err := scanColumns(context.Background(), database.SQLDb())
 	if err != nil {
 		t.Fatalf("scanning schema: %v", err)

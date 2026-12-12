@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/livekitproc"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -278,7 +279,7 @@ func TestHub_LiveKitHealthCheck_NilReturnsError(t *testing.T) {
 // supervised process without a client is refused at construction — it used
 // to be a silently accepted setter call on a hub that could sign no tokens.
 func TestHub_LiveKitProcessRequiresClient(t *testing.T) {
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	_, err := ws.NewHub(ws.HubOptions{
 		DB:             database,
 		Limiter:        auth.NewRateLimiter(),

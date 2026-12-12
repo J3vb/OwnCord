@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Migration 045 and the wrapper methods themselves (B5-4). Validation and the
@@ -29,7 +30,7 @@ func seedPushUser(t *testing.T, database *db.DB, id int64) {
 
 func TestUpsertPushSubscription_InsertsARow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 
@@ -54,7 +55,7 @@ func TestUpsertPushSubscription_InsertsARow(t *testing.T) {
 // credential/device_name/last_seen_at are replaced.
 func TestUpsertPushSubscription_RefreshBumpsLastSeenAtSameRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 
@@ -97,7 +98,7 @@ func TestUpsertPushSubscription_RefreshBumpsLastSeenAtSameRow(t *testing.T) {
 // same call that performs the upsert.
 func TestUpsertPushSubscription_TrimEvictsPastKeep(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 
@@ -139,7 +140,7 @@ func TestUpsertPushSubscription_TrimEvictsPastKeep(t *testing.T) {
 // which evicts every row for the user, including the one just written.
 func TestUpsertPushSubscription_NegativeKeepClampsToZero(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	if _, err := database.ExecContext(ctx,
@@ -164,7 +165,7 @@ func TestUpsertPushSubscription_NegativeKeepClampsToZero(t *testing.T) {
 // writes nothing — the atomicity property the transaction exists for.
 func TestUpsertPushSubscription_CancelledContextFailsAtomically(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedPushUser(t, database, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -185,7 +186,7 @@ func TestUpsertPushSubscription_CancelledContextFailsAtomically(t *testing.T) {
 // above) via a trigger that blocks the write outright.
 func TestUpsertPushSubscription_InsertFailureIsReported(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	if _, err := database.ExecContext(ctx, `
@@ -213,7 +214,7 @@ func TestUpsertPushSubscription_InsertFailureIsReported(t *testing.T) {
 // rolled back with it.
 func TestUpsertPushSubscription_CommitFailureIsReported(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, err := database.ExecContext(ctx, `PRAGMA defer_foreign_keys = ON`); err != nil {
 		t.Fatal(err)
@@ -235,7 +236,7 @@ func TestUpsertPushSubscription_CommitFailureIsReported(t *testing.T) {
 // of that is undone together — not just the failing statement.
 func TestUpsertPushSubscription_RollbackOnFailingTrimDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 
@@ -292,7 +293,7 @@ func TestUpsertPushSubscription_RollbackOnFailingTrimDelete(t *testing.T) {
 
 func TestListPushSubscriptions_KeyScopedNoCredentialsOrdering(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 
@@ -330,7 +331,7 @@ func TestListPushSubscriptions_KeyScopedNoCredentialsOrdering(t *testing.T) {
 
 func TestListPushSubscriptions_EmptyForUnknownUser(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	rows, err := database.ListPushSubscriptions(context.Background(), 999, "any-key")
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("ListPushSubscriptions(unknown user) = %v, %v; want none, no error", rows, err)
@@ -341,7 +342,7 @@ func TestListPushSubscriptions_EmptyForUnknownUser(t *testing.T) {
 
 func TestDeletePushSubscription_ScopedAndReportsRows(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	seedPushUser(t, database, 2)
@@ -363,7 +364,7 @@ func TestDeletePushSubscription_ScopedAndReportsRows(t *testing.T) {
 
 func TestSweepPushSubscriptions_CutoffFormatting(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	exec := func(endpoint string, when time.Time, keyID string) {
@@ -397,7 +398,7 @@ func TestSweepPushSubscriptions_CutoffFormatting(t *testing.T) {
 // rotation clause is skipped when no key is installed.
 func TestSweepPushSubscriptions_EmptyKeyIsTimeOnly(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	if _, err := database.ExecContext(ctx,
@@ -417,7 +418,7 @@ func TestSweepPushSubscriptions_EmptyKeyIsTimeOnly(t *testing.T) {
 
 func TestCountPushSubscriptions(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if n, err := database.CountPushSubscriptions(ctx); err != nil || n != 0 {
 		t.Fatalf("empty count = %d, %v; want 0", n, err)
@@ -441,7 +442,7 @@ func TestCountPushSubscriptions(t *testing.T) {
 // rather than panic or silently succeed.
 func TestPushSubscriptionWrappers_ReportClosedDatabaseErrors(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	mustDo(t, "Close", database.Close())
 	ctx := context.Background()
 
@@ -474,7 +475,7 @@ func TestPushSubscriptionWrappers_ReportClosedDatabaseErrors(t *testing.T) {
 // under a different VAPID key is excluded.
 func TestListPushSubscriptionsForDispatch_ScopesToTheGivenUsersAndKey(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	seedPushUser(t, database, 2)
@@ -506,7 +507,7 @@ func TestListPushSubscriptionsForDispatch_ScopesToTheGivenUsersAndKey(t *testing
 // short-circuit: no query round-trip, no rows, no error.
 func TestListPushSubscriptionsForDispatch_EmptyUserIDsReturnsNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	rows, err := database.ListPushSubscriptionsForDispatch(context.Background(), nil, "key1")
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("rows = %v, err = %v; want no rows and no error", rows, err)
@@ -520,7 +521,7 @@ func TestListPushSubscriptionsForDispatch_EmptyUserIDsReturnsNothing(t *testing.
 // alone is enough, because a push service's 404/410 never names the owner.
 func TestDeletePushSubscriptionByID_UnscopedDeletesRegardlessOfOwner(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	id, err := database.UpsertPushSubscription(ctx, 1, nil, "", "https://push.example/a", "p", "a", "d", "k", 10)
@@ -540,7 +541,7 @@ func TestDeletePushSubscriptionByID_UnscopedDeletesRegardlessOfOwner(t *testing.
 // DeletePushSubscription's contract for an id that does not exist.
 func TestDeletePushSubscriptionByID_UnknownIDIsAFalseNotAnError(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ok, err := database.DeletePushSubscriptionByID(context.Background(), 999)
 	if err != nil || ok {
 		t.Fatalf("DeletePushSubscriptionByID(999) = %v, %v; want false, nil", ok, err)

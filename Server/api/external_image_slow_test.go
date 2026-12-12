@@ -12,13 +12,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/api"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A reader that keeps taking bytes but needs longer than the server's write timeout must still get the
 // whole image.
 func TestExternalContent_SlowReaderGetsWholeImage(t *testing.T) {
 	api.SetTransferProgressTimeoutForTest(t, 600*time.Millisecond)
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "slowviewer", 4)
 	gif := append(append([]byte{}, externalGIF...), make([]byte, 2<<20)...)
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

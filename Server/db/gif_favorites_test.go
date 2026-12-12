@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func gifFavUser(t *testing.T, d *db.DB, name string) int64 {
@@ -18,7 +19,7 @@ func gifFavUser(t *testing.T, d *db.DB, name string) int64 {
 
 func TestGIFFavorites_AddListRemoveNewestFirst(t *testing.T) {
 	t.Parallel()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	ctx := context.Background()
 	uid := gifFavUser(t, d, "alice")
 
@@ -43,7 +44,7 @@ func TestGIFFavorites_AddListRemoveNewestFirst(t *testing.T) {
 
 func TestGIFFavorites_AddIsIdempotentAndPerUser(t *testing.T) {
 	t.Parallel()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	ctx := context.Background()
 	a, b := gifFavUser(t, d, "alice"), gifFavUser(t, d, "bob")
 	f := db.GIFFavorite{URL: "https://media.klipy.com/a.gif", PreviewURL: "https://media.klipy.com/a_t.gif"}
@@ -62,7 +63,7 @@ func TestGIFFavorites_AddIsIdempotentAndPerUser(t *testing.T) {
 
 func TestGIFFavorites_CapRefusesNewButAllowsExisting(t *testing.T) {
 	t.Parallel()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	ctx := context.Background()
 	uid := gifFavUser(t, d, "alice")
 	for i := range db.MaxGIFFavorites {

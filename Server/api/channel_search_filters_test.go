@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -26,7 +27,7 @@ type searchFixture struct {
 
 func newSearchFixture(t *testing.T, tag string) *searchFixture {
 	t.Helper()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	f := &searchFixture{database: database, router: buildChannelRouter(database)}
 	f.ownerTok = chTestCreateToken(t, database, tag+"-owner", 1)
 	f.memberTok = chTestCreateToken(t, database, tag+"-member", 4)

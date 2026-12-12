@@ -17,6 +17,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -91,7 +92,7 @@ func pushDo(t *testing.T, router http.Handler, method, path, token string, body 
 
 func TestPushSubscriptions_LifecycleCreateListRevoke(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-lifecycle")
 	token, _ := mintSession(t, database, userID)
@@ -131,7 +132,7 @@ func TestPushSubscriptions_LifecycleCreateListRevoke(t *testing.T) {
 }
 
 func TestPushSubscriptions_PrivatePushServerIsRefusedWithItsOwnCode(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-private")
 	token, _ := mintSession(t, database, userID)
@@ -149,7 +150,7 @@ func TestPushSubscriptions_PrivatePushServerIsRefusedWithItsOwnCode(t *testing.T
 }
 
 func TestPushSubscriptions_NonStandardPortIsRefusedWithItsOwnCode(t *testing.T) {
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-port")
 	token, _ := mintSession(t, database, userID)
@@ -163,7 +164,7 @@ func TestPushSubscriptions_NonStandardPortIsRefusedWithItsOwnCode(t *testing.T) 
 
 func TestPushSubscriptions_VisibleOnlyToOwner(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 
 	userA := mintUser(t, database, "push-owner-a")
@@ -203,7 +204,7 @@ func TestPushSubscriptions_VisibleOnlyToOwner(t *testing.T) {
 
 func TestPushSubscriptions_DisabledIs503AfterAuthAndWritesNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, false)
 	userID := mintUser(t, database, "push-disabled")
 	token, _ := mintSession(t, database, userID)
@@ -229,7 +230,7 @@ func TestPushSubscriptions_DisabledIs503AfterAuthAndWritesNothing(t *testing.T) 
 
 func TestPushSubscriptions_RejectsMalformed(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-malformed")
 	token, _ := mintSession(t, database, userID)
@@ -293,7 +294,7 @@ func TestPushSubscriptions_RejectsMalformed(t *testing.T) {
 
 func TestPushSubscriptions_RefreshIsAnUpsert(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-refresh")
 	token, _ := mintSession(t, database, userID)
@@ -347,7 +348,7 @@ func TestPushSubscriptions_RefreshIsAnUpsert(t *testing.T) {
 
 func TestPushSubscriptions_DeviceCapEvictsOldest(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-cap")
 	token, _ := mintSession(t, database, userID)
@@ -392,7 +393,7 @@ func TestPushSubscriptions_DeviceCapEvictsOldest(t *testing.T) {
 
 func TestPushSubscriptions_RegistrationIsRateLimitedPerUser(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-limit")
 	token, _ := mintSession(t, database, userID)
@@ -421,7 +422,7 @@ func TestPushSubscriptions_RegistrationIsRateLimitedPerUser(t *testing.T) {
 
 func TestPushVAPID_ReturnsTheRunningKey(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, push := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-vapid")
 	token, _ := mintSession(t, database, userID)
@@ -449,7 +450,7 @@ func TestPushVAPID_ReturnsTheRunningKey(t *testing.T) {
 // session that made it, so signing that session out ends the pushes to it.
 func TestPushSubscriptions_TiedToTheSubscribingSession(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-session")
 	token, sessionID := mintSession(t, database, userID)
@@ -480,7 +481,7 @@ func TestPushSubscriptions_TiedToTheSubscribingSession(t *testing.T) {
 func TestPushSubscriptions_TiedToTheSubscribingAPIToken(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	router, _ := buildPushRouter(t, database, true)
 	userID := mintUser(t, database, "push-api-token")
 	apiToken := "push-api-token-raw-value-0123456789"

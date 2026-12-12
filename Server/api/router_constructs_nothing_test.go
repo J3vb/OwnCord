@@ -7,6 +7,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestNewRouter_ConstructsNothing pins WP 5.6g: NewRouter only mounts. A
@@ -17,7 +18,7 @@ import (
 // (internal/app TestApp_MalformedTOTPKeyFailsNamedStage), before any router.
 func TestNewRouter_ConstructsNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{Server: config.ServerConfig{Name: "Test Server", Port: 8443}}
 
 	rt, err := app.StartRuntime(cfg, database, nil, testRuntimeInputs(cfg))

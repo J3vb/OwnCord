@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -180,7 +181,7 @@ func BenchmarkBroadcastFanout(b *testing.B) {
 // the full-queue drop path.
 func BenchmarkChannelActivityFlush(b *testing.B) {
 	quietLogs(b)
-	database := openTestDB(b)
+	database := testdb.Open(b)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(b, database, limiter, service.New(database, limiter))
 	const (

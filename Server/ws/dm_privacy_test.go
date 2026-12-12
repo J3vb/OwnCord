@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -33,7 +34,7 @@ type dmPrivacyWS struct {
 // stub SFU (voice join).
 func newDMPrivacyHub(t *testing.T) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openHandlerDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubWith(t, ws.HubOptions{
 		DB: database, Limiter: limiter, Services: service.New(database, limiter), LiveKit: healthyLiveKitClient(t),

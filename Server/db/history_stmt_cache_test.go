@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // History pages of every size share a few cached statements: the IN lists
@@ -15,7 +16,7 @@ import (
 // would add entries.
 func TestHistoryPages_StatementCacheStaysSmall(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "pager")
 	chID := mustCreateChannel(t, database, "paged", "text", "", "", 0)

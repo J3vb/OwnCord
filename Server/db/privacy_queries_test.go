@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestUserPrivacy_DefaultsWithoutRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "no-privacy-row")
 
 	got, err := database.GetUserPrivacy(context.Background(), uid)
@@ -26,7 +27,7 @@ func TestUserPrivacy_DefaultsWithoutRow(t *testing.T) {
 
 func TestUserPrivacy_UpsertRoundTripAndReplacesWholeRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "privacy-owner")
 	other := seedUser(t, database, "privacy-other")
@@ -52,7 +53,7 @@ func TestUserPrivacy_UpsertRoundTripAndReplacesWholeRow(t *testing.T) {
 
 func TestUserPrivacy_NotInMemberPayloads(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "payload-user")
 	mustDo(t, "SetUserPrivacy", database.SetUserPrivacy(ctx, uid, db.UserPrivacy{}))
@@ -74,7 +75,7 @@ func TestUserPrivacy_NotInMemberPayloads(t *testing.T) {
 
 func TestUserPrivacy_CheckConstraintRejectsOutOfRange(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "check-user")
 	_, err := database.ExecContext(context.Background(),
 		`INSERT INTO user_privacy (user_id, allow_member_dms) VALUES (?, 2)`, uid)

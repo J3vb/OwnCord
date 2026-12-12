@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
 // The voice text chat switch is MANAGE_SERVER's: a save hands the hub the stored value so it can tell open
 // clients, and an unrelated save tells it nothing.
 func TestPatchSettings_VoiceTextChat_AppliesAndNotifiesHub(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "vtcmanager")
@@ -43,7 +44,7 @@ func TestPatchSettings_VoiceTextChat_AppliesAndNotifiesHub(t *testing.T) {
 
 // A voice channel takes its own text chat choice; a text channel refuses one.
 func TestPatchChannel_TextChat(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ChannelAdmin", permissions.ManageChannels, 50, "vtcchannels")
 

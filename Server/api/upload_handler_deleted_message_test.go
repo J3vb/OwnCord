@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A soft-deleted message's linked attachment must stop being servable — the
@@ -11,7 +13,7 @@ import (
 // with no way to reclaim it (v034).
 func TestServeFile_LinkedToDeletedMessage_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "deletedmsgowner", 4) // Member role

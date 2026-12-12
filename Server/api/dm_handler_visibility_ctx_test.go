@@ -6,6 +6,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -18,7 +19,7 @@ import (
 // unsequenced) nothing ever redelivers it.
 func TestBroadcastDMOpen_SurvivesCancelledRequestContext(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	broadcaster := &mockBroadcaster{}
 

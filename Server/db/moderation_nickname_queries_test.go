@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -20,7 +21,7 @@ func TestManageNicknamesMaskMatchesPermissions(t *testing.T) {
 
 func nicknameFixtureDB(t *testing.T) (database *db.DB, mod, member int64) {
 	t.Helper()
-	database = openMigratedMemory(t)
+	database = testdb.Open(t)
 	ctx := context.Background()
 	role := mustCreateRole(t, database, "nick-mod", nil, permissions.ManageNicknames, 80, false, false)
 	mod = seedUser(t, database, "nick-mod")

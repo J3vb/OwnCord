@@ -17,6 +17,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -36,12 +37,7 @@ func voiceJoinRaw(channelID int64) []byte {
 // VOICE_ERROR ("voice is not configured") instead of FORBIDDEN — which lets
 // the test observe the gate verdict without a real SFU.
 func TestPermCache_RoleChangeInvalidationIsImmediate(t *testing.T) {
-	database := openHandlerDB(t)
-	limiter := auth.NewRateLimiter()
-	svc := service.New(database, limiter)
-	hub := newTestHubDeps(t, database, limiter, svc)
-	go hub.Run()
-	t.Cleanup(func() { hub.Stop() })
+	hub, database, svc := newHandlerHubWithServices(t)
 
 	user := seedMemberUser(t, database, "cache-demote") // Member: has CONNECT_VOICE
 	chID := seedTestChannel(t, database, "cache-demote-vc")
@@ -94,7 +90,7 @@ func (s *countingStore) GetMemberRoles(ctx context.Context, userID int64) (*db.M
 // cache: two consecutive voice_join permission checks for the same user issue
 // exactly one role lookup against the store — the second is a cache hit.
 func TestPermCache_SecondCheckServedFromCache(t *testing.T) {
-	database := openHandlerDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	store := &countingStore{Store: database}
 	svc := service.New(store, limiter)

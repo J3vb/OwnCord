@@ -55,7 +55,7 @@ func migrationsUpTo(t *testing.T, cutoff string) fstest.MapFS {
 
 // columnExists reports whether a table has a column with the given name,
 // using pragma_table_info so it works for columns added by ALTER TABLE ADD
-// COLUMN as well as ones present since CREATE TABLE.
+// COLUMN as well as ones present from the start.
 func columnExists(t *testing.T, database *db.DB, table, column string) bool {
 	t.Helper()
 	var n int

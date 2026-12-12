@@ -8,6 +8,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -25,7 +26,7 @@ func buildDMOpenLimitRouter(database *db.DB, limiter *auth.RateLimiter) http.Han
 // its own budget.
 func TestCreateDM_PerAccountMinuteLimit(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMOpenLimitRouter(database, auth.NewRateLimiter())
 	alice := dmCreateToken(t, database, "open_limit_alice", 4)
 	carol := dmCreateToken(t, database, "open_limit_carol", 4)
@@ -50,7 +51,7 @@ func TestCreateDM_PerAccountMinuteLimit(t *testing.T) {
 // ignore, delete and block, spent before the request is looked up.
 func TestDMRequestActions_SharePerAccountMinuteLimit(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMOpenLimitRouter(database, auth.NewRateLimiter())
 	tok := dmCreateToken(t, database, "req_limit_dave", 4)
 	other := dmCreateToken(t, database, "req_limit_erin", 4)

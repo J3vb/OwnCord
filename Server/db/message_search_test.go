@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── SearchMessages ───────────────────────────────────────────────────────────
 
 func TestSearchMessages_FindsMatch(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "zara")
 	chID := seedChannel(t, database, "searchch")
 
@@ -31,7 +32,7 @@ func TestSearchMessages_FindsMatch(t *testing.T) {
 
 func TestSearchMessages_NFDQueryFindsNFCMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "zara")
 	chID := seedChannel(t, database, "searchch")
 
@@ -46,7 +47,7 @@ func TestSearchMessages_NFDQueryFindsNFCMessage(t *testing.T) {
 
 func TestSearchMessages_FilterByChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "adam")
 	ch1 := seedChannel(t, database, "ch1")
 	ch2 := seedChannel(t, database, "ch2")
@@ -65,7 +66,7 @@ func TestSearchMessages_FilterByChannel(t *testing.T) {
 
 func TestSearchMessages_NoResults(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "beth")
 	chID := seedChannel(t, database, "ch")
 	_, _ = database.CreateMessage(context.Background(), chID, userID, "hello there", nil)
@@ -78,7 +79,7 @@ func TestSearchMessages_NoResults(t *testing.T) {
 
 func TestSearchMessages_LimitRespected(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "carl")
 	chID := seedChannel(t, database, "ch")
 
@@ -94,7 +95,7 @@ func TestSearchMessages_LimitRespected(t *testing.T) {
 
 func TestSearchMessages_DeletedNotReturned(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "diana")
 	chID := seedChannel(t, database, "ch")
 
@@ -111,7 +112,7 @@ func TestSearchMessages_DeletedNotReturned(t *testing.T) {
 // an edit must still reindex the FTS table (old term gone, new term found).
 func TestSearchMessages_EditReindexes(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "edith")
 	chID := seedChannel(t, database, "ch")
 
@@ -134,7 +135,7 @@ func TestSearchMessages_EditReindexes(t *testing.T) {
 // ignore — the message stays searchable and the FTS index stays consistent.
 func TestSearchMessages_PinnedMessageStaysSearchable(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "pinny")
 	chID := seedChannel(t, database, "ch")
 
@@ -156,7 +157,7 @@ func TestSearchMessages_PinnedMessageStaysSearchable(t *testing.T) {
 // "known" and SQLite raises "no such column: known" instead of matching.
 func TestSearchMessages_HyphenatedQuery(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "hyphenuser")
 	chID := seedChannel(t, database, "hyphench")
 
@@ -178,7 +179,7 @@ func TestSearchMessages_HyphenatedQuery(t *testing.T) {
 // the service layer to a 500) instead of returning zero results.
 func TestSearchMessages_BooleanKeywordQuery(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "booleanuser")
 	chID := seedChannel(t, database, "booleanch")
 
@@ -196,7 +197,7 @@ func TestSearchMessages_BooleanKeywordQuery(t *testing.T) {
 // sanitizeFTSQuery helper.
 func TestSearchMessagesInChannels_BooleanKeywordQuery(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "boolchanuser")
 	chID := seedChannel(t, database, "boolchanch")
 
@@ -214,7 +215,7 @@ func TestSearchMessagesInChannels_BooleanKeywordQuery(t *testing.T) {
 // ones were finished words when the user typed past them.
 func TestSearchMessages_LastTermIsAPrefix(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "prefixuser")
 	chID := seedChannel(t, database, "prefixch")
 
@@ -251,7 +252,7 @@ func TestSearchMessages_LastTermIsAPrefix(t *testing.T) {
 // are enough to prefix.
 func TestSearchMessages_ShortLastTermIsExact(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "shortuser")
 	chID := seedChannel(t, database, "shortch")
 
@@ -273,7 +274,7 @@ func TestSearchMessages_ShortLastTermIsExact(t *testing.T) {
 // below the cursor.
 func TestSearchMessages_RecentBeforeCursor(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "cursoruser")
 	chID := seedChannel(t, database, "cursorch")
 

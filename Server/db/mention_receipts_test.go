@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // receiptMessageIDs returns the message ids the user holds a receipt for in a
@@ -31,7 +32,7 @@ func receiptMessageIDs(t *testing.T, database *db.DB, userID, channelID int64) [
 
 func TestMigration063_MentionReceiptsSchema(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	var pkCols []string
@@ -135,7 +136,7 @@ func TestMigration063_BackfillOnlyBadgedRows(t *testing.T) {
 
 func TestIncrementMentionCountsBatch_ReceiptOnlyForAdmitted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	author := seedUser(t, database, "author")
 	fresh := seedUser(t, database, "fresh")
@@ -173,7 +174,7 @@ func TestIncrementMentionCountsBatch_ReceiptOnlyForAdmitted(t *testing.T) {
 
 func TestMentionReceipts_CascadeOnMessageHardDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	author := seedUser(t, database, "author")
 	reader := seedUser(t, database, "reader")
@@ -193,7 +194,7 @@ func TestMentionReceipts_CascadeOnMessageHardDelete(t *testing.T) {
 
 func TestEraseAccount_RemovesRecipientReceipts(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	bystander := seedUser(t, database, "bystander")

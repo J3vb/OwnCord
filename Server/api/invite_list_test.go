@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type listedInvite struct {
@@ -19,7 +20,7 @@ type listedInvite struct {
 
 func inviteTestAdmin(t *testing.T, name string) (http.Handler, *db.DB, string, int64) {
 	t.Helper()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildInviteRouter(database, auth.NewRateLimiter())
 	token := loginAndGetToken(t, router, database, name, 2)
 	u, err := database.GetUserByUsername(context.Background(), name)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The invisible model lives in three tiny pure functions, and every payload
@@ -91,7 +92,7 @@ func TestMemberSummary_ForViewer(t *testing.T) {
 
 func TestStampConnections_DisconnectPreservesChosenStatus(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	onlineID := mustCreateUser(t, database, "went_online", "hash", 4)
@@ -129,7 +130,7 @@ func TestStampConnections_DisconnectPreservesChosenStatus(t *testing.T) {
 
 func TestUpdateUserCustomStatus_RoundTripAndClear(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := mustCreateUser(t, database, "statusy", "hash", 4)
 
@@ -147,15 +148,9 @@ func TestUpdateUserCustomStatus_RoundTripAndClear(t *testing.T) {
 	}
 }
 
-// webhookAvatarSchema is the part of the webhook tables IsAvatarFileURL reads.
-var webhookAvatarSchema = []byte(`
-CREATE TABLE IF NOT EXISTS webhooks (id INTEGER PRIMARY KEY, avatar_id TEXT);
-CREATE TABLE IF NOT EXISTS message_webhook_authors (message_id INTEGER PRIMARY KEY, avatar_id TEXT);
-`)
-
 func TestIsAvatarFileURL(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, append(append([]byte{}, testSchema...), webhookAvatarSchema...))
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := mustCreateUser(t, database, "pfp", "hash", 4)
 
@@ -200,7 +195,7 @@ func TestEffectiveDisplayName(t *testing.T) {
 
 func TestUpdateUserProfile_WritesDisplayNameAndAbout(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := mustCreateUser(t, database, "bio", "hash", 4)
 

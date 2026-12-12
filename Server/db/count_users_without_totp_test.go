@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A temporary ban that has already lapsed must not hide a TOTP-less user from
@@ -17,7 +19,7 @@ import (
 func TestCountUsersWithoutTOTP_LapsedTempBanStillCounts(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	// A user with no TOTP secret and a ban that expired an hour ago.
 	lapsedID := seedTokenUser(t, database, "lapsed-ban-no-totp", 3)
@@ -40,7 +42,7 @@ func TestCountUsersWithoutTOTP_LapsedTempBanStillCounts(t *testing.T) {
 func TestCountUsersWithoutTOTP_ActiveTempBanExcluded(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	activeID := seedTokenUser(t, database, "active-ban-no-totp", 3)
 	activeExpires := time.Now().UTC().Add(time.Hour).Format("2006-01-02T15:04:05Z")

@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"slices"
 	"testing"
-	"testing/fstest"
 
 	"github.com/J3vb/OwnCord/Server/db"
 )
@@ -29,10 +28,7 @@ func openBackupSourceDB(t *testing.T) (*db.DB, string) {
 func newBackupFileDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	database, tmpDir := openBackupSourceDB(t)
-	migrFS := fstest.MapFS{
-		"001_schema.sql": {Data: adminTestSchema},
-	}
-	mustDo(t, "MigrateFS", db.MigrateFS(database, migrFS))
+	mustDo(t, "Migrate", db.Migrate(database))
 	return database, tmpDir
 }
 
@@ -105,20 +101,17 @@ func TestBackupToSafe_AcceptsAnyNameTheFilesystemAllows(t *testing.T) {
 func TestBackupToSafe_QuotedNameCannotRunSQL(t *testing.T) {
 	t.Parallel()
 	database, tmpDir := newBackupFileDB(t)
-	_, err := database.ExecContext(context.Background(), `CREATE TABLE backup_canary (id INTEGER PRIMARY KEY)`)
-	mustDo(t, "create canary table", err)
-
 	backupDir := filepath.Join(tmpDir, "backups")
 	mustDo(t, "MkdirAll", os.MkdirAll(backupDir, 0o755))
-	backupPath := filepath.Join(backupDir, "x'; DROP TABLE backup_canary; --.db")
+	backupPath := filepath.Join(backupDir, "x'; DROP TABLE settings; --.db")
 	mustDo(t, "BackupToSafe", database.BackupToSafe(context.Background(), backupPath, backupDir))
 
 	if _, err := os.Stat(backupPath); err != nil {
 		t.Errorf("backup is not at the name it was given: %v", err)
 	}
 	var n int
-	mustDo(t, "canary table is still there",
-		database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM backup_canary`).Scan(&n))
+	mustDo(t, "settings table is still there",
+		database.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM settings`).Scan(&n))
 }
 
 // TestBackupToSafe_RejectsNullByte ensures a path containing a null byte is rejected.

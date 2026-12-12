@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/dbtime"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Migration 057's triggers are the ready path's only invalidation signal for
@@ -16,7 +17,7 @@ import (
 // which every connect makes, must not.
 func TestMemberGeneration_MovesOnMemberWritesOnly(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	gen := func() int64 {
 		t.Helper()
@@ -87,7 +88,7 @@ func TestMemberGeneration_MovesOnMemberWritesOnly(t *testing.T) {
 
 func TestNextMemberBanLapse(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	lapse := func() string {
 		t.Helper()
@@ -115,7 +116,7 @@ func TestNextMemberBanLapse(t *testing.T) {
 // ListMembers renders created_at in the wire layout, and carries about.
 func TestListMembers_AboutAndCreatedAtRFC3339(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	about := "hello"
 	uid := mustCreateUser(t, database, "alice", "hash", 4)
@@ -146,7 +147,7 @@ func TestListMembers_AboutAndCreatedAtRFC3339(t *testing.T) {
 // Migration 061 re-creates the 057 trigger with about watched.
 func TestMigration061_TriggerWatchesAbout(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	var sql string
 	err := database.SQLDb().QueryRowContext(context.Background(),
 		`SELECT sql FROM sqlite_master WHERE type='trigger' AND name='member_generation_users_update'`).Scan(&sql)

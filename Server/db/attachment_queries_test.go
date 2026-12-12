@@ -5,13 +5,15 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── GetAttachmentByID ──────────────────────────────────────────────────────
 
 func TestGetAttachmentByID_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	att, err := database.GetAttachmentByID(context.Background(), "nonexistent-id")
 	if err != nil {
@@ -24,7 +26,7 @@ func TestGetAttachmentByID_NotFound(t *testing.T) {
 
 func TestGetAttachmentByID_Found(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	// Insert an attachment directly.
 	_, err := database.ExecContext(context.Background(),
@@ -59,7 +61,7 @@ func TestGetAttachmentByID_Found(t *testing.T) {
 
 func TestLinkAttachmentsToMessage_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	n, err := database.LinkAttachmentsToMessage(context.Background(), 1, 1, nil)
 	mustDo(t, "LinkAttachmentsToMessage(nil)", err)
@@ -70,7 +72,7 @@ func TestLinkAttachmentsToMessage_Empty(t *testing.T) {
 
 func TestLinkAttachmentsToMessage_LinksUnlinked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "linkuser")
 	chID := seedChannel(t, database, "linkchan")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "with attachment", nil)
@@ -102,7 +104,7 @@ func TestLinkAttachmentsToMessage_LinksUnlinked(t *testing.T) {
 
 func TestLinkAttachmentsToMessage_SkipsAlreadyLinked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "linkuser2")
 	chID := seedChannel(t, database, "linkchan2")
 	msg1, _ := database.CreateMessage(context.Background(), chID, userID, "msg1", nil)
@@ -128,7 +130,7 @@ func TestLinkAttachmentsToMessage_SkipsAlreadyLinked(t *testing.T) {
 // nonexistent ids are skipped without failing the statement.
 func TestLinkAttachmentsToMessage_OwnershipGuard(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "att-owner")
 	other := seedUser(t, database, "att-other")
 	chID := seedChannel(t, database, "att-owner-ch")
@@ -171,7 +173,7 @@ func TestLinkAttachmentsToMessage_OwnershipGuard(t *testing.T) {
 // the avatar permanently disagrees with users.avatar about who may read it.
 func TestLinkAttachmentsToMessage_SkipsLiveAvatar(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "avatar-owner")
 	chID := seedChannel(t, database, "avatar-owner-ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, owner, "attachment carrier", nil)
@@ -199,7 +201,7 @@ func TestLinkAttachmentsToMessage_SkipsLiveAvatar(t *testing.T) {
 func TestLinkAttachmentsToMessage_ReturnsLinkedIDs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "ret-owner")
 	other := seedUser(t, database, "ret-other")
 	chID := seedChannel(t, database, "ret-ch")
@@ -236,7 +238,7 @@ func TestLinkAttachmentsToMessage_ReturnsLinkedIDs(t *testing.T) {
 
 func TestGetAttachmentsByMessageIDs_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	result, err := database.GetAttachmentsByMessageIDs(context.Background(), nil)
 	mustDo(t, "GetAttachmentsByMessageIDs(nil)", err)
@@ -247,7 +249,7 @@ func TestGetAttachmentsByMessageIDs_Empty(t *testing.T) {
 
 func TestGetAttachmentsByMessageIDs_GroupsByMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "attuser")
 	chID := seedChannel(t, database, "attchan")
 	msg1, _ := database.CreateMessage(context.Background(), chID, userID, "msg1", nil)

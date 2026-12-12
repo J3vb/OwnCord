@@ -6,8 +6,7 @@ package ws_test
 // already cover everything this test needs: no reason to reach into
 // moderationAudience directly, or to hand-roll a second poll loop.
 //
-// This uses the real migration set (db.Migrate), not the package's minimal
-// hubTestSchema fixture (openTestDB) — migration 048's reports table and its
+// It runs on the real migration set: migration 048's reports table and its
 // Moderator-role grant have to exist for a report row and CanModerate to
 // resolve the way production does.
 
@@ -16,21 +15,16 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
-	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
-
-func openReportTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openMigratedDB(t)
-}
 
 // TestModerationAudience_OnlyBitHoldersOrAdmin pins the base property: only
 // connected MODERATE_MEMBERS/Administrator holders are ever in the
 // audience, and a mod_queue frame reaches exactly them.
 func TestModerationAudience_OnlyBitHoldersOrAdmin(t *testing.T) {
-	database := openReportTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	ownerID, err := database.CreateUser(ctx, "mq-owner", "hash", 1) // Owner: Administrator
 	if err != nil {
@@ -85,7 +79,7 @@ func TestModerationAudience_OnlyBitHoldersOrAdmin(t *testing.T) {
 // otherwise pass the CanModerate check the audience is built from. A third
 // bit holder, named by neither role, must still receive the frame.
 func TestModQueue_ExcludesSubjectAndReporterEvenIfTheyHoldTheBit(t *testing.T) {
-	database := openReportTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	// All three are Moderator-role (id 3): CanModerate is satisfied by all,
 	// so only the principal exclusion can be responsible for who is left out.

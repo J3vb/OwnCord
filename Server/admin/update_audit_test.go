@@ -3,6 +3,8 @@ package admin
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestApplyAndRestart_AuditsTheOutcome pins OC-0391: replacing the running
@@ -28,7 +30,7 @@ func TestApplyAndRestart_AuditsTheOutcome(t *testing.T) {
 		{"failed", "update_failed", "staged server update v9.9.9 was not applied, the running binary is unchanged"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			database := openMigratedDB(t)
+			database := testdb.Open(t)
 
 			const actor int64 = 42
 			auditUpdateOutcome(context.Background(), database, actor, tc.action, tc.detail)

@@ -7,13 +7,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // GET /attention (RI-07) serves the sampler's report to ADMINISTRATOR only
 // and fails closed without a service.
 func TestAdminAPI_Attention(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	svc.Attention = service.NewAttentionService(service.AttentionThresholds{}, service.AttentionSources{
 		DiskFree: func() (uint64, error) { return 10 << 30, nil },
@@ -29,7 +30,7 @@ func TestAdminAPI_Attention(t *testing.T) {
 		t.Fatalf("report = %+v, want an evaluated report with signals and a warnings array", rep)
 	}
 
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	if w := doRequest(t, handler, http.MethodGet, "/attention", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator status = %d, want 403", w.Code)
 	}

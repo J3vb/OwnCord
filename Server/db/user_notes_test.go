@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func scalarInt(t *testing.T, database *db.DB, q string, args ...any) int {
@@ -20,7 +21,7 @@ func scalarInt(t *testing.T, database *db.DB, q string, args ...any) int {
 
 func TestMigration069_ColumnsTableTrigger(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	for _, col := range []string{"banner_id", "banner_color"} {
 		if n := scalarInt(t, database, `SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = ?`, col); n != 1 {
@@ -56,7 +57,7 @@ func TestMigration069_ColumnsTableTrigger(t *testing.T) {
 
 func TestUserNoteQueries_UpsertGetDeleteScoped(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	a, b, c := seedUser(t, database, "na"), seedUser(t, database, "nb"), seedUser(t, database, "nc")
 	if ok, err := database.UpsertUserNote(ctx, a, c, "from a"); err != nil || !ok {

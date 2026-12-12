@@ -93,6 +93,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -360,7 +361,7 @@ type epochRig struct {
 func newEpochRig(t *testing.T, journey string, configure ...func(*ws.HubOptions)) *epochRig {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	limiter := auth.NewRateLimiter()
 

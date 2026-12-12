@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // importedRow is the slice of a message payload that identifies its author.
@@ -20,7 +22,7 @@ type importedRow struct {
 
 func TestImportedAuthor_RESTPayloads(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "reader", 1)
 	user, _ := database.GetUserByUsername(context.Background(), "reader")
 	ctx := context.Background()

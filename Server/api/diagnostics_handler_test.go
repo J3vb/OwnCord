@@ -12,6 +12,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -20,7 +21,7 @@ import (
 func setupDiagnosticsRouter(t *testing.T) (http.Handler, string, *db.DB) {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{
@@ -80,7 +81,7 @@ func TestDiagnosticsConnectivity_ReturnsData(t *testing.T) {
 // cfg.Server.TrustedProxies.
 func TestDiagnosticsConnectivity_HonoursTrustedProxies(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{
@@ -218,7 +219,7 @@ func TestIsPrivateIP(t *testing.T) {
 func diagnosticsWithConfig(t *testing.T, cfg *config.Config) (http.Handler, string) {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	rt, rtErr := app.StartRuntime(cfg, database, nil, testRuntimeInputs(cfg))
 	if rtErr != nil {

@@ -26,7 +26,7 @@ func TestPatchUser_BanDurationRoundTrips(t *testing.T) {
 		{"bannedforever", 0},
 	}
 	for _, tc := range cases {
-		uid, err := database.CreateUser(ctx, tc.username, "hash", 3)
+		uid, err := database.CreateUser(ctx, tc.username, "hash", 4)
 		if err != nil {
 			t.Fatal(err)
 		}

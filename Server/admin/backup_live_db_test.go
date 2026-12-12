@@ -12,6 +12,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -46,7 +47,7 @@ func newLiveDBFixture(t *testing.T) liveDBFixture {
 	if err := os.WriteFile(dbFile+"-wal", []byte("wal"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{Server: config.ServerConfig{DataDir: dir}, Backup: config.BackupConfig{Dir: dir}}
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: filepath.Join(dir, "config.yaml"), RunningCfg: cfg, BackupDir: dir, DatabasePath: dbFile})
@@ -79,7 +80,7 @@ func TestMaintainBackups_NeverPrunesLiveDatabase(t *testing.T) {
 	if err := os.Chtimes(f.dbFile, old, old); err != nil {
 		t.Fatal(err)
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	settings := service.NewSettingsService(database)
 	ctx := context.Background()
 	mustSetSetting(t, database, "backup_retention", "7")

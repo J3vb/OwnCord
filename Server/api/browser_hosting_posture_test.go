@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -223,7 +224,7 @@ func TestBrowserHostingPosture_DefaultServesNoBrowserClientAsset(t *testing.T) {
 func enabledBrowserHostingRouter(t *testing.T, bundle fs.FS) http.Handler {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	dir := t.TempDir()
 	cfg := &config.Config{

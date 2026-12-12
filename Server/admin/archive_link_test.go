@@ -71,7 +71,7 @@ func TestArchiveLink_WorksOnceWithoutAuth(t *testing.T) {
 // password hashes and key files, so only the Owner may ask for one.
 func TestArchiveLink_NonOwnerCannotIssue(t *testing.T) {
 	f := newArchiveFixture(t)
-	_, modToken := createRoleUser(t, f.database, 22, "Moderator", permissions.KickMembers, 40, "archivelinkmod")
+	_, modToken := createRoleUser(t, f.database, 3, "Moderator", permissions.KickMembers, 40, "archivelinkmod")
 	if w := doRequest(t, f.handler, http.MethodPost, "/archive/link", modToken, map[string]any{}); w.Code != http.StatusForbidden {
 		t.Errorf("moderator POST /archive/link = %d, want 403; body: %s", w.Code, w.Body.String())
 	}

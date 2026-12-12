@@ -7,13 +7,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── JoinVoiceChannelIfCapacity ─────────────────────────────────────────────
 
 func TestVoice_JoinVoiceChannelIfCapacity_UnderLimit(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cap-u1")
 	chanID := seedVoiceChannel(t, database, "cap-ch")
 
@@ -31,7 +32,7 @@ func TestVoice_JoinVoiceChannelIfCapacity_UnderLimit(t *testing.T) {
 
 func TestVoice_JoinVoiceChannelIfCapacity_AtLimit(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cap-full1")
 	u2 := seedVoiceUser(t, database, "cap-full2")
 	u3 := seedVoiceUser(t, database, "cap-full3")
@@ -53,7 +54,7 @@ func TestVoice_JoinVoiceChannelIfCapacity_AtLimit(t *testing.T) {
 
 func TestVoice_JoinVoiceChannelIfCapacity_ReplacesOwnState(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cap-replace")
 	ch1 := seedVoiceChannel(t, database, "cap-ch1")
 	ch2 := seedVoiceChannel(t, database, "cap-ch2")
@@ -77,7 +78,7 @@ func TestVoice_JoinVoiceChannelIfCapacity_ReplacesOwnState(t *testing.T) {
 // already applied to EnableCameraIfUnderLimit / EnableScreenshareIfUnderLimit.
 func TestVoice_JoinVoiceChannelIfCapacity_RejoinSameChannelAtLimit(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cap-rejoin-u1")
 	u2 := seedVoiceUser(t, database, "cap-rejoin-u2")
 	chanID := seedVoiceChannel(t, database, "cap-rejoin-ch")
@@ -102,7 +103,7 @@ func TestVoice_JoinVoiceChannelIfCapacity_RejoinSameChannelAtLimit(t *testing.T)
 
 func TestVoice_GetAllVoiceStates_Empty(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 
 	states, err := database.GetAllVoiceStates(context.Background())
 	mustDo(t, "GetAllVoiceStates", err)
@@ -113,7 +114,7 @@ func TestVoice_GetAllVoiceStates_Empty(t *testing.T) {
 
 func TestVoice_GetAllVoiceStates_MultipleChannels(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "all-vs-u1")
 	u2 := seedVoiceUser(t, database, "all-vs-u2")
 	u3 := seedVoiceUser(t, database, "all-vs-u3")
@@ -135,7 +136,7 @@ func TestVoice_GetAllVoiceStates_MultipleChannels(t *testing.T) {
 
 func TestVoice_CountActiveCameras_Zero(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	chanID := seedVoiceChannel(t, database, "cam-count-empty")
 
 	count, err := database.CountActiveCameras(context.Background(), chanID)
@@ -147,7 +148,7 @@ func TestVoice_CountActiveCameras_Zero(t *testing.T) {
 
 func TestVoice_CountActiveCameras_SomeCameras(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cam-cnt-u1")
 	u2 := seedVoiceUser(t, database, "cam-cnt-u2")
 	u3 := seedVoiceUser(t, database, "cam-cnt-u3")
@@ -172,7 +173,7 @@ func TestVoice_CountActiveCameras_SomeCameras(t *testing.T) {
 
 func TestVoice_EnableCameraIfUnderLimit_Success(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cam-limit-ok")
 	chanID := seedVoiceChannel(t, database, "cam-limit-ch")
 
@@ -192,7 +193,7 @@ func TestVoice_EnableCameraIfUnderLimit_Success(t *testing.T) {
 
 func TestVoice_EnableCameraIfUnderLimit_AtLimit(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "cam-lim-u1")
 	u2 := seedVoiceUser(t, database, "cam-lim-u2")
 	u3 := seedVoiceUser(t, database, "cam-lim-u3")
@@ -218,7 +219,7 @@ func TestVoice_EnableCameraIfUnderLimit_AtLimit(t *testing.T) {
 
 func TestSearchMessagesInChannels_FindsInAllowedChannels(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "srch-multi")
 	ch1 := seedChannel(t, database, "srch-ch1")
 	ch2 := seedChannel(t, database, "srch-ch2")
@@ -243,7 +244,7 @@ func TestSearchMessagesInChannels_FindsInAllowedChannels(t *testing.T) {
 
 func TestSearchMessagesInChannels_EmptyQuery(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	results, err := database.SearchMessagesInChannels(context.Background(), "", []int64{1}, db.SearchPage{Limit: 10})
 	mustDo(t, "SearchMessagesInChannels", err)
@@ -254,7 +255,7 @@ func TestSearchMessagesInChannels_EmptyQuery(t *testing.T) {
 
 func TestSearchMessagesInChannels_EmptyChannelIDs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	results, err := database.SearchMessagesInChannels(context.Background(), "test", nil, db.SearchPage{Limit: 10})
 	mustDo(t, "SearchMessagesInChannels", err)
@@ -265,7 +266,7 @@ func TestSearchMessagesInChannels_EmptyChannelIDs(t *testing.T) {
 
 func TestSearchMessagesInChannels_LimitRespected(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "srch-lim")
 	ch1 := seedChannel(t, database, "srch-lim-ch")
 
@@ -282,7 +283,7 @@ func TestSearchMessagesInChannels_LimitRespected(t *testing.T) {
 
 func TestSearchMessagesInChannels_ZeroLimit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	results, err := database.SearchMessagesInChannels(context.Background(), "test", []int64{1}, db.SearchPage{Limit: 0})
 	mustDo(t, "unexpected error", err)
@@ -295,7 +296,7 @@ func TestSearchMessagesInChannels_ZeroLimit(t *testing.T) {
 
 func TestGetPinnedMessages_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "pin-empty-u")
 	chID := seedChannel(t, database, "pin-empty")
 
@@ -308,7 +309,7 @@ func TestGetPinnedMessages_Empty(t *testing.T) {
 
 func TestGetPinnedMessages_ReturnsPinnedOnly(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "pin-user")
 	chID := seedChannel(t, database, "pin-ch")
 
@@ -335,7 +336,7 @@ func TestGetPinnedMessages_ReturnsPinnedOnly(t *testing.T) {
 
 func TestSetMessagePinned_Pin(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "setpin-u")
 	chID := seedChannel(t, database, "setpin-ch")
 
@@ -353,7 +354,7 @@ func TestSetMessagePinned_Pin(t *testing.T) {
 
 func TestSetMessagePinned_Unpin(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unpin-u")
 	chID := seedChannel(t, database, "unpin-ch")
 
@@ -373,7 +374,7 @@ func TestSetMessagePinned_Unpin(t *testing.T) {
 
 func TestSetMessagePinned_NotFound(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	_, err := database.SetMessagePinned(context.Background(), db.SetPinnedParams{MessageID: 99999, Pinned: true, UserID: 1})
 	if err == nil {
@@ -383,7 +384,7 @@ func TestSetMessagePinned_NotFound(t *testing.T) {
 
 func TestSetMessagePinned_DeletedMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "pin-del-u")
 	chID := seedChannel(t, database, "pin-del-ch")
 
@@ -400,7 +401,7 @@ func TestSetMessagePinned_DeletedMessage(t *testing.T) {
 
 func TestCreateAttachment_Success(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "att-uploader")
 
 	err := database.CreateAttachment(context.Background(), "att-001", userID, "photo.png", "stored-001.png", "image/png", 12345, nil, nil)
@@ -424,7 +425,7 @@ func TestCreateAttachment_Success(t *testing.T) {
 
 func TestCreateAttachment_WithDimensions(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "att-dim-uploader")
 	chID := seedChannel(t, database, "att-dim-chan")
 	msgID := mustCreateMessage(t, database, chID, userID, "with dims", nil)
@@ -460,7 +461,7 @@ func TestCreateAttachment_WithDimensions(t *testing.T) {
 
 func TestDeleteOrphanedAttachments_RemovesOrphans(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "orphan-uploader")
 
 	// Create an unlinked attachment (message_id IS NULL).
@@ -485,7 +486,7 @@ func TestDeleteOrphanedAttachments_RemovesOrphans(t *testing.T) {
 
 func TestDeleteOrphanedAttachments_KeepsLinked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "orphan-linked-u")
 	chID := seedChannel(t, database, "orphan-linked-ch")
 
@@ -506,7 +507,7 @@ func TestDeleteOrphanedAttachments_KeepsLinked(t *testing.T) {
 // it (migration 027). The orphan sweep must therefore not treat it as garbage.
 func TestDeleteOrphanedAttachments_KeepsLiveAvatars(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "avatar-owner")
 
 	_ = database.CreateAttachment(context.Background(), "avatar-1", userID, "me.png", "stored-avatar.png", "image/png", 100, nil, nil)
@@ -529,7 +530,7 @@ func TestDeleteOrphanedAttachments_KeepsLiveAvatars(t *testing.T) {
 // against it and silently collapses the grace window.
 func TestDeleteOrphanedAttachments_GracePeriodHoldsSameDay(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "grace-uploader")
 
 	_ = database.CreateAttachment(context.Background(), "fresh-1", userID, "file.txt", "stored-fresh.txt", "text/plain", 100, nil, nil)
@@ -544,7 +545,7 @@ func TestDeleteOrphanedAttachments_GracePeriodHoldsSameDay(t *testing.T) {
 
 func TestDeleteOrphanedAttachments_CutoffRespected(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "cutoff-uploader")
 
 	_ = database.CreateAttachment(context.Background(), "future-1", userID, "file.txt", "stored-future.txt", "text/plain", 100, nil, nil)
@@ -561,7 +562,7 @@ func TestDeleteOrphanedAttachments_CutoffRespected(t *testing.T) {
 
 func TestGetAllChannelPermissionsForRole_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	result, err := database.GetAllChannelPermissionsForRole(context.Background(), 4)
 	mustDo(t, "GetAllChannelPermissionsForRole", err)
@@ -572,7 +573,7 @@ func TestGetAllChannelPermissionsForRole_Empty(t *testing.T) {
 
 func TestGetAllChannelPermissionsForRole_WithOverrides(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	ch1, _ := database.CreateChannel(context.Background(), "perm-ch1", "text", "", "", 0)
 	ch2, _ := database.CreateChannel(context.Background(), "perm-ch2", "text", "", "", 0)
@@ -601,7 +602,7 @@ func TestGetAllChannelPermissionsForRole_WithOverrides(t *testing.T) {
 
 func TestCountUsersWithoutTOTP_AllWithout(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "totp-u1", "hash", 4)
 	_, _ = database.CreateUser(context.Background(), "totp-u2", "hash", 4)
 
@@ -614,7 +615,7 @@ func TestCountUsersWithoutTOTP_AllWithout(t *testing.T) {
 
 func TestCountUsersWithoutTOTP_WithTOTPSetup(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "totp-with", "hash", 4)
 	_, _ = database.CreateUser(context.Background(), "totp-without", "hash", 4)
 
@@ -632,7 +633,7 @@ func TestCountUsersWithoutTOTP_WithTOTPSetup(t *testing.T) {
 
 func TestUpdateUserTOTPSecret_Set(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "totp-set", "hash", 4)
 
 	secret := "JBSWY3DPEHPK3PXP"
@@ -646,7 +647,7 @@ func TestUpdateUserTOTPSecret_Set(t *testing.T) {
 
 func TestUpdateUserTOTPSecret_Clear(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "totp-clear", "hash", 4)
 
 	secret := "JBSWY3DPEHPK3PXP"
@@ -663,7 +664,7 @@ func TestUpdateUserTOTPSecret_Clear(t *testing.T) {
 
 func TestCreateUserWithInvite_Success(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	// Create a user who will create the invite.
 	creatorID, _ := database.CreateUser(context.Background(), "invite-creator", "hash", 2)
 
@@ -695,7 +696,7 @@ func TestCreateUserWithInvite_Success(t *testing.T) {
 
 func TestCreateUserWithInvite_InvalidCode(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	_, err := database.CreateUserWithInvite(context.Background(), "baduser", "hash", 4, "nonexistent-code", "sess-bad", "test", "127.0.0.1")
 	if err == nil {
@@ -705,7 +706,7 @@ func TestCreateUserWithInvite_InvalidCode(t *testing.T) {
 
 func TestCreateUserWithInvite_RevokedInvite(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	creatorID, _ := database.CreateUser(context.Background(), "inv-revoke-creator", "hash", 2)
 
 	code, _ := database.CreateInvite(context.Background(), creatorID, 0, nil)
@@ -719,7 +720,7 @@ func TestCreateUserWithInvite_RevokedInvite(t *testing.T) {
 
 func TestCreateUserWithInvite_ExpiredInvite(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	creatorID, _ := database.CreateUser(context.Background(), "inv-expire-creator", "hash", 2)
 
 	// Create an invite that expires in the past.
@@ -736,7 +737,7 @@ func TestCreateUserWithInvite_ExpiredInvite(t *testing.T) {
 
 func TestListInvites_DB_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	invites, err := listAllInvites(t, database)
 	mustDo(t, "ListInvites", err)
@@ -747,7 +748,7 @@ func TestListInvites_DB_Empty(t *testing.T) {
 
 func TestListInvites_DB_ReturnsAll(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	creatorID, _ := database.CreateUser(context.Background(), "list-inv-creator", "hash", 2)
 
 	_, _ = database.CreateInvite(context.Background(), creatorID, 5, nil)
@@ -762,7 +763,7 @@ func TestListInvites_DB_ReturnsAll(t *testing.T) {
 
 func TestUseInviteAtomic_NonExistent(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	err := database.UseInviteAtomic(context.Background(), "does-not-exist")
 	if err == nil {
@@ -774,7 +775,7 @@ func TestUseInviteAtomic_NonExistent(t *testing.T) {
 
 func TestSearchMessages_EmptyQuery(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	results, err := database.SearchMessages(context.Background(), "", nil, db.SearchPage{Limit: 10})
 	mustDo(t, "unexpected error", err)
@@ -785,7 +786,7 @@ func TestSearchMessages_EmptyQuery(t *testing.T) {
 
 func TestSearchMessages_ZeroLimit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	results, err := database.SearchMessages(context.Background(), "test", nil, db.SearchPage{Limit: 0})
 	mustDo(t, "unexpected error", err)
@@ -796,7 +797,7 @@ func TestSearchMessages_ZeroLimit(t *testing.T) {
 
 func TestSearchMessages_SpecialCharsStripped(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "srch-special")
 	chID := seedChannel(t, database, "srch-special-ch")
 

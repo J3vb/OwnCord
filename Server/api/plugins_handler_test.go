@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/plugin"
 )
 
@@ -28,7 +29,7 @@ import (
 // Store interface directly (D3 removed the store abstraction).
 func openPluginTestDB(t *testing.T) *db.DB {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	return database
 }
 
