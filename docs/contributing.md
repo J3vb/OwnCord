@@ -250,6 +250,31 @@ and the two edge cases it tested.
 4. Ask for a review if you want one.
 5. Squash merge, with a conventional commit subject.
 
+### Raising a baseline: the `raise-baseline` label
+
+Some checks pass against a number or a list kept in the repository: bundle and
+installer size budgets, coverage and mutation floors, duplication baselines,
+the e2e skip budgets and quarantine, the shrink-only allow lists and caps, and
+the lint and scanner ignore lists. The full list, with which way each one
+loosens, is `scripts/checks/baseline-inventory.mjs`.
+
+A PR into `dev` that loosens one of them (a budget or cap goes up, a floor goes
+down, a list gets a new entry) fails the **Baseline Raise Label** check until
+the PR carries the label `raise-baseline`. Tightening never needs it.
+
+- **Who may add it:** any contributor or agent working on the PR. The label
+  does not forbid the raise; it makes it visible. A bundle budget may still go
+  up in a 500 B step when a change needs it.
+- **What else to do:** say in the PR description why each raise is needed. The
+  check lists every raise in its summary, with the label or without.
+- **Adding or removing the label** re-runs only that check, not the rest of CI.
+- **Before you push:** `node .claude/skills/ci-check/scripts/verify.mjs`
+  prints the baselines your branch loosens, so you know the PR will need the
+  label. `node scripts/checks/check-baseline-raises.mjs` prints the same list
+  on its own.
+- **Fork PRs:** only someone with triage rights can label them, so a raise from
+  a fork waits for a maintainer to add the label.
+
 If a server owner or user would notice your change, add a line to
 `CHANGELOG.md` under `## Unreleased`. Follow that file's "How to write an
 entry": short, plain, one line per fix, no ids and no file paths.

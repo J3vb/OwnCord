@@ -90,6 +90,15 @@
 #       change. Until the owner re-applies this list, a red time zone pass
 #       shows on the PR but does not block its merge.
 #
+#       Baseline Raise Label added 2026-12-12. It comes from
+#       .github/workflows/baseline-label.yml, not ci.yml, so that adding or
+#       removing the raise-baseline label re-runs only that job. The workflow
+#       runs on every pull request into dev with no path filter and the job has
+#       no `if:`, so it always reports. It never runs on a push, so
+#       scripts/release/verify-gate-evidence.mjs leaves it out of the release
+#       gate (PULL_REQUEST_ONLY_CONTEXTS). Read the name off a PR's check runs
+#       after the workflow first reports, before running this script.
+#
 #       CodeQL is the default-setup aggregate check; the three Analyze jobs are
 #       its per-language runs. Both are pinned: the aggregate can complete
 #       before the Go and JavaScript runs finish, so the Analyze contexts make a
@@ -143,6 +152,7 @@ gh api -X PUT "repos/${REPO}/branches/dev/protection" --input - <<'JSON'
       "Rust Unit Tests",
       "Repository Hygiene",
       "Docs & Ledger Consistency",
+      "Baseline Raise Label",
       "Secret Scan",
       "Client E2E (Playwright)",
       "Client E2E (parity subset, blocking)",
