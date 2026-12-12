@@ -391,6 +391,48 @@ test("workflow command values are escaped", () => {
   assert.match(r.lines[0], /k%25%0A/);
 });
 
+// A table row's cells as GitHub splits them: a backslash escapes the next
+// character, an unescaped pipe ends a cell.
+const cells = (row) => {
+  const out = [""];
+  for (let i = 0; i < row.length; i++) {
+    if (row[i] === "\\") out[out.length - 1] += row[i] + (row[++i] ?? "");
+    else if (row[i] === "|") out.push("");
+    else out[out.length - 1] += row[i];
+  }
+  return out.slice(1, -1).map((c) => c.trim());
+};
+
+test("values from the change cannot break a table row or a workflow command", () => {
+  const hostile = {
+    loosened: [
+      { file: "a|b.json", what: "w", key: "back\\|pipe", old: "1", new: "2" },
+      { file: "c.json", what: "w", key: "k\n::error::x", old: "1", new: "2\r\n" },
+      { file: "d.json", what: "w", key: "k", old: "`x`", new: "<img src=y>&" },
+    ],
+    errors: [],
+  };
+  for (const labels of [[], [RAISE_LABEL]]) {
+    const r = report(hostile, { mode: "pr", labels });
+    const rows = r.summary.filter((l) => l.startsWith("| ") && !l.startsWith("| ---"));
+    assert.equal(rows.length, 1 + hostile.loosened.length, "one row per value plus the header");
+    for (const row of rows) assert.equal(cells(row).length, 5, row);
+    assert.deepEqual(cells(rows[1]), ["a\\|b.json", "w", "back\\\\\\|pipe", "1", "2"]);
+    assert.equal(cells(rows[2])[2], "k ::error::x");
+    assert.deepEqual(cells(rows[3]).slice(3), ["&#96;x&#96;", "&lt;img src=y&gt;&amp;"]);
+    const commands = r.lines.filter((l) => l.startsWith("::"));
+    assert.equal(commands.length, hostile.loosened.length, "one command per value");
+    for (const l of r.lines) assert.doesNotMatch(l, /[\r\n]/);
+    // the newline is encoded, so ::error::x stays inside the first command's message
+    assert.match(commands[1], /k%0A::error::x: 1 -> 2%0D%0A\./);
+  }
+  const local = report(hostile, { mode: "local" });
+  for (const l of local.lines) assert.doesNotMatch(l, /[\r\n]/);
+  const err = report({ loosened: [], errors: ["x\n::error::y"] }, { mode: "pr" });
+  assert.deepEqual(err.lines, ["::error title=Baseline check::x%0A::error::y"]);
+  assert.doesNotMatch(report({ loosened: [], errors: ["x\ny"] }, { mode: "local" }).lines[0], /\n/);
+});
+
 // ── the readers and the real tree ───────────────────────────────────────────
 
 test("every inventory file exists and reads", () => {

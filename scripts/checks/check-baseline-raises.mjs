@@ -142,12 +142,39 @@ export function findLoosened({ readBase, readHead, renames = new Map(), inventor
   return { loosened, errors };
 }
 
+// The values below come from files a pull request controls, so each output
+// form escapes them: a plain line, a workflow command, a Markdown table cell.
+
+/** A value on one plain line: CR and LF become spaces. */
+const oneLine = (v) => String(v).replace(/[\r\n]+/g, " ");
+
 /** One readable line per loosened value. */
-export const describe = (l) => `${l.file}: ${l.what}, ${l.key}: ${l.old} -> ${l.new}`;
+export const describe = (l) => oneLine(`${l.file}: ${l.what}, ${l.key}: ${l.old} -> ${l.new}`);
 
 // Workflow command values: % CR LF, and in properties also : and ,.
-const escData = (s) => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-const escProp = (s) => escData(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+const escData = (v) => String(v).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const escProp = (v) => escData(v).replace(/:/g, "%3A").replace(/,/g, "%2C");
+
+/** `::level k=v,…::message` with every property value and the message escaped. */
+const command = (level, props, message) =>
+  `::${level} ${Object.entries(props)
+    .map(([k, v]) => `${k}=${escProp(v)}`)
+    .join(",")}::${escData(message)}`;
+
+/**
+ * A Markdown table cell: backslash first, then pipe, line breaks to a space,
+ * and &, <, > and backtick as HTML entities so a value cannot leave its cell
+ * or start markup.
+ */
+const mdCell = (v) =>
+  String(v)
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/`/g, "&#96;");
 
 /**
  * What to print and the exit code. `mode` is "local" or "pr"; `labels` is the
@@ -159,7 +186,9 @@ export function report({ loosened, errors }, { mode, labels = [] }) {
   if (errors.length) {
     for (const e of errors)
       lines.push(
-        mode === "pr" ? `::error title=Baseline check::${escData(e)}` : `baseline check: ${e}`,
+        mode === "pr"
+          ? command("error", { title: "Baseline check" }, e)
+          : `baseline check: ${oneLine(e)}`,
       );
     return { lines, summary, code: 2 };
   }
@@ -180,7 +209,7 @@ export function report({ loosened, errors }, { mode, labels = [] }) {
   const title = labelled ? `Baseline loosened (label ${RAISE_LABEL})` : "Baseline loosened";
   for (const l of loosened) {
     const msg = `${l.what}, ${l.key}: ${l.old} -> ${l.new}.${labelled ? "" : ` Add the label ${RAISE_LABEL} if this is intended.`}`;
-    lines.push(`::${level} file=${escProp(l.file)},title=${escProp(title)}::${escData(msg)}`);
+    lines.push(command(level, { file: l.file, title }, msg));
   }
   lines.push(
     labelled
@@ -196,9 +225,7 @@ export function report({ loosened, errors }, { mode, labels = [] }) {
     "",
     "| File | Baseline | Value | Old | New |",
     "| --- | --- | --- | --- | --- |",
-    ...loosened.map(
-      (l) => `| ${l.file} | ${l.what} | ${l.key.replace(/\|/g, "\\|")} | ${l.old} | ${l.new} |`,
-    ),
+    ...loosened.map((l) => `| ${[l.file, l.what, l.key, l.old, l.new].map(mdCell).join(" | ")} |`),
     "",
   );
   return { lines, summary, code: labelled ? 0 : 1 };
