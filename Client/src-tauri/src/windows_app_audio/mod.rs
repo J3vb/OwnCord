@@ -28,7 +28,7 @@
 //!
 //! Unverified on real hardware (no Windows machine in the build environment):
 //! which label WebView2 gives a window, and process-loopback activation on
-//! every Windows build. See docs/plans/design/6.7-design.md.
+//! every Windows build.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod icon_png;

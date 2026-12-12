@@ -3,7 +3,7 @@
 // Capabilities are enforced by the Rust/Tauri ACL at compile time, so TS
 // cannot exercise them. What TS *can* do is lock the shape of the grant so a
 // widening (or a re-added inert scope) has to be deliberate. See
-// docs/plans/tauri-capability-narrowing.md for why only `http:allow-fetch`
+// docs/architecture/tauri-capability-narrowing.md for why only `http:allow-fetch`
 // carries a scope: tauri-plugin-http validates the URL once, in the `fetch`
 // command — `fetch_send`/`fetch_read_body` take an already-validated
 // ResourceId and never consult a scope.

@@ -1,5 +1,5 @@
 // Measures what the desktop HTTP tunnel's `Connection: close` costs one request
-// (CLI-04(b), docs/plans/http-tofu-proxy.md). It starts the e2e server binary
+// (CLI-04(b), docs/architecture/http-tofu-proxy.md). It starts the e2e server binary
 // with a self-signed certificate, uploads one PNG, and times a REST call
 // (GET /api/v1/server-info) and an image fetch (GET /api/v1/files/{id}) two ways
 // through a loopback delay gate: on a fresh TCP + TLS connection per request,

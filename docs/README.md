@@ -127,9 +127,6 @@ Target state, not shipped behaviour:
 - [plugins.md](architecture/plugins.md): the experimental WASM plugin boundary.
   Off by default, left out of release builds, and with no API promise.
 
-[client-architecture.md](client-architecture.md) only points to
-[architecture/client.md](architecture/client.md). It stays so old links work.
-
 ## Audits
 
 Audits are dated snapshots. They are **not** updated as the code changes.

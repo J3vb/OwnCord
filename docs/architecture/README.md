@@ -43,9 +43,11 @@ only together with the test that reads them.
 
 Short decision records, kept here until the ADR series exists (roadmap Phase 7).
 
-| Doc                                                    | Covers                                                                                        |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| [channel-scope-decision.md](channel-scope-decision.md) | Why live channel frames reach only the focused channel while replay covers every readable one |
+| Doc                                                            | Covers                                                                                                                                             |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [channel-scope-decision.md](channel-scope-decision.md)         | Why live channel frames reach only the focused channel while replay covers every readable one                                                      |
+| [http-tofu-proxy.md](http-tofu-proxy.md)                       | How the desktop client's REST traffic to a remote server is pinned (trust on first use) through the Rust proxy, with measured per-request TLS cost |
+| [tauri-capability-narrowing.md](tauri-capability-narrowing.md) | Why only `http:allow-fetch` is URL-scoped in the Tauri capabilities, and what stays open                                                           |
 
 ### Target behaviour (not shipped behaviour)
 
@@ -90,5 +92,4 @@ dated audit reports, which are snapshots by design.
   for example
   [2026-08-04-docs-and-ui-coverage.md](../audits/2026-08-04-docs-and-ui-coverage.md).
 - [trust-model.md](../trust-model.md) says who can read what, and why.
-- `docs/client-architecture.md` is a redirect page kept for old links.
-  [client.md](client.md) is the client architecture document.
+- [client.md](client.md) is the client architecture document.

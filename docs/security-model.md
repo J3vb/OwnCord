@@ -483,7 +483,7 @@ disagreement is a bug in this page.
 - [docs/architecture/voice-e2ee.md](architecture/voice-e2ee.md), [docs/architecture/system-overview.md](architecture/system-overview.md)
 - [Server/invariants/authz_chokepoint.go](../Server/invariants/authz_chokepoint.go), [Server/invariants/egress_sites.go](../Server/invariants/egress_sites.go), [Server/api/absence_contract_test.go](../Server/api/absence_contract_test.go), [Server/auth/totp_encrypt.go](../Server/auth/totp_encrypt.go), [Server/auth/totp.go](../Server/auth/totp.go)
 - [Server/db/logvalue.go](../Server/db/logvalue.go), [Server/config/logvalue.go](../Server/config/logvalue.go), [Server/db/audittest/audittest.go](../Server/db/audittest/audittest.go), [Server/db/models.go](../Server/db/models.go), [Server/service/recovery.go](../Server/service/recovery.go), [Server/storage/storage.go](../Server/storage/storage.go)
-- [Client/src-tauri/src/tofu.rs](../Client/src-tauri/src/tofu.rs), [Client/src-tauri/src/credentials.rs](../Client/src-tauri/src/credentials.rs), [Client/src-tauri/src/credentials/session_resume.rs](../Client/src-tauri/src/credentials/session_resume.rs), [Client/src-tauri/src/external_content.rs](../Client/src-tauri/src/external_content.rs), [Client/src/lib/net/identity.ts](../Client/src/lib/net/identity.ts), [Client/src/platform/desktop/nativeProxies.ts](../Client/src/platform/desktop/nativeProxies.ts)
+- [Client/src-tauri/src/tofu.rs](../Client/src-tauri/src/tofu.rs), [Client/src-tauri/src/credentials.rs](../Client/src-tauri/src/credentials.rs), [Client/src-tauri/src/credentials/session_resume.rs](../Client/src-tauri/src/credentials/session_resume.rs), [Client/src-tauri/src/external_content.rs](../Client/src-tauri/src/external_content.rs), [Client/src/features/connection/identity.ts](../Client/src/features/connection/identity.ts), [Client/src/platform/desktop/nativeProxies.ts](../Client/src/platform/desktop/nativeProxies.ts)
 - [CLAUDE.md](../CLAUDE.md), [Server/CLAUDE.md](../Server/CLAUDE.md), [Client/CLAUDE.md](../Client/CLAUDE.md)
 
 ## Accounts and sign-in in detail
@@ -833,7 +833,7 @@ The Tauri desktop client uses the following security measures.
     does not resolve on the host.
 - **Regression tests guard all of this:** `tests/unit/capabilities-scope.test.ts`
   and `tests/unit/tauri-conf-csp.test.ts`. The original reasoning is in
-  [docs/plans/tauri-capability-narrowing.md](plans/tauri-capability-narrowing.md).
+  [docs/architecture/tauri-capability-narrowing.md](architecture/tauri-capability-narrowing.md).
 
 ### TLS and Certificate Pinning (TOFU)
 
