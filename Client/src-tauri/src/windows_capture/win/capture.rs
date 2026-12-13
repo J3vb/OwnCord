@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::core::{IInspectable, Interface as _};
 use windows::Foundation::{TimeSpan, TypedEventHandler};
@@ -41,6 +41,8 @@ const STAGING: usize = 3;
 const IDLE_WAIT: Duration = Duration::from_millis(100);
 /// How often a pending copy is looked at again.
 const READBACK_POLL: Duration = Duration::from_millis(2);
+/// A capture whose every frame fails for this long ends as failed.
+const FAILING_LIMIT: Duration = Duration::from_secs(2);
 
 /// Wakes the capture thread: a frame arrived, or the source closed.
 #[derive(Default)]
@@ -189,17 +191,15 @@ impl Capture {
         self.pending.clear();
         self.scaler = None;
         self.staging.clear();
-        self.scaler = Some(Scaler::new(
-            &self.gpu,
-            in_size,
-            out_size,
-            NV12,
-            self.params.fps,
-        )?);
+        // Built whole before it is kept: a half-built pipeline would match the
+        // sizes next frame and drop every frame after.
+        let scaler = Scaler::new(&self.gpu, in_size, out_size, NV12, self.params.fps)?;
+        let mut staging = Vec::with_capacity(STAGING);
         for _ in 0..STAGING {
-            self.staging
-                .push(self.gpu.texture(out_size.0, out_size.1, NV12, true)?);
+            staging.push(self.gpu.texture(out_size.0, out_size.1, NV12, true)?);
         }
+        self.scaler = Some(scaler);
+        self.staging = staging;
         Ok(())
     }
 
@@ -307,6 +307,9 @@ impl Capture {
         first: &Sender<Result<(u32, u32), String>>,
     ) -> Outcome {
         let mut announced = false;
+        // Since when every frame has failed: a capture that keeps failing ends
+        // with a message rather than sending nothing for ever.
+        let mut failing_since: Option<Instant> = None;
         loop {
             if link.stopped() {
                 return Outcome::Stopped;
@@ -330,14 +333,27 @@ impl Capture {
                 let result = self.on_frame(&frame);
                 let _ = frame.Close();
                 match result {
-                    Ok(Some(size)) if !announced => {
-                        announced = true;
-                        let _ = first.send(Ok(size));
+                    Ok(Some(size)) => {
+                        failing_since = None;
+                        if !announced {
+                            announced = true;
+                            let _ = first.send(Ok(size));
+                        }
                     }
-                    Ok(_) => {}
+                    Ok(None) => {}
                     Err(e) if e.starts_with("unsupported") => return Outcome::Failed(e),
-                    Err(e) => log::debug!("[host_capture] frame skipped: {e}"),
+                    Err(e) => {
+                        log::debug!("[host_capture] frame skipped: {e}");
+                        let since = *failing_since.get_or_insert_with(Instant::now);
+                        if since.elapsed() >= FAILING_LIMIT {
+                            return Outcome::Failed(format!("every frame failed: {e}"));
+                        }
+                    }
                 }
+            }
+            // SAFETY: a plain query on our own device.
+            if let Err(e) = unsafe { self.gpu.device.GetDeviceRemovedReason() } {
+                return Outcome::Failed(format!("device lost: {e}"));
             }
             if let Err(e) = self.flush(link, buffers) {
                 return Outcome::Failed(e);

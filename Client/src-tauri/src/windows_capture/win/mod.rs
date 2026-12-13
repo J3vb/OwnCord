@@ -238,7 +238,8 @@ pub(super) fn item_for(source: SourceId) -> Result<GraphicsCaptureItem, String> 
                     owner == pid
                 }
             };
-            if !alive {
+            // OwnCord's own windows are never shared (the picker lists none).
+            if !alive || crate::windows_app_audio::own_tree().contains(&owner) {
                 return Err("not_found".into());
             }
             // SAFETY: a live top-level window handle.
@@ -373,6 +374,14 @@ unsafe fn make_buffers(
         BUFFERS.with(|b| b.borrow_mut().insert(session, made));
         Ok(slots)
     }
+}
+
+/// At exit: drop the sessions' buffers without closing them. The process is
+/// ending and WebView2 may already be torn down, so no COM call is made on
+/// them, here or in the thread-local's destructor.
+pub fn forget_buffers() {
+    let all = BUFFERS.with(|b| std::mem::take(&mut *b.borrow_mut()));
+    std::mem::forget(all);
 }
 
 /// Close session `session`'s buffers on the UI thread. The capture thread

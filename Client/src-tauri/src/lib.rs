@@ -587,10 +587,10 @@ pub fn run() {
         .build(tauri::generate_context!())
     {
         Ok(app) => {
-            app.run(|_app, event| {
+            app.run(|app_handle, event| {
                 #[cfg(mobile)]
                 if let tauri::RunEvent::Resumed = event {
-                    invite_vouch::observe_on_resume(_app);
+                    invite_vouch::observe_on_resume(app_handle);
                 }
                 if let tauri::RunEvent::ExitRequested { code, .. } = &event {
                     match *code {
@@ -612,6 +612,10 @@ pub fn run() {
                     ptt::ptt_stop_internal();
                     // Same for the global voice-shortcut poller.
                     shortcuts::voice_shortcuts_stop_internal();
+                    // And the screen captures, which write into WebView2 memory.
+                    windows_capture::shutdown(&tauri::Manager::state::<
+                        windows_capture::HostCaptureState,
+                    >(app_handle));
                     // And the Wayland portal thread: closes its session and
                     // joins.
                     #[cfg(target_os = "linux")]

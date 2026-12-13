@@ -134,6 +134,15 @@ const BANNED_PROCESS_APIS: &[&str] = &[
     "PROCESS_VM_WRITE",
     "PROCESS_VM_OPERATION",
     "PROCESS_CREATE_THREAD",
+    "PROCESS_DUP_HANDLE",
+    "PROCESS_QUERY_INFORMATION",
+    "PROCESS_SET_INFORMATION",
+    "PROCESS_SUSPEND_RESUME",
+    "PROCESS_TERMINATE",
+    "NtOpenProcess",
+    "OpenThread",
+    "SuspendThread",
+    "TerminateProcess",
 ];
 
 /// No source file names a call that reaches into another process, and every

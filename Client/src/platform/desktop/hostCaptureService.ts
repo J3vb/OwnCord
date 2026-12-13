@@ -41,8 +41,15 @@ function bridge(): WebviewBridge | null {
     : null;
 }
 
-/** Buffers that arrived, by session then slot. */
+/** How long buffers nobody claimed are kept: well past the longest start
+ *  (the host waits up to 3 s for a first frame). */
+const STRAY_MS = 10_000;
+
+/** Buffers that arrived, by session then slot, and when the first came. */
 const arrived = new Map<number, ArrayBuffer[]>();
+const arrivedAt = new Map<number, number>();
+/** Sessions whose start gave up waiting: their late buffers go straight back. */
+const abandoned = new Set<number>();
 /** A start waiting for its session's buffers. */
 const waiting = new Map<number, () => void>();
 let listening = false;
@@ -69,6 +76,11 @@ function release(buffers: readonly ArrayBuffer[]): void {
 function onBuffer(e: SharedBufferEvent): void {
   const tag = tagOf(e.additionalData);
   if (tag === null || tag.slot < 0 || tag.slot >= SLOTS) return;
+  if (abandoned.has(tag.session)) {
+    release([e.getBuffer()]);
+    return;
+  }
+  if (!arrivedAt.has(tag.session)) arrivedAt.set(tag.session, Date.now());
   const slots = arrived.get(tag.session) ?? [];
   slots[tag.slot] = e.getBuffer();
   arrived.set(tag.session, slots);
@@ -91,6 +103,7 @@ function claim(session: number): Promise<ArrayBuffer[] | null> {
     const slots = arrived.get(session);
     if (slots === undefined || slots.filter(Boolean).length !== SLOTS) return null;
     arrived.delete(session);
+    arrivedAt.delete(session);
     return slots;
   };
   const ready = take();
@@ -98,6 +111,8 @@ function claim(session: number): Promise<ArrayBuffer[] | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       waiting.delete(session);
+      abandoned.add(session);
+      dropSession(session);
       resolve(null);
     }, BUFFER_WAIT_MS);
     waiting.set(session, () => {
@@ -108,14 +123,19 @@ function claim(session: number): Promise<ArrayBuffer[] | null> {
   });
 }
 
-/** Give back buffers of earlier sessions nobody will claim (a start that
- *  failed after the host posted them). */
-function dropUnclaimed(before: number): void {
-  for (const [session, slots] of arrived) {
-    if (session < before && !waiting.has(session)) {
-      arrived.delete(session);
-      release(slots.filter(Boolean));
-    }
+function dropSession(session: number): void {
+  const slots = arrived.get(session);
+  arrived.delete(session);
+  arrivedAt.delete(session);
+  if (slots !== undefined) release(slots.filter(Boolean));
+}
+
+/** Give back buffers nobody claimed for a long time: a start the host failed
+ *  after posting them, so the page never learnt its session. */
+function dropStrays(): void {
+  const now = Date.now();
+  for (const [session, at] of arrivedAt) {
+    if (now - at >= STRAY_MS && !waiting.has(session)) dropSession(session);
   }
 }
 
@@ -132,13 +152,13 @@ interface Started {
 
 async function start(request: HostCaptureRequest): Promise<HostCaptureStart> {
   if (!listen()) return { ok: false, code: "unavailable" };
+  dropStrays();
   const res = await tryInvoke<Started>("start_host_capture", { ...request });
   if (!res.ok) {
     log.warn("start_host_capture failed", res.error.message);
     return { ok: false, code: codeOf(res.error.reason) };
   }
   const { session, url, width, height } = res.value;
-  dropUnclaimed(session);
   const buffers = await claim(session);
   if (buffers === null) {
     log.warn("Shared buffers did not arrive", { session });

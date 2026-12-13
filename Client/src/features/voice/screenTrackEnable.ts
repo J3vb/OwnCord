@@ -62,27 +62,22 @@ import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
 const log = createLogger("screenShare");
 
-/** The web picker's answer. Null when the enable stops here: a stop came
- *  first, or the dialog closed before Go Live (nothing was captured or
- *  announced). */
+/** The dialog's answer as the share's settings. Null when the enable stops
+ *  here: a stop came first, or the dialog closed before Go Live (nothing was
+ *  captured or announced). */
 function acceptSharePick(
   state: ScreenTrackState,
   generation: number,
-  pick: Awaited<ReturnType<typeof pickWebShareQuality>>,
+  pick: ShareSettings | null,
 ): ShareSettings | null {
   if ((state.generation ?? 0) !== generation) return null;
-  if (pick === null) {
-    setLocalScreenshare(false);
-    return null;
-  }
-  return { quality: pick.quality, fps: pick.fps, appAudioOn: pick.appAudio };
+  if (pick === null) setLocalScreenshare(false);
+  return pick;
 }
 
 /** Windows: OwnCord's own list of screens and windows, one step. Undefined
  *  when it is off or cannot list anything here, so the web path picks. */
 async function pickHostShareSettings(
-  state: ScreenTrackState,
-  generation: number,
   defaults: ShareSettings,
   cancelled: () => boolean,
 ): Promise<ShareSettings | null | undefined> {
@@ -90,11 +85,7 @@ async function pickHostShareSettings(
   if (!(await m.hostShareWanted())) return undefined;
   const pick = await m.pickHostShare(defaults.quality, defaults.fps, cancelled);
   if (pick === "unavailable") return undefined;
-  if ((state.generation ?? 0) !== generation) return null;
-  if (pick === null) {
-    setLocalScreenshare(false);
-    return null;
-  }
+  if (pick === null) return null;
   return {
     quality: pick.quality,
     fps: pick.fps,
@@ -113,16 +104,18 @@ async function pickShareSettings(
 ): Promise<ShareSettings | null> {
   const cancelled = screenPickGuard();
   if (isWindowsDesktop()) {
-    const host = await pickHostShareSettings(state, generation, defaults, cancelled).catch(
-      (err: unknown) => {
-        log.warn("OwnCord's share list unavailable", err);
-        return undefined;
-      },
-    );
-    if (host !== undefined) return host;
+    const host = await pickHostShareSettings(defaults, cancelled).catch((err: unknown) => {
+      log.warn("OwnCord's share list unavailable", err);
+      return undefined;
+    });
+    if (host !== undefined) return acceptSharePick(state, generation, host);
   }
   const pick = await pickWebShareQuality(showPicker, defaults.quality, defaults.fps, cancelled);
-  return acceptSharePick(state, generation, pick);
+  return acceptSharePick(
+    state,
+    generation,
+    pick === null ? null : { quality: pick.quality, fps: pick.fps, appAudioOn: pick.appAudio },
+  );
 }
 
 /** A disableScreenshare ran to completion while a publish was in flight —
@@ -285,6 +278,7 @@ interface CapturedShare {
 async function createWebOrHostTracks(
   settings: ShareSettings,
   captureOptions: ReturnType<typeof getScreenShareCaptureOptions>,
+  stale: () => boolean,
 ): Promise<LocalTrack[]> {
   const host = settings.host;
   if (host === undefined) return createLocalScreenTracks(captureOptions);
@@ -292,6 +286,8 @@ async function createWebOrHostTracks(
   try {
     return await m.createHostShareTracks(m.hostRequest(host.source, host.surface, captureOptions));
   } catch (err) {
+    // A stop meanwhile: no notice and no Windows picker for a share that ended.
+    if (stale()) throw new DOMException(PICKER_DISMISSED, "NotAllowedError");
     log.warn("OwnCord's capture did not start; Windows' picker asks instead", err);
     showToast(voiceText("share.hostCaptureFallback"), "info");
     return createLocalScreenTracks(captureOptions);
@@ -316,7 +312,11 @@ async function captureShare(
   const screenTracks = isLinuxDesktop()
     ? // The native tracks stand in for LocalTrack, as the camera's do (createCameraTrack).
       ((await room.localParticipant.createScreenTracks()) as LocalTrack[])
-    : await createWebOrHostTracks(settings, captureOptions);
+    : await createWebOrHostTracks(
+        settings,
+        captureOptions,
+        () => (state.generation ?? 0) !== generation,
+      );
   if ((state.generation ?? 0) !== generation) {
     // A disableScreenshare ran to completion while the OS picker was still
     // up — it already reset localScreenshare and sent voice_screenshare

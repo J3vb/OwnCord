@@ -204,7 +204,9 @@ function rateOf(value: ConstrainDouble | undefined): number | undefined {
   return value?.max ?? value?.ideal ?? value?.exact;
 }
 
-/** The request `constraints` ask for, from `current`. */
+/** The request `constraints` ask for, from `current`. As in a browser, a
+ *  size left out has no cap (the source's own size); a frame rate left out
+ *  keeps the running one. */
 function requestFor(
   current: HostShareRequest,
   constraints: MediaTrackConstraints | undefined,
@@ -214,8 +216,8 @@ function requestFor(
   const fps = rateOf(constraints?.frameRate);
   return {
     ...current,
-    maxWidth: width === undefined ? current.maxWidth : Math.round(width),
-    maxHeight: height === undefined ? current.maxHeight : Math.round(height),
+    maxWidth: width === undefined ? 0 : Math.round(width),
+    maxHeight: height === undefined ? 0 : Math.round(height),
     fps: fps === undefined ? current.fps : Math.max(1, Math.round(fps)),
   };
 }
@@ -287,6 +289,7 @@ export async function openHostCaptureTrack(request: HostShareRequest): Promise<M
     old?.close();
   };
 
+  let restarts: Promise<void> = Promise.resolve();
   Object.defineProperties(generator, {
     label: { value: request.source },
     getSettings: {
@@ -306,10 +309,17 @@ export async function openHostCaptureTrack(request: HostShareRequest): Promise<M
       }),
     },
     applyConstraints: {
-      value: async (constraints?: MediaTrackConstraints): Promise<void> => {
-        if (ended) return;
-        const next = requestFor(current, constraints);
-        if (!sameRequest(next, current)) await restart(next);
+      // One restart at a time, each from the one before: overlapping ones
+      // would leave whichever finished last running, and would hold more
+      // captures at once than the host allows.
+      value: (constraints?: MediaTrackConstraints): Promise<void> => {
+        const run = restarts.then(async () => {
+          if (ended) return;
+          const next = requestFor(current, constraints);
+          if (!sameRequest(next, current)) await restart(next);
+        });
+        restarts = run.catch(() => undefined);
+        return run;
       },
     },
     stop: { value: () => finish(false) },

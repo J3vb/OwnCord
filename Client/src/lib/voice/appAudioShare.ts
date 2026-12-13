@@ -88,11 +88,15 @@ export async function startAppShareAudio(
   const stopIfLatest = (): void => {
     if (issued === mine) void desktop.appAudio.stop();
   };
-  const started = await desktop.appAudio.start(video.label, soundSurface(video) ?? "window");
+  const surface = soundSurface(video) ?? "window";
+  const failed = voiceText(
+    surface === "monitor" ? "share.screenAudioFailed" : "share.appAudioFailed",
+  );
+  const started = await desktop.appAudio.start(video.label, surface);
   if (!started.ok) {
     if (!isStale() && !SILENT.has(started.code)) {
       log.warn("App audio did not start", { code: started.code });
-      showToast(voiceText("share.appAudioFailed"), "warning");
+      showToast(failed, "warning");
     }
     return null;
   }
@@ -106,7 +110,7 @@ export async function startAppShareAudio(
   } catch (err) {
     log.warn("App audio socket could not be opened", err);
     stopIfLatest();
-    if (!isStale()) showToast(voiceText("share.appAudioFailed"), "warning");
+    if (!isStale()) showToast(failed, "warning");
     return null;
   }
   if (isStale()) {

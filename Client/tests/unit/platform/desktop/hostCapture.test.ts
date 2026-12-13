@@ -2,12 +2,10 @@
 // matched to that start by session, a refusal becomes a typed answer, and
 // buffers nobody will claim are given back.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectConsole } from "../../../helpers/console";
 
 const host = vi.hoisted(() => ({ tryInvoke: vi.fn() }));
 vi.mock("../../../../src/platform/desktop/nativeInvoke", () => ({ tryInvoke: host.tryInvoke }));
-vi.mock("@lib/logger", () => ({
-  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-}));
 
 type Listener = (e: { additionalData?: unknown; getBuffer(): ArrayBuffer }) => void;
 
@@ -24,6 +22,8 @@ const ok = (value: unknown) => Promise.resolve({ ok: true, value });
 const refused = (reason: unknown) =>
   Promise.resolve({ ok: false, error: { reason, message: String(reason) } });
 
+// One module for the file: its listener is installed once, as in the app, and
+// each test uses its own session numbers.
 async function service() {
   return (await import("../../../../src/platform/desktop/hostCaptureService")).hostCapture;
 }
@@ -31,8 +31,6 @@ async function service() {
 const request = { source: "screen:5", fps: 30, maxWidth: 1280, maxHeight: 720 };
 
 beforeEach(() => {
-  vi.resetModules();
-  listener = null;
   releaseBuffer.mockReset();
   host.tryInvoke.mockReset();
   vi.stubGlobal("chrome", {
@@ -73,6 +71,7 @@ describe("hostCapture", () => {
     expect(host.tryInvoke).toHaveBeenCalledWith("list_capture_sources", { thumbnails: true });
     host.tryInvoke.mockReturnValueOnce(refused("unavailable"));
     expect(await capture.sources(false)).toBeNull();
+    expectConsole("warn", /list_capture_sources failed/);
   });
 
   it("hands a start the buffers its session was posted, by slot", async () => {
@@ -122,6 +121,7 @@ describe("hostCapture", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(await pending).toEqual({ ok: false, code: "failed" });
     expect(host.tryInvoke).toHaveBeenLastCalledWith("stop_host_capture", { session: 8 });
+    expectConsole("warn", /Shared buffers did not arrive/);
   });
 
   it("passes the host's refusal on as a code", async () => {
@@ -130,25 +130,44 @@ describe("hostCapture", () => {
     expect(await capture.start(request)).toEqual({ ok: false, code: "not_found" });
     host.tryInvoke.mockReturnValueOnce(refused("frame socket bind: denied"));
     expect(await capture.start(request)).toEqual({ ok: false, code: "failed" });
+    expectConsole("warn", /start_host_capture failed not_found/);
+    expectConsole("warn", /start_host_capture failed frame socket/);
   });
 
-  it("gives back an earlier session's unclaimed buffers, and a stopped capture's", async () => {
+  it("gives back buffers nobody claimed for 10 s, and a stopped capture's", async () => {
+    vi.useFakeTimers();
     const capture = await service();
-    host.tryInvoke.mockReturnValueOnce(refused("failed"));
-    await capture.start(request);
-    const orphan = post(2, 0);
+    const stray = post(20, 0);
+    vi.setSystemTime(Date.now() + 10_000);
     host.tryInvoke.mockImplementationOnce(() => {
-      [0, 1, 2].forEach((slot) => post(3, slot));
-      return ok({ session: 3, url: "ws://x", width: 2, height: 2 });
+      [0, 1, 2].forEach((slot) => post(21, slot));
+      return ok({ session: 21, url: "ws://x", width: 2, height: 2 });
     });
     const started = await capture.start(request);
-    expect(releaseBuffer).toHaveBeenCalledWith(orphan);
-    expect(releaseBuffer).toHaveBeenCalledOnce();
+    expect(releaseBuffer).toHaveBeenCalledExactlyOnceWith(stray);
 
     if (!started.ok) throw new Error("start failed");
     host.tryInvoke.mockReturnValueOnce(ok(undefined));
     await capture.stop(started.capture);
-    expect(host.tryInvoke).toHaveBeenLastCalledWith("stop_host_capture", { session: 3 });
+    expect(host.tryInvoke).toHaveBeenLastCalledWith("stop_host_capture", { session: 21 });
     expect(releaseBuffer).toHaveBeenCalledTimes(4);
+  });
+
+  it("gives back late buffers of a start that gave up at once", async () => {
+    vi.useFakeTimers();
+    const capture = await service();
+    host.tryInvoke
+      .mockImplementationOnce(() => {
+        post(30, 0);
+        return ok({ session: 30, url: "ws://x", width: 2, height: 2 });
+      })
+      .mockImplementationOnce(() => ok(undefined));
+    const pending = capture.start(request);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await pending).toEqual({ ok: false, code: "failed" });
+    expectConsole("warn", /Shared buffers did not arrive/);
+    expect(releaseBuffer).toHaveBeenCalledOnce();
+    const late = post(30, 1);
+    expect(releaseBuffer).toHaveBeenLastCalledWith(late);
   });
 });

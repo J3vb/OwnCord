@@ -48,7 +48,7 @@ use tokio_tungstenite::tungstenite::Message;
 use frames::{FrameSignal, Ring, SourceId, MSG_ENDED, MSG_FAILED, MSG_FRAME, MSG_LEN};
 use sources::CaptureSource;
 
-use crate::windows_app_audio::{handshake, random_token};
+use crate::windows_app_audio::{accept_client, random_token};
 
 /// The frame socket's route: `ws://127.0.0.1:<port>/<token>/screen-capture`.
 const ROUTE: &str = "screen-capture";
@@ -162,6 +162,8 @@ enum PumpEnd {
     PageGone,
     /// The host asked the capture to stop.
     Stopped,
+    /// The source went away or the capture failed, and the page was told.
+    SourceEnded,
 }
 
 async fn pump(ws: crate::windows_app_audio::Ws, link: &Link) -> PumpEnd {
@@ -188,7 +190,7 @@ async fn pump(ws: crate::windows_app_audio::Ws, link: &Link) -> PumpEnd {
             }
             if last {
                 let _ = tx.close().await;
-                return PumpEnd::Stopped;
+                return PumpEnd::SourceEnded;
             }
         }
         if link.stopped() {
@@ -201,30 +203,14 @@ async fn pump(ws: crate::windows_app_audio::Ws, link: &Link) -> PumpEnd {
 /// Serve the capture's one client; when the page goes away or never comes,
 /// the capture is torn down (its buffers released on the UI thread).
 async fn serve(listener: TcpListener, token: String, link: Arc<Link>, app: AppHandle) {
-    let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
-    let ws = loop {
-        match tokio::time::timeout_at(deadline, listener.accept()).await {
-            Ok(Ok((stream, _))) => {
-                if let Some(ws) = handshake(stream, &token, ROUTE).await {
-                    break Some(ws);
-                }
-            }
-            Ok(Err(e)) => {
-                log::warn!("[host_capture] socket accept: {e}");
-                break None;
-            }
-            Err(_) => {
-                log::info!("[host_capture] page never connected, stopping");
-                break None;
-            }
-        }
-    };
+    let ws = accept_client(&listener, &token, ROUTE, CONNECT_TIMEOUT).await;
     drop(listener);
     let end = match ws {
         Some(ws) => pump(ws, &link).await,
         None => PumpEnd::PageGone,
     };
-    if matches!(end, PumpEnd::PageGone) && !link.stopped() {
+    // Torn down here too, so a capture that ended never waits on the page.
+    if matches!(end, PumpEnd::PageGone | PumpEnd::SourceEnded) && !link.stopped() {
         link.request_stop();
         let session = link.session;
         // A separate task: tearing down aborts this one.
@@ -370,7 +356,7 @@ pub async fn start_host_capture(
         stop_session(&state, old).await;
     }
     let session = state.next.fetch_add(1, Ordering::Relaxed);
-    let capacity = frames::slot_capacity(id, src, max_width, max_height);
+    let capacity = frames::slot_capacity(max_width, max_height);
     let buffers = platform::post_buffers(&window, session, capacity).await?;
     let link = Link::new(session);
     let started = start_server_and_thread(&app, &link, params, buffers).await;
@@ -448,17 +434,20 @@ async fn start_server_and_thread(
         .map_err(|_| "internal".to_string())??
     };
     let first =
-        tauri::async_runtime::spawn_blocking(move || first_rx.recv_timeout(FIRST_FRAME_WAIT))
-            .await
-            .map_err(|_| "internal".to_string())?;
+        tauri::async_runtime::spawn_blocking(move || first_rx.recv_timeout(FIRST_FRAME_WAIT)).await;
     let first = match first {
-        Ok(Ok(size)) => Some(size),
-        Ok(Err(e)) => {
+        Ok(Ok(Ok(size))) => Some(size),
+        Ok(Err(_)) => None,
+        // The capture failed, or the wait itself could not run: the thread is
+        // joined before the caller closes the buffers it writes into.
+        failed => {
             link.request_stop();
             let _ = tauri::async_runtime::spawn_blocking(move || thread.join()).await;
-            return Err(e);
+            return Err(match failed {
+                Ok(Ok(Err(e))) => e,
+                _ => "internal".to_string(),
+            });
         }
-        Err(_) => None,
     };
     let server = tokio::spawn(serve(listener, token, link.clone(), app.clone()));
     Ok((url, server, thread, first))
@@ -472,6 +461,24 @@ pub async fn stop_host_capture(
 ) -> Result<(), String> {
     stop_session(&state, session).await;
     Ok(())
+}
+
+/// The app is quitting: stop every capture thread before the process tears
+/// down, and leave the buffers to the exit (WebView2 may already be gone).
+/// Runs on the UI thread.
+pub fn shutdown(state: &HostCaptureState) {
+    let sessions: Vec<Session> = crate::sync::lock(&state.sessions)
+        .drain()
+        .map(|(_, s)| s)
+        .collect();
+    for mut session in sessions {
+        session.link.request_stop();
+        if let Some(thread) = session.thread.take() {
+            let _ = thread.join();
+        }
+        session.server.abort();
+    }
+    platform::forget_buffers();
 }
 
 /// Tell the page a capture ended on its own.
@@ -515,6 +522,8 @@ mod platform {
     }
 
     pub fn close_buffers(_window: &WebviewWindow, _session: u32) {}
+
+    pub fn forget_buffers() {}
 
     pub fn spawn_capture(
         _params: CaptureParams,

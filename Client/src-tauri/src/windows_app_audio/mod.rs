@@ -414,11 +414,7 @@ pub(crate) type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
 // The handshake callback's error type is tungstenite's `ErrorResponse`, a
 // full HTTP response; its size is not ours to choose.
 #[allow(clippy::result_large_err)]
-pub(crate) async fn handshake(
-    stream: tokio::net::TcpStream,
-    token: &str,
-    route: &str,
-) -> Option<Ws> {
+async fn handshake(stream: tokio::net::TcpStream, token: &str, route: &str) -> Option<Ws> {
     let authorize = |req: &Request, resp: Response| {
         if route_ok(req.uri().path(), token, route) {
             Ok(resp)
@@ -443,28 +439,40 @@ pub(crate) async fn handshake(
     }
 }
 
-/// Accept the one authorised client, then pump frames to it until it goes
-/// away. Either way the capture is told to stop.
-async fn serve(listener: TcpListener, token: String, shared: Arc<Shared>) {
-    let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
-    let ws = loop {
+/// Accept the one authorised client on `route` before `timeout` runs out.
+/// None when accepting failed or nobody came in time (logged under `route`).
+pub(crate) async fn accept_client(
+    listener: &TcpListener,
+    token: &str,
+    route: &str,
+    timeout: std::time::Duration,
+) -> Option<Ws> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
         match tokio::time::timeout_at(deadline, listener.accept()).await {
             Ok(Ok((stream, _))) => {
-                if let Some(ws) = handshake(stream, &token, "app-audio").await {
-                    break ws;
+                if let Some(ws) = handshake(stream, token, route).await {
+                    return Some(ws);
                 }
             }
             Ok(Err(e)) => {
-                log::warn!("[app_audio] socket accept: {e}");
-                shared.request_stop();
-                return;
+                log::warn!("[{route}] socket accept: {e}");
+                return None;
             }
             Err(_) => {
-                log::info!("[app_audio] no client connected, stopping");
-                shared.request_stop();
-                return;
+                log::info!("[{route}] no client connected, stopping");
+                return None;
             }
         }
+    }
+}
+
+/// Accept the one authorised client, then pump frames to it until it goes
+/// away. Either way the capture is told to stop.
+async fn serve(listener: TcpListener, token: String, shared: Arc<Shared>) {
+    let Some(ws) = accept_client(&listener, &token, "app-audio", CONNECT_TIMEOUT).await else {
+        shared.request_stop();
+        return;
     };
     // One client only. Frames from before it connected are stale.
     drop(listener);

@@ -336,6 +336,7 @@ export const voiceText = defineCatalog("voice", {
   "share.changeFailed": "Couldn't change what you're sharing",
   "share.qualityFailed": "Couldn't change the stream quality",
   "share.appAudioFailed": "Couldn't share this app's sound. The picture is still shared.",
+  "share.screenAudioFailed": "Couldn't share your computer's sound. The picture is still shared.",
   "share.hostCaptureFallback":
     "OwnCord couldn't capture that directly, so Windows will ask what to share.",
   "music.share": "Share music",

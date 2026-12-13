@@ -7,6 +7,11 @@ the page no way to name a source for `getDisplayMedia`, so the capture lives in
 the Rust host (`Client/src-tauri/src/windows_capture/`) and the page builds the
 share track from its frames.
 
+It needs Windows 10 version 2004 or later, where the app can also capture the
+sound; older Windows keeps Windows' own picker. On Windows 10 the capture
+border shows around what is captured, also while the dialog's pictures
+refresh; Windows 11 lets the app hide it.
+
 The old path stays: **Settings › Voice & video › Use the Windows share picker**
 turns it back on, and a share whose capture cannot start falls back to it with
 a notice.
@@ -63,6 +68,8 @@ sound except OwnCord's own, both through the app audio capture
   parent. `config_gates.rs` fails the build when a banned process API appears.
 - Capture only while a share runs or the dialog is open. Pictures refresh every
   two seconds while the dialog is open and stop when it closes.
-- A failed capture ends the share with a message; it is not retried in a loop.
+- A failed capture (the graphics card reset, or every frame failing for two
+  seconds) ends the share; it is not retried in a loop. The host tears it
+  down itself once it told the page, and on app exit.
 - At most three captures run at once (a share, and the new one of a Change
   source or a Quality change being swapped in).

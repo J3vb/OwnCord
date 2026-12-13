@@ -35,10 +35,16 @@ export interface HostSharePick {
   readonly audio: boolean;
 }
 
-/** Whether a share on this machine goes through OwnCord's own list. */
+/** Whether a share on this machine goes through OwnCord's own list. It
+ *  needs the host's sound capture too (Windows 10 2004 or later): without it
+ *  a screen would go out silent, where Windows' picker shares its sound. */
 export async function hostShareWanted(): Promise<boolean> {
   if (!isWindowsDesktop() || getUseWindowsSharePicker() || !canBuildHostTrack()) return false;
-  return desktop.hostCapture.available();
+  const [capture, sound] = await Promise.all([
+    desktop.hostCapture.available(),
+    desktop.appAudio.available(),
+  ]);
+  return capture && sound;
 }
 
 function surfaceOf(id: string, listed: readonly HostCaptureSource[]): "monitor" | "window" {
@@ -60,16 +66,14 @@ export async function pickHostShare(
 ): Promise<HostSharePick | null | "unavailable"> {
   const showPicker = getScreenSourcePicker();
   if (showPicker === null) return "unavailable";
-  const [listed, audioAvailable] = await Promise.all([
-    desktop.hostCapture.sources(true),
-    desktop.appAudio.available(),
-  ]);
+  const listed = await desktop.hostCapture.sources(true);
   if (listed === null || listed.length === 0) return "unavailable";
   if (cancelled()) return null;
   const pick = await showPicker({
     sources: listed,
     portal: false,
-    audioAvailable,
+    // hostShareWanted made sure the host can capture the sound.
+    audioAvailable: true,
     cancelled,
     refresh: relist,
     defaultQuality: quality,

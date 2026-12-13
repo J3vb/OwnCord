@@ -94,27 +94,15 @@ pub fn nv12_bytes(width: u32, height: u32) -> usize {
 }
 
 /// The shared buffer size a capture needs: room for the biggest frame it can
-/// send. A monitor never changes size, so it gets exactly its fitted size; a
-/// window can be resized up to the box, so it gets the whole box.
-pub fn slot_capacity(source: SourceId, src: (u32, u32), max_width: u32, max_height: u32) -> usize {
-    let (w, h) = match source {
-        SourceId::Screen { .. } => fit_size(src.0, src.1, max_width, max_height),
-        // Any fitted frame is at most the box on each side.
-        SourceId::Window { .. } => {
-            let w = if max_width == 0 {
-                MAX_WIDTH
-            } else {
-                max_width.min(MAX_WIDTH)
-            };
-            let h = if max_height == 0 {
-                MAX_HEIGHT
-            } else {
-                max_height.min(MAX_HEIGHT)
-            };
-            ((w & !1).max(2), (h & !1).max(2))
-        }
+/// send. A window can be resized and a monitor's mode can change mid-share (a
+/// game switching resolution, a rotation), so every capture gets the whole
+/// box: any fitted frame is at most the box on each side.
+pub fn slot_capacity(max_width: u32, max_height: u32) -> usize {
+    let side = |max: u32, limit: u32| {
+        let v = if max == 0 { limit } else { max.min(limit) };
+        (v & !1).max(2)
     };
-    nv12_bytes(w, h)
+    nv12_bytes(side(max_width, MAX_WIDTH), side(max_height, MAX_HEIGHT))
 }
 
 /// Drops frames that come faster than the share's frame rate, before any GPU
@@ -389,14 +377,16 @@ mod tests {
 
     #[test]
     fn capacity_holds_any_frame_a_capture_can_send() {
-        let screen = SourceId::Screen { monitor: 1 };
-        assert_eq!(
-            slot_capacity(screen, (2560, 1440), 0, 0),
-            nv12_bytes(2560, 1440)
-        );
-        let window = SourceId::Window { hwnd: 1, pid: 1 };
-        let cap = slot_capacity(window, (800, 600), 1920, 1080);
-        for (w, h) in [(800, 600), (5000, 5000), (100, 4000), (4000, 100)] {
+        assert_eq!(slot_capacity(0, 0), nv12_bytes(MAX_WIDTH, MAX_HEIGHT));
+        let cap = slot_capacity(1920, 1080);
+        // A resized window or a monitor whose mode grew still fits.
+        for (w, h) in [
+            (800, 600),
+            (5000, 5000),
+            (100, 4000),
+            (4000, 100),
+            (2560, 1440),
+        ] {
             let (fw, fh) = fit_size(w, h, 1920, 1080);
             assert!(nv12_bytes(fw, fh) <= cap, "{w}x{h}");
         }

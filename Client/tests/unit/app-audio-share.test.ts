@@ -146,7 +146,10 @@ describe("wantsAppAudio", () => {
     host.start.mockResolvedValue({ ok: false, code: "unavailable" });
     await startAppShareAudio(screen, never);
     expect(host.start).toHaveBeenCalledExactlyOnceWith("screen:3", "monitor");
-    expect(showToast).toHaveBeenCalledWith(FAILED, "warning");
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't share your computer's sound. The picture is still shared.",
+      "warning",
+    );
   });
 
   it("does not want it when the track cannot report its settings", async () => {

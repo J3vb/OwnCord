@@ -246,6 +246,52 @@ describe("a host capture track", () => {
     expect(ended).toHaveBeenCalledOnce();
   });
 
+  it("drops the size cap when the constraints leave the size out, as for Source", async () => {
+    const track = await openHostCaptureTrack(request);
+
+    await track.applyConstraints({ frameRate: 60 });
+
+    expect(host.start).toHaveBeenLastCalledWith({
+      source: "window:42:7",
+      fps: 60,
+      maxWidth: 0,
+      maxHeight: 0,
+    });
+  });
+
+  it("keeps the old capture when a restart fails", async () => {
+    host.start.mockReset().mockResolvedValueOnce(capture(1)).mockResolvedValueOnce({
+      ok: false,
+      code: "failed",
+    });
+    const track = await openHostCaptureTrack(request);
+
+    await expect(track.applyConstraints({ frameRate: 30 })).rejects.toBeInstanceOf(
+      HostCaptureError,
+    );
+
+    expect(host.stop).not.toHaveBeenCalled();
+    expect(track.getSettings()).toMatchObject({ frameRate: 60 });
+  });
+
+  it("runs overlapping restarts one after the other, the newest last", async () => {
+    host.start
+      .mockReset()
+      .mockResolvedValueOnce(capture(1))
+      .mockResolvedValueOnce(capture(2))
+      .mockResolvedValueOnce(capture(3));
+    const track = await openHostCaptureTrack(request);
+
+    await Promise.all([
+      track.applyConstraints({ frameRate: 30 }),
+      track.applyConstraints({ frameRate: 15 }),
+    ]);
+
+    expect(host.start).toHaveBeenCalledTimes(3);
+    expect(track.getSettings()).toMatchObject({ frameRate: 15 });
+    expect(host.stop.mock.calls.map((c) => (c[0] as { session: number }).session)).toEqual([1, 2]);
+  });
+
   it("keeps the capture when the constraints ask for what runs now", async () => {
     const track = await openHostCaptureTrack(request);
 
