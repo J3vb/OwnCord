@@ -266,7 +266,8 @@ func TestAuthPosture_AdminRoutesRefuseAMember(t *testing.T) {
 		if rec.Code != http.StatusForbidden || body.Error != "FORBIDDEN" {
 			t.Errorf("%s: a member session got %d %s, want 403 FORBIDDEN", f.Key, rec.Code, strings.TrimSpace(rec.Body.String()))
 		}
-		if method == http.MethodGet && f.Deadline == api.DeadlineBound {
+		// The update check asks GitHub for the latest release; the owner control stays offline.
+		if method == http.MethodGet && f.Deadline == api.DeadlineBound && f.Key != "GET /admin/api/updates" {
 			if own := doAPI(t, h, method, path, ownerToken, nil); own.Code == http.StatusForbidden || own.Code == http.StatusUnauthorized {
 				t.Errorf("%s: an owner session got %d %s, want the route to admit it", f.Key, own.Code, strings.TrimSpace(own.Body.String()))
 			} else {
