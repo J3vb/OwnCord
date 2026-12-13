@@ -106,6 +106,73 @@ fn no_third_party_host_literals_in_src() {
     );
 }
 
+/// Win32 calls that reach into another process or drive another app's input.
+/// OwnCord shares a game or window only through Windows Graphics Capture and
+/// WASAPI process loopback, reads process names with
+/// `PROCESS_QUERY_LIMITED_INFORMATION` and nothing else, so none of these has
+/// a use here; anti-cheat software treats them as tampering.
+const BANNED_PROCESS_APIS: &[&str] = &[
+    "ReadProcessMemory",
+    "WriteProcessMemory",
+    "VirtualAllocEx",
+    "VirtualProtectEx",
+    "CreateRemoteThread",
+    "NtReadVirtualMemory",
+    "NtWriteVirtualMemory",
+    "QueueUserAPC",
+    "SetWindowsHookEx",
+    "PrintWindow",
+    "SetWindowDisplayAffinity",
+    "AttachThreadInput",
+    "SendInput",
+    "keybd_event",
+    "mouse_event",
+    "DebugActiveProcess",
+    "DuplicateHandle",
+    "PROCESS_ALL_ACCESS",
+    "PROCESS_VM_READ",
+    "PROCESS_VM_WRITE",
+    "PROCESS_VM_OPERATION",
+    "PROCESS_CREATE_THREAD",
+];
+
+/// No source file names a call that reaches into another process, and every
+/// `OpenProcess` asks for `PROCESS_QUERY_LIMITED_INFORMATION` only.
+#[test]
+fn no_process_tampering_apis_in_src() {
+    let mut files = Vec::new();
+    collect_rs(Path::new("src"), &mut files);
+    files.sort();
+    assert!(files.len() > 1, "no .rs files found under src/");
+    let mut offenders = BTreeSet::new();
+    for path in &files {
+        if path.ends_with("config_gates.rs") {
+            continue;
+        }
+        let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path:?}: {e}"));
+        for (line_no, line) in text.lines().enumerate() {
+            for api in BANNED_PROCESS_APIS {
+                if line.contains(api) {
+                    offenders.insert(format!("{}:{}  {api}", path.display(), line_no + 1));
+                }
+            }
+            if line.contains("OpenProcess(") && !line.contains("PROCESS_QUERY_LIMITED_INFORMATION")
+            {
+                offenders.insert(format!(
+                    "{}:{}  OpenProcess without PROCESS_QUERY_LIMITED_INFORMATION on the same line",
+                    path.display(),
+                    line_no + 1
+                ));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "src-tauri must not reach into other processes:\n  {}",
+        offenders.into_iter().collect::<Vec<_>>().join("\n  ")
+    );
+}
+
 /// Hosts that name nobody: loopback, and the reserved documentation and test
 /// names from RFC 2606 / RFC 6761.
 const ALLOWED_EXACT: &[&str] = &[

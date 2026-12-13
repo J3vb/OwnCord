@@ -116,6 +116,9 @@ mod window_prefs;
 // Command set exists on every target (unavailable off Windows); only the
 // Win32 capture inside is `cfg(windows)`.
 mod windows_app_audio;
+// OwnCord's own share picker and capture: the commands exist on every target
+// (unavailable off Windows); only the capture inside is `cfg(windows)`.
+mod windows_capture;
 #[cfg(windows)]
 mod windows_media;
 #[cfg(windows)]
@@ -332,6 +335,7 @@ pub fn run() {
         .manage(app_sounds_state())
         .manage(windows_app_audio::AppAudioState::new())
         .manage(windows_app_audio::MusicAudioState::new())
+        .manage(windows_capture::HostCaptureState::new())
         .invoke_handler(tauri::generate_handler![
             diagnostics::frontend_ready,
             #[cfg(desktop)]
@@ -463,6 +467,10 @@ pub fn run() {
             windows_app_audio::music::list_audio_apps,
             windows_app_audio::music::start_music_audio,
             windows_app_audio::music::stop_music_audio,
+            windows_capture::host_capture_available,
+            windows_capture::list_capture_sources,
+            windows_capture::start_host_capture,
+            windows_capture::stop_host_capture,
             #[cfg(desktop)]
             tray::open_log_folder,
             external_open::open_external_url,

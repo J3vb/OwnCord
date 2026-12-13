@@ -144,8 +144,15 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
       s("voiceAudio.videoCodec"),
       s("voiceAudio.videoCodecDesc"),
     ),
-    // The graphics card row exists on Windows only.
-    ...(isWindowsDesktop() ? [s("voiceAudio.gpuAdapter"), s("voiceAudio.gpuAdapterDesc")] : []),
+    // The graphics card and share picker rows exist on Windows only.
+    ...(isWindowsDesktop()
+      ? [
+          s("voiceAudio.windowsSharePicker"),
+          s("voiceAudio.windowsSharePickerDesc"),
+          s("voiceAudio.gpuAdapter"),
+          s("voiceAudio.gpuAdapterDesc"),
+        ]
+      : []),
     s("voiceAudio.echo.label"),
     s("voiceAudio.echo.desc"),
     s("voiceAudio.noise.label"),

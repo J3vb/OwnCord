@@ -107,8 +107,8 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 34    |
-| Distinct `invoke` command names called from `Client/src/`  | 141   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 141   |
+| Distinct `invoke` command names called from `Client/src/`  | 145   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 145   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -231,8 +231,10 @@ get_window_prefs
 global_keys_portal_bind
 global_keys_portal_configure
 global_keys_status
+host_capture_available
 is_metered
 list_audio_apps
+list_capture_sources
 list_running_programs
 load_credential
 load_identity_key
@@ -321,10 +323,12 @@ share_text
 show_call_ring
 show_next_launch
 start_app_audio
+start_host_capture
 start_http_proxy
 start_livekit_proxy
 start_music_audio
 stop_app_audio
+stop_host_capture
 stop_livekit_proxy
 stop_music_audio
 store_identity_pin
@@ -381,7 +385,17 @@ Linux host's `native_voice_list_audio_apps` by OS, and every call goes through
 `tryInvoke`, so a refusal becomes a typed answer. The Linux room starts and
 stops its music capture through the `nativeVoice` contract instead
 (`startMusic`, `stopMusic`, `setMusicVolume`), and the web build answers
-"unavailable" for all of it. `set_call_service` (Android only, `src-tauri/src/call_service.rs`)
+"unavailable" for all of it. The four Windows screen capture commands
+`host_capture_available`, `list_capture_sources`, `start_host_capture` and
+`stop_host_capture` (`src-tauri/src/windows_capture/`, answering "unavailable"
+off Windows) let OwnCord's own share dialog list and capture screens and
+windows, so no second Windows picker opens. Their caller is
+`src/platform/desktop/hostCaptureService.ts`, loaded lazily by the facade
+`hostCapture.ts` behind the `HostCapture` contract
+(`src/platform/contracts/hostCapture.ts`); every call goes through
+`tryInvoke`, and the web build answers "unavailable". The page side is
+described in [windows-screen-capture.md](windows-screen-capture.md).
+`set_call_service` (Android only, `src-tauri/src/call_service.rs`)
 starts, updates and stops the foreground service that keeps a call's mic and
 camera running while the app is in the background, and keeps the screen on
 while the call has a camera or a stream on screen (a window flag, set and

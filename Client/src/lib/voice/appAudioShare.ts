@@ -7,7 +7,9 @@
  * the app's sound" switch is on, the share is a window and Chromium gave no
  * audio track, the host captures the window's app (`start_app_audio`, keyed by
  * the video track's label) and `openAppAudio` plays that into a track, which
- * the caller publishes exactly like Chromium's share audio.
+ * the caller publishes exactly like Chromium's share audio. A screen the app
+ * captures itself (`hostCaptureTrack.ts`) gets all sound but OwnCord's the
+ * same way.
  *
  * Every await re-asks `isStale()`: a stop, leave or newer share that landed
  * meanwhile means the capture is stopped again and nothing is published.
@@ -17,6 +19,7 @@ import { LocalAudioTrack, type LocalTrack, type TrackPublishOptions } from "live
 import { desktop } from "../../platform/desktop";
 import type { AppAudioErrorCode } from "../../platform/contracts/appAudio";
 import { openAppAudio } from "./appAudioTrack";
+import { isHostCaptureTrack } from "./hostCaptureMark";
 import type { ScreenTrackState } from "../../features/voice/screenShare";
 import { createLogger } from "../logger";
 import { showToast } from "../ui/toast";
@@ -50,15 +53,24 @@ export interface AppShareAudio {
  *  still the latest one issued. */
 let issued = 0;
 
-/** Whether a share's video should get the app's sound: the picker switch was
- *  on, the capture is a window and Chromium gave no audio of its own. */
+/** The surface whose sound the host captures for `video`: a window's app,
+ *  or for the app's own capture of a screen, all sound but OwnCord's. */
+function soundSurface(video: MediaStreamTrack): "window" | "monitor" | null {
+  const surface = video.getSettings?.()?.displaySurface;
+  if (surface === "window") return "window";
+  return surface === "monitor" && isHostCaptureTrack(video) ? "monitor" : null;
+}
+
+/** Whether a share's video should get the host's sound: the picker switch was
+ *  on, Chromium gave no audio of its own, and the capture is a window (or a
+ *  screen the app captures itself). */
 export function wantsAppAudio(
   switchOn: boolean | undefined,
   video: MediaStreamTrack,
   hasChromiumAudio: boolean,
 ): boolean {
   if (switchOn !== true || hasChromiumAudio) return false;
-  return video.getSettings?.()?.displaySurface === "window";
+  return soundSurface(video) !== null;
 }
 
 /**
@@ -76,7 +88,7 @@ export async function startAppShareAudio(
   const stopIfLatest = (): void => {
     if (issued === mine) void desktop.appAudio.stop();
   };
-  const started = await desktop.appAudio.start(video.label, "window");
+  const started = await desktop.appAudio.start(video.label, soundSurface(video) ?? "window");
   if (!started.ok) {
     if (!isStale() && !SILENT.has(started.code)) {
       log.warn("App audio did not start", { code: started.code });

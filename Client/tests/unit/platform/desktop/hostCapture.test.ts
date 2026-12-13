@@ -1,0 +1,154 @@
+// The Windows own-capture host calls: buffers posted while a start runs are
+// matched to that start by session, a refusal becomes a typed answer, and
+// buffers nobody will claim are given back.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const host = vi.hoisted(() => ({ tryInvoke: vi.fn() }));
+vi.mock("../../../../src/platform/desktop/nativeInvoke", () => ({ tryInvoke: host.tryInvoke }));
+vi.mock("@lib/logger", () => ({
+  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+}));
+
+type Listener = (e: { additionalData?: unknown; getBuffer(): ArrayBuffer }) => void;
+
+let listener: Listener | null = null;
+const releaseBuffer = vi.fn();
+
+function post(session: number, slot: number): ArrayBuffer {
+  const buffer = new ArrayBuffer(16);
+  listener?.({ additionalData: { ownCordCapture: session, slot }, getBuffer: () => buffer });
+  return buffer;
+}
+
+const ok = (value: unknown) => Promise.resolve({ ok: true, value });
+const refused = (reason: unknown) =>
+  Promise.resolve({ ok: false, error: { reason, message: String(reason) } });
+
+async function service() {
+  return (await import("../../../../src/platform/desktop/hostCaptureService")).hostCapture;
+}
+
+const request = { source: "screen:5", fps: 30, maxWidth: 1280, maxHeight: 720 };
+
+beforeEach(() => {
+  vi.resetModules();
+  listener = null;
+  releaseBuffer.mockReset();
+  host.tryInvoke.mockReset();
+  vi.stubGlobal("chrome", {
+    webview: {
+      addEventListener: (_type: string, fn: Listener) => {
+        listener = fn;
+      },
+      releaseBuffer,
+    },
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("hostCapture", () => {
+  it("is unavailable without the webview bridge, without asking the host", async () => {
+    vi.stubGlobal("chrome", undefined);
+    const capture = await service();
+    expect(await capture.available()).toBe(false);
+    expect(await capture.start(request)).toEqual({ ok: false, code: "unavailable" });
+    expect(host.tryInvoke).not.toHaveBeenCalled();
+  });
+
+  it("asks the host whether it can capture", async () => {
+    host.tryInvoke.mockReturnValueOnce(ok(true));
+    expect(await (await service()).available()).toBe(true);
+    expect(host.tryInvoke).toHaveBeenCalledWith("host_capture_available");
+  });
+
+  it("lists sources, or null when the host cannot", async () => {
+    const capture = await service();
+    const screen = { id: "screen:5", kind: "screen", title: "Screen 1", thumbnail: null };
+    host.tryInvoke.mockReturnValueOnce(ok([screen]));
+    expect(await capture.sources(true)).toEqual([screen]);
+    expect(host.tryInvoke).toHaveBeenCalledWith("list_capture_sources", { thumbnails: true });
+    host.tryInvoke.mockReturnValueOnce(refused("unavailable"));
+    expect(await capture.sources(false)).toBeNull();
+  });
+
+  it("hands a start the buffers its session was posted, by slot", async () => {
+    const capture = await service();
+    let posted: ArrayBuffer[] = [];
+    host.tryInvoke.mockImplementationOnce(() => {
+      posted = [post(4, 2), post(4, 0), post(4, 1)];
+      return ok({ session: 4, url: "ws://x", width: 1280, height: 720, capacity: 16 });
+    });
+
+    const started = await capture.start(request);
+
+    expect(host.tryInvoke).toHaveBeenCalledWith("start_host_capture", request);
+    expect(started).toEqual({
+      ok: true,
+      capture: {
+        session: 4,
+        url: "ws://x",
+        width: 1280,
+        height: 720,
+        buffers: [posted[1], posted[2], posted[0]],
+      },
+    });
+  });
+
+  it("waits for buffers that arrive after the host answered", async () => {
+    const capture = await service();
+    host.tryInvoke.mockImplementationOnce(() => {
+      post(6, 0);
+      return ok({ session: 6, url: "ws://x", width: 2, height: 2, capacity: 16 });
+    });
+    const pending = capture.start(request);
+    await vi.waitFor(() => expect(host.tryInvoke).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    post(6, 1);
+    post(6, 2);
+    expect((await pending).ok).toBe(true);
+  });
+
+  it("stops a capture whose buffers never arrive", async () => {
+    vi.useFakeTimers();
+    const capture = await service();
+    host.tryInvoke
+      .mockImplementationOnce(() => ok({ session: 8, url: "ws://x", width: 2, height: 2 }))
+      .mockImplementationOnce(() => ok(undefined));
+    const pending = capture.start(request);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await pending).toEqual({ ok: false, code: "failed" });
+    expect(host.tryInvoke).toHaveBeenLastCalledWith("stop_host_capture", { session: 8 });
+  });
+
+  it("passes the host's refusal on as a code", async () => {
+    const capture = await service();
+    host.tryInvoke.mockReturnValueOnce(refused("not_found"));
+    expect(await capture.start(request)).toEqual({ ok: false, code: "not_found" });
+    host.tryInvoke.mockReturnValueOnce(refused("frame socket bind: denied"));
+    expect(await capture.start(request)).toEqual({ ok: false, code: "failed" });
+  });
+
+  it("gives back an earlier session's unclaimed buffers, and a stopped capture's", async () => {
+    const capture = await service();
+    host.tryInvoke.mockReturnValueOnce(refused("failed"));
+    await capture.start(request);
+    const orphan = post(2, 0);
+    host.tryInvoke.mockImplementationOnce(() => {
+      [0, 1, 2].forEach((slot) => post(3, slot));
+      return ok({ session: 3, url: "ws://x", width: 2, height: 2 });
+    });
+    const started = await capture.start(request);
+    expect(releaseBuffer).toHaveBeenCalledWith(orphan);
+    expect(releaseBuffer).toHaveBeenCalledOnce();
+
+    if (!started.ok) throw new Error("start failed");
+    host.tryInvoke.mockReturnValueOnce(ok(undefined));
+    await capture.stop(started.capture);
+    expect(host.tryInvoke).toHaveBeenLastCalledWith("stop_host_capture", { session: 3 });
+    expect(releaseBuffer).toHaveBeenCalledTimes(4);
+  });
+});

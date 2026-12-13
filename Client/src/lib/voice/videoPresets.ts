@@ -182,6 +182,15 @@ export function getScreenShareBackupLayer(): boolean {
   return loadPref<boolean>(SCREEN_SHARE_BACKUP_LAYER_PREF, false) === true;
 }
 
+/** Saved "Use the Windows share picker" choice: share through Windows' own
+ *  picker instead of OwnCord's list of screens and windows. */
+export const SCREEN_SHARE_WINDOWS_PICKER_PREF = "screenShareWindowsPicker";
+
+/** Off by default: OwnCord's own list is one step, Windows' picker two. */
+export function getUseWindowsSharePicker(): boolean {
+  return loadPref<boolean>(SCREEN_SHARE_WINDOWS_PICKER_PREF, false) === true;
+}
+
 /** Whether a screen share at `quality` and `fps` is published with
  *  SCREENSHARE_SIMULCAST_LAYERS: only when the sharer turned the backup copy
  *  on. Low is already a small stream, and Source is meant to arrive

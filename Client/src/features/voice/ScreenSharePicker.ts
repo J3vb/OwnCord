@@ -71,6 +71,52 @@ export interface ScreenSharePickerOptions {
   readonly audioAvailable?: boolean;
   readonly defaultQuality: StreamQuality;
   readonly defaultFps: number;
+  /** Lists the sources again with fresh pictures, while the dialog is open
+   *  (Windows). Only the pictures of listed sources change. */
+  readonly refresh?: () => Promise<readonly NativeVoiceScreenSource[] | null>;
+}
+
+/** How often the pictures refresh while the dialog is open. */
+const REFRESH_MS = 2000;
+
+/** Refresh the source pictures in `content` every REFRESH_MS until the
+ *  returned stop runs, when the dialog has a refresh and sources. One listing
+ *  at a time; a slow one skips a beat. */
+function refreshThumbnails(
+  content: HTMLElement,
+  opts: ScreenSharePickerOptions,
+  latest: Map<string, string | null>,
+): (() => void) | null {
+  const refresh = opts.refresh;
+  if (refresh === undefined || opts.sources.length === 0) return null;
+  let busy = false;
+  let stopped = false;
+  const tick = (): void => {
+    if (busy || stopped) return;
+    busy = true;
+    refresh()
+      .then((listed) => {
+        if (stopped || listed === null) return;
+        for (const source of listed) {
+          if (source.thumbnail !== null && latest.has(source.id))
+            latest.set(source.id, source.thumbnail);
+        }
+        for (const card of content.querySelectorAll<HTMLElement>(".ssp-source")) {
+          const picture = latest.get(card.dataset["sourceId"] ?? "");
+          const img = card.querySelector<HTMLImageElement>(".ssp-thumb img");
+          if (img !== null && typeof picture === "string") img.src = picture;
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        busy = false;
+      });
+  };
+  const timer = setInterval(tick, REFRESH_MS);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }
 
 interface QualityOption {
@@ -109,6 +155,8 @@ function openPicker(
     ];
 
     const content = createElement("div", { class: "screen-share-picker" });
+    /** Each source's newest picture, so a tab shown again keeps it. */
+    const thumbnails = new Map(opts.sources.map((s) => [s.id, s.thumbnail]));
 
     const header = createElement("div", { class: "modal-header" });
     header.appendChild(createElement("h3", { id: "screen-share-picker-title" }, t("picker.title")));
@@ -226,8 +274,9 @@ function openPicker(
           );
 
           const thumb = createElement("span", { class: "ssp-thumb" });
-          if (source.thumbnail !== null) {
-            thumb.appendChild(createElement("img", { src: source.thumbnail, alt: "" }));
+          const picture = thumbnails.get(source.id) ?? source.thumbnail;
+          if (picture !== null) {
+            thumb.appendChild(createElement("img", { src: picture, alt: "" }));
           } else {
             thumb.appendChild(
               createElement("span", { class: "ssp-nothumb" }, t("picker.noPreview")),
@@ -458,6 +507,7 @@ function openPicker(
       : null;
 
     let modal: ModalInstance | null = null;
+    const stopRefresh = refreshThumbnails(content, opts, thumbnails);
     const close = (): void => {
       modal?.close();
     };
@@ -482,6 +532,7 @@ function openPicker(
       ariaLabelledBy: "screen-share-picker-title",
       overlayAttrs: { "data-testid": "screen-share-picker" },
       onClose: () => {
+        stopRefresh?.();
         undecorate?.();
         resolve(picked);
       },
