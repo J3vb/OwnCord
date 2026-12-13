@@ -9,7 +9,7 @@ import (
 type eventEntry struct {
 	seq       uint64
 	channelID int64 // 0 = global broadcast, >0 = channel-scoped
-	// contentBearing is contentBearingKinds[type], read once at Push so replay never re-parses a frame's
+	// contentBearing is FrameFacts[type].Content, read once at Push so replay never re-parses a frame's
 	// type.
 	contentBearing bool
 	data           []byte
@@ -109,7 +109,7 @@ func (rb *EventRingBuffer) EventsSinceFiltered(afterSeq uint64, allowedChannelID
 }
 
 // EventsSinceFilteredContent is EventsSinceFiltered plus the NSFW content gate: an allowed
-// channel's content-bearing event (contentBearingKinds) is silently dropped unless the
+// channel's content-bearing event (FrameFacts[type].Content) is silently dropped unless the
 // channel is in readableChannelIDs, so an unacknowledged labelled channel replays metadata
 // but no content. EventsSinceFiltered is this with readableChannelIDs == allowedChannelIDs.
 func (rb *EventRingBuffer) EventsSinceFilteredContent(afterSeq uint64, allowedChannelIDs, readableChannelIDs map[int64]bool) [][]byte {

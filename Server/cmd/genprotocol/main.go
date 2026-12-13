@@ -36,20 +36,12 @@ type message struct {
 	Deadline       string `json:"deadline,omitempty"`
 	DeadlineReason string `json:"deadline_reason,omitempty"`
 	Capability     string `json:"capability,omitempty"`
-}
 
-// Values of a command's deadline fact.
-const (
-	deadlineBound     = "bound"     // its handler runs under the per-frame deadline
-	deadlineExempt    = "exempt"    // its handler runs on the connection context; deadline_reason says why
-	deadlineHandshake = "handshake" // read by the auth handshake, never dispatched through the handler registry
-)
-
-// goDeadline maps a deadline fact to the generated Go constant that carries it.
-var goDeadline = map[string]string{
-	deadlineBound:     "CommandDeadlineBound",
-	deadlineExempt:    "CommandDeadlineExempt",
-	deadlineHandshake: "CommandDeadlineHandshake",
+	// Facts a server_to_client entry declares about its frame (see facts.go).
+	// Content is a pointer so a missing fact is told apart from false.
+	Content       *bool  `json:"content,omitempty"`
+	ContentReason string `json:"content_reason,omitempty"`
+	MessageFamily bool   `json:"message_family,omitempty"`
 }
 
 // enum is a closed set of wire values for one payload field. The Go side
@@ -146,12 +138,8 @@ func validate(s schema) error {
 			if m.Wire == "" || m.Go == "" || m.TS == "" {
 				return fmt.Errorf("entry %+v: wire, go, and ts are all required", *m)
 			}
-			if i == 0 {
-				if err := validateCommandFacts(m); err != nil {
-					return err
-				}
-			} else if m.hasCommandFacts() {
-				return fmt.Errorf("server_to_client %q: deadline and capability describe a command and belong on client_to_server only", m.Wire)
+			if err := validateFacts(i == 0, m); err != nil {
+				return err
 			}
 			if goNames[m.Go] {
 				return fmt.Errorf("duplicate Go constant %q", m.Go)
@@ -176,32 +164,6 @@ func validate(s schema) error {
 	return validateCodes("rest", s.ErrorCodes.REST, map[string]bool{})
 }
 
-func (m message) hasCommandFacts() bool {
-	return m.Deadline != "" || m.DeadlineReason != "" || m.Capability != ""
-}
-
-// validateCommandFacts checks the facts one client_to_server entry declares:
-// a known deadline, a reason exactly when it is exempt, and a capability that
-// is a bare lowercase key (the ws tests check it names a ready capability).
-func validateCommandFacts(m *message) error {
-	if _, ok := goDeadline[m.Deadline]; !ok {
-		return fmt.Errorf("client_to_server %q: deadline must be %q, %q or %q, got %q",
-			m.Wire, deadlineBound, deadlineExempt, deadlineHandshake, m.Deadline)
-	}
-	if m.Deadline == deadlineExempt && strings.TrimSpace(m.DeadlineReason) == "" {
-		return fmt.Errorf("client_to_server %q: an exempt deadline needs a deadline_reason", m.Wire)
-	}
-	if m.Deadline != deadlineExempt && m.DeadlineReason != "" {
-		return fmt.Errorf("client_to_server %q: deadline_reason is only for an exempt deadline", m.Wire)
-	}
-	for _, r := range m.Capability {
-		if (r < 'a' || r > 'z') && r != '_' {
-			return fmt.Errorf("client_to_server %q: capability %q must be a lowercase ready capability key", m.Wire, m.Capability)
-		}
-	}
-	return nil
-}
-
 // validateCodes checks one error code list: every field set, no Go name, TS key or wire value twice, and the
 // TS key equal to the wire value.
 func validateCodes(list string, codes []message, goNames map[string]bool) error {
@@ -214,8 +176,8 @@ func validateCodes(list string, codes []message, goNames map[string]bool) error 
 		if c.Wire == "" || c.Go == "" || c.TS == "" {
 			return fmt.Errorf("error_codes.%s entry %+v: wire, go, and ts are all required", list, *c)
 		}
-		if c.hasCommandFacts() {
-			return fmt.Errorf("error_codes.%s %q: deadline and capability belong on client_to_server only", list, c.Wire)
+		if c.hasCommandFacts() || c.hasFrameFacts() {
+			return fmt.Errorf("error_codes.%s %q: command and frame facts belong on client_to_server and server_to_client entries only", list, c.Wire)
 		}
 		if c.TS != c.Wire {
 			return fmt.Errorf("error_codes.%s %q: ts must equal wire, got %q", list, c.Wire, c.TS)
@@ -264,8 +226,8 @@ func validateEnum(e enum, goNames map[string]bool) error {
 		if v.Wire == "" || v.Go == "" || v.TS == "" {
 			return fmt.Errorf("enum %s value %+v: wire, go, and ts are all required", e.Name, *v)
 		}
-		if v.hasCommandFacts() {
-			return fmt.Errorf("enum %s value %q: deadline and capability belong on client_to_server only", e.Name, v.Wire)
+		if v.hasCommandFacts() || v.hasFrameFacts() {
+			return fmt.Errorf("enum %s value %q: command and frame facts belong on client_to_server and server_to_client entries only", e.Name, v.Wire)
 		}
 		if goNames[v.Go] {
 			return fmt.Errorf("duplicate Go identifier %q", v.Go)
@@ -315,6 +277,7 @@ func renderGo(s schema) ([]byte, error) {
 	writeBlock("Server → Client message types (sent in broadcasts/responses).", s.ServerToClient)
 
 	writeCommandFacts(&b, s.ClientToServer)
+	writeFrameFacts(&b, s.ServerToClient)
 
 	for _, e := range s.Enums {
 		fmt.Fprintf(&b, "\n// %s is the closed set of values for %s.\ntype %s string\n\nconst (\n", e.Go, e.Name, e.Go)
@@ -338,52 +301,6 @@ func renderGo(s schema) ([]byte, error) {
 	b.WriteString(")\n")
 
 	return format.Source([]byte(b.String()))
-}
-
-// writeCommandFacts emits the table of facts each client_to_server entry
-// declares. Production reads it for the deadline dispatch, tests for the
-// handler registry and the ready capabilities.
-func writeCommandFacts(b *strings.Builder, cmds []message) {
-	b.WriteString(`
-// CommandDeadline says how a command's handler is bounded in time.
-type CommandDeadline string
-
-const (
-	// CommandDeadlineBound: the handler runs under the per-frame deadline.
-	CommandDeadlineBound CommandDeadline = "bound"
-	// CommandDeadlineExempt: the handler runs on the connection context; the
-	// fact's DeadlineReason says why.
-	CommandDeadlineExempt CommandDeadline = "exempt"
-	// CommandDeadlineHandshake: the auth handshake reads the frame; it never
-	// reaches the handler registry.
-	CommandDeadlineHandshake CommandDeadline = "handshake"
-)
-
-// CommandFact is what protocol/schema.json declares about one client -> server command.
-type CommandFact struct {
-	Deadline       CommandDeadline
-	DeadlineReason string // set exactly when Deadline is exempt
-	// Capability is the ready.capabilities key that gates the command, or empty
-	// when every server supports it.
-	Capability string
-}
-
-// CommandFacts holds the declared facts of every client -> server message type, keyed by wire name.
-// It is built once and never written.
-var CommandFacts = map[string]CommandFact{
-`)
-	for i := range cmds {
-		m := &cmds[i]
-		fmt.Fprintf(b, "\t%s: {Deadline: %s", m.Go, goDeadline[m.Deadline])
-		if m.DeadlineReason != "" {
-			fmt.Fprintf(b, ", DeadlineReason: %q", m.DeadlineReason)
-		}
-		if m.Capability != "" {
-			fmt.Fprintf(b, ", Capability: %q", m.Capability)
-		}
-		b.WriteString("},\n")
-	}
-	b.WriteString("}\n")
 }
 
 func renderCodes(s schema) ([]byte, error) {

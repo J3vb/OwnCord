@@ -273,7 +273,7 @@ func TestNSFW_UnacknowledgedGetsNoContentOnAnyPath(t *testing.T) {
 	}
 	replayed := f.hub.ReplayBuffer().EventsSinceFilteredContent(beforeSeq, allowedBob, readableBob)
 	for _, m := range replayed {
-		if channelIDOf(m) == f.labelledID && contentBearingKinds[extractEventType(m)] {
+		if channelIDOf(m) == f.labelledID && FrameFacts[extractEventType(m)].Content {
 			t.Errorf("replay handed bob content from the labelled channel: %s", m)
 		}
 	}

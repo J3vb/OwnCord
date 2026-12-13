@@ -42,6 +42,11 @@ A new `client_to_server` entry also declares its facts: `deadline` (`bound`,
 reads) and, when a ready capability gates it, `capability`. The generator
 rejects an entry without them; see `protocol/README.md`.
 
+A new `server_to_client` entry declares `content` (`true` for a frame the NSFW
+gate narrows, with a `content_reason`; `false` for metadata) and, when a
+retention purge removes it with its message, `message_family`. The generator
+rejects an entry without `content`; see `protocol/README.md`.
+
 Document the semantics in `docs/protocol.md` — the schema carries names and
 shapes, not behaviour.
 

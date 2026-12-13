@@ -95,7 +95,7 @@ func frameShapes() map[string][]byte {
 		"content kind nested": []byte(`{"type":"` + MsgTypePresence + `","payload":{"type":"` + MsgTypeChatMessage + `"}}`),
 		"seq before type":     []byte(`{"seq":9,"type":"` + MsgTypeChatMessage + `","payload":{"channel_id":3}}`),
 	}
-	for kind := range contentBearingKinds {
+	for kind := range FrameFacts {
 		shapes["kind "+kind] = []byte(`{"type":"` + kind + `","payload":{"channel_id":3}}`)
 	}
 	return shapes
@@ -104,14 +104,14 @@ func frameShapes() map[string][]byte {
 func TestFrameIsContentBearingMatchesTheStringLookup(t *testing.T) {
 	t.Parallel()
 	want := map[string]bool{"seq before type": true}
-	for kind, content := range contentBearingKinds {
-		want["kind "+kind] = content
+	for kind, fact := range FrameFacts {
+		want["kind "+kind] = fact.Content
 	}
 	sawContent, sawMetadata := false, false
 	for name, payload := range frameShapes() {
 		before := string(payload)
 		got := frameIsContentBearing(payload)
-		if viaString := contentBearingKinds[extractEventType(payload)]; got != viaString {
+		if viaString := FrameFacts[extractEventType(payload)].Content; got != viaString {
 			t.Errorf("%s: frameIsContentBearing = %v, the string lookup says %v", name, got, viaString)
 		}
 		if got != want[name] {
