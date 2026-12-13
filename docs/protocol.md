@@ -4490,7 +4490,8 @@ is safe: `chat_send` and `chat_forward` dedupe on `client_message_id`, an edit i
 delete answers `ALREADY_DELETED`, a reaction answers `CONFLICT` and `mark_read`
 is idempotent. `voice_mod_mute`, `voice_mod_deafen`, `voice_mod_move`,
 `voice_mod_kick` and `chat_command` are exempt: they pair a database write with
-a LiveKit call or a plugin budget of their own. The retry answers differ by
+a LiveKit call or a plugin budget of their own; the exempt set is the commands
+whose `protocol/schema.json` entry declares `"deadline": "exempt"`. The retry answers differ by
 command: a retried `reaction_add` answers `CONFLICT` and a retried
 `reaction_remove` answers `BAD_REQUEST`. A timed-out send in a slow-mode channel,
 or a timed-out `voice_token_refresh`, has already spent its rate budget, so the

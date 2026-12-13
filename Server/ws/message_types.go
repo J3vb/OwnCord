@@ -140,6 +140,78 @@ const (
 	MsgTypeNSFWAck             = "nsfw_ack"            // second-device signal after acknowledge/revoke; unsequenced, not replayed (B5-7)
 )
 
+// CommandDeadline says how a command's handler is bounded in time.
+type CommandDeadline string
+
+const (
+	// CommandDeadlineBound: the handler runs under the per-frame deadline.
+	CommandDeadlineBound CommandDeadline = "bound"
+	// CommandDeadlineExempt: the handler runs on the connection context; the
+	// fact's DeadlineReason says why.
+	CommandDeadlineExempt CommandDeadline = "exempt"
+	// CommandDeadlineHandshake: the auth handshake reads the frame; it never
+	// reaches the handler registry.
+	CommandDeadlineHandshake CommandDeadline = "handshake"
+)
+
+// CommandFact is what protocol/schema.json declares about one client -> server command.
+type CommandFact struct {
+	Deadline       CommandDeadline
+	DeadlineReason string // set exactly when Deadline is exempt
+	// Capability is the ready.capabilities key that gates the command, or empty
+	// when every server supports it.
+	Capability string
+}
+
+// CommandFacts holds the declared facts of every client -> server message type, keyed by wire name.
+// It is built once and never written.
+var CommandFacts = map[string]CommandFact{
+	MsgTypeAuth:              {Deadline: CommandDeadlineHandshake},
+	MsgTypeChatSend:          {Deadline: CommandDeadlineBound},
+	MsgTypeChatForward:       {Deadline: CommandDeadlineBound},
+	MsgTypePollCreate:        {Deadline: CommandDeadlineBound},
+	MsgTypePollVote:          {Deadline: CommandDeadlineBound},
+	MsgTypePollEnd:           {Deadline: CommandDeadlineBound},
+	MsgTypeThreadCreate:      {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeThreadUpdate:      {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeThreadDelete:      {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeThreadFocus:       {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeForumPostCreate:   {Deadline: CommandDeadlineBound, Capability: "forums"},
+	MsgTypeThreadFollow:      {Deadline: CommandDeadlineBound, Capability: "thread_follows"},
+	MsgTypeSidebarPin:        {Deadline: CommandDeadlineBound, Capability: "sidebar_pins"},
+	MsgTypeChatEdit:          {Deadline: CommandDeadlineBound},
+	MsgTypeChatDelete:        {Deadline: CommandDeadlineBound},
+	MsgTypeReactionAdd:       {Deadline: CommandDeadlineBound},
+	MsgTypeReactionRemove:    {Deadline: CommandDeadlineBound},
+	MsgTypeTypingStart:       {Deadline: CommandDeadlineBound},
+	MsgTypeChannelFocus:      {Deadline: CommandDeadlineBound},
+	MsgTypeMarkRead:          {Deadline: CommandDeadlineBound},
+	MsgTypeMarkUnread:        {Deadline: CommandDeadlineBound},
+	MsgTypePresenceUpdate:    {Deadline: CommandDeadlineBound},
+	MsgTypeActivityUpdate:    {Deadline: CommandDeadlineBound, Capability: "game_activity"},
+	MsgTypeListeningUpdate:   {Deadline: CommandDeadlineBound, Capability: "listening_activity"},
+	MsgTypeVoiceJoin:         {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceLeave:        {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceMute:         {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceDeafen:       {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceCamera:       {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceScreenshare:  {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceModMute:      {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceModDeafen:    {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceModMove:      {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceModKick:      {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceStatusSet:    {Deadline: CommandDeadlineBound},
+	MsgTypePing:              {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceTokenRefresh: {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceE2EEAnnounce: {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceE2EEOffer:    {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceWatch:        {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceSpeak:        {Deadline: CommandDeadlineBound},
+	MsgTypeCallRing:          {Deadline: CommandDeadlineBound},
+	MsgTypeCallDecline:       {Deadline: CommandDeadlineBound},
+	MsgTypeChatCommand:       {Deadline: CommandDeadlineExempt, DeadlineReason: "runs a plugin with its own time budget"},
+}
+
 // RestartReason is the closed set of values for server_restart.reason.
 type RestartReason string
 

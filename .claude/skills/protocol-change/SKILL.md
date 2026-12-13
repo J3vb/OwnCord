@@ -37,6 +37,11 @@ NOT backward compatible with older servers.
    fails on any being stale, and the `ci-check` skill's verify script runs the
    same drift check.
 
+A new `client_to_server` entry also declares its facts: `deadline` (`bound`,
+`exempt` with a `deadline_reason`, or `handshake` for a frame the auth handshake
+reads) and, when a ready capability gates it, `capability`. The generator
+rejects an entry without them; see `protocol/README.md`.
+
 Document the semantics in `docs/protocol.md` — the schema carries names and
 shapes, not behaviour.
 

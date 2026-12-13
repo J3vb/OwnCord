@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 
@@ -112,55 +113,21 @@ func TestRegisteredV2Types(t *testing.T) {
 }
 
 // TestHandlerRegistry_AllExpectedTypesRegistered pins the full set of
-// dispatchable types. After the V1→V2 migration completed, every type — voice
+// dispatchable types to the commands protocol/schema.json declares (every one
+// but the auth handshake). After the V1→V2 migration completed, every type — voice
 // join/leave and plugin commands included — is a typed V2 handler.
 func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
 	t.Parallel()
 	r := fullV2Registry()
 
-	expected := []string{
-		"ping",
-		"typing_start",
-		"presence_update",
-		"activity_update",
-		"listening_update",
-		"channel_focus",
-		"mark_read",
-		"mark_unread",
-		"reaction_add",
-		"reaction_remove",
-		"chat_send",
-		"chat_forward",
-		"poll_create",
-		"poll_vote",
-		"poll_end",
-		"chat_edit",
-		"chat_delete",
-		"chat_command",
-		"voice_join",
-		"voice_leave",
-		"voice_mute",
-		"voice_deafen",
-		"voice_camera",
-		"voice_screenshare",
-		"voice_mod_mute",
-		"voice_mod_deafen",
-		"voice_mod_move",
-		"voice_mod_kick",
-		"voice_status_set",
-		"voice_e2ee_announce",
-		"voice_e2ee_offer",
-		"voice_watch",
-		"voice_speak",
-		"voice_token_refresh",
-		"call_ring",
-		"call_decline",
-		"thread_create",
-		"thread_update",
-		"thread_delete",
-		"thread_focus",
-		"forum_post_create",
-		"thread_follow", "sidebar_pin",
+	var expected []string
+	for typ, fact := range CommandFacts {
+		if fact.Deadline != CommandDeadlineHandshake {
+			expected = append(expected, typ)
+		}
+	}
+	if len(expected) == 0 {
+		t.Fatal("CommandFacts declares no dispatchable command")
 	}
 
 	registered := r.RegisteredV2Types()
@@ -261,7 +228,16 @@ func TestAllV2Types_SmokeDispatch(t *testing.T) {
 		MsgTypeSidebarPin:        SidebarPinCmd{userID: 1, ChannelID: 1, Pinned: true},
 	}
 
-	for _, typ := range r.RegisteredV2Types() {
+	// Every command the schema declares as dispatched needs a smoke row too, so a
+	// type no handler registers cannot slip past by being absent from both sides.
+	dispatched := r.RegisteredV2Types()
+	for typ, fact := range CommandFacts {
+		if fact.Deadline != CommandDeadlineHandshake && !slices.Contains(dispatched, typ) {
+			t.Errorf("schema command %q has no registered V2 handler", typ)
+		}
+	}
+
+	for _, typ := range dispatched {
 		cmd, exists := cmds[typ]
 		if !exists {
 			t.Errorf("no smoke command defined for V2 type %q", typ)

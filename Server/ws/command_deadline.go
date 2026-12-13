@@ -16,23 +16,11 @@ func init() { wsCommandDeadline.Store(int64(10 * time.Second)) }
 
 func commandDeadline() time.Duration { return time.Duration(wsCommandDeadline.Load()) }
 
-// commandDeadlineExempt lists message types whose handlers dispatch on the
-// connection context, not the per-frame deadline;
-// TestCommandDeadline_EveryTypeClassified fails when a type is in neither set.
-// voice_mod_* pair a database write with a LiveKit call under the voice-
-// moderation lock, so cutting the write short would split the pair; chat_command
-// runs a plugin with its own time budget.
-var commandDeadlineExempt = map[string]struct{}{
-	MsgTypeVoiceModMute:   {},
-	MsgTypeVoiceModDeafen: {},
-	MsgTypeVoiceModMove:   {},
-	MsgTypeVoiceModKick:   {},
-	MsgTypeChatCommand:    {},
-}
-
+// isCommandDeadlineExempt reports whether msgType's handler dispatches on the
+// connection context, not the per-frame deadline. protocol/schema.json declares
+// it (the command's deadline and deadline_reason); CommandFacts carries it.
 func isCommandDeadlineExempt(msgType string) bool {
-	_, ok := commandDeadlineExempt[msgType]
-	return ok
+	return CommandFacts[msgType].Deadline == CommandDeadlineExempt
 }
 
 // commandDeadlineExceeded reports whether the per-frame deadline fctx cut a

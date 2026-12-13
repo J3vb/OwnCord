@@ -3,113 +3,230 @@
   "version": 1,
   "protocol_epoch": 2,
   "client_to_server": [
-    { "wire": "auth", "go": "MsgTypeAuth", "ts": "AUTH" },
-    { "wire": "chat_send", "go": "MsgTypeChatSend", "ts": "CHAT_SEND" },
+    { "wire": "auth", "go": "MsgTypeAuth", "ts": "AUTH", "deadline": "handshake" },
+    { "wire": "chat_send", "go": "MsgTypeChatSend", "ts": "CHAT_SEND", "deadline": "bound" },
     {
       "wire": "chat_forward",
       "go": "MsgTypeChatForward",
       "ts": "CHAT_FORWARD",
-      "note": "forward one message to one target channel or DM (WP 6.9a)"
+      "note": "forward one message to one target channel or DM (WP 6.9a)",
+      "deadline": "bound"
     },
     {
       "wire": "poll_create",
       "go": "MsgTypePollCreate",
       "ts": "POLL_CREATE",
-      "note": "post a poll as a message (WP 6.9b)"
+      "note": "post a poll as a message (WP 6.9b)",
+      "deadline": "bound"
     },
     {
       "wire": "poll_vote",
       "go": "MsgTypePollVote",
       "ts": "POLL_VOTE",
-      "note": "set the sender's whole selection on a poll, [] removes the vote (WP 6.9b)"
+      "note": "set the sender's whole selection on a poll, [] removes the vote (WP 6.9b)",
+      "deadline": "bound"
     },
     {
       "wire": "poll_end",
       "go": "MsgTypePollEnd",
       "ts": "POLL_END",
-      "note": "end a poll now: its author, or anyone who may delete the message (WP 6.9b)"
+      "note": "end a poll now: its author, or anyone who may delete the message (WP 6.9b)",
+      "deadline": "bound"
     },
     {
       "wire": "thread_create",
       "go": "MsgTypeThreadCreate",
       "ts": "THREAD_CREATE",
-      "note": "start a thread on a text-channel message (WP 6.9c)"
+      "note": "start a thread on a text-channel message (WP 6.9c)",
+      "deadline": "bound",
+      "capability": "threads"
     },
-    { "wire": "thread_update", "go": "MsgTypeThreadUpdate", "ts": "THREAD_UPDATE" },
-    { "wire": "thread_delete", "go": "MsgTypeThreadDelete", "ts": "THREAD_DELETE" },
+    {
+      "wire": "thread_update",
+      "go": "MsgTypeThreadUpdate",
+      "ts": "THREAD_UPDATE",
+      "deadline": "bound",
+      "capability": "threads"
+    },
+    {
+      "wire": "thread_delete",
+      "go": "MsgTypeThreadDelete",
+      "ts": "THREAD_DELETE",
+      "deadline": "bound",
+      "capability": "threads"
+    },
     {
       "wire": "thread_focus",
       "go": "MsgTypeThreadFocus",
       "ts": "THREAD_FOCUS",
-      "note": "the second subscription slot: the thread open beside the focused channel, or null to close it (WP 6.9c)"
+      "note": "the second subscription slot: the thread open beside the focused channel, or null to close it (WP 6.9c)",
+      "deadline": "bound",
+      "capability": "threads"
     },
     {
       "wire": "forum_post_create",
       "go": "MsgTypeForumPostCreate",
       "ts": "FORUM_POST_CREATE",
-      "note": "create a forum post and its opening message in one step, idempotent on client_message_id (WP 6.9d)"
+      "note": "create a forum post and its opening message in one step, idempotent on client_message_id (WP 6.9d)",
+      "deadline": "bound",
+      "capability": "forums"
     },
     {
       "wire": "thread_follow",
       "go": "MsgTypeThreadFollow",
       "ts": "THREAD_FOLLOW",
-      "note": "follow or unfollow a thread {thread_id, follow}; idempotent (WP 6.9c)"
+      "note": "follow or unfollow a thread {thread_id, follow}; idempotent (WP 6.9c)",
+      "deadline": "bound",
+      "capability": "thread_follows"
     },
     {
       "wire": "sidebar_pin",
       "go": "MsgTypeSidebarPin",
       "ts": "SIDEBAR_PIN",
-      "note": "pin or unpin a channel or DM at the top of your own sidebar {channel_id, pinned}; idempotent, synced to your other devices"
+      "note": "pin or unpin a channel or DM at the top of your own sidebar {channel_id, pinned}; idempotent, synced to your other devices",
+      "deadline": "bound",
+      "capability": "sidebar_pins"
     },
-    { "wire": "chat_edit", "go": "MsgTypeChatEdit", "ts": "CHAT_EDIT" },
-    { "wire": "chat_delete", "go": "MsgTypeChatDelete", "ts": "CHAT_DELETE" },
-    { "wire": "reaction_add", "go": "MsgTypeReactionAdd", "ts": "REACTION_ADD" },
-    { "wire": "reaction_remove", "go": "MsgTypeReactionRemove", "ts": "REACTION_REMOVE" },
-    { "wire": "typing_start", "go": "MsgTypeTypingStart", "ts": "TYPING_START" },
-    { "wire": "channel_focus", "go": "MsgTypeChannelFocus", "ts": "CHANNEL_FOCUS" },
-    { "wire": "mark_read", "go": "MsgTypeMarkRead", "ts": "MARK_READ" },
-    { "wire": "mark_unread", "go": "MsgTypeMarkUnread", "ts": "MARK_UNREAD" },
-    { "wire": "presence_update", "go": "MsgTypePresenceUpdate", "ts": "PRESENCE_UPDATE" },
-    { "wire": "activity_update", "go": "MsgTypeActivityUpdate", "ts": "ACTIVITY_UPDATE" },
-    { "wire": "listening_update", "go": "MsgTypeListeningUpdate", "ts": "LISTENING_UPDATE" },
-    { "wire": "voice_join", "go": "MsgTypeVoiceJoin", "ts": "VOICE_JOIN" },
-    { "wire": "voice_leave", "go": "MsgTypeVoiceLeave", "ts": "VOICE_LEAVE" },
-    { "wire": "voice_mute", "go": "MsgTypeVoiceMute", "ts": "VOICE_MUTE" },
-    { "wire": "voice_deafen", "go": "MsgTypeVoiceDeafen", "ts": "VOICE_DEAFEN" },
-    { "wire": "voice_camera", "go": "MsgTypeVoiceCamera", "ts": "VOICE_CAMERA" },
-    { "wire": "voice_screenshare", "go": "MsgTypeVoiceScreenshare", "ts": "VOICE_SCREENSHARE" },
-    { "wire": "voice_mod_mute", "go": "MsgTypeVoiceModMute", "ts": "VOICE_MOD_MUTE" },
-    { "wire": "voice_mod_deafen", "go": "MsgTypeVoiceModDeafen", "ts": "VOICE_MOD_DEAFEN" },
-    { "wire": "voice_mod_move", "go": "MsgTypeVoiceModMove", "ts": "VOICE_MOD_MOVE" },
-    { "wire": "voice_mod_kick", "go": "MsgTypeVoiceModKick", "ts": "VOICE_MOD_KICK" },
+    { "wire": "chat_edit", "go": "MsgTypeChatEdit", "ts": "CHAT_EDIT", "deadline": "bound" },
+    { "wire": "chat_delete", "go": "MsgTypeChatDelete", "ts": "CHAT_DELETE", "deadline": "bound" },
+    {
+      "wire": "reaction_add",
+      "go": "MsgTypeReactionAdd",
+      "ts": "REACTION_ADD",
+      "deadline": "bound"
+    },
+    {
+      "wire": "reaction_remove",
+      "go": "MsgTypeReactionRemove",
+      "ts": "REACTION_REMOVE",
+      "deadline": "bound"
+    },
+    {
+      "wire": "typing_start",
+      "go": "MsgTypeTypingStart",
+      "ts": "TYPING_START",
+      "deadline": "bound"
+    },
+    {
+      "wire": "channel_focus",
+      "go": "MsgTypeChannelFocus",
+      "ts": "CHANNEL_FOCUS",
+      "deadline": "bound"
+    },
+    { "wire": "mark_read", "go": "MsgTypeMarkRead", "ts": "MARK_READ", "deadline": "bound" },
+    { "wire": "mark_unread", "go": "MsgTypeMarkUnread", "ts": "MARK_UNREAD", "deadline": "bound" },
+    {
+      "wire": "presence_update",
+      "go": "MsgTypePresenceUpdate",
+      "ts": "PRESENCE_UPDATE",
+      "deadline": "bound"
+    },
+    {
+      "wire": "activity_update",
+      "go": "MsgTypeActivityUpdate",
+      "ts": "ACTIVITY_UPDATE",
+      "deadline": "bound",
+      "capability": "game_activity"
+    },
+    {
+      "wire": "listening_update",
+      "go": "MsgTypeListeningUpdate",
+      "ts": "LISTENING_UPDATE",
+      "deadline": "bound",
+      "capability": "listening_activity"
+    },
+    { "wire": "voice_join", "go": "MsgTypeVoiceJoin", "ts": "VOICE_JOIN", "deadline": "bound" },
+    { "wire": "voice_leave", "go": "MsgTypeVoiceLeave", "ts": "VOICE_LEAVE", "deadline": "bound" },
+    { "wire": "voice_mute", "go": "MsgTypeVoiceMute", "ts": "VOICE_MUTE", "deadline": "bound" },
+    {
+      "wire": "voice_deafen",
+      "go": "MsgTypeVoiceDeafen",
+      "ts": "VOICE_DEAFEN",
+      "deadline": "bound"
+    },
+    {
+      "wire": "voice_camera",
+      "go": "MsgTypeVoiceCamera",
+      "ts": "VOICE_CAMERA",
+      "deadline": "bound"
+    },
+    {
+      "wire": "voice_screenshare",
+      "go": "MsgTypeVoiceScreenshare",
+      "ts": "VOICE_SCREENSHARE",
+      "deadline": "bound"
+    },
+    {
+      "wire": "voice_mod_mute",
+      "go": "MsgTypeVoiceModMute",
+      "ts": "VOICE_MOD_MUTE",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
+    {
+      "wire": "voice_mod_deafen",
+      "go": "MsgTypeVoiceModDeafen",
+      "ts": "VOICE_MOD_DEAFEN",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
+    {
+      "wire": "voice_mod_move",
+      "go": "MsgTypeVoiceModMove",
+      "ts": "VOICE_MOD_MOVE",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
+    {
+      "wire": "voice_mod_kick",
+      "go": "MsgTypeVoiceModKick",
+      "ts": "VOICE_MOD_KICK",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
     {
       "wire": "voice_status_set",
       "go": "MsgTypeVoiceStatusSet",
       "ts": "VOICE_STATUS_SET",
-      "note": "set or clear (empty) the status line of the voice channel the sender is in"
+      "note": "set or clear (empty) the status line of the voice channel the sender is in",
+      "deadline": "bound"
     },
-    { "wire": "ping", "go": "MsgTypePing", "ts": "PING" },
+    { "wire": "ping", "go": "MsgTypePing", "ts": "PING", "deadline": "bound" },
     {
       "wire": "voice_token_refresh",
       "go": "MsgTypeVoiceTokenRefresh",
       "ts": "VOICE_TOKEN_REFRESH",
-      "go_trailing_comment": "//nolint:gosec // G101: false positive — message type constant, not a credential"
+      "go_trailing_comment": "//nolint:gosec // G101: false positive — message type constant, not a credential",
+      "deadline": "bound"
     },
     {
       "wire": "voice_e2ee_announce",
       "go": "MsgTypeVoiceE2EEAnnounce",
-      "ts": "VOICE_E2EE_ANNOUNCE"
+      "ts": "VOICE_E2EE_ANNOUNCE",
+      "deadline": "bound"
     },
-    { "wire": "voice_e2ee_offer", "go": "MsgTypeVoiceE2EEOffer", "ts": "VOICE_E2EE_OFFER" },
-    { "wire": "voice_watch", "go": "MsgTypeVoiceWatch", "ts": "VOICE_WATCH" },
-    { "wire": "voice_speak", "go": "MsgTypeVoiceSpeak", "ts": "VOICE_SPEAK" },
-    { "wire": "call_ring", "go": "MsgTypeCallRing", "ts": "CALL_RING" },
-    { "wire": "call_decline", "go": "MsgTypeCallDecline", "ts": "CALL_DECLINE" },
+    {
+      "wire": "voice_e2ee_offer",
+      "go": "MsgTypeVoiceE2EEOffer",
+      "ts": "VOICE_E2EE_OFFER",
+      "deadline": "bound"
+    },
+    { "wire": "voice_watch", "go": "MsgTypeVoiceWatch", "ts": "VOICE_WATCH", "deadline": "bound" },
+    { "wire": "voice_speak", "go": "MsgTypeVoiceSpeak", "ts": "VOICE_SPEAK", "deadline": "bound" },
+    { "wire": "call_ring", "go": "MsgTypeCallRing", "ts": "CALL_RING", "deadline": "bound" },
+    {
+      "wire": "call_decline",
+      "go": "MsgTypeCallDecline",
+      "ts": "CALL_DECLINE",
+      "deadline": "bound"
+    },
     {
       "wire": "chat_command",
       "go": "MsgTypeChatCommand",
       "ts": "CHAT_COMMAND",
-      "note": "plugin slash-command dispatch (Phase C)"
+      "note": "plugin slash-command dispatch (Phase C)",
+      "deadline": "exempt",
+      "deadline_reason": "runs a plugin with its own time budget"
     }
   ],
   "server_to_client": [
