@@ -213,7 +213,9 @@ func TestHandleMessage_DeadlineAfterCommitStillSucceeds(t *testing.T) {
 // protocol/schema.json declares every command's deadline. The registered
 // handlers must be exactly the commands declared bound or exempt (a handshake
 // command never reaches the registry), and the production exempt set must be
-// the declared one, so neither the schema nor the code can drift.
+// the declared one. TestHandleMessage_ExemptTypesHaveNoDeadline is the independent pin: it
+// drives the exempt frames through handleMessage and checks they run without a deadline, so a
+// wrong declaration here cannot make the classification agree with itself.
 func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
 	t.Parallel()
 	var dispatched, exempt []string

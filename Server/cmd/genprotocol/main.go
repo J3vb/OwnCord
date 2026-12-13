@@ -13,10 +13,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"go/format"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -90,10 +92,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("read schema: %v", err)
 	}
-	var s schema
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&s); err != nil {
+	s, err := decodeSchema(bytes.NewReader(raw))
+	if err != nil {
 		log.Fatalf("parse schema: %v", err)
 	}
 	if err := validate(s); err != nil {
@@ -122,6 +122,18 @@ func main() {
 		*codesOut, len(s.ErrorCodes.REST), *tsOut)
 }
 
+// decodeSchema reads the schema, refusing a key the generator does not know so a typo in a fact
+// name fails generation instead of being dropped.
+func decodeSchema(r io.Reader) (schema, error) {
+	var s schema
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		return schema{}, err
+	}
+	return s, nil
+}
+
 func validate(s schema) error {
 	if s.ProtocolEpoch < 1 {
 		return fmt.Errorf("protocol_epoch must be >= 1, got %d", s.ProtocolEpoch)
@@ -131,15 +143,15 @@ func validate(s schema) error {
 		tsNames := map[string]bool{}
 		for j := range list {
 			m := &list[j]
+			if m.Wire == "" || m.Go == "" || m.TS == "" {
+				return fmt.Errorf("entry %+v: wire, go, and ts are all required", *m)
+			}
 			if i == 0 {
 				if err := validateCommandFacts(m); err != nil {
 					return err
 				}
 			} else if m.hasCommandFacts() {
 				return fmt.Errorf("server_to_client %q: deadline and capability describe a command and belong on client_to_server only", m.Wire)
-			}
-			if m.Wire == "" || m.Go == "" || m.TS == "" {
-				return fmt.Errorf("entry %+v: wire, go, and ts are all required", m)
 			}
 			if goNames[m.Go] {
 				return fmt.Errorf("duplicate Go constant %q", m.Go)
@@ -200,7 +212,7 @@ func validateCodes(list string, codes []message, goNames map[string]bool) error 
 	for i := range codes {
 		c := &codes[i]
 		if c.Wire == "" || c.Go == "" || c.TS == "" {
-			return fmt.Errorf("error_codes.%s entry %+v: wire, go, and ts are all required", list, c)
+			return fmt.Errorf("error_codes.%s entry %+v: wire, go, and ts are all required", list, *c)
 		}
 		if c.hasCommandFacts() {
 			return fmt.Errorf("error_codes.%s %q: deadline and capability belong on client_to_server only", list, c.Wire)
@@ -250,7 +262,7 @@ func validateEnum(e enum, goNames map[string]bool) error {
 	for i := range e.Values {
 		v := &e.Values[i]
 		if v.Wire == "" || v.Go == "" || v.TS == "" {
-			return fmt.Errorf("enum %s value %+v: wire, go, and ts are all required", e.Name, v)
+			return fmt.Errorf("enum %s value %+v: wire, go, and ts are all required", e.Name, *v)
 		}
 		if v.hasCommandFacts() {
 			return fmt.Errorf("enum %s value %q: deadline and capability belong on client_to_server only", e.Name, v.Wire)
@@ -392,6 +404,58 @@ func renderCodes(s schema) ([]byte, error) {
 	return format.Source([]byte(b.String()))
 }
 
+func tsBanner(b *strings.Builder, title string) {
+	b.WriteString("\n// " + strings.Repeat("-", 75) + "\n")
+	b.WriteString("// " + title + "\n")
+	b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
+}
+
+func tsConstFooter(b *strings.Builder, name string) {
+	b.WriteString("} as const;\n\n")
+	b.WriteString("export type " + name + "Value = (typeof " + name + ")[keyof typeof " + name + "];\n")
+}
+
+// writeTSBlock emits one const object of wire values, with each note as a trailing comment.
+func writeTSBlock(b *strings.Builder, title, name string, msgs []message) {
+	tsBanner(b, title)
+	b.WriteString("export const " + name + " = {\n")
+	for i := range msgs {
+		m := &msgs[i]
+		b.WriteString("  " + m.TS + ": " + fmt.Sprintf("%q", m.Wire) + ",")
+		if m.Note != "" {
+			b.WriteString(" // " + m.Note)
+		}
+		b.WriteString("\n")
+	}
+	tsConstFooter(b, name)
+}
+
+// writeTSCodes emits one const object of error codes, with each note above its entry.
+func writeTSCodes(b *strings.Builder, title, name string, codes []message) {
+	tsBanner(b, title)
+	b.WriteString("export const " + name + " = {\n")
+	for i := range codes {
+		c := &codes[i]
+		writeNote(b, "  ", c.Note)
+		b.WriteString("  " + c.TS + ": " + fmt.Sprintf("%q", c.Wire) + ",\n")
+	}
+	tsConstFooter(b, name)
+}
+
+func writeTSEnum(b *strings.Builder, e *enum) {
+	tsBanner(b, e.Name+" — the closed set of values")
+	b.WriteString("export const " + e.TS + " = {\n")
+	for i := range e.Values {
+		v := &e.Values[i]
+		b.WriteString("  " + v.TS + ": " + fmt.Sprintf("%q", v.Wire) + ",")
+		if v.Note != "" {
+			b.WriteString(" // " + v.Note)
+		}
+		b.WriteString("\n")
+	}
+	tsConstFooter(b, e.TS)
+}
+
 func renderTS(s schema) string {
 	var b strings.Builder
 	b.WriteString(header("//\n// Shared WebSocket protocol message type constants — single source of truth\n" +
@@ -400,66 +464,20 @@ func renderTS(s schema) string {
 		"// Usage:  import { MessageType } from \"@lib/protocolTypes\";\n" +
 		"//         ws.send({ type: MessageType.CHAT_SEND, payload: { ... } });"))
 
-	writeBlock := func(title, name string, msgs []message) {
-		b.WriteString("\n// " + strings.Repeat("-", 75) + "\n")
-		b.WriteString("// " + title + "\n")
-		b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
-		b.WriteString("export const " + name + " = {\n")
-		for i := range msgs {
-			m := &msgs[i]
-			b.WriteString("  " + m.TS + ": " + fmt.Sprintf("%q", m.Wire) + ",")
-			if m.Note != "" {
-				b.WriteString(" // " + m.Note)
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString("} as const;\n\n")
-		b.WriteString("export type " + name + "Value = (typeof " + name + ")[keyof typeof " + name + "];\n")
-	}
-
 	b.WriteString("\n// The wire epoch this client speaks; sent in the auth frame and checked by\n")
 	b.WriteString("// the server. See docs/protocol.md, Compatibility.\n")
 	fmt.Fprintf(&b, "export const PROTOCOL_EPOCH = %d;\n", s.ProtocolEpoch)
-	writeBlock("Server → Client message types", "ServerMessageType", s.ServerToClient)
-	writeBlock("Client → Server message types", "ClientMessageType", s.ClientToServer)
+	writeTSBlock(&b, "Server → Client message types", "ServerMessageType", s.ServerToClient)
+	writeTSBlock(&b, "Client → Server message types", "ClientMessageType", s.ClientToServer)
 
-	b.WriteString("\n// " + strings.Repeat("-", 75) + "\n")
-	b.WriteString("// Unified MessageType — all message types in one object for convenience\n")
-	b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
+	tsBanner(&b, "Unified MessageType — all message types in one object for convenience")
 	b.WriteString("export const MessageType = {\n  ...ServerMessageType,\n  ...ClientMessageType,\n} as const;\n\n")
 	b.WriteString("export type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];\n")
 
-	for _, e := range s.Enums {
-		b.WriteString("\n// " + strings.Repeat("-", 75) + "\n")
-		b.WriteString("// " + e.Name + " — the closed set of values\n")
-		b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
-		b.WriteString("export const " + e.TS + " = {\n")
-		for i := range e.Values {
-			v := &e.Values[i]
-			b.WriteString("  " + v.TS + ": " + fmt.Sprintf("%q", v.Wire) + ",")
-			if v.Note != "" {
-				b.WriteString(" // " + v.Note)
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString("} as const;\n\n")
-		b.WriteString("export type " + e.TS + "Value = (typeof " + e.TS + ")[keyof typeof " + e.TS + "];\n")
+	for i := range s.Enums {
+		writeTSEnum(&b, &s.Enums[i])
 	}
-
-	writeCodes := func(title, name string, codes []message) {
-		b.WriteString("\n// " + strings.Repeat("-", 75) + "\n")
-		b.WriteString("// " + title + "\n")
-		b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
-		b.WriteString("export const " + name + " = {\n")
-		for i := range codes {
-			c := &codes[i]
-			writeNote(&b, "  ", c.Note)
-			b.WriteString("  " + c.TS + ": " + fmt.Sprintf("%q", c.Wire) + ",\n")
-		}
-		b.WriteString("} as const;\n\n")
-		b.WriteString("export type " + name + "Value = (typeof " + name + ")[keyof typeof " + name + "];\n")
-	}
-	writeCodes("REST error codes — the error field of a JSON error reply", "RestErrorCode", s.ErrorCodes.REST)
-	writeCodes("WebSocket error codes — the code field of an error frame", "WsErrorCode", s.ErrorCodes.WS)
+	writeTSCodes(&b, "REST error codes — the error field of a JSON error reply", "RestErrorCode", s.ErrorCodes.REST)
+	writeTSCodes(&b, "WebSocket error codes — the code field of an error frame", "WsErrorCode", s.ErrorCodes.WS)
 	return b.String()
 }

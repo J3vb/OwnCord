@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -141,10 +140,10 @@ func TestRenderGoEmitsCommandFacts(t *testing.T) {
 // The schema decoder rejects a key the generator does not know, so a typo in a
 // fact name fails generation instead of being dropped.
 func TestDecodeRejectsUnknownFactKey(t *testing.T) {
-	var s schema
-	dec := json.NewDecoder(strings.NewReader(`{"client_to_server":[{"wire":"x","deadlin":"bound"}]}`))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&s); err == nil {
+	if _, err := decodeSchema(strings.NewReader(`{"client_to_server":[{"wire":"x","deadlin":"bound"}]}`)); err == nil {
 		t.Fatal("unknown key decoded without error")
+	}
+	if _, err := decodeSchema(strings.NewReader(`{"client_to_server":[{"wire":"x","deadline":"bound"}]}`)); err != nil {
+		t.Fatalf("known key refused: %v", err)
 	}
 }
