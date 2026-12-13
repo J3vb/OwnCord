@@ -127,7 +127,9 @@ func walkAnonymousPosture(t *testing.T, h http.Handler) (total int, seen map[str
 // parser that ran ahead of authentication.
 func TestAuthPosture_EveryRouteOffThePublicSurfaceAnswers401(t *testing.T) {
 	t.Parallel()
-	handler := fullRouter(t)
+	// maxRouter mounts every optional family too, so the session and admin rows a config or build gates
+	// (external content, link previews, the log stream) get an anonymous probe like the rest.
+	handler := maxRouter(t)
 	total, seen, violations := walkAnonymousPosture(t, handler)
 
 	// The walk must have seen the real tree (the B2 absence contract's

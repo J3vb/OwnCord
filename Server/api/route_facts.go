@@ -2,6 +2,7 @@ package api
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -128,15 +129,7 @@ func RouteKey(method, pattern string) string {
 }
 
 // routeFacts is the whole declaration, one slice per area.
-var routeFacts = concatRouteFacts(publicRouteFacts, adminRouteFacts, memberRouteFacts)
-
-func concatRouteFacts(parts ...[]*RouteFact) []*RouteFact {
-	var out []*RouteFact
-	for _, p := range parts {
-		out = append(out, p...)
-	}
-	return out
-}
+var routeFacts = slices.Concat(publicRouteFacts, adminRouteFacts, memberRouteFacts)
 
 // RouteFacts returns a copy of every declared row.
 func RouteFacts() []RouteFact {

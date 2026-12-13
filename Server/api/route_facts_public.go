@@ -17,7 +17,7 @@ var publicRouteFacts = []*RouteFact{
 	publicRoute("POST /api/v1/auth/verify-totp", "second step of login; consumes a partial-auth token in-band (TestVerifyTOTP_*)"),
 	publicRoute("POST /api/v1/auth/recover", "account recovery with the locally held kit (B4-5); uniform 401s, rate-limited and lockout-guarded like login (TestRecoveryKit_*)"),
 
-	publicRoute("GET /api/v1/client-update/{target}/{current_version}", "the desktop updater's manifest; unauthenticated, per-IP rate-limited, signature checked client-side").exemptMatching("desktop update relay", "", `^/api/v1/client-update/`),
+	publicRoute("GET /api/v1/client-update/{target}/{current_version}", "the desktop updater's manifest; unauthenticated, per-IP rate-limited, signature checked client-side").exemptMatching("desktop update manifest and installer relay: streamed from a remote source", "", `^/api/v1/client-update/`),
 
 	publicRoute("POST /api/webhooks/{id}/{token}", "an incoming webhook post; the unguessable id and token pair in the path is the credential, checked against a stored hash, and a bad pair is a uniform 404, per-IP rate-limited before the handler reads the body (TestWebhook*, docs/trust-model.md)").skipWAF("chat text, like a WebSocket message: code snippets and shell lines in it are ordinary content; only the body is skipped, the URI, the headers and the per-IP limiter still apply"),
 	publicRoute("POST /api/v1/webhooks/{id}/{token}", "the same post under the versioned prefix").skipWAF("chat text, like a WebSocket message: code snippets and shell lines in it are ordinary content; only the body is skipped, the URI, the headers and the per-IP limiter still apply"),
@@ -34,25 +34,25 @@ var publicRouteFacts = []*RouteFact{
 	publicRoute("DELETE /api/webhooks/{id}/{token}/messages/{msg}", "deletes a message this webhook posted; token and ownership re-checked in the write, shares the post limit"),
 	publicRoute("DELETE /api/v1/webhooks/{id}/{token}/messages/{msg}", "the same route under the versioned prefix"),
 
-	publicRoute("GET /api/v1/ws", "in-band handshake authentication: the first frame carries the token and an anonymous socket is closed — TestProtocolFixtures/auth-failure pins the close").exempt("WebSocket upgrade; r.Context() is the socket's lifetime"),
+	publicRoute("GET /api/v1/ws", "in-band handshake authentication: the first frame carries the token and an anonymous socket is closed — TestProtocolFixtures/auth-failure pins the close").exempt("the WebSocket upgrade: r.Context() is the socket's lifetime, so a deadline would close every connection at 15 s"),
 
-	publicRoute("* /admin/*", "the admin panel's static files and login page, behind AdminIPRestrict (admin_allowed_cidrs, private networks by default; open in this test config); every /admin/api route beneath is RequireAdminAuth-gated and walked here"),
+	publicRoute("* /admin/*", "the admin panel's static files and login page, behind AdminIPRestrict (admin_allowed_cidrs, private networks by default); every /admin/api route beneath is RequireAdminAuth-gated and has its own row"),
 	publicRoute("GET /admin/", "the admin panel's index, same perimeter as /admin/*"),
 	publicRoute("POST /admin/api/setup", "first-run bootstrap: creates the owner on an empty server and answers 403 once one exists (Server/admin/setup_handler.go, TestSetup*)"),
 	publicRoute("GET /admin/api/setup/status", "whether first-run setup is still open; no user data"),
-	publicRoute("GET /admin/api/archive/download", "the full-archive download, authenticated in-band by the single-use link token from the Owner-only POST /admin/api/archive/link; a missing, unknown, expired, consumed or revoked token answers a uniform 403 (Server/admin/archive_link.go, TestArchiveLink_*, docs/security.md)").exempt("link-token archive stream"),
-	publicRoute("GET /admin/api/backups/{name}/download", "one backup file, authenticated in-band by the single-use link token from the Owner-only POST /admin/api/backups/{name}/link, bound to that file; a missing, unknown, expired, consumed, revoked or other-file token answers a uniform 403 (Server/admin/archive_link.go, TestBackupLink_*, docs/security.md)").exempt("backup file stream"),
+	publicRoute("GET /admin/api/archive/download", "the full-archive download, authenticated in-band by the single-use link token from the Owner-only POST /admin/api/archive/link; a missing, unknown, expired, consumed or revoked token answers a uniform 403 (Server/admin/archive_link.go, TestArchiveLink_*, docs/security.md)").exempt("link-token archive download, under the archive progress deadline"),
+	publicRoute("GET /admin/api/backups/{name}/download", "one backup file, authenticated in-band by the single-use link token from the Owner-only POST /admin/api/backups/{name}/link, bound to that file; a missing, unknown, expired, consumed, revoked or other-file token answers a uniform 403 (Server/admin/archive_link.go, TestBackupLink_*, docs/security.md)").exempt("backup file download: streamed"),
 
 	publicRoute("GET /api/v1/metrics", "operational counters for a scraper, behind AdminIPRestrict (metrics_allowed_cidrs); no per-user data"),
 	publicRoute("GET /api/v1/metrics/prometheus", "the same counters in Prometheus text format, in every build, behind the same AdminIPRestrict (metrics_allowed_cidrs); no per-user data (TestPrometheusMetrics_*)"),
 	publicRoute("GET /api/v1/livekit/health", "LiveKit reachability, behind the webhook perimeter (livekit_webhook_allowed_cidrs)").optional(optVoice),
 	publicRoute("POST /api/v1/livekit/webhook", "LiveKit's webhook; authenticated in-band by the LiveKit JWT signature, plus the same perimeter").optional(optVoice),
-	publicRoute("* /livekit/*", "the LiveKit signalling proxy; authenticated in-band by the LiveKit access token, which the hub verifies and admits against current voice membership before LiveKit sees the request (ws.Hub.AdmitVoiceSession), rate-limited (see router.go)").exempt("LiveKit signalling proxy").optional(optVoice),
+	publicRoute("* /livekit/*", "the LiveKit signalling proxy; authenticated in-band by the LiveKit access token, which the hub verifies and admits against current voice membership before LiveKit sees the request (ws.Hub.AdmitVoiceSession), rate-limited (see router.go)").exempt("the LiveKit proxy, signalling sockets included (and the Linux native voice Bearer path)").optional(optVoice),
 
 	// The OpenTelemetry Prometheus exporter, in an otel build with exporter = prometheus.
 	publicRoute("* /metrics/*", "the OpenTelemetry Prometheus exporter, behind AdminIPRestrict (metrics_allowed_cidrs)").optional(optOtel),
 
 	// The hosted browser client (server.browser_client_enabled).
-	publicRoute("GET /", "the hosted browser client's entry page: the static bundle, the same bytes for everyone, no user data; the app signs in after it loads (portal.go)").optional(optBrowserClient),
-	publicRoute("* /assets/*", "the hosted browser client's hashed asset files: static, immutable, no user data (portal.go)").optional(optBrowserClient),
+	publicRoute("GET /", "the hosted browser client's entry page: the static bundle, the same bytes for everyone, no user data; the app signs in after it loads; off by default, the owner's opt-in (docs/server-configuration.md server.browser_client_enabled, docs/known-limitations.md)").optional(optBrowserClient),
+	publicRoute("* /assets/*", "the hosted browser client's hashed asset files: static, immutable, no user data; same opt-in as GET /").optional(optBrowserClient),
 }

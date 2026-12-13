@@ -1,7 +1,7 @@
 package api_test
 
 import (
-	"fmt"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"slices"
@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 )
@@ -26,6 +27,13 @@ import (
 // exporter needs a build tag and stays out; cmd/gendocs walks that one.
 func maxRouter(t *testing.T) http.Handler {
 	t.Helper()
+	handler, _ := maxRouterWithDB(t)
+	return handler
+}
+
+// maxRouterWithDB is maxRouter handing back the database too, for tests that mint sessions behind it.
+func maxRouterWithDB(t *testing.T) (http.Handler, *db.DB) {
+	t.Helper()
 	database := testdb.Open(t)
 	cfg := browserClientTestConfig(t.TempDir())
 	cfg.Voice = config.VoiceConfig{
@@ -35,7 +43,7 @@ func maxRouter(t *testing.T) http.Handler {
 	}
 	cfg.GIF = config.GIFConfig{APIKey: "facts-test"}
 	handler, _ := startRouterWithLogs(t, cfg, database, admin.NewRingBuffer(1))
-	return handler
+	return handler, database
 }
 
 // walkedKeys is the set of RouteKeys h mounts.
@@ -228,29 +236,45 @@ func TestRouteFacts_CheckersCanFail(t *testing.T) {
 	}
 }
 
-// An admin row is refused to an ordinary member: the declaration says the
-// route is staff-only, and a member's session proves it.
+// An admin row is refused to an ordinary member with the uniform FORBIDDEN code: the declaration says the
+// route is staff-only, and a member's session proves it. An owner session on the same rows is the positive
+// control: a row that refuses everyone would pass the member probe for the wrong reason.
 func TestAuthPosture_AdminRoutesRefuseAMember(t *testing.T) {
 	t.Parallel()
-	h, database := fullRouterWithDB(t)
-	_, token := seedUserSession(t, database, "factsmember", 4)
-	checked := 0
+	h, database := maxRouterWithDB(t)
+	_, memberToken := seedUserSession(t, database, "factsmember", 4)
+	_, ownerToken := seedUserSession(t, database, "factsowner", 1)
+	checked, ownerAllowed := 0, 0
 	for _, f := range api.RouteFacts() {
 		if f.Auth != api.AuthAdmin {
 			continue
 		}
+		if f.Key == "GET /admin/api/logs/stream" {
+			continue // opened with a single-use stream ticket, not a bearer token; the anonymous walk covers it
+		}
 		method, pattern, _ := strings.Cut(f.Key, " ")
 		path := concretePath(pattern)
-		rec := doAPI(t, h, method, path, token, nil)
-		checked++
+		rec := doAPI(t, h, method, path, memberToken, nil)
 		if rec.Code == http.StatusNotFound && f.Optional != "" {
 			continue // not mounted by this router
 		}
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("%s: a member session got %d %s, want 403", f.Key, rec.Code, fmt.Sprint(strings.TrimSpace(rec.Body.String())))
+		checked++
+		var body struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		if rec.Code != http.StatusForbidden || body.Error != "FORBIDDEN" {
+			t.Errorf("%s: a member session got %d %s, want 403 FORBIDDEN", f.Key, rec.Code, strings.TrimSpace(rec.Body.String()))
+		}
+		if method == http.MethodGet && f.Deadline == api.DeadlineBound {
+			if own := doAPI(t, h, method, path, ownerToken, nil); own.Code == http.StatusForbidden || own.Code == http.StatusUnauthorized {
+				t.Errorf("%s: an owner session got %d %s, want the route to admit it", f.Key, own.Code, strings.TrimSpace(own.Body.String()))
+			} else {
+				ownerAllowed++
+			}
 		}
 	}
-	if checked < 50 {
-		t.Fatalf("checked only %d admin routes", checked)
+	if checked < 50 || ownerAllowed < 10 {
+		t.Fatalf("checked %d admin routes and admitted an owner on %d", checked, ownerAllowed)
 	}
 }
