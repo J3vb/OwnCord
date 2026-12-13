@@ -1,20 +1,16 @@
 /**
  * ScreenSharePicker — the "ask before you share" dialog (design state 12).
  *
- * Replaces the minimal `features/voice/native/screenPicker.ts` modal with one
- * OwnCord-styled dialog: Screens/Applications tabs with a live thumbnail per
- * source, a stream-quality override and Go Live. Nothing is
- * captured before Go Live — the host's `startScreen` runs only after this
- * resolves (the caller owns that step).
+ * Screens/Applications tabs with a live thumbnail per source, a quality
+ * override and Go Live. Nothing is captured before Go Live: the caller starts
+ * the capture after this resolves.
  *
  * Wayland has no enumerable sources: the system portal owns the source choice
  * and the consent, so `portal: true` shows only the Quality step and
  * resolves `"portal"` for the host to hand to the portal.
  *
- * Linux native capture shares other applications' sound when the host can
- * capture it (`audioAvailable`): the Audio option is then a Share audio switch,
- * on by default as on Windows. Without a PulseAudio-protocol sound server it
- * is a note instead of a switch that would do nothing.
+ * Linux shares other apps' sound when the host can (`audioAvailable`): the
+ * Audio option is a Share audio switch, else a note.
  *
  * On the web path (Windows) the OS picker owns the source and the audio
  * switch, so `osPicker: true` shows only the Quality step and resolves
@@ -24,9 +20,8 @@
  * a shared window then carries its app's sound, which Chromium's picker never
  * offers for a window.
  *
- * Built on `createModal`, so it carries the shared dialog contract (role,
- * modal, focus trap, Escape, focus restore). All copy lives in the `voice`
- * catalog.
+ * Built on `createModal` (role, focus trap, Escape, focus restore); copy lives
+ * in the `voice` catalog.
  *
  * Registered from the UI side (`MainPage` -> `screenPickerSlot.ts`) and loaded
  * on demand; the native picker adapter is a lower layer and may not import
@@ -44,6 +39,7 @@ import { SHARE_FPS_OPTIONS } from "@lib/voice/shareFps";
 import { buildAudioNote, buildAudioSwitch } from "./screenSharePickerAudio";
 import { isDeckDesktop } from "@lib/ui/deckMode";
 import { decorateSharePicker } from "./screenSharePickerDeck";
+import { refreshThumbnails } from "./screenSharePickerRefresh";
 
 export interface ScreenSharePick {
   /** The host source id, "portal" on Wayland, or "os" on the web path. */
@@ -71,52 +67,8 @@ export interface ScreenSharePickerOptions {
   readonly audioAvailable?: boolean;
   readonly defaultQuality: StreamQuality;
   readonly defaultFps: number;
-  /** Lists the sources again with fresh pictures, while the dialog is open
-   *  (Windows). Only the pictures of listed sources change. */
+  /** Fresh pictures of the listed sources while the dialog is open (Windows). */
   readonly refresh?: () => Promise<readonly NativeVoiceScreenSource[] | null>;
-}
-
-/** How often the pictures refresh while the dialog is open. */
-const REFRESH_MS = 2000;
-
-/** Refresh the source pictures in `content` every REFRESH_MS until the
- *  returned stop runs, when the dialog has a refresh and sources. One listing
- *  at a time; a slow one skips a beat. */
-function refreshThumbnails(
-  content: HTMLElement,
-  opts: ScreenSharePickerOptions,
-  latest: Map<string, string | null>,
-): (() => void) | null {
-  const refresh = opts.refresh;
-  if (refresh === undefined || opts.sources.length === 0) return null;
-  let busy = false;
-  let stopped = false;
-  const tick = (): void => {
-    if (busy || stopped) return;
-    busy = true;
-    refresh()
-      .then((listed) => {
-        if (stopped || listed === null) return;
-        for (const source of listed) {
-          if (source.thumbnail !== null && latest.has(source.id))
-            latest.set(source.id, source.thumbnail);
-        }
-        for (const card of content.querySelectorAll<HTMLElement>(".ssp-source")) {
-          const picture = latest.get(card.dataset["sourceId"] ?? "");
-          const img = card.querySelector<HTMLImageElement>(".ssp-thumb img");
-          if (img !== null && typeof picture === "string") img.src = picture;
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        busy = false;
-      });
-  };
-  const timer = setInterval(tick, REFRESH_MS);
-  return () => {
-    stopped = true;
-    clearInterval(timer);
-  };
 }
 
 interface QualityOption {
@@ -537,9 +489,7 @@ function openPicker(
         resolve(picked);
       },
     });
-    // The shared .modal is a fixed 440px; widen it so the source grid's
-    // columns fit instead of scrolling sideways (same approach as the picker
-    // this replaced).
+    // The shared .modal is a fixed 440px; widen it so the source grid fits.
     modal.modal.style.width = "min(720px, 92vw)";
 
     // Wayland has no source grid: focus the first interactive control.

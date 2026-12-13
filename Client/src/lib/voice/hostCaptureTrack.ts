@@ -35,6 +35,7 @@ export interface HostShareRequest {
 /** The capture could not start; `code` says why. */
 export class HostCaptureError extends Error {
   constructor(readonly code: HostCaptureErrorCode) {
+    // i18n-exempt: log text, never displayed
     super(`host capture: ${code}`);
     this.name = "HostCaptureError";
   }

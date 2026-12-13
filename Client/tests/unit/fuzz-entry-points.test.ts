@@ -131,6 +131,7 @@ const commandPassThrough: Record<string, string> = {
   push_unregister_host: "host used as a lookup key",
   push_set_live: "instance used as a lookup key",
   start_app_audio: "window label and surface name used as lookup keys",
+  start_host_capture: "source id parsed as window:<n>:<n> or screen:<n> and used as a lookup key",
   start_music_audio: "app id parsed as pid:<n> and used as a lookup key",
   native_voice_play_sound: "device id used as a lookup key",
   native_voice_set_device: "device id used as a lookup key",

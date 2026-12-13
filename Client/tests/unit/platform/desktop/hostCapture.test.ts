@@ -30,6 +30,21 @@ async function service() {
 
 const request = { source: "screen:5", fps: 30, maxWidth: 1280, maxHeight: 720 };
 
+/** A start whose buffers never all arrive; `onStart` runs as the host answers. */
+async function startThatTimesOut(session: number, onStart: () => unknown) {
+  const capture = await service();
+  host.tryInvoke
+    .mockImplementationOnce(() => {
+      onStart();
+      return ok({ session, url: "ws://x", width: 2, height: 2 });
+    })
+    .mockImplementationOnce(() => ok(undefined));
+  const pending = capture.start(request);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(await pending).toEqual({ ok: false, code: "failed" });
+  expectConsole("warn", /Shared buffers did not arrive/);
+}
+
 beforeEach(() => {
   releaseBuffer.mockReset();
   host.tryInvoke.mockReset();
@@ -113,15 +128,8 @@ describe("hostCapture", () => {
 
   it("stops a capture whose buffers never arrive", async () => {
     vi.useFakeTimers();
-    const capture = await service();
-    host.tryInvoke
-      .mockImplementationOnce(() => ok({ session: 8, url: "ws://x", width: 2, height: 2 }))
-      .mockImplementationOnce(() => ok(undefined));
-    const pending = capture.start(request);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await pending).toEqual({ ok: false, code: "failed" });
+    await startThatTimesOut(8, () => undefined);
     expect(host.tryInvoke).toHaveBeenLastCalledWith("stop_host_capture", { session: 8 });
-    expectConsole("warn", /Shared buffers did not arrive/);
   });
 
   it("passes the host's refusal on as a code", async () => {
@@ -155,17 +163,7 @@ describe("hostCapture", () => {
 
   it("gives back late buffers of a start that gave up at once", async () => {
     vi.useFakeTimers();
-    const capture = await service();
-    host.tryInvoke
-      .mockImplementationOnce(() => {
-        post(30, 0);
-        return ok({ session: 30, url: "ws://x", width: 2, height: 2 });
-      })
-      .mockImplementationOnce(() => ok(undefined));
-    const pending = capture.start(request);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await pending).toEqual({ ok: false, code: "failed" });
-    expectConsole("warn", /Shared buffers did not arrive/);
+    await startThatTimesOut(30, () => post(30, 0));
     expect(releaseBuffer).toHaveBeenCalledOnce();
     const late = post(30, 1);
     expect(releaseBuffer).toHaveBeenLastCalledWith(late);
