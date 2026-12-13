@@ -10,6 +10,7 @@ import { voiceText } from "../../../i18n/voice";
 import type { GridState, GridApi } from "./gridState";
 
 export const STRIP_CLASS = "video-people-strip";
+let stripCount = 0;
 const AVATAR_CLASS = "video-cell--avatar";
 
 /** A grid wider than this (width over height) takes the strip on its right:
@@ -78,6 +79,7 @@ export function createPeopleStrip(st: GridState, api: GridApi) {
 
   function ensureStrip(): HTMLDivElement {
     strip ??= createElement("div", {
+      id: `${STRIP_CLASS}-${++stripCount}`,
       class: STRIP_CLASS,
       role: "group",
       "aria-label": voiceText("grid.peopleStrip"),

@@ -968,6 +968,7 @@ video[hidden] + .video-surface {
     width: 56px;
   }
   .video-fs-btn--device,
+  .video-fs-btn--people,
   .video-grid .video-grid__views {
     display: none;
   }

@@ -254,6 +254,7 @@ export function createVideoGrid(): VideoGridComponent {
     viewBar: null,
     callBar: null,
     viewOn: { nonVideo: true, selfCamera: true, strip: true },
+    stripInUse: false,
     statsTimer: null,
     statsTile: null,
     viewResizeTimer: null,

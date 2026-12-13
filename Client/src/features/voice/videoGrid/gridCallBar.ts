@@ -22,6 +22,7 @@ import { createTalkSlot } from "../talkSlot";
 import { createPausedNote, drawPausedNote } from "./gridPhoneHold";
 import { VIEW_PREFS, type ViewToggle, log, callButton } from "./gridShared";
 import { createGridViewMenu } from "./gridViewMenu";
+import { drawPeopleControl } from "./gridPeopleControl";
 import { buildDeckChrome, dropDeckChrome } from "./deckCallGate";
 import { decorateDock, drawDockLabels } from "./deckDock";
 import type { GridState, GridApi } from "./gridState";
@@ -144,6 +145,16 @@ export function createGridCallBar(st: GridState, api: GridApi) {
       bar.appendChild(callButton(voiceText("music.share"), "music", "music", onMusic));
     }
     if (inCallView) {
+      // Off a phone, the View menu's strip toggle in one click.
+      bar.appendChild(
+        callButton(
+          voiceText("grid.hidePeople"),
+          "users",
+          "people",
+          () => setView("strip", !st.viewOn.strip),
+          " video-fs-btn--people",
+        ),
+      );
       // A phone's view options: one round control instead of square toggles.
       const views: HTMLButtonElement = callButton(
         voiceText("grid.viewOptions"),
@@ -281,6 +292,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     drawCameraControls(bar);
     drawShareControl(bar);
     drawMusicControl(bar);
+    drawPeopleControl(st, bar);
     drawDockLabels(bar, st.callState);
   }
 
@@ -397,6 +409,7 @@ export function createGridCallBar(st: GridState, api: GridApi) {
     api.relayout();
     api.syncStatsPolling();
     api.syncViews();
+    redrawCallBars();
   }
 
   function loadViewPrefs(): void {

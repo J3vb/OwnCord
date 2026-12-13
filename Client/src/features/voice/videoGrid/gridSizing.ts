@@ -96,6 +96,7 @@ export function createGridSizing(st: GridState, api: GridApi) {
       cards.dissolve();
       return false;
     }
+    st.stripInUse = false;
     peopleStrip.dissolve();
     st.root?.classList.remove("video-grid--packed");
     cards.seat(shown);
@@ -129,6 +130,7 @@ export function createGridSizing(st: GridState, api: GridApi) {
     const top = topSpaceOf(st);
     // With a video tile on show the people leave the packed area for the strip.
     const space = peopleStrip.seat(cw, ch, shown, barSpace, top);
+    st.stripInUse = space.active;
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;
@@ -158,7 +160,9 @@ export function createGridSizing(st: GridState, api: GridApi) {
    *  to match: the one exit of every layout pass. */
   function applyGridSizes(): void {
     if (st.root === null) return;
+    const hadStrip = st.stripInUse;
     const staged = placeTiles(st.root);
+    if (st.stripInUse !== hadStrip) api.redrawCallBars();
     st.root.classList.toggle("video-grid--stage", staged);
     api.redrawDeckChrome();
   }

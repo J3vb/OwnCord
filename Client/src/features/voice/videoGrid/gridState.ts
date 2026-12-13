@@ -50,6 +50,9 @@ export interface GridState {
   viewBar: HTMLElement | null;
   callBar: HTMLElement | null;
   readonly viewOn: Record<ViewToggle, boolean>;
+  /** The last layout seated the participant strip (even while the View toggle
+   *  hides it): the control bar's People button shows only then. */
+  stripInUse: boolean;
   statsTimer: ReturnType<typeof setInterval> | null;
   statsTile: number | null;
   viewResizeTimer: ReturnType<typeof setTimeout> | null;

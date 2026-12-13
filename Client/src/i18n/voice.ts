@@ -153,6 +153,8 @@ export const voiceText = defineCatalog("voice", {
   "grid.showMyCamera": "Show my camera",
   "grid.peopleStrip": "People without video",
   "grid.showStrip": "Show participant strip",
+  "grid.hidePeople": "Hide people",
+  "grid.showPeople": "Show people",
   "grid.popOutCall": "Pop out call",
   "grid.popInCall": "Bring the call back",
   "grid.popoutTitle": "Call — OwnCord",

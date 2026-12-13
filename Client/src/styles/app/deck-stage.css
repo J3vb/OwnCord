@@ -108,7 +108,8 @@ html.layout-deck .video-grid--deck > .video-grid__strip [aria-expanded="true"] {
     display: flex;
   }
   html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--chat,
-  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--views {
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--views,
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--people {
     display: none;
   }
 }
