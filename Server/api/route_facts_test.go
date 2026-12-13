@@ -147,7 +147,7 @@ func routeFactProblems(facts []api.RouteFact) []string {
 		if f.WAFBody == api.WAFSkip && strings.TrimSpace(f.WAFReason) == "" {
 			out = append(out, f.Key+" skips the WAF body without a reason")
 		}
-		if f.Optional != "" && !slices.Contains(api.RouteOptionalFamilies(), f.Optional) {
+		if f.Optional != "" && !slices.Contains(api.RouteOptionalFamiliesForTest(), f.Optional) {
 			out = append(out, f.Key+" has unknown optional family "+f.Optional)
 		}
 	}
@@ -253,8 +253,8 @@ func TestAuthPosture_AdminRoutesRefuseAMember(t *testing.T) {
 		if f.Auth != api.AuthAdmin {
 			continue
 		}
-		method := f.Key[:strings.Index(f.Key, " ")]
-		path := concretePath(strings.TrimPrefix(f.Key, method+" "))
+		method, pattern, _ := strings.Cut(f.Key, " ")
+		path := concretePath(pattern)
 		rec := doAPI(t, h, method, path, token, nil)
 		checked++
 		if rec.Code == http.StatusNotFound && f.Optional != "" {

@@ -69,7 +69,7 @@ type RouteFact struct {
 	DeadlineReason string // required for DeadlineExempt
 	WAFBody        RouteWAFBody
 	WAFReason      string // required for WAFSkip
-	Optional       string // "" or one of RouteOptionalFamilies
+	Optional       string // "" or one of routeOptionalFamilies
 
 	// deadlineMatch, when set, replaces the pattern-derived exempt regexp (matched against the escaped path)
 	// and deadlineMethod the method ("" is any), for a family whose exemption is wider or stricter than its
@@ -77,8 +77,8 @@ type RouteFact struct {
 	deadlineMatch, deadlineMethod string
 }
 
-// RouteOptionalFamilies is the vocabulary of RouteFact.Optional.
-func RouteOptionalFamilies() []string {
+// routeOptionalFamilies is the vocabulary of RouteFact.Optional.
+func routeOptionalFamilies() []string {
 	return []string{optStorage, optVoice, optLinkPreviews, optBrowserClient, optLogBuffer, optOtel}
 }
 

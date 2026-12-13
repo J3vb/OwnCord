@@ -247,38 +247,9 @@ func genRoutes(w io.Writer) error {
 	if !ok {
 		return fmt.Errorf("api.NewRouter returned %T, want a chi.Routes so the mounted tree can be walked", handler)
 	}
-	var rows [][]string
-	var undeclared []string
-	seenKeys := map[string]bool{}
-	admin := 0
-	walk := func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		// A real admin subroute, not the per-method `/admin/*` catch-all chi
-		// emits for the Mount itself.
-		if strings.HasPrefix(route, "/admin/api/") && !strings.HasSuffix(route, "/*") {
-			admin++
-		}
-		key := api.RouteKey(method, route)
-		fact, declared := api.RouteFactFor(key)
-		if !declared {
-			undeclared = append(undeclared, key)
-		}
-		seenKeys[key] = true
-		rows = append(rows, []string{method, route, string(fact.Auth), string(fact.Deadline)})
-		return nil
-	}
-	if err := chi.Walk(routes, walk); err != nil {
-		return fmt.Errorf("chi.Walk: %w", err)
-	}
-	// This walk has every optional family on, so every row must be mounted and every route declared.
-	facts := api.RouteFacts()
-	for i := range facts {
-		if !seenKeys[facts[i].Key] {
-			undeclared = append(undeclared, "row without a route: "+facts[i].Key)
-		}
-	}
-	if len(undeclared) > 0 {
-		slices.Sort(undeclared)
-		return fmt.Errorf("routes and Server/api/route_facts_*.go disagree:\n  %s", strings.Join(undeclared, "\n  "))
+	rows, admin, err := walkDeclaredRoutes(routes)
+	if err != nil {
+		return err
 	}
 	if len(rows) < minRoutes {
 		return fmt.Errorf("walked only %d routes; expected the full production router (>= %d)", len(rows), minRoutes)
@@ -298,6 +269,43 @@ func genRoutes(w io.Writer) error {
 		code(regenCmd), len(rows))
 	writeTable(w, []string{"Method", "Path", "Auth", "Deadline"}, rows)
 	return nil
+}
+
+// walkDeclaredRoutes walks the mounted router into route index rows (method, path, auth, deadline)
+// and fails when a walked route has no row in the route facts table or a row has no route.
+func walkDeclaredRoutes(routes chi.Routes) (rows [][]string, admin int, err error) {
+	var undeclared []string
+	seenKeys := map[string]bool{}
+	walk := func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		// A real admin subroute, not the per-method `/admin/*` catch-all chi
+		// emits for the Mount itself.
+		if strings.HasPrefix(route, "/admin/api/") && !strings.HasSuffix(route, "/*") {
+			admin++
+		}
+		key := api.RouteKey(method, route)
+		fact, declared := api.RouteFactFor(key)
+		if !declared {
+			undeclared = append(undeclared, key)
+		}
+		seenKeys[key] = true
+		rows = append(rows, []string{method, route, string(fact.Auth), string(fact.Deadline)})
+		return nil
+	}
+	if err := chi.Walk(routes, walk); err != nil {
+		return nil, 0, fmt.Errorf("chi.Walk: %w", err)
+	}
+	// This walk has every optional family on, so every row must be mounted and every route declared.
+	facts := api.RouteFacts()
+	for i := range facts {
+		if !seenKeys[facts[i].Key] {
+			undeclared = append(undeclared, "row without a route: "+facts[i].Key)
+		}
+	}
+	if len(undeclared) > 0 {
+		slices.Sort(undeclared)
+		return nil, 0, fmt.Errorf("routes and Server/api/route_facts_*.go disagree:\n  %s", strings.Join(undeclared, "\n  "))
+	}
+	return rows, admin, nil
 }
 
 func cmpRoute(a, b []string) int {

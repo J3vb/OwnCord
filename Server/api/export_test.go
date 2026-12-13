@@ -441,3 +441,6 @@ func BatchCompressibleForTest(paths ...string) bool {
 
 // UserActionPerMinute is the per-account budget of perUserActionLimit.
 const UserActionPerMinute = userActionRateLimitPerMinute
+
+// RouteOptionalFamiliesForTest returns the vocabulary of RouteFact.Optional.
+func RouteOptionalFamiliesForTest() []string { return routeOptionalFamilies() }
