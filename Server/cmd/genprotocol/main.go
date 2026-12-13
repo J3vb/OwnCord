@@ -129,7 +129,8 @@ func validate(s schema) error {
 	goNames := map[string]bool{}
 	for i, list := range [][]message{s.ClientToServer, s.ServerToClient} {
 		tsNames := map[string]bool{}
-		for _, m := range list {
+		for j := range list {
+			m := &list[j]
 			if i == 0 {
 				if err := validateCommandFacts(m); err != nil {
 					return err
@@ -170,7 +171,7 @@ func (m message) hasCommandFacts() bool {
 // validateCommandFacts checks the facts one client_to_server entry declares:
 // a known deadline, a reason exactly when it is exempt, and a capability that
 // is a bare lowercase key (the ws tests check it names a ready capability).
-func validateCommandFacts(m message) error {
+func validateCommandFacts(m *message) error {
 	if _, ok := goDeadline[m.Deadline]; !ok {
 		return fmt.Errorf("client_to_server %q: deadline must be %q, %q or %q, got %q",
 			m.Wire, deadlineBound, deadlineExempt, deadlineHandshake, m.Deadline)
@@ -196,7 +197,8 @@ func validateCodes(list string, codes []message, goNames map[string]bool) error 
 		return fmt.Errorf("error_codes.%s: at least one code is required", list)
 	}
 	wires := map[string]bool{}
-	for _, c := range codes {
+	for i := range codes {
+		c := &codes[i]
 		if c.Wire == "" || c.Go == "" || c.TS == "" {
 			return fmt.Errorf("error_codes.%s entry %+v: wire, go, and ts are all required", list, c)
 		}
@@ -245,7 +247,8 @@ func validateEnum(e enum, goNames map[string]bool) error {
 	}
 	goNames[e.Go] = true
 	tsNames, wires := map[string]bool{}, map[string]bool{}
-	for _, v := range e.Values {
+	for i := range e.Values {
+		v := &e.Values[i]
 		if v.Wire == "" || v.Go == "" || v.TS == "" {
 			return fmt.Errorf("enum %s value %+v: wire, go, and ts are all required", e.Name, v)
 		}
@@ -281,7 +284,8 @@ func renderGo(s schema) ([]byte, error) {
 
 	writeBlock := func(title string, msgs []message) {
 		b.WriteString("// " + title + "\nconst (\n")
-		for _, m := range msgs {
+		for i := range msgs {
+			m := &msgs[i]
 			b.WriteString("\t" + m.Go + " = " + fmt.Sprintf("%q", m.Wire))
 			switch {
 			case m.GoTrailingComment != "":
@@ -302,7 +306,8 @@ func renderGo(s schema) ([]byte, error) {
 
 	for _, e := range s.Enums {
 		fmt.Fprintf(&b, "\n// %s is the closed set of values for %s.\ntype %s string\n\nconst (\n", e.Go, e.Name, e.Go)
-		for _, v := range e.Values {
+		for i := range e.Values {
+			v := &e.Values[i]
 			fmt.Fprintf(&b, "\t%s %s = %q", v.Go, e.Go, v.Wire)
 			if v.Note != "" {
 				b.WriteString(" // " + v.Note)
@@ -313,7 +318,8 @@ func renderGo(s schema) ([]byte, error) {
 	}
 
 	b.WriteString("\n// WebSocket error codes: the code field of an error frame (buildErrorMsg).\nconst (\n")
-	for _, c := range s.ErrorCodes.WS {
+	for i := range s.ErrorCodes.WS {
+		c := &s.ErrorCodes.WS[i]
 		writeNote(&b, "\t", c.Note)
 		fmt.Fprintf(&b, "\t%s = %q\n", c.Go, c.Wire)
 	}
@@ -354,7 +360,8 @@ type CommandFact struct {
 // It is built once and never written.
 var CommandFacts = map[string]CommandFact{
 `)
-	for _, m := range cmds {
+	for i := range cmds {
+		m := &cmds[i]
 		fmt.Fprintf(b, "\t%s: {Deadline: %s", m.Go, goDeadline[m.Deadline])
 		if m.DeadlineReason != "" {
 			fmt.Fprintf(b, ", DeadlineReason: %q", m.DeadlineReason)
@@ -376,7 +383,8 @@ func renderCodes(s schema) ([]byte, error) {
 	b.WriteString("// Code is the error field of a JSON error reply. Every value is a constant\n")
 	b.WriteString("// below; the reply-helpers invariant refuses a code spelt as a literal.\n")
 	b.WriteString("type Code string\n\nconst (\n")
-	for _, c := range s.ErrorCodes.REST {
+	for i := range s.ErrorCodes.REST {
+		c := &s.ErrorCodes.REST[i]
 		writeNote(&b, "\t", c.Note)
 		fmt.Fprintf(&b, "\t%s Code = %q\n", c.Go, c.Wire)
 	}
@@ -397,7 +405,8 @@ func renderTS(s schema) string {
 		b.WriteString("// " + title + "\n")
 		b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
 		b.WriteString("export const " + name + " = {\n")
-		for _, m := range msgs {
+		for i := range msgs {
+			m := &msgs[i]
 			b.WriteString("  " + m.TS + ": " + fmt.Sprintf("%q", m.Wire) + ",")
 			if m.Note != "" {
 				b.WriteString(" // " + m.Note)
@@ -425,7 +434,8 @@ func renderTS(s schema) string {
 		b.WriteString("// " + e.Name + " — the closed set of values\n")
 		b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
 		b.WriteString("export const " + e.TS + " = {\n")
-		for _, v := range e.Values {
+		for i := range e.Values {
+			v := &e.Values[i]
 			b.WriteString("  " + v.TS + ": " + fmt.Sprintf("%q", v.Wire) + ",")
 			if v.Note != "" {
 				b.WriteString(" // " + v.Note)
@@ -441,7 +451,8 @@ func renderTS(s schema) string {
 		b.WriteString("// " + title + "\n")
 		b.WriteString("// " + strings.Repeat("-", 75) + "\n\n")
 		b.WriteString("export const " + name + " = {\n")
-		for _, c := range codes {
+		for i := range codes {
+			c := &codes[i]
 			writeNote(&b, "  ", c.Note)
 			b.WriteString("  " + c.TS + ": " + fmt.Sprintf("%q", c.Wire) + ",\n")
 		}
