@@ -143,6 +143,9 @@ func seedEraseSubject(t *testing.T, database *db.DB) eraseSubject {
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (3, 'typing', ?, ?)`, fmt.Sprintf(`{"seq":3,"type":"typing","payload":{"user_id":%d}}`, other), chID)
 	// A channel_update for the subject's room names them only as its temp owner.
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (4, 'channel_update', ?, ?)`, fmt.Sprintf(`{"seq":4,"type":"channel_update","payload":{"id":%d,"name":"Subject_User's room","temp_room":true,"temp_owner_id":%d}}`, chID, uid), chID)
+	// A voice_channel_session names the subject only as the status line's setter; another user's survives.
+	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (5, 'voice_channel_session', ?, ?)`, fmt.Sprintf(`{"seq":5,"type":"voice_channel_session","payload":{"channel_id":%d,"started_at_ms":1,"status":"s","status_by":%d,"rev":2}}`, chID, uid), chID)
+	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (6, 'voice_channel_session', ?, ?)`, fmt.Sprintf(`{"seq":6,"type":"voice_channel_session","payload":{"channel_id":%d,"started_at_ms":1,"status":"s","status_by":%d,"rev":3}}`, chID, other), chID)
 	// B5-8 report classes (migration 048): a report about the subject by
 	// another user (22a), a report by the subject about another user (22b),
 	// evidence and a note authored by the subject (22c/22d), and an
@@ -320,8 +323,8 @@ func eraseEveryInventoryClassIsZero(t *testing.T) {
 	if n := count(`SELECT COUNT(*) FROM rate_lockouts`); n != 1 {
 		t.Errorf("lockout keys left = %d, want 1 (the other user's)", n)
 	}
-	if n := count(`SELECT COUNT(*) FROM events`); n != 1 {
-		t.Errorf("events left = %d, want 1 (the other user's)", n)
+	if n := count(`SELECT COUNT(*) FROM events`); n != 2 {
+		t.Errorf("events left = %d, want 2 (the other user's)", n)
 	}
 	if n := count(`SELECT COUNT(*) FROM invites WHERE code = 'other-invite' AND redeemed_by IS NULL`); n != 1 {
 		t.Errorf("redeemed invite: want the row kept with redeemed_by cleared")

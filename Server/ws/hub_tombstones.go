@@ -246,7 +246,9 @@ type frameRefs struct {
 		} `json:"thread"`
 		// TempOwnerID is a join-to-create room's owner on channel frames (0 when none).
 		TempOwnerID *int64 `json:"temp_owner_id"`
-		Referenced  *struct {
+		// StatusBy is who set a voice channel's status line on voice_channel_session (0 when none).
+		StatusBy   *int64 `json:"status_by"`
+		Referenced *struct {
 			ID   int64 `json:"id"`
 			User *struct {
 				ID int64 `json:"id"`
@@ -268,7 +270,7 @@ func parseFrameRefs(data []byte) (frameRefs, bool) {
 
 // userIn returns the first user the frame names that is a key of set (user ids in the payload,
 // replied-to author, mentions, call participants, group_event target, thread owner, a room's temp owner,
-// updates[] and members[]).
+// a voice channel status line's setter, updates[] and members[]).
 func userIn[V any](f *frameRefs, set map[int64]V) (int64, bool) {
 	pl := &f.Payload
 	var ids []int64
@@ -289,6 +291,9 @@ func userIn[V any](f *frameRefs, set map[int64]V) (int64, bool) {
 	}
 	if pl.TempOwnerID != nil {
 		ids = append(ids, *pl.TempOwnerID)
+	}
+	if pl.StatusBy != nil {
+		ids = append(ids, *pl.StatusBy)
 	}
 	ids = append(ids, pl.Mentions...)
 	if pl.Call != nil {

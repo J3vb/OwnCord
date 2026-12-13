@@ -15,7 +15,8 @@ import (
 // names its participants under call.participants, and a group add or remove
 // row, which names its target under group_event.target_user_id, a
 // member_update_batch, which names each member under members[].user_id, and a
-// join-to-create room's channel_update, which names its owner under temp_owner_id.
+// join-to-create room's channel_update, which names its owner under temp_owner_id, and a
+// voice_channel_session, which names the status line's setter under status_by.
 func TestEventNamesUser_RingAndSQLPredicateAgree(t *testing.T) {
 	t.Parallel()
 	database := testdb.Open(t)
@@ -39,6 +40,9 @@ func TestEventNamesUser_RingAndSQLPredicateAgree(t *testing.T) {
 		{"room update names its temp owner", fmt.Sprintf(`{"seq":12,"type":"channel_update","payload":{"id":3,"name":"room","temp_room":true,"temp_owner_id":%d}}`, uid), true},
 		{"room update with another owner", fmt.Sprintf(`{"seq":13,"type":"channel_update","payload":{"id":3,"name":"room","temp_room":true,"temp_owner_id":%d}}`, other), false},
 		{"channel update with no owner", `{"seq":14,"type":"channel_update","payload":{"id":3,"name":"room","temp_room":false,"temp_owner_id":0}}`, false},
+		{"voice session names its status setter", fmt.Sprintf(`{"seq":15,"type":"voice_channel_session","payload":{"channel_id":3,"started_at_ms":1,"status":"ranked","status_by":%d,"rev":2}}`, uid), true},
+		{"voice session set by another user", fmt.Sprintf(`{"seq":16,"type":"voice_channel_session","payload":{"channel_id":3,"started_at_ms":1,"status":"ranked","status_by":%d,"rev":2}}`, other), false},
+		{"voice session with no status", `{"seq":17,"type":"voice_channel_session","payload":{"channel_id":3,"started_at_ms":1,"status":"","status_by":0,"rev":3}}`, false},
 		{"member batch without the user", fmt.Sprintf(`{"seq":11,"type":"member_update_batch","payload":{"members":[{"user_id":%d,"role":"r"}]}}`, other), false},
 	}
 	for i, f := range frames {

@@ -183,7 +183,8 @@ var erasureStatements = []struct {
 // goes through $.payload: user_id on state frames, user.id on message frames,
 // mentions, call.participants, group_event.target_user_id, from_user_id,
 // presence_batch updates[].user_id, member_update_batch members[].user_id,
-// thread.owner_id on thread frames and temp_owner_id on channel frames.
+// thread.owner_id on thread frames, temp_owner_id on channel frames and
+// status_by on voice_channel_session frames.
 // ws.eventNamesUser is the same rule over the ring buffer's bytes; the two
 // must stay in step.
 const EventNamesUserPredicate = `(json_extract(payload, '$.payload.user_id') = ?1
@@ -195,6 +196,7 @@ const EventNamesUserPredicate = `(json_extract(payload, '$.payload.user_id') = ?
 	 OR json_extract(payload, '$.payload.group_event.target_user_id') = ?1
 	 OR json_extract(payload, '$.payload.thread.owner_id') = ?1
 	 OR json_extract(payload, '$.payload.temp_owner_id') = ?1
+	 OR json_extract(payload, '$.payload.status_by') = ?1
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.updates') WHERE json_extract(json_each.value, '$.user_id') = ?1)
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.members') WHERE json_extract(json_each.value, '$.user_id') = ?1))`
 

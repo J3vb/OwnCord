@@ -133,6 +133,7 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **Erasing an account now also removes the stored voice channel status updates it made.** Before, they stayed until the server's normal cleanup of old updates.
 - **The forum post and new-thread dialogs blamed the server when you were timed out.** They said "The server took too long"; they now say "You're timed out", as everywhere else.
 - **The message box stayed open in a voice channel whose text chat is off.** It now closes with the reason, and opens again when chat is turned back on.
 - **Tapping a voice channel while timed out did nothing.** It now tells you why you can't join.
