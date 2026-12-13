@@ -67,7 +67,8 @@ coraza WAF, prometheus.
   and a failure after it expires answers `REQUEST_TIMEOUT` meaning "not applied". Keep
   that true: a handler's post-commit work (audit, mention badges, push, broadcasts)
   must run on `context.WithoutCancel(ctx)`, never on the frame's context, and a new
-  handler that pairs a write with a LiveKit or plugin call joins the exempt set.
+  handler that pairs a write with a LiveKit or plugin call is declared `"deadline": "exempt"`
+  (with a reason) on its `client_to_server` entry in `protocol/schema.json`.
 - `ws` tests are parallel by default (`paralleltest`, `tparallel`). A test that
   sets package-level state (a hook, a timeout var, the default logger) or counts
   goroutines stays serial with `//nolint:paralleltest // <what it touches>`.

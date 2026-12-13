@@ -738,9 +738,11 @@ func SetCommandDeadlineForTest(t interface{ Cleanup(func()) }, d time.Duration) 
 
 // CommandDeadlineExemptTypesForTest returns the exempt set's message types.
 func CommandDeadlineExemptTypesForTest() []string {
-	out := make([]string, 0, len(commandDeadlineExempt))
-	for typ := range commandDeadlineExempt {
-		out = append(out, typ)
+	var out []string
+	for typ := range CommandFacts {
+		if isCommandDeadlineExempt(typ) {
+			out = append(out, typ)
+		}
 	}
 	return out
 }

@@ -210,20 +210,30 @@ func TestHandleMessage_DeadlineAfterCommitStillSucceeds(t *testing.T) {
 	}
 }
 
-// Every registered type is listed below as deadline-bound or exempt, so a new
-// handler must be classified on purpose. The exempt side is also checked
-// against the production set, so neither list can go stale.
+// protocol/schema.json declares every command's deadline. The registered
+// handlers must be exactly the commands declared bound or exempt (a handshake
+// command never reaches the registry), and the production exempt set must be
+// the declared one. TestHandleMessage_ExemptTypesHaveNoDeadline is the independent pin: it
+// drives the exempt frames through handleMessage and checks they run without a deadline, so a
+// wrong declaration here cannot make the classification agree with itself.
 func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
 	t.Parallel()
-	bound := []string{
-		"ping", "typing_start", "presence_update", "activity_update", "listening_update", "channel_focus", "mark_read",
-		"mark_unread", "reaction_add", "reaction_remove", "chat_send", "chat_forward", "poll_create", "poll_vote", "poll_end", "chat_edit",
-		"chat_delete", "voice_join", "voice_leave", "voice_mute", "voice_deafen",
-		"voice_camera", "voice_screenshare", "voice_e2ee_announce",
-		"voice_e2ee_offer", "voice_watch", "voice_speak", "voice_status_set", "voice_token_refresh", "call_ring", "call_decline",
-		"thread_create", "thread_update", "thread_delete", "thread_focus", "forum_post_create", "thread_follow", "sidebar_pin",
+	var dispatched, exempt []string
+	for typ, fact := range ws.CommandFacts {
+		switch fact.Deadline {
+		case ws.CommandDeadlineBound:
+			dispatched = append(dispatched, typ)
+		case ws.CommandDeadlineExempt:
+			dispatched = append(dispatched, typ)
+			exempt = append(exempt, typ)
+			if fact.DeadlineReason == "" {
+				t.Errorf("%s is exempt without a deadline_reason", typ)
+			}
+		case ws.CommandDeadlineHandshake:
+		default:
+			t.Errorf("%s declares deadline %q", typ, fact.Deadline)
+		}
 	}
-	exempt := []string{"voice_mod_mute", "voice_mod_deafen", "voice_mod_move", "voice_mod_kick", "chat_command"}
 
 	hub, _ := newTestHub(t)
 	registered := hub.RegisteredTypesForTest()
@@ -232,13 +242,12 @@ func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
 	slices.Sort(exempt)
 	slices.Sort(production)
 	if !slices.Equal(exempt, production) {
-		t.Errorf("exempt set = %v, want %v", production, exempt)
+		t.Errorf("exempt set = %v, schema declares %v", production, exempt)
 	}
-	classified := append(slices.Clone(bound), exempt...)
-	slices.Sort(classified)
+	slices.Sort(dispatched)
 	slices.Sort(registered)
-	if !slices.Equal(classified, registered) {
-		t.Errorf("registered types = %v\nclassified (bound + exempt) = %v", registered, classified)
+	if !slices.Equal(dispatched, registered) {
+		t.Errorf("registered types = %v\nschema commands that are dispatched = %v", registered, dispatched)
 	}
 }
 
