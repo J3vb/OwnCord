@@ -2,9 +2,7 @@ package api_test
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,7 +11,6 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
-	"github.com/J3vb/OwnCord/Server/internal/app"
 	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 )
@@ -30,25 +27,14 @@ import (
 func maxRouter(t *testing.T) http.Handler {
 	t.Helper()
 	database := testdb.Open(t)
-	dir := t.TempDir()
-	cfg := &config.Config{
-		Server: config.ServerConfig{Name: "Test Server", Port: 8443, DataDir: dir, BrowserClientEnabled: true},
-		Upload: config.UploadConfig{MaxSizeMB: 1, StorageDir: filepath.Join(dir, "uploads")},
-		Voice: config.VoiceConfig{
-			LiveKitAPIKey:    "facts-test-key",
-			LiveKitAPISecret: "facts-test-secret-at-least-32-chars-long",
-			LiveKitURL:       "ws://127.0.0.1:7880",
-		},
-		GIF: config.GIFConfig{APIKey: "facts-test"},
+	cfg := browserClientTestConfig(t.TempDir())
+	cfg.Voice = config.VoiceConfig{
+		LiveKitAPIKey:    "facts-test-key",
+		LiveKitAPISecret: "facts-test-secret-at-least-32-chars-long",
+		LiveKitURL:       "ws://127.0.0.1:7880",
 	}
-	in := testRuntimeInputs(cfg)
-	in.LinkPreviews = app.OpenLinkPreviews(slog.Default(), cfg, database)
-	rt, err := app.StartRuntime(cfg, database, nil, in)
-	if err != nil {
-		t.Fatalf("app.StartRuntime: %v", err)
-	}
-	handler, cleanup := api.NewRouter(cfg, database, "test", admin.NewRingBuffer(1), nil, rt)
-	t.Cleanup(cleanup)
+	cfg.GIF = config.GIFConfig{APIKey: "facts-test"}
+	handler, _ := startRouterWithLogs(t, cfg, database, admin.NewRingBuffer(1))
 	return handler
 }
 

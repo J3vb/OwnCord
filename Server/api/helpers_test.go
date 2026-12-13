@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
@@ -200,13 +201,19 @@ func seedUserSession(t *testing.T, database *db.DB, username string, roleID int)
 // production router on it; the router is torn down with the test.
 func startRouter(t *testing.T, cfg *config.Config, database *db.DB) (http.Handler, api.Runtime) {
 	t.Helper()
+	return startRouterWithLogs(t, cfg, database, nil)
+}
+
+// startRouterWithLogs is startRouter with the admin log stream wired to logBuf.
+func startRouterWithLogs(t *testing.T, cfg *config.Config, database *db.DB, logBuf *admin.RingBuffer) (http.Handler, api.Runtime) {
+	t.Helper()
 	in := testRuntimeInputs(cfg)
 	in.LinkPreviews = app.OpenLinkPreviews(slog.Default(), cfg, database)
 	rt, err := app.StartRuntime(cfg, database, nil, in)
 	if err != nil {
 		t.Fatalf("app.StartRuntime: %v", err)
 	}
-	handler, cleanup := api.NewRouter(cfg, database, "test", nil, nil, rt)
+	handler, cleanup := api.NewRouter(cfg, database, "test", logBuf, nil, rt)
 	t.Cleanup(cleanup)
 	return handler, rt
 }
