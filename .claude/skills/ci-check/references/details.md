@@ -15,8 +15,8 @@ That is the binary's age, not a missing gate. `verify.mjs` reports it as a
 `skip`. To run the real gate, fetch the version `ci.yml` pins:
 
 ```bash
-curl -sSfL -o /tmp/glci.tgz https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz
-tar xzf /tmp/glci.tgz -C /tmp && export PATH="/tmp/golangci-lint-2.14.0-linux-amd64:$PATH"
+curl -sSfL -o /tmp/glci.tgz https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz
+tar xzf /tmp/glci.tgz -C /tmp && export PATH="/tmp/golangci-lint-2.16.0-linux-amd64:$PATH"
 ```
 
 Go formatting is enforced inside `golangci-lint run` (the `formatters` block in
@@ -55,8 +55,9 @@ One local run can read a little lower than CI's merged profile of two runs.
 `release.yml` is tag-triggered and never gated by a PR, so a smoke, sign or
 strip step added only there first runs at tag time. Extract it to a script that
 `ci.yml` also runs (`Server/scripts/docker-smoke.sh` is the example) or
-duplicate it into `ci.yml` before merge. The release size check (installer
-+3%) also runs only in the release dry run.
+duplicate it into `ci.yml` before merge. The installer size budget
+(`Client/artifact-size-budget.json`, baseline +3 %) also runs only in the
+nightly and release artifact smoke, never on a PR.
 
 ## Reading Actions logs by hand
 
