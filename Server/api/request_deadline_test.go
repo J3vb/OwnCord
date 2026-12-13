@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,408 +159,49 @@ func TestRequestDeadline_ResponseControllerReachesConnection(t *testing.T) {
 	}
 }
 
-// deadlineBound lists every route the deadline covers. Keys are
-// "METHOD /pattern" as chi.Walk reports them, or "* /prefix/*" for a mounted
-// handler that answers every method (postureKey).
-var deadlineBound = []string{
-	"GET /api/v1/server/lockdown/",
-	"PUT /api/v1/server/lockdown/",
-	"DELETE /api/v1/server/lockdown/",
-	"GET /admin/api/webhooks",
-	"POST /admin/api/webhooks",
-	"PATCH /admin/api/webhooks/{id}",
-	"DELETE /admin/api/webhooks/{id}",
-	"POST /admin/api/webhooks/{id}/rotate",
-	"POST /api/webhooks/{id}/{token}",
-	"POST /api/v1/webhooks/{id}/{token}",
-	"GET /api/webhooks/{id}/{token}",
-	"POST /api/webhooks/{id}/{token}/slack",
-	"POST /api/webhooks/{id}/{token}/github",
-	"GET /api/webhooks/{id}/{token}/messages/{msg}",
-	"PATCH /api/webhooks/{id}/{token}/messages/{msg}",
-	"DELETE /api/webhooks/{id}/{token}/messages/{msg}",
-	"GET /api/v1/webhooks/{id}/{token}",
-	"POST /api/v1/webhooks/{id}/{token}/slack",
-	"POST /api/v1/webhooks/{id}/{token}/github",
-	"GET /api/v1/webhooks/{id}/{token}/messages/{msg}",
-	"PATCH /api/v1/webhooks/{id}/{token}/messages/{msg}",
-	"DELETE /api/v1/webhooks/{id}/{token}/messages/{msg}",
-	"POST /api/v1/batch",
-	"GET /admin/api/channels/categories",
-	"POST /admin/api/channels/categories",
-	"PUT /admin/api/channels/categories/order",
-	"PATCH /admin/api/channels/categories/{id}",
-	"DELETE /admin/api/channels/categories/{id}",
-	"GET /api/v1/moderation/channels/categories",
-	"POST /api/v1/moderation/channels/categories",
-	"PUT /api/v1/moderation/channels/categories/order",
-	"PATCH /api/v1/moderation/channels/categories/{id}",
-	"DELETE /api/v1/moderation/channels/categories/{id}",
-	"POST /admin/api/channels/{id}/permissions/sync",
-	"GET /admin/api/channels/categories/{id}/permissions",
-	"PUT /admin/api/channels/categories/{id}/permissions/{roleId}",
-	"DELETE /admin/api/channels/categories/{id}/permissions/{roleId}",
-	"PUT /admin/api/channels/categories/{id}/user-permissions/{userId}",
-	"DELETE /admin/api/channels/categories/{id}/user-permissions/{userId}",
-	"DELETE /api/v1/uploads/{id}",
-	"DELETE /admin/api/backups/{name}",
-	"DELETE /admin/api/channels/{id}",
-	"DELETE /admin/api/channels/{id}/permissions/{roleId}",
-	"DELETE /admin/api/channels/{id}/retention",
-	"DELETE /admin/api/channels/{id}/user-permissions/{userId}",
-	"DELETE /admin/api/logs/level",
-	"DELETE /admin/api/roles/{id}",
-	"DELETE /admin/api/tokens/{id}",
-	"DELETE /admin/api/users/{id}/roles/{roleId}",
-	"DELETE /admin/api/users/{id}/sessions",
-	"DELETE /api/v1/admin/plugins/{id}",
-	"DELETE /api/v1/blocks/{userId}",
-	"DELETE /api/v1/channels/{id}/nsfw-acknowledgement/",
-	"DELETE /api/v1/channels/{id}/pins/{messageId}",
-	"DELETE /api/v1/dms/{channelId}",
-	"DELETE /api/v1/dms/{channelId}/icon",
-	"DELETE /api/v1/dms/{channelId}/members/{userId}",
-	"DELETE /api/v1/emoji/{id}",
-	"DELETE /api/v1/gif/favorites",
-	"DELETE /api/v1/invites/id/{id}",
-	"DELETE /api/v1/invites/{code}",
-	"DELETE /api/v1/moderation/channels/{id}",
-	"DELETE /api/v1/moderation/members/{id}/roles/{roleId}",
-	"DELETE /api/v1/moderation/members/{id}/sessions",
-	"DELETE /api/v1/push/subscriptions/{id}",
-	"DELETE /api/v1/stickers/{id}",
-	"DELETE /api/v1/users/me/api-tokens/{id}",
-	"DELETE /admin/api/server-icon",
-	"DELETE /api/v1/users/me/avatar",
-	"DELETE /api/v1/users/me/banner",
-	"DELETE /api/v1/users/me/sessions",
-	"DELETE /api/v1/users/me/sessions/{id}",
-	"DELETE /api/v1/users/me/totp",
-	"DELETE /api/v1/users/me/uploads/{id}",
-	"GET /admin/",
-	"* /admin/*",
-	"GET /admin/api/attention",
-	"GET /admin/api/audit-log",
-	"GET /admin/api/backups",
-	"GET /admin/api/channels",
-	"GET /admin/api/channels/{id}/access/explain",
-	"GET /admin/api/channels/{id}/permissions",
-	"GET /admin/api/config",
-	"GET /admin/api/discord-imports/latest",
-	"GET /admin/api/discord-imports/{id}",
-	"GET /admin/api/config/settings",
-	"GET /admin/api/logs/history",
-	"GET /admin/api/logs/level",
-	"GET /admin/api/me",
-	"GET /admin/api/registrations",
-	"GET /admin/api/retention",
-	"GET /admin/api/retention/channels",
-	"GET /admin/api/retention/preview",
-	"GET /admin/api/roles",
-	"GET /admin/api/settings",
-	"GET /admin/api/settings/schema",
-	"GET /admin/api/setup/status",
-	"GET /admin/api/stats",
-	"GET /admin/api/storage/files",
-	"GET /admin/api/storage/leftovers",
-	"GET /admin/api/storage/members",
-	"GET /admin/api/storage/summary",
-	"GET /admin/api/system/stats",
-	"GET /admin/api/system/livekit",
-	"GET /admin/api/system/slow-requests",
-	"GET /admin/api/system/health",
-	"POST /admin/api/system/livekit/restart",
-	"GET /admin/api/tokens",
-	"GET /admin/api/updates",
-	"GET /admin/api/users",
-	"GET /api/v1/admin/plugins/",
-	"GET /api/v1/appeals/mine",
-	"GET /api/v1/auth/me",
-	"GET /api/v1/blocks/",
-	"GET /api/v1/channels/",
-	"GET /api/v1/channels/{id}/media",
-	"GET /api/v1/channels/{id}/media/months",
-	"GET /api/v1/channels/{id}/messages",
-	"GET /api/v1/channels/{id}/messages/around/{messageId}",
-	"GET /api/v1/channels/{id}/messages/{messageId}/reactions/{emoji}/users",
-	"GET /api/v1/channels/{id}/pins",
-	"GET /api/v1/channels/{id}/threads",
-	"GET /api/v1/threads/{id}",
-	"GET /api/v1/diagnostics/connectivity",
-	"GET /api/v1/dm-requests/",
-	"GET /api/v1/dms/",
-	"GET /api/v1/emoji/",
-	"GET /api/v1/emoji/{id}/image",
-	"GET /api/v1/gif/favorites",
-	"GET /api/v1/gif/search",
-	"GET /api/v1/gif/trending",
-	"GET /api/v1/health",
-	"GET /api/v1/info",
-	"GET /api/v1/invites/",
-	"GET /api/v1/invites/{code}/redemptions",
-	"GET /api/v1/link-previews/images/{hash}",
-	"GET /api/v1/livekit/health",
-	"GET /api/v1/metrics",
-	"GET /api/v1/metrics/prometheus",
-	"GET /api/v1/moderation/appeals/",
-	"GET /api/v1/moderation/appeals/{id}",
-	"GET /api/v1/moderation/members/",
-	"GET /api/v1/moderation/queue/",
-	"GET /api/v1/moderation/queue/{id}",
-	"GET /api/v1/moderation/users/{id}/actions",
-	"GET /api/v1/push/subscriptions",
-	"GET /api/v1/push/vapid",
-	"GET /api/v1/reports/mine",
-	"GET /api/v1/search",
-	"GET /api/v1/server-icon",
-	"GET /api/v1/server-info",
-	"GET /api/v1/stickers/",
-	"GET /api/v1/stickers/{id}/image",
-	"GET /api/v1/users/me/api-tokens",
-	"GET /api/v1/users/me/moderation",
-	"GET /api/v1/users/me/notes/{userId}",
-	"GET /api/v1/users/me/privacy",
-	"GET /api/v1/users/me/recovery-kit",
-	"GET /api/v1/users/me/sessions",
-	"GET /api/v1/users/me/storage",
-	"GET /api/v1/users/me/uploads",
-	"GET /health",
-	"GET /invite-assets/invite.css",
-	"GET /invite-assets/invite.js",
-	"GET /invite/{code}",
-	"PATCH /admin/api/channels/{id}",
-	"PATCH /admin/api/config/settings",
-	"PATCH /admin/api/logs/level",
-	"PATCH /admin/api/roles/reorder",
-	"PATCH /admin/api/roles/{id}",
-	"PATCH /admin/api/settings",
-	"PUT /admin/api/server-icon",
-	"PATCH /admin/api/users/{id}",
-	"PATCH /admin/api/users/{id}/upload-limit",
-	"PATCH /api/v1/channels/{id}/room",
-	"PATCH /api/v1/dms/{channelId}",
-	"PATCH /api/v1/moderation/channels/{id}",
-	"PATCH /api/v1/moderation/members/{id}",
-	"PATCH /api/v1/stickers/{id}",
-	"PATCH /api/v1/users/me/",
-	"POST /admin/api/archive/link",
-	"POST /admin/api/backups/{name}/link",
-	"POST /admin/api/channels",
-	"POST /admin/api/channels/{id}/access/preview",
-	"POST /admin/api/discord-imports/{id}/cancel",
-	"POST /admin/api/logs/ticket",
-	"POST /admin/api/registrations/{id}/approve",
-	"POST /admin/api/registrations/{id}/deny",
-	"POST /admin/api/retention/preview",
-	"POST /admin/api/roles",
-	"POST /admin/api/setup",
-	"POST /admin/api/storage/files/delete",
-	"POST /admin/api/storage/leftovers",
-	"POST /admin/api/support-bundles/download",
-	"POST /admin/api/support-bundles/preview",
-	"POST /admin/api/tokens",
-	"POST /admin/api/users/{id}/recovery-credential",
-	"POST /api/v1/appeals/",
-	"POST /api/v1/appeals/{id}/withdraw",
-	"POST /api/v1/auth/login",
-	"POST /api/v1/auth/logout",
-	"POST /api/v1/auth/recover",
-	"POST /api/v1/auth/register",
-	"POST /api/v1/auth/verify-totp",
-	"POST /api/v1/channels/{id}/messages/purge",
-	"POST /api/v1/channels/{id}/pins/{messageId}",
-	"POST /api/v1/dm-requests/{id}/accept",
-	"POST /api/v1/dm-requests/{id}/block",
-	"POST /api/v1/dm-requests/{id}/delete",
-	"POST /api/v1/dm-requests/{id}/ignore",
-	"POST /api/v1/dms/",
-	"POST /api/v1/dms/group",
-	"POST /api/v1/dms/{channelId}/members",
-	"POST /api/v1/files/{id}/link",
-	"POST /api/v1/invites/",
-	"POST /api/v1/livekit/webhook",
-	"POST /api/v1/moderation/appeals/{id}/assign",
-	"POST /api/v1/moderation/appeals/{id}/decide",
-	"POST /api/v1/moderation/channels/",
-	"POST /api/v1/moderation/queue/{id}/act",
-	"POST /api/v1/moderation/queue/{id}/assign",
-	"POST /api/v1/moderation/queue/{id}/close",
-	"POST /api/v1/moderation/queue/{id}/notes",
-	"POST /api/v1/moderation/users/{id}/timeout",
-	"POST /api/v1/moderation/users/{id}/untimeout",
-	"POST /api/v1/moderation/users/{id}/warn",
-	"POST /api/v1/push/subscriptions",
-	"POST /api/v1/reports/",
-	"POST /api/v1/users/me/notices/{id}/ack",
-	"POST /api/v1/users/me/recovery-kit",
-	"POST /api/v1/users/me/totp/confirm",
-	"POST /api/v1/users/me/totp/enable",
-	"POST /api/v1/users/me/totp/recovery-codes",
-	"PUT /admin/api/afk-channel",
-	"PUT /admin/api/channels/{id}/forum",
-	"PUT /admin/api/channels/{id}/join-to-create",
-	"PUT /admin/api/channels/{id}/permissions/{roleId}",
-	"PUT /admin/api/channels/{id}/retention",
-	"PUT /admin/api/channels/{id}/user-permissions/{userId}",
-	"PUT /admin/api/users/{id}/roles/{roleId}",
-	"PUT /api/v1/blocks/{userId}",
-	"PUT /api/v1/channels/{id}/nsfw-acknowledgement/",
-	"PUT /api/v1/dms/{channelId}/owner",
-	"PUT /api/v1/gif/favorites",
-	"PUT /api/v1/moderation/channels/{id}/forum",
-	"PUT /api/v1/moderation/channels/{id}/join-to-create",
-	"PUT /api/v1/moderation/members/{id}/roles/{roleId}",
-	"PUT /api/v1/moderation/users/{id}/nickname",
-	"PUT /api/v1/users/me/notes/{userId}",
-	"PUT /api/v1/users/me/password",
-	"PUT /api/v1/users/me/privacy",
-}
-
-// deadlineExempt lists every walked route the exempt table must skip, with the
-// reason it is exempt. It mirrors requestDeadlineExempt in
-// api/request_deadline.go; the test checks both directions.
-var deadlineExempt = map[string]string{
-	"GET /api/v1/ws":                                       "WebSocket upgrade; r.Context() is the socket's lifetime",
-	"* /livekit/*":                                         "LiveKit signalling proxy",
-	"POST /api/v1/uploads":                                 "file upload under the transfer deadline",
-	"POST /api/v1/emoji/":                                  "custom emoji upload",
-	"POST /api/v1/stickers/":                               "custom sticker upload",
-	"POST /api/v1/admin/plugins/{id}/enable":               "plugin enable recompiles under the request context",
-	"POST /api/v1/admin/plugins/{id}/disable":              "plugin disable, for symmetry with enable",
-	"POST /api/v1/users/me/avatar":                         "avatar upload",
-	"POST /api/v1/users/me/banner":                         "banner upload",
-	"POST /api/v1/dms/{channelId}/icon":                    "group icon upload",
-	"GET /api/v1/files/{id}":                               "file download",
-	"GET /api/v1/files/{id}/thumb":                         "thumbnail download",
-	"GET /api/v1/client-update/{target}/{current_version}": "desktop update relay",
-	"GET /admin/api/archive":                               "full-archive stream",
-	"GET /admin/api/archive/download":                      "link-token archive stream",
-	"POST /admin/api/backup":                               "database backup",
-	"GET /admin/api/backups/{name}/download":               "backup file stream",
-	"POST /admin/api/backups/{name}/restore":               "restore",
-	"POST /admin/api/discord-imports/upload":               "Discord export upload",
-	"POST /admin/api/updates/apply":                        "update download and apply",
-	"POST /admin/api/restart":                              "process restart hand-off",
-	"POST /api/v1/admin/plugins/install":                   "plugin upload and compile",
-	"DELETE /api/v1/auth/account":                          "account erasure",
-	"DELETE /admin/api/users/{id}":                         "admin account erasure",
-}
-
-// deadlineOptionalBound are bound routes that mount only under a build tag
-// (the otel Prometheus exporter) or a config key (the browser client portal,
-// 6.13a), accepted when present.
-var deadlineOptionalBound = map[string]bool{
-	"* /metrics/*": true,
-	"GET /":        true,
-	"* /assets/*":  true,
-	// The browser client's external-content broker mounts with the portal.
-	"GET /api/v1/external/preview": true,
-	"GET /api/v1/external/image":   true,
-}
-
-// deadlineOptionalExempt are exempt routes that mount only under a build tag
-// or configuration (the walk accepts them when present).
-var deadlineOptionalExempt = map[string]string{
-	"GET /admin/api/logs/stream": "SSE log stream; mounts only when a log buffer is wired",
-}
-
-// TestRequestDeadline_EveryRouteClassified walks the built router: every
-// route is bound or exempt through the explicit lists above, the exempt table
-// agrees with the exempt list for each route, and nothing listed or in the
-// table is stale. A new route fails here until it is classified.
+// TestRequestDeadline_EveryRouteClassified walks the built router with every
+// optional family mounted: every route has a row in route_facts_*.go, the
+// exempt table the middleware reads (derived from those rows) skips exactly
+// the rows that declare DeadlineExempt, and every exempt row carries a
+// reason. A new route fails here until it has a row.
 func TestRequestDeadline_EveryRouteClassified(t *testing.T) {
 	t.Parallel()
-	routes, ok := fullRouter(t).(chi.Routes)
+	routes, ok := maxRouter(t).(chi.Routes)
 	if !ok {
 		t.Fatal("router is not a chi.Routes")
 	}
-	bound := map[string]bool{}
-	for _, k := range deadlineBound {
-		if bound[k] {
-			t.Errorf("deadlineBound lists %q twice", k)
-		}
-		bound[k] = true
-	}
+	facts := routeFactsByKey()
 	seen := map[string]bool{}
-	var tableHits = map[string]bool{} // exempt-table patterns that matched a real route
-	exemptions := api.RequestDeadlineExemptionsForTest()
-	for _, e := range exemptions {
-		if strings.TrimSpace(e.Reason) == "" {
-			t.Errorf("exempt entry %q has no reason", e.Pattern)
-		}
-	}
-
 	walk := func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		key := postureKey(method, pattern)
 		if seen[key] {
 			return nil
 		}
 		seen[key] = true
-		_, isExempt := deadlineExempt[key]
-		_, isOptional := deadlineOptionalExempt[key]
-		isExempt = isExempt || isOptional
-		isOptionalPublic := deadlineOptionalBound[key]
-		switch {
-		case isExempt && bound[key]:
-			t.Errorf("%s is listed both bound and exempt", key)
-		case !isExempt && !bound[key] && !isOptionalPublic:
-			t.Errorf("%s is neither bound nor exempt: add it to deadlineBound, or to deadlineExempt and requestDeadlineExempt with a reason", key)
+		f, declared := facts[key]
+		if !declared {
+			t.Errorf("%s has no row: declare it in api/route_facts_*.go (deadline bound, or exempt with a reason)", key)
+			return nil
+		}
+		isExempt := f.Deadline == api.DeadlineExempt
+		if isExempt && strings.TrimSpace(f.DeadlineReason) == "" {
+			t.Errorf("%s is exempt without a reason", key)
 		}
 		m := method
 		if strings.HasPrefix(key, "* ") {
 			m = http.MethodGet
 		}
-		path := concretePath(pattern)
-		got := api.RequestDeadlineExemptForTest(m, path)
-		if got != isExempt && !isOptionalPublic {
-			t.Errorf("%s: exempt table says %v, deadlineExempt says %v", key, got, isExempt)
-		}
-		for _, e := range exemptions {
-			if (e.Method == "" || e.Method == m) && regexp.MustCompile(e.Pattern).MatchString(path) {
-				tableHits[e.Pattern] = true
-			}
+		if got := api.RequestDeadlineExemptForTest(m, concretePath(pattern)); got != isExempt {
+			t.Errorf("%s: the exempt table says %v, its row says %v", key, got, isExempt)
 		}
 		return nil
 	}
 	if err := chi.Walk(routes, walk); err != nil {
 		t.Fatalf("chi.Walk: %v", err)
 	}
-
 	if len(seen) < 100 {
 		t.Fatalf("walked only %d routes; expected the full production router", len(seen))
 	}
-	var stale []string
-	for k := range deadlineExempt {
-		if !seen[k] {
-			stale = append(stale, "deadlineExempt: "+k)
-		}
-	}
-	for _, k := range deadlineBound {
-		if !seen[k] {
-			stale = append(stale, "deadlineBound: "+k)
-		}
-	}
-	for _, e := range exemptions {
-		if !tableHits[e.Pattern] && !optionalExemptPattern(e.Pattern) {
-			stale = append(stale, "requestDeadlineExempt: "+e.Pattern)
-		}
-	}
-	slices.Sort(stale)
-	if len(stale) > 0 {
-		t.Fatalf("entries that match no mounted route — remove them:\n  %s", strings.Join(stale, "\n  "))
-	}
-}
-
-// optionalExemptPattern reports whether an exempt-table pattern names a route
-// that mounts only conditionally (deadlineOptionalExempt).
-func optionalExemptPattern(pattern string) bool {
-	for key := range deadlineOptionalExempt {
-		path := key[strings.Index(key, " ")+1:]
-		if regexp.MustCompile(pattern).MatchString(path) {
-			return true
-		}
-	}
-	return false
 }
 
 // The exempt routes must carry no deadline (a WebSocket killed at 15 s, an
