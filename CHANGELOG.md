@@ -113,6 +113,7 @@ anything an operator must do first.)
 - **Video freezes less on a connection that loses packets.** The app asks the voice server to add repair data to the camera and screen share video it receives, only while packets are being lost: in testing, about 70% fewer freezes at 8% packet loss, for about half again as much download while it lasts. On by default; turn it off in the admin panel under Settings, Voice, "Repair lost video packets". If you run LiveKit as its own container, add the `flexfec:` block from `livekit.yaml.example` to your `livekit.yaml` (needs LiveKit 1.14.0 or later). Needs the updated app; not yet in the Linux desktop app.
 - **The setup wizard ends with a ready invite link**, using this machine's network address instead of `localhost`, so you can send it straight away.
 - **Admin API: `GET /admin/api/settings/schema`** lists every server setting with its default and accepted values; the admin panel's Settings page now reads its defaults and limits from it.
+- **One-click button to hide the call's people strip.** While people without video sit in the strip, the call bar has a **Hide people** / **Show people** button next to View options, the same as the View menu's **Show participant strip**. Needs the updated app; not shown on a phone.
 
 ### Changed
 

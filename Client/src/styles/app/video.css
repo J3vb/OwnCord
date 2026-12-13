@@ -751,7 +751,8 @@ video[hidden] + .video-surface {
   background: var(--danger-fill);
 }
 .video-fs-btn[data-call-control="camera"][aria-pressed="true"],
-.video-fs-btn[data-call-control="share"][aria-pressed="true"] {
+.video-fs-btn[data-call-control="share"][aria-pressed="true"],
+.video-fs-btn--people[aria-expanded="true"] {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -968,6 +969,7 @@ video[hidden] + .video-surface {
     width: 56px;
   }
   .video-fs-btn--device,
+  .video-fs-btn--people,
   .video-grid .video-grid__views {
     display: none;
   }

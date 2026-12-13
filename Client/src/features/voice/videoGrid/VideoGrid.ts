@@ -254,6 +254,7 @@ export function createVideoGrid(): VideoGridComponent {
     viewBar: null,
     callBar: null,
     viewOn: { nonVideo: true, selfCamera: true, strip: true },
+    stripInUse: false,
     statsTimer: null,
     statsTile: null,
     viewResizeTimer: null,
@@ -362,6 +363,7 @@ export function createVideoGrid(): VideoGridComponent {
     st.phoneFullscreen = null;
     st.gridListeners.destroy();
     api.resetPeopleStrip();
+    st.stripInUse = false;
     if (st.statsTimer !== null) {
       clearInterval(st.statsTimer);
       st.statsTimer = null;

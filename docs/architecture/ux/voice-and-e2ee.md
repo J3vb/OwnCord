@@ -170,6 +170,10 @@ Each toggle is a saved preference (`callShowNonVideo`, `callShowSelfCamera`,
 drawn while a video tile is up, in the strip or as tiles; with no video up it
 waits (the cards always show) and the row keeps its state. **Show
 participant strip** hides or shows the strip itself while a video tile is up.
+The control bar also has a **Hide people** / **Show people** button
+(`data-call-control="people"`, off a phone) that flips the same toggle in one
+click; it shows only while the strip is in use and carries `aria-expanded`
+and `aria-controls` for the strip.
 The View button sits beside the bar, or above it with room kept below the
 tiles when the call view is narrower than 680 px. On a phone the View button
 gives way to one round **View options** control in the bar, which opens the
