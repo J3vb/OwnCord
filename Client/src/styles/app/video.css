@@ -751,7 +751,8 @@ video[hidden] + .video-surface {
   background: var(--danger-fill);
 }
 .video-fs-btn[data-call-control="camera"][aria-pressed="true"],
-.video-fs-btn[data-call-control="share"][aria-pressed="true"] {
+.video-fs-btn[data-call-control="share"][aria-pressed="true"],
+.video-fs-btn--people[aria-expanded="true"] {
   background: var(--accent);
   color: var(--on-accent);
 }
