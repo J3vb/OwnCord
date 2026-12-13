@@ -42,57 +42,11 @@ type requestDeadlineExemption struct {
 	reason string
 }
 
-// requestDeadlineExempt is every route that streams, holds a connection open or is deliberately
-// long-running, each with its reason. TestRequestDeadline_EveryRouteClassified fails on an unclassified
-// route or an entry matching none; add a route with a reason rather than widening a pattern.
-var requestDeadlineExempt = []requestDeadlineExemption{
-	{http.MethodGet, regexp.MustCompile(`^/api/v1/ws$`),
-		"the WebSocket upgrade: r.Context() is the socket's lifetime, so a deadline would close every connection at 15 s"},
-	{"", regexp.MustCompile(`^/livekit/`),
-		"the LiveKit proxy, signalling sockets included (and the Linux native voice Bearer path)"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/uploads$`),
-		"file upload: the transfer deadline (transfer_deadline.go) governs it, and a slow uplink legitimately exceeds 15 s"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/users/me/avatar$`),
-		"avatar upload: the transfer deadline governs it"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/users/me/banner$`),
-		"banner upload: the same body cap and handling as the avatar upload"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/emoji/$`),
-		"custom emoji upload: a body upload at the 1 MiB cap, grouped with the avatar upload"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/stickers/$`),
-		"custom sticker upload: a body upload at the 1 MiB cap, grouped with the emoji upload"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/dms/[0-9]+/icon$`),
-		"group icon upload: the transfer deadline governs it"},
-	{http.MethodGet, regexp.MustCompile(`^/api/v1/files/[^/]+(/thumb)?$`),
-		"file download and thumbnail: streamed under the transfer deadline"},
-	{"", regexp.MustCompile(`^/api/v1/client-update/`),
-		"desktop update manifest and installer relay: streamed from a remote source"},
-	{http.MethodGet, regexp.MustCompile(`^/admin/api/logs/stream$`),
-		"server-sent events: open until the viewer leaves (mounts only when a log buffer is wired)"},
-	{http.MethodGet, regexp.MustCompile(`^/admin/api/archive$`),
-		"full-archive build and download, under the archive progress deadline"},
-	{http.MethodGet, regexp.MustCompile(`^/admin/api/archive/download$`),
-		"link-token archive download, under the archive progress deadline"},
-	{http.MethodPost, regexp.MustCompile(`^/admin/api/backup$`),
-		"database backup: runs as long as the database is large"},
-	{http.MethodGet, regexp.MustCompile(`^/admin/api/backups/[^/]+/download$`),
-		"backup file download: streamed"},
-	{http.MethodPost, regexp.MustCompile(`^/admin/api/backups/[^/]+/restore$`),
-		"restore: drains connections and replaces the database; a half-cancelled restore would corrupt"},
-	{http.MethodPost, regexp.MustCompile(`^/admin/api/discord-imports/upload$`),
-		"Discord export upload: up to upload.import_max_mb under the transfer deadline, and the request starts the import"},
-	{http.MethodPost, regexp.MustCompile(`^/admin/api/updates/apply$`),
-		"update apply: downloads and verifies a release binary (5 min budget of its own)"},
-	{http.MethodPost, regexp.MustCompile(`^/admin/api/restart$`),
-		"restart hand-off: tears the process down"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/admin/plugins/install$`),
-		"plugin install: uploads and compiles a WASM module (16 MiB envelope)"},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/admin/plugins/[^/]+/(enable|disable)$`),
-		"plugin enable recompiles the WASM module under the request context, and a 503 on a slow compile would never succeed on retry; disable is exempt for symmetry"},
-	{http.MethodDelete, regexp.MustCompile(`^/api/v1/auth/account$`),
-		"account erasure: its own bounded, resumable work; a deadline must not abandon it midway"},
-	{http.MethodDelete, regexp.MustCompile(`^/admin/api/users/[^/]+$`),
-		"admin-initiated account erasure: same as DELETE /api/v1/auth/account"},
-}
+// requestDeadlineExempt is every route that streams, holds a connection open or is deliberately long-running,
+// derived from the rows of route_facts_*.go that declare DeadlineExempt (each with its reason).
+// TestRequestDeadline_EveryRouteClassified fails on a route without a row; declare a new exempt route with a
+// reason there rather than widening a pattern.
+var requestDeadlineExempt = deriveRequestDeadlineExempt(routeFacts)
 
 // requestDeadlineExemptPrefix holds, per requestDeadlineExempt row, the literal text every match of its
 // pattern starts with, so the lookup runs a regexp only for a path that already shares it. Empty means

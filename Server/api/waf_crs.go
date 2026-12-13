@@ -47,6 +47,9 @@ func newCRSWAF(paranoiaLevel int, block bool, onMatch func(types.MatchedRule)) (
 				# this setting.
 				SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"
 
+				# Every route whose body is not inspected is declared skipWAF in route_facts_*.go;
+				# TestRouteFacts_WAFBodySkipMatchesTheRules fails when these rules and those rows disagree.
+
 				# Exclude the file upload endpoint from CRS body inspection
 				# (binary multipart content up to upload.max_size_mb; the
 				# inline engine excludes it the same way). Rule 920420

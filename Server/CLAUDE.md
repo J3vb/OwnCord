@@ -69,6 +69,14 @@ coraza WAF, prometheus.
   must run on `context.WithoutCancel(ctx)`, never on the frame's context, and a new
   handler that pairs a write with a LiveKit or plugin call is declared `"deadline": "exempt"`
   (with a reason) on its `client_to_server` entry in `protocol/schema.json`.
+- A new REST route needs one row in `api/route_facts_*.go` (`public.go`, `admin.go`,
+  `member.go`): auth, deadline (`.exempt(reason)` for a stream or long-running route),
+  WAF body (`.skipWAF(reason)`), and `.optional(family)` if a config or build tag mounts
+  it. Nothing else lists routes: the posture, deadline and WAF-skip tests, the request
+  deadline's exempt table and the `docs/api.md` route index all read the table. A
+  public row can only shrink (a product decision, `docs/trust-model.md` first); a
+  webhook route needs a row under `/api` and `/api/v1`. Mounting a route does not add
+  the row for you: `TestRouteFacts_*` fail until you do.
 - `ws` tests are parallel by default (`paralleltest`, `tparallel`). A test that
   sets package-level state (a hook, a timeout var, the default logger) or counts
   goroutines stays serial with `//nolint:paralleltest // <what it touches>`.
