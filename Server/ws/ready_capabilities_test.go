@@ -140,10 +140,10 @@ func TestCommandFacts_CapabilityGatesHandler(t *testing.T) {
 	svc.Threads = nil
 	h := newTestHub(t, database, limiter, svc)
 	t.Cleanup(h.Stop)
-	go h.Run()
 	c := NewTestClient(h, uid, make(chan []byte, 256))
 	c.user = mustGetUser(t, database, uid)
 	h.clients[uid] = []*Client{c}
+	go h.Run()
 	saveGameActivitySwitch(t, h, database, false)
 
 	gated := map[string]bool{}
