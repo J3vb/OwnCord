@@ -105,6 +105,9 @@ export interface ShareSettings {
   quality: StreamQuality;
   fps: number;
   appAudioOn: boolean;
+  /** The screen or window picked in OwnCord's own list (Windows), which the
+   *  app captures itself. Absent on the web path. */
+  host?: { readonly source: string; readonly surface: "monitor" | "window" };
 }
 
 export function stopTracks(tracks: LocalTrack[]): void {

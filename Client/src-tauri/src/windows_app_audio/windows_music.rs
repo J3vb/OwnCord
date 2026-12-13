@@ -297,6 +297,12 @@ impl ExePaths {
     }
 }
 
+/// The icon of the exe process `pid` runs, as a data URL: what OwnCord's
+/// own share picker shows for a window it cannot capture (minimised).
+pub(crate) fn exe_icon_url(pid: u32) -> Option<String> {
+    exe_path(pid).as_deref().and_then(icon_url)
+}
+
 /// A root process's display name and icon.
 fn describe(paths: &ExePaths, pid: u32) -> (String, Option<String>) {
     let path = paths.get(pid);

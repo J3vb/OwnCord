@@ -30,6 +30,10 @@ to by default. Each member turns this off in **Settings › Advanced ›
 Activity**; you can turn it off for the whole server with **Show what members
 are playing and listening to** in the admin panel.
 
+When a member shares their screen on Windows, the app captures the screen or
+window they picked with Windows' own screen capture, only while they share. It
+never reads other programs' memory, injects code into them or hooks into games.
+
 ## Security Hardening Checklist for Operators
 
 - [ ] **Keep TLS on.** The default certificate works. For a public domain, see

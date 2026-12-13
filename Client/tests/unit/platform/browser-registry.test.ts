@@ -28,6 +28,7 @@ describe("browser platform registry", () => {
         "gameDetector",
         "globalShortcuts",
         "gpuAdapter",
+        "hostCapture",
         "http",
         "identity",
         "logFiles",

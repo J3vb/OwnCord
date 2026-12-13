@@ -337,6 +337,9 @@ export async function installRealTransport(
         // share picker offers no "Share the app's sound" switch.
         case "app_audio_available":
           return false;
+        // Windows own screen capture: none here, so a share takes the web path.
+        case "host_capture_available":
+          return false;
         // The window's attention request reaches the desktop (not Wayland).
         case "window_attention_supported":
           return true;

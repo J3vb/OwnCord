@@ -11,6 +11,7 @@ use windows::Win32::Media::Audio::{
     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
     AUDCLNT_STREAMFLAGS_LOOPBACK, AUDIOCLIENT_ACTIVATION_PARAMS, AUDIOCLIENT_ACTIVATION_PARAMS_0,
     AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
+    PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
     PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
     WAVEFORMATEX,
 };
@@ -222,6 +223,15 @@ pub(super) fn own_family(parents: &HashMap<u32, u32>) -> (HashSet<u32>, HashSet<
     )
 }
 
+/// OwnCord's own process tree (WebView2 included): windows of these are
+/// never offered for sharing.
+pub(crate) fn own_tree() -> HashSet<u32> {
+    match parent_map() {
+        Ok(parents) => own_family(&parents).0,
+        Err(_) => [std::process::id()].into_iter().collect(),
+    }
+}
+
 /// The process to capture for a shared window's label.
 pub fn resolve_pid(label: &str) -> Result<u32, String> {
     let (own, ancestors) = own_family(&parent_map()?);
@@ -344,9 +354,10 @@ fn wave_format() -> WAVEFORMATEX {
     }
 }
 
-/// Activate the process loopback client for `pid`'s process tree and
-/// start it. Must run on an MTA thread.
-fn open_client(pid: u32) -> Result<Client, String> {
+/// Activate the process loopback client for `pid`'s process tree (or, with
+/// `exclude`, for every sound except that tree's) and start it. Must run on
+/// an MTA thread.
+fn open_client(pid: u32, exclude: bool) -> Result<Client, String> {
     let done = Arc::new(OwnedEvent::new()?);
     let handler: IActivateCompletion = CompletionHandler {
         event: done.clone(),
@@ -364,7 +375,11 @@ fn open_client(pid: u32) -> Result<Client, String> {
         Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
             ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
                 TargetProcessId: pid,
-                ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+                ProcessLoopbackMode: if exclude {
+                    PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE
+                } else {
+                    PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE
+                },
             },
         },
     };
@@ -450,10 +465,27 @@ fn activation_failed(step: &str, error: &windows::core::Error) -> String {
 /// Start the capture thread and wait until its client is running (or has
 /// failed). The thread is MTA: COM objects never leave it.
 pub fn spawn_capture(pid: u32, shared: Arc<Shared>) -> Result<std::thread::JoinHandle<()>, String> {
+    spawn_loopback(pid, false, shared)
+}
+
+/// Capture every sound except `pid`'s process tree: a shared screen's sound
+/// without OwnCord's own (the call would echo back to viewers otherwise).
+pub fn spawn_capture_excluding(
+    pid: u32,
+    shared: Arc<Shared>,
+) -> Result<std::thread::JoinHandle<()>, String> {
+    spawn_loopback(pid, true, shared)
+}
+
+fn spawn_loopback(
+    pid: u32,
+    exclude: bool,
+    shared: Arc<Shared>,
+) -> Result<std::thread::JoinHandle<()>, String> {
     let (ready_tx, ready_rx) = mpsc::channel();
     let thread = std::thread::Builder::new()
         .name("app-audio-capture".into())
-        .spawn(move || capture_main(pid, &shared, ready_tx))
+        .spawn(move || capture_main(pid, exclude, &shared, ready_tx))
         .map_err(|e| {
             log::warn!("[app_audio] spawn capture thread: {e}");
             "internal".to_string()
@@ -471,7 +503,7 @@ pub fn spawn_capture(pid: u32, shared: Arc<Shared>) -> Result<std::thread::JoinH
     }
 }
 
-fn capture_main(pid: u32, shared: &Shared, ready: mpsc::Sender<Result<(), String>>) {
+fn capture_main(pid: u32, exclude: bool, shared: &Shared, ready: mpsc::Sender<Result<(), String>>) {
     // SAFETY: balanced with CoUninitialize below when it succeeded.
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     if com.is_err() {
@@ -479,7 +511,7 @@ fn capture_main(pid: u32, shared: &Shared, ready: mpsc::Sender<Result<(), String
         let _ = ready.send(Err("internal".into()));
         return;
     }
-    match open_client(pid) {
+    match open_client(pid, exclude) {
         Ok(client) => {
             let _ = ready.send(Ok(()));
             capture_loop(&client, shared);

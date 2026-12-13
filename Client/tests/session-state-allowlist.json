@@ -708,6 +708,36 @@
       "binding": "listeners",
       "category": "dom-owned",
       "reason": "Streamer mode change listeners, each removed when its owner's signal aborts (the settings tab, the open invite manager); streamer mode is a device setting, not per-server state, so a session reset has nothing to clear"
+    },
+    {
+      "file": "lib/voice/hostCaptureMark.ts",
+      "binding": "hostTracks",
+      "category": "app-lifetime",
+      "reason": "A WeakSet marking tracks made by the Windows host capture; it holds no track alive and outlives no track, so a session change has nothing to clear"
+    },
+    {
+      "file": "platform/desktop/hostCaptureService.ts",
+      "binding": "arrived",
+      "category": "transient",
+      "reason": "Shared buffers the host posted for a capture start still running; the start claims them within seconds, and unclaimed ones are given back after 10 s"
+    },
+    {
+      "file": "platform/desktop/hostCaptureService.ts",
+      "binding": "arrivedAt",
+      "category": "transient",
+      "reason": "When each pending capture's buffers arrived, read only to give back buffers nobody claimed; cleared with arrived"
+    },
+    {
+      "file": "platform/desktop/hostCaptureService.ts",
+      "binding": "abandoned",
+      "category": "transient",
+      "reason": "Sessions of capture starts that gave up, so the host's late buffers for them go straight back; numbers the host never reuses"
+    },
+    {
+      "file": "platform/desktop/hostCaptureService.ts",
+      "binding": "waiting",
+      "category": "transient",
+      "reason": "Capture starts waiting up to 2 s for their buffers; each removes itself when they arrive or the wait ends"
     }
   ]
 }

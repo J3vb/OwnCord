@@ -83,8 +83,9 @@ pub(super) fn processes() -> Option<Vec<Proc>> {
                     CloseHandle(process);
                 }
                 let path = full_path.as_deref().unwrap_or(&exe_name);
-                // The command line is not read: that needs PROCESS_VM_READ,
-                // which anti-cheat flags, so `args` rules never match here.
+                // The command line is not read: that needs the right to read
+                // another process's memory, which anti-cheat flags, so `args`
+                // rules never match here.
                 procs.push(Proc::new(&[path], "", started_at_ms));
             }
             more = Process32NextW(snapshot, &mut entry) != 0;

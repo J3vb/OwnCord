@@ -385,7 +385,7 @@ impl Shared {
     }
 }
 
-fn random_token() -> Result<String, String> {
+pub(crate) fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     SystemRandom::new()
         .fill(&mut bytes)
@@ -397,8 +397,8 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Whether a request path is `/<token>/app-audio`.
-fn route_ok(path: &str, token: &str) -> bool {
+/// Whether a request path is `/<token>/<route>`.
+pub(crate) fn route_ok(path: &str, token: &str, route_name: &str) -> bool {
     let Some(rest) = path.strip_prefix('/') else {
         return false;
     };
@@ -406,17 +406,17 @@ fn route_ok(path: &str, token: &str) -> bool {
     let (Some(given), Some(route), None) = (parts.next(), parts.next(), parts.next()) else {
         return false;
     };
-    constant_time_eq(given.as_bytes(), token.as_bytes()) && route == "app-audio"
+    constant_time_eq(given.as_bytes(), token.as_bytes()) && route == route_name
 }
 
-type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+pub(crate) type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
 
 // The handshake callback's error type is tungstenite's `ErrorResponse`, a
 // full HTTP response; its size is not ours to choose.
 #[allow(clippy::result_large_err)]
-async fn handshake(stream: tokio::net::TcpStream, token: &str) -> Option<Ws> {
+async fn handshake(stream: tokio::net::TcpStream, token: &str, route: &str) -> Option<Ws> {
     let authorize = |req: &Request, resp: Response| {
-        if route_ok(req.uri().path(), token) {
+        if route_ok(req.uri().path(), token, route) {
             Ok(resp)
         } else {
             let mut refused = ErrorResponse::new(None);
@@ -433,8 +433,36 @@ async fn handshake(stream: tokio::net::TcpStream, token: &str) -> Option<Ws> {
     {
         Ok(Ok(ws)) => Some(ws),
         _ => {
-            log::debug!("[app_audio] socket handshake refused");
+            log::debug!("[{route}] socket handshake refused");
             None
+        }
+    }
+}
+
+/// Accept the one authorised client on `route` before `timeout` runs out.
+/// None when accepting failed or nobody came in time (logged under `route`).
+pub(crate) async fn accept_client(
+    listener: &TcpListener,
+    token: &str,
+    route: &str,
+    timeout: std::time::Duration,
+) -> Option<Ws> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        match tokio::time::timeout_at(deadline, listener.accept()).await {
+            Ok(Ok((stream, _))) => {
+                if let Some(ws) = handshake(stream, token, route).await {
+                    return Some(ws);
+                }
+            }
+            Ok(Err(e)) => {
+                log::warn!("[{route}] socket accept: {e}");
+                return None;
+            }
+            Err(_) => {
+                log::info!("[{route}] no client connected, stopping");
+                return None;
+            }
         }
     }
 }
@@ -442,25 +470,9 @@ async fn handshake(stream: tokio::net::TcpStream, token: &str) -> Option<Ws> {
 /// Accept the one authorised client, then pump frames to it until it goes
 /// away. Either way the capture is told to stop.
 async fn serve(listener: TcpListener, token: String, shared: Arc<Shared>) {
-    let deadline = tokio::time::Instant::now() + CONNECT_TIMEOUT;
-    let ws = loop {
-        match tokio::time::timeout_at(deadline, listener.accept()).await {
-            Ok(Ok((stream, _))) => {
-                if let Some(ws) = handshake(stream, &token).await {
-                    break ws;
-                }
-            }
-            Ok(Err(e)) => {
-                log::warn!("[app_audio] socket accept: {e}");
-                shared.request_stop();
-                return;
-            }
-            Err(_) => {
-                log::info!("[app_audio] no client connected, stopping");
-                shared.request_stop();
-                return;
-            }
-        }
+    let Some(ws) = accept_client(&listener, &token, "app-audio", CONNECT_TIMEOUT).await else {
+        shared.request_stop();
+        return;
     };
     // One client only. Frames from before it connected are stale.
     drop(listener);
@@ -612,25 +624,36 @@ pub fn app_audio_available() -> bool {
 
 /// Start capturing the sound of the app that owns the shared window `label`.
 /// A running capture is stopped first. `surface` is the share's
-/// `displaySurface`; only `"window"` has an app to capture.
+/// `displaySurface`: a `"window"` shares its app's sound, and a `"monitor"`
+/// (only OwnCord's own capture asks for one; Chromium brings its own screen
+/// sound) shares every sound except OwnCord's own process tree.
 #[tauri::command]
 pub async fn start_app_audio(
     state: State<'_, AppAudioState>,
     label: String,
     surface: String,
 ) -> Result<StartedAppAudio, String> {
-    if surface != "window" {
+    if surface != "window" && surface != "monitor" {
         return Err("not_window".into());
     }
     if !platform::available() {
         return Err("unavailable".into());
     }
-    let url = start_in_slot(
-        state.slot(),
-        move || platform::resolve_pid(&label),
-        platform::spawn_capture,
-    )
-    .await?;
+    let url = if surface == "monitor" {
+        start_in_slot(
+            state.slot(),
+            || Ok(std::process::id()),
+            platform::spawn_capture_excluding,
+        )
+        .await?
+    } else {
+        start_in_slot(
+            state.slot(),
+            move || platform::resolve_pid(&label),
+            platform::spawn_capture,
+        )
+        .await?
+    };
     Ok(StartedAppAudio { url })
 }
 
@@ -735,10 +758,23 @@ mod platform {
     ) -> Result<std::thread::JoinHandle<()>, String> {
         Err("unavailable".into())
     }
+
+    pub fn spawn_capture_excluding(
+        _pid: u32,
+        _shared: Arc<Shared>,
+    ) -> Result<std::thread::JoinHandle<()>, String> {
+        Err("unavailable".into())
+    }
 }
 
 #[cfg(windows)]
+pub(crate) use icon_png::base64 as base64_encode;
+#[cfg(windows)]
 use windows_impl as platform;
+#[cfg(windows)]
+pub(crate) use windows_impl::own_tree;
+#[cfg(windows)]
+pub(crate) use windows_music::exe_icon_url;
 
 // COM method names keep their Win32 spelling (the interface macro takes no
 // attributes of its own).
@@ -1139,13 +1175,13 @@ mod tests {
 
     #[test]
     fn route_requires_the_token_and_the_route() {
-        assert!(route_ok("/abc/app-audio", "abc"));
-        assert!(!route_ok("/abd/app-audio", "abc"));
-        assert!(!route_ok("/abc/other", "abc"));
-        assert!(!route_ok("/abc/app-audio/x", "abc"));
-        assert!(!route_ok("/abc", "abc"));
-        assert!(!route_ok("abc/app-audio", "abc"));
-        assert!(!route_ok("/ab/app-audio", "abc"));
+        assert!(route_ok("/abc/app-audio", "abc", "app-audio"));
+        assert!(!route_ok("/abd/app-audio", "abc", "app-audio"));
+        assert!(!route_ok("/abc/other", "abc", "app-audio"));
+        assert!(!route_ok("/abc/app-audio/x", "abc", "app-audio"));
+        assert!(!route_ok("/abc", "abc", "app-audio"));
+        assert!(!route_ok("abc/app-audio", "abc", "app-audio"));
+        assert!(!route_ok("/ab/app-audio", "abc", "app-audio"));
     }
 
     #[test]

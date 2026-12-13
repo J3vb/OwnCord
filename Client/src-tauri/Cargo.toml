@@ -191,6 +191,21 @@ windows = { version = "0.62", features = [
     # Graphics card for video (gpu_adapter.rs): DXGI adapter enumeration.
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
+    # OwnCord's own screen share picker and capture (windows_capture/):
+    # Windows Graphics Capture of a window or monitor, D3D11 to scale and
+    # convert on the GPU, the monitor and window lists (Gdi, WindowsAndMessaging,
+    # Dwm's cloaked flag) and WIC to encode the picker's thumbnails.
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 # DPAPI (CryptProtectData/CryptUnprotectData) for the last-resort credential
 # fallback in secret_store, and the window lookup that hides WebView2's

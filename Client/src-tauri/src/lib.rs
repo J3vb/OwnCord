@@ -116,6 +116,9 @@ mod window_prefs;
 // Command set exists on every target (unavailable off Windows); only the
 // Win32 capture inside is `cfg(windows)`.
 mod windows_app_audio;
+// OwnCord's own share picker and capture: the commands exist on every target
+// (unavailable off Windows); only the capture inside is `cfg(windows)`.
+mod windows_capture;
 #[cfg(windows)]
 mod windows_media;
 #[cfg(windows)]
@@ -332,6 +335,7 @@ pub fn run() {
         .manage(app_sounds_state())
         .manage(windows_app_audio::AppAudioState::new())
         .manage(windows_app_audio::MusicAudioState::new())
+        .manage(windows_capture::HostCaptureState::new())
         .invoke_handler(tauri::generate_handler![
             diagnostics::frontend_ready,
             #[cfg(desktop)]
@@ -463,6 +467,10 @@ pub fn run() {
             windows_app_audio::music::list_audio_apps,
             windows_app_audio::music::start_music_audio,
             windows_app_audio::music::stop_music_audio,
+            windows_capture::host_capture_available,
+            windows_capture::list_capture_sources,
+            windows_capture::start_host_capture,
+            windows_capture::stop_host_capture,
             #[cfg(desktop)]
             tray::open_log_folder,
             external_open::open_external_url,
@@ -579,10 +587,10 @@ pub fn run() {
         .build(tauri::generate_context!())
     {
         Ok(app) => {
-            app.run(|_app, event| {
+            app.run(|app_handle, event| {
                 #[cfg(mobile)]
                 if let tauri::RunEvent::Resumed = event {
-                    invite_vouch::observe_on_resume(_app);
+                    invite_vouch::observe_on_resume(app_handle);
                 }
                 if let tauri::RunEvent::ExitRequested { code, .. } = &event {
                     match *code {
@@ -604,6 +612,10 @@ pub fn run() {
                     ptt::ptt_stop_internal();
                     // Same for the global voice-shortcut poller.
                     shortcuts::voice_shortcuts_stop_internal();
+                    // And the screen captures, which write into WebView2 memory.
+                    windows_capture::shutdown(&tauri::Manager::state::<
+                        windows_capture::HostCaptureState,
+                    >(app_handle));
                     // And the Wayland portal thread: closes its session and
                     // joins.
                     #[cfg(target_os = "linux")]
