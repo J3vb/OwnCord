@@ -86,7 +86,7 @@ func (h *Hub) reconnectVetColdTail(
 	// row's stored EventType/ChannelID, not its payload.
 	persistedTail := make([][]byte, 0, len(persisted))
 	for _, p := range persisted {
-		if contentBearingKinds[p.EventType] && !nsfwReadableChannelIDs[p.ChannelID] {
+		if FrameFacts[p.EventType].Content && !nsfwReadableChannelIDs[p.ChannelID] {
 			continue
 		}
 		persistedTail = append(persistedTail, p.Payload)

@@ -9,7 +9,7 @@ func validSchema() schema {
 	return schema{
 		ProtocolEpoch:  1,
 		ClientToServer: []message{{Wire: "ping", Go: "TypePing", TS: "Ping", Deadline: "bound"}},
-		ServerToClient: []message{{Wire: "pong", Go: "TypePong", TS: "Pong"}},
+		ServerToClient: []message{{Wire: "pong", Go: "TypePong", TS: "Pong", Content: boolPtr(false)}},
 		Enums: []enum{{
 			Name: "state", Go: "State", TS: "State",
 			Values: []message{{Wire: "ready", Go: "StateReady", TS: "Ready"}},
@@ -20,6 +20,8 @@ func validSchema() schema {
 		},
 	}
 }
+
+func boolPtr(b bool) *bool { return &b }
 
 type validateCase struct {
 	name   string
@@ -109,9 +111,30 @@ func TestValidateCommandFacts(t *testing.T) {
 		{"exempt without a reason", func(s *schema) { s.ClientToServer[0].Deadline = "exempt" }, "needs a deadline_reason"},
 		{"reason on a bound command", func(s *schema) { s.ClientToServer[0].DeadlineReason = "why" }, "only for an exempt"},
 		{"capability not a key", func(s *schema) { s.ClientToServer[0].Capability = "Game Activity" }, "lowercase ready capability key"},
-		{"fact on a server frame", func(s *schema) { s.ServerToClient[0].Deadline = "bound" }, "client_to_server only"},
-		{"fact on an enum value", func(s *schema) { s.Enums[0].Values[0].Capability = "x" }, "client_to_server only"},
-		{"fact on an error code", func(s *schema) { s.ErrorCodes.WS[0].Deadline = "bound" }, "client_to_server only"},
+		{"command fact on a server frame", func(s *schema) { s.ServerToClient[0].Deadline = "bound" }, "client_to_server only"},
+		{"frame fact on a command", func(s *schema) { s.ClientToServer[0].Content = boolPtr(false) }, "server_to_client only"},
+		{"message_family on a command", func(s *schema) { s.ClientToServer[0].MessageFamily = true }, "server_to_client only"},
+		{"fact on an enum value", func(s *schema) { s.Enums[0].Values[0].Capability = "x" }, "client_to_server and server_to_client entries only"},
+		{"fact on an error code", func(s *schema) { s.ErrorCodes.WS[0].Deadline = "bound" }, "entries only"},
+	}
+	runValidateCases(t, tests)
+}
+
+func TestValidateFrameFacts(t *testing.T) {
+	tests := []validateCase{
+		{"metadata", func(*schema) {}, ""},
+		{"metadata with a reason", func(s *schema) { s.ServerToClient[0].ContentReason = "ids only" }, ""},
+		{"content with a reason", func(s *schema) {
+			s.ServerToClient[0].Content, s.ServerToClient[0].ContentReason = boolPtr(true), "a message body"
+		}, ""},
+		{"message family", func(s *schema) { s.ServerToClient[0].MessageFamily = true }, ""},
+		{"missing content", func(s *schema) { s.ServerToClient[0].Content = nil }, "content is required"},
+		{"content without a reason", func(s *schema) { s.ServerToClient[0].Content = boolPtr(true) }, "needs a content_reason"},
+		{"content with a blank reason", func(s *schema) {
+			s.ServerToClient[0].Content, s.ServerToClient[0].ContentReason = boolPtr(true), "  "
+		}, "needs a content_reason"},
+		{"frame fact on an enum value", func(s *schema) { s.Enums[0].Values[0].MessageFamily = true }, "entries only"},
+		{"frame fact on an error code", func(s *schema) { s.ErrorCodes.WS[0].Content = boolPtr(true) }, "entries only"},
 	}
 	runValidateCases(t, tests)
 }
@@ -130,6 +153,27 @@ func TestRenderGoEmitsCommandFacts(t *testing.T) {
 	for _, want := range []string{
 		"TypePing: {Deadline: CommandDeadlineBound}",
 		`TypeMod: {Deadline: CommandDeadlineExempt, DeadlineReason: "pairs a write", Capability: "threads"}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated Go lacks %q", want)
+		}
+	}
+}
+
+func TestRenderGoEmitsFrameFacts(t *testing.T) {
+	s := validSchema()
+	s.ServerToClient = append(s.ServerToClient,
+		message{Wire: "msg", Go: "TypeMsg", TS: "Msg", Content: boolPtr(true), ContentReason: "a body", MessageFamily: true},
+		message{Wire: "del", Go: "TypeDel", TS: "Del", Content: boolPtr(false), MessageFamily: true})
+	src, err := renderGo(s)
+	if err != nil {
+		t.Fatalf("renderGo: %v", err)
+	}
+	got := strings.Join(strings.Fields(string(src)), " ")
+	for _, want := range []string{
+		"TypePong: {Content: false}",
+		`TypeMsg: {Content: true, ContentReason: "a body", MessageFamily: true}`,
+		"TypeDel: {Content: false, MessageFamily: true}",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("generated Go lacks %q", want)

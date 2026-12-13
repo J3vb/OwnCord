@@ -8,17 +8,15 @@ import (
 	"time"
 )
 
-// TestNSFW_EveryServerFrameKindIsClassified is contentBearingKinds'
-// completeness guard: every server->client wire name protocol/schema.json
-// registers must be listed as content or metadata, so a new frame
-// (B5-8..B5-10) has to choose rather than silently defaulting to whichever
-// side is more convenient.
+// TestNSFW_EveryServerFrameKindIsClassified guards the generated FrameFacts
+// table against protocol/schema.json: every server->client wire name the schema
+// registers has a fact and the table names nothing else, so a stale
+// message_types.go (the generator not re-run) fails here as well as in
+// `make protocol-verify`. The generator itself refuses a frame without a
+// `content` fact, so a new frame has to choose between content and metadata.
 //
-// P2-9: reads the registry straight from protocol/schema.json (the same
-// source api's TestAbsenceContract_NoFederationDirectoryOrListingWireTypes
-// reads) instead of a hand-written list checked against its own count — a
-// new protocol type lands in the schema and is classified nowhere fails
-// automatically, with no fixture to remember to update.
+// It reads the registry straight from protocol/schema.json (the same source
+// api's TestAbsenceContract_NoFederationDirectoryOrListingWireTypes reads).
 func TestNSFW_EveryServerFrameKindIsClassified(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "protocol", "schema.json"))
@@ -27,7 +25,8 @@ func TestNSFW_EveryServerFrameKindIsClassified(t *testing.T) {
 	}
 	var schema struct {
 		ServerToClient []struct {
-			Wire string `json:"wire"`
+			Wire    string `json:"wire"`
+			Content *bool  `json:"content"`
 		} `json:"server_to_client"`
 	}
 	if err := json.Unmarshal(raw, &schema); err != nil {
@@ -38,23 +37,25 @@ func TestNSFW_EveryServerFrameKindIsClassified(t *testing.T) {
 			len(schema.ServerToClient))
 	}
 
-	// contentBearingKinds is keyed by wire value (MsgTypeChatMessage's
-	// underlying string is "chat_message"), same as the schema's own "wire"
-	// field — not the "go" constant name.
 	registered := make(map[string]bool, len(schema.ServerToClient))
 	for _, m := range schema.ServerToClient {
 		registered[m.Wire] = true
-		if _, ok := contentBearingKinds[m.Wire]; !ok {
-			t.Errorf("server->client kind %q is not classified in contentBearingKinds "+
-				"(ws/nsfw_content.go) — add it as content or metadata", m.Wire)
+		fact, ok := FrameFacts[m.Wire]
+		switch {
+		case !ok:
+			t.Errorf("server->client kind %q has no FrameFacts entry; run `go run ./cmd/genprotocol` from Server/", m.Wire)
+		case m.Content == nil:
+			t.Errorf("server->client kind %q declares no content fact in protocol/schema.json", m.Wire)
+		case fact.Content != *m.Content:
+			t.Errorf("FrameFacts[%q].Content = %v, schema says %v; run `go run ./cmd/genprotocol` from Server/",
+				m.Wire, fact.Content, *m.Content)
 		}
 	}
 	// The reverse direction: nothing in the table names a kind that is not
-	// actually registered, so a renamed or removed type does not leave a
-	// stale, meaningless entry behind.
-	for kind := range contentBearingKinds {
+	// registered, so a renamed or removed type does not leave a stale entry.
+	for kind := range FrameFacts {
 		if !registered[kind] {
-			t.Errorf("contentBearingKinds classifies %q, which is not a registered server->client kind", kind)
+			t.Errorf("FrameFacts has %q, which is not a registered server->client kind", kind)
 		}
 	}
 }

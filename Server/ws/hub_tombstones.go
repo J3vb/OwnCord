@@ -316,7 +316,7 @@ func (f *frameRefs) userIn(set map[int64]uint64) (int64, bool) { return userIn(f
 // messageIn reports whether the frame is a message-family frame about a key of set (payload.id,
 // message_id, ids[], or the replied-to message).
 func messageIn[V any](f *frameRefs, set map[int64]V) bool {
-	if _, ok := messageFamily[f.Type]; !ok {
+	if !FrameFacts[f.Type].MessageFamily {
 		return false
 	}
 	pl := &f.Payload
@@ -332,7 +332,7 @@ func messageIn[V any](f *frameRefs, set map[int64]V) bool {
 
 // addMessageIDs adds the message ids a message-family frame names to set.
 func (f *frameRefs) addMessageIDs(set map[int64]struct{}) {
-	if _, ok := messageFamily[f.Type]; !ok {
+	if !FrameFacts[f.Type].MessageFamily {
 		return
 	}
 	pl := &f.Payload

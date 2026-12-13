@@ -13,7 +13,12 @@ import (
 func TestMessageFamily_CoveredByPersistedCleanup(t *testing.T) {
 	t.Parallel()
 	retention, erasure := db.EventNamesMessagePredicate, db.EventNamesOwnMessagePredicate
-	for frameType := range messageFamily {
+	seen := 0
+	for frameType, fact := range FrameFacts {
+		if !fact.MessageFamily {
+			continue
+		}
+		seen++
 		quoted := "'" + frameType + "'"
 		if !strings.Contains(retention, quoted) {
 			t.Errorf("retention clean-up (db.EventNamesMessagePredicate) misses %s", frameType)
@@ -25,5 +30,8 @@ func TestMessageFamily_CoveredByPersistedCleanup(t *testing.T) {
 		if !strings.Contains(erasure, quoted) {
 			t.Errorf("erasure clean-up (db.EventNamesOwnMessagePredicate) misses %s", frameType)
 		}
+	}
+	if seen == 0 {
+		t.Fatal("no frame declares message_family in protocol/schema.json")
 	}
 }

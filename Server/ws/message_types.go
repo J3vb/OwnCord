@@ -212,6 +212,102 @@ var CommandFacts = map[string]CommandFact{
 	MsgTypeChatCommand:       {Deadline: CommandDeadlineExempt, DeadlineReason: "runs a plugin with its own time budget"},
 }
 
+// FrameFact is what protocol/schema.json declares about one server -> client frame.
+type FrameFact struct {
+	// Content is true for a frame that carries a message body or discloses one, which the
+	// NSFW content gate narrows to readers who acknowledged the channel; false for metadata.
+	Content bool
+	// ContentReason is the schema's why for the classification: always set for a content
+	// frame, set for a metadata frame when the reason is not obvious.
+	ContentReason string
+	// MessageFamily is true for a frame that carries or names a message's content, which a
+	// retention purge removes and a tombstone drops.
+	MessageFamily bool
+}
+
+// FrameFacts holds the declared facts of every server -> client message type, keyed by wire name.
+// It is built once and never written.
+var FrameFacts = map[string]FrameFact{
+	MsgTypeAuthOK:              {Content: false},
+	MsgTypeAuthError:           {Content: false},
+	MsgTypeReady:               {Content: false, ContentReason: "buildReady carries channel/member/voice state only, never message content"},
+	MsgTypeChatMessage:         {Content: true, ContentReason: "a message body", MessageFamily: true},
+	MsgTypeChatSendOK:          {Content: false, ContentReason: "direct to the sender, who already knows their own content"},
+	MsgTypeChatForwardOK:       {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypePollCreateOK:        {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypePollVoteOK:          {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypePollEndOK:           {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypeThreadCreateOK:      {Content: false, ContentReason: "direct to the sender, who just named the thread"},
+	MsgTypeThreadUpdateOK:      {Content: false, ContentReason: "direct to the sender; the thread id only"},
+	MsgTypeThreadFollowOK:      {Content: false, ContentReason: "direct to the sender; the thread id and a flag only"},
+	MsgTypeSidebarPinOK:        {Content: false, ContentReason: "channel ids and a rev to one user, never a topic"},
+	MsgTypeSidebarPinsUpdate:   {Content: false, ContentReason: "channel ids and a rev to one user, never a topic"},
+	MsgTypeThreadFollowUpdate:  {Content: false, ContentReason: "goes to one user after the follower and read-access checks, never to a topic, so the gate has nothing to add"},
+	MsgTypeForumPostCreateOK:   {Content: false, ContentReason: "direct to the sender, who already knows their own content"},
+	MsgTypeThreadChanged:       {Content: true, ContentReason: "a thread's name, which discloses what the parent's unacknowledged members may not read"},
+	MsgTypeThreadDeleted:       {Content: false, ContentReason: "ids only"},
+	MsgTypeChatEdited:          {Content: true, ContentReason: "a message body", MessageFamily: true},
+	MsgTypeChatDeleted:         {Content: false, ContentReason: "ids only", MessageFamily: true},
+	MsgTypeChatPinned:          {Content: false, ContentReason: "ids + flag only, no message body"},
+	MsgTypeChatBulkDeleted:     {Content: false, ContentReason: "ids only", MessageFamily: true},
+	MsgTypeReactionUpdate:      {Content: true, ContentReason: "names a message and carries its reactions", MessageFamily: true},
+	MsgTypePollUpdate:          {Content: true, ContentReason: "names a message and carries its tallies, as reaction_update does", MessageFamily: true},
+	MsgTypeMessageLinkPreviews: {Content: true, ContentReason: "a linked page's title and description, which discloses what the message links to", MessageFamily: true},
+	MsgTypeTyping:              {Content: false},
+	MsgTypePresence:            {Content: false},
+	MsgTypePresenceBatch:       {Content: false},
+	MsgTypeChannelCreate:       {Content: false, ContentReason: "must reach every viewer, including the one that turns the label on"},
+	MsgTypeChannelUpdate:       {Content: false, ContentReason: "must reach every viewer, including the one that turns the label on"},
+	MsgTypeChannelDelete:       {Content: false},
+	MsgTypeVoiceState:          {Content: false},
+	MsgTypeVoiceConfig:         {Content: false},
+	MsgTypeVoiceToken:          {Content: false},
+	MsgTypeVoiceLeaveBC:        {Content: false},
+	MsgTypeVoiceMoved:          {Content: false},
+	MsgTypeVoiceDisconnected:   {Content: false},
+	MsgTypeVoiceChannelSession: {Content: false, ContentReason: "a voice channel's status line, shown on the channel row like its name"},
+	MsgTypeMemberJoin:          {Content: false},
+	MsgTypeMemberUpdate:        {Content: false},
+	MsgTypeMemberUpdateBatch:   {Content: false},
+	MsgTypeUserUpdate:          {Content: false},
+	MsgTypeMemberBan:           {Content: false},
+	MsgTypeRolesUpdate:         {Content: false},
+	MsgTypeEmojiUpdate:         {Content: false},
+	MsgTypeStickerUpdate:       {Content: false},
+	MsgTypeUploadPolicy:        {Content: false},
+	MsgTypeGameActivityPolicy:  {Content: false},
+	MsgTypeVideoBitrateCap:     {Content: false},
+	MsgTypeVoiceRoomWarning:    {Content: false, ContentReason: "a channel id and counts, to administrators only"},
+	MsgTypeNotificationDefault: {Content: false},
+	MsgTypeVoiceTextChat:       {Content: false},
+	MsgTypeServerSettings:      {Content: false},
+	MsgTypeServerRestart:       {Content: false},
+	MsgTypeJoinAlarm:           {Content: false, ContentReason: "a count and a window length only; names no account"},
+	MsgTypeModQueue:            {Content: false, ContentReason: "a report's public id and state only; never message content"},
+	MsgTypeModAction:           {Content: false, ContentReason: "a warning/timeout notice to its own subject; never message content"},
+	MsgTypeMemberTimeouts:      {Content: false, ContentReason: "active-timeout ids and expiries to moderators and the target; never message content"},
+	MsgTypeChannelCategories:   {Content: false, ContentReason: "category ids, names and positions to MANAGE_CHANNELS holders only; never message content"},
+	MsgTypeAppealStatus:        {Content: false, ContentReason: "an appeal's state to its own appellant only; never message content"},
+	MsgTypeMentionCount:        {Content: false, ContentReason: "a channel id and this user's own mention total only; never message content"},
+	MsgTypeReadState:           {Content: false, ContentReason: "a channel id and this user's own read pointer and counts only; never message content"},
+	MsgTypeChannelActivity:     {Content: false, ContentReason: "ids and flags only; the author id is withheld from an unacknowledged reader of a labelled channel"},
+	MsgTypeError:               {Content: false},
+	MsgTypePong:                {Content: false},
+	MsgTypeDMChannelOpen:       {Content: false, ContentReason: "DMs cannot be labelled"},
+	MsgTypeDMChannelClose:      {Content: false, ContentReason: "DMs cannot be labelled"},
+	MsgTypeDMRequest:           {Content: false, ContentReason: "DMs cannot be labelled"},
+	MsgTypeCallIncoming:        {Content: false},
+	MsgTypeCallDeclined:        {Content: false},
+	MsgTypeVoiceWatching:       {Content: false},
+	MsgTypeVoiceRoster:         {Content: false},
+	MsgTypeVoiceSpeaking:       {Content: false, ContentReason: "a user id and a flag only"},
+	MsgTypeVoiceE2EEAnnounceBC: {Content: false},
+	MsgTypeVoiceE2EEOfferRelay: {Content: false},
+	MsgTypeCommandReply:        {Content: false, ContentReason: "ephemeral, direct to the invoking client"},
+	MsgTypePluginBroadcast:     {Content: true, ContentReason: "plugin-authored content posted into a channel"},
+	MsgTypeNSFWAck:             {Content: false, ContentReason: "the gate's own signal, not gated content"},
+}
+
 // RestartReason is the closed set of values for server_restart.reason.
 type RestartReason string
 
