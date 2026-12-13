@@ -130,7 +130,7 @@ export function createGridSizing(st: GridState, api: GridApi) {
     const top = topSpaceOf(st);
     // With a video tile on show the people leave the packed area for the strip.
     const space = peopleStrip.seat(cw, ch, shown, barSpace, top);
-    st.stripInUse = space.active;
+    st.stripInUse = space.active && [...st.personCells.values()].some((c) => !c.hidden);
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;

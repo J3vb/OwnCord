@@ -125,4 +125,29 @@ describe("call bar People button", () => {
     settle();
     expect(button().hasAttribute("aria-controls")).toBe(false);
   });
+
+  it("stays hidden when the View menu hides everyone without video", () => {
+    call.grid().setPeople([person(10)]);
+    addCamera();
+    settle();
+    expect(button().hidden).toBe(false);
+    viewMenuRow(call.root(), "nonVideo")!.click();
+    settle();
+    expect(button().hidden).toBe(true);
+    viewMenuRow(call.root(), "nonVideo")!.click();
+    settle();
+    expect(button().hidden).toBe(false);
+  });
+
+  it("hands focus to the bar when it hides under the keyboard", () => {
+    call.grid().setPeople([person(10)]);
+    addCamera();
+    settle();
+    button().focus();
+    expect(document.activeElement).toBe(button());
+    call.grid().setPeople([]);
+    settle();
+    expect(button().hidden).toBe(true);
+    expect(document.activeElement?.getAttribute("data-grid-control")).toBe("views");
+  });
 });

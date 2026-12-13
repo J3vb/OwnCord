@@ -363,6 +363,7 @@ export function createVideoGrid(): VideoGridComponent {
     st.phoneFullscreen = null;
     st.gridListeners.destroy();
     api.resetPeopleStrip();
+    st.stripInUse = false;
     if (st.statsTimer !== null) {
       clearInterval(st.statsTimer);
       st.statsTimer = null;
