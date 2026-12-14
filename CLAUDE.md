@@ -35,6 +35,9 @@ CI fails on drift, and the next generator run silently discards your edit.
 - Branch from `dev` and PR to `dev` — `dev` is the integration branch and is
   PR-only; `main` carries releases. Squash merge, conventional commit subjects.
   Full model: [docs/contributing.md](docs/contributing.md#branch-and-pr-model).
+- `dev` does not require an up-to-date branch, and every merge of `dev` into a
+  PR branch re-runs full CI. Merge it in only for a conflict or a change in the
+  same area, once. Stacked PRs: merge the bottom one, then retarget the next.
 - Security fixes ship as ordinary PRs to `dev` with neutral wording: say what
   was fixed, never the weakness. Never a public issue. Outside reporters use
   the private route in `docs/security.md`. This repo is public — unfixed
