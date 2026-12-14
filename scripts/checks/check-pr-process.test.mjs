@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reviewLine, riskyFiles, verdict } from "./check-pr-process.mjs";
+import { reviewLine, reviewerProblem, riskyFiles, verdict } from "./check-pr-process.mjs";
 
 const template = `## Process
 
@@ -116,4 +116,47 @@ test("bots and merge-backs from main are skipped", () => {
       .ok,
     true,
   );
+});
+
+test("risky paths need opus-reviewer or fable-reviewer on the review line", () => {
+  for (const ok of [
+    "opus-reviewer (voice/ws)",
+    "Opus reviewer. Its findings were fixed",
+    "fable-reviewer (certificate trust), four passes",
+    "opus-reviewer and fable-reviewer (create/delete race)",
+  ])
+    assert.equal(reviewerProblem(ok), "", ok);
+  for (const bad of [
+    "Sonnet reviewer (opus-reviewer brief). Findings fixed",
+    "skipped (low-risk: tests only)",
+    "main session (Opus) read the full diff",
+    "lead session checked the diff",
+    "Sonnet reviewer",
+  ])
+    assert.match(reviewerProblem(bad), /Review/, bad);
+  assert.match(reviewerProblem(""), /no filled/);
+});
+
+test("a risky PR reviewed only by a Sonnet reviewer fails", () => {
+  const r = verdict({
+    body: "- Review: Sonnet reviewer (opus-reviewer brief)",
+    files: ["Server/migrations/103_x.sql", "Server/ws/hub.go"],
+    author: "J3vb",
+    title: "feat: x",
+    headRef: "claude/x",
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /Sonnet reviewer/);
+  assert.match(r.message, /Server\/migrations\/103_x\.sql/);
+});
+
+test("a Sonnet review is fine when no risky file changed", () => {
+  const r = verdict({
+    body: "- Review: Sonnet reviewer",
+    files: ["Client/src/features/chat/Composer.ts"],
+    author: "J3vb",
+    title: "feat: x",
+    headRef: "claude/x",
+  });
+  assert.equal(r.ok, true);
 });

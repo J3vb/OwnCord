@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Fail a PR into dev that changes ws, db, auth, voice, migration or crypto code
-// while its description has no filled `Review:` line in the Process section.
+// unless the `Review:` line in its Process section names opus-reviewer or
+// fable-reviewer. A Sonnet reviewer, a skip or a self-review by the main
+// session does not count for these paths.
 //
 //   node scripts/checks/check-pr-process.mjs   (in CI: reads the PR event)
 //   node --test scripts/checks/check-pr-process.test.mjs
@@ -41,6 +43,17 @@ export function reviewLine(body) {
 }
 
 /** Why the PR is exempt, or "" when the check applies. */
+const REQUIRED_REVIEWER = /\b(opus|fable)[- ]reviewer\b/i;
+const LOWER_TIER_FIRST = /^(sonnet|skipped|skip|none|no review|main session|lead session|self)\b/i;
+
+/** "" when the review line names a reviewer the risky paths allow, else why not. */
+export function reviewerProblem(review) {
+  if (!review) return "has no filled `Review:` line";
+  if (LOWER_TIER_FIRST.test(review) || !REQUIRED_REVIEWER.test(review))
+    return `names "${review.slice(0, 80)}" on its \`Review:\` line`;
+  return "";
+}
+
 export function exemption({ author, title, headRef }) {
   if (/\[bot\]$/.test(author ?? "")) return "bot author";
   if (headRef === "main" || /^chore: merge .* from main/i.test(title ?? ""))
@@ -55,17 +68,18 @@ export function verdict({ body, files, author, title, headRef }) {
   if (risky.length === 0)
     return { ok: true, message: "No ws, db, auth, voice, migration or crypto code changed." };
   const review = reviewLine(body);
-  if (review) return { ok: true, message: `Review: ${review}` };
+  const problem = reviewerProblem(review);
+  if (!problem) return { ok: true, message: `Review: ${review}` };
   return {
     ok: false,
     message:
-      `This PR changes ${risky.length} file(s) that need a named reviewer (opus-reviewer, or fable-reviewer for concurrency or auth):\n` +
+      `This PR ${problem}, but it changes ${risky.length} file(s) that need opus-reviewer (or fable-reviewer for concurrency or auth):\n` +
       risky
         .slice(0, 15)
         .map((f) => `  ${f}`)
         .join("\n") +
       (risky.length > 15 ? `\n  ... and ${risky.length - 15} more` : "") +
-      "\nAdd a filled `- Review: <reviewer and outcome>` line under Process in the PR description. Editing the description re-runs this check.",
+      "\nRun opus-reviewer (or fable-reviewer) on the diff, then put `- Review: opus-reviewer (<outcome>)` under Process in the PR description. Editing the description re-runs this check.",
   };
 }
 
