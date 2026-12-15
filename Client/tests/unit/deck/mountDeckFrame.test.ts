@@ -26,6 +26,7 @@ import { dmStore, setDmChannels } from "../../../src/stores/dm.store";
 import { makeDm } from "../../helpers/dmHarness";
 import { mountServerTabs } from "../../../src/features/server-rail/mountServerTabs";
 import { Disposable } from "../../../src/lib/disposable";
+import { DECK_SLOT_MOVED } from "../../../src/lib/ui/deckPlacement";
 import { createDeckPing } from "../../../src/features/deck/deckPing";
 import { buddiesText } from "../../../src/i18n/buddies";
 
@@ -129,7 +130,7 @@ describe("mountDeckFrame", () => {
     cleanup(result);
   });
 
-  it("appends the status bar to root with the user bar slot then the voice slot, each with deck-slot", () => {
+  it("with no matchMedia, appends the status bar to root with the user bar slot then the voice slot, each with deck-slot", () => {
     const result = mountArea(container);
     const notify = vi.fn();
     const teardown = mountDeckFrame(deckInput(result, { notify }));
@@ -541,6 +542,25 @@ describe("mountDeckFrame", () => {
     teardown();
     media.set(true);
     expect(result.sidebarWrapper.lastElementChild).toBe(voiceWidget);
+    cleanup(result);
+  });
+
+  it("a move keeps the focus on a control inside the voice slot and tells the popovers", () => {
+    const media = stubDrawerMedia(false);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const control = document.createElement("button");
+    result.frameSlots.voiceWidget.appendChild(control);
+    control.focus();
+    const moved = vi.fn();
+    window.addEventListener(DECK_SLOT_MOVED, moved);
+    media.set(true);
+    expect(document.activeElement).toBe(control);
+    expect(moved).toHaveBeenCalledTimes(1);
+    media.set(true);
+    expect(moved).toHaveBeenCalledTimes(1);
+    window.removeEventListener(DECK_SLOT_MOVED, moved);
+    teardown();
     cleanup(result);
   });
 

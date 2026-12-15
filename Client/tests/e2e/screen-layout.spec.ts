@@ -291,6 +291,24 @@ test.describe("Command Deck status bar", () => {
     await expect(sidebar.locator(".vw-controls .disconnect")).toBeVisible();
     // With the server tabs showing the user bar drops Switch server.
     await expect(statusBar(page).locator("[data-testid='disconnect-btn']")).toBeHidden();
+    // The connection card opens above its button in the sidebar, and follows
+    // the button into the status bar when the window narrows.
+    const signal = page.locator("[data-testid='vw-signal']");
+    const card = page.locator(".vw-stats.visible");
+    await signal.click();
+    await expect(card).toBeVisible();
+    const expectCardOverButton = async (): Promise<void> => {
+      const button = (await signal.boundingBox())!;
+      const box = (await card.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+      expect(box.x).toBeLessThanOrEqual(button.x + button.width);
+      expect(box.x + box.width).toBeGreaterThanOrEqual(button.x);
+    };
+    await expectCardOverButton();
+    await page.setViewportSize(ZOOMED);
+    await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
+    await expect(card).toBeVisible();
+    await expectCardOverButton();
   });
 
   test(`in a call at ${ZOOMED.width}x${ZOOMED.height} the sidebar is in the drawer, so the bar holds the user bar, then the voice widget`, async ({

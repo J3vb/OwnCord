@@ -9,6 +9,7 @@
  */
 import { Disposable } from "@lib/disposable";
 import { runningScreenLayout } from "@lib/prefs/screenLayout";
+import { DECK_SLOT_MOVED } from "@lib/ui/deckPlacement";
 import { PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
 import { createLogger } from "@lib/logger";
 import { buddiesText } from "../../i18n/buddies";
@@ -105,9 +106,15 @@ function placeVoiceSlot(slot: HTMLElement, statusBar: HTMLElement, owner: Dispos
   const folded = typeof window.matchMedia === "function" ? window.matchMedia(DRAWER_QUERY) : null;
   const place = (): void => {
     const inBar = home === null || folded === null || folded.matches;
+    const target = inBar ? statusBar : home;
     slot.classList.toggle("deck-slot", inBar);
-    if (inBar) statusBar.appendChild(slot);
-    else home.appendChild(slot);
+    if (slot.parentElement === target) return;
+    // A move detaches the slot, which drops the focus of a control inside it.
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && slot.contains(active) ? active : null;
+    target.appendChild(slot);
+    focused?.focus();
+    window.dispatchEvent(new Event(DECK_SLOT_MOVED));
   };
   place();
   folded?.addEventListener("change", place, { signal: owner.signal });

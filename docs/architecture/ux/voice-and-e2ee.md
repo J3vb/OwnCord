@@ -554,7 +554,7 @@ others in the room (never you) replaces "Secured", with its count:
 
 `verified`, and a peer with no entry yet, count nowhere. The spoken text names
 the word and then one sentence per notice type ("Blocked. 1 participant: key
-does not match. 2 participants with a new key."). The status bar's Secured chip
+does not match. 2 participants with a new key."). The voice widget's Secured chip
 is unchanged: it reports encryption only, and Info adds the key notices.
 
 The mismatch modal (`createIdentityMismatchModal()`, `features/voice/IdentityMismatchModal.ts`;
