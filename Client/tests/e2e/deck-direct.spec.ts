@@ -35,7 +35,8 @@ test.describe("Command Deck Direct dock and folder", () => {
     await dockButton(page).click();
     await expect(panel(page)).toBeVisible();
     await expect(dockButton(page)).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByTestId("dm-folder-search")).toBeFocused();
+    // A pointer open leaves the focus alone (no on-screen keyboard on a touch screen).
+    await expect(page.getByTestId("dm-folder-search")).not.toBeFocused();
     await expect(page.getByTestId("dm-people-entry")).toBeVisible();
     await expect(page.getByTestId("dm-requests-entry")).toHaveAccessibleName(
       "Message requests, 1 waiting",
@@ -81,6 +82,14 @@ test.describe("Command Deck Direct dock and folder", () => {
     await page.keyboard.press("Escape");
     await expect(panel(page)).toBeHidden();
     await expect(dockButton(page)).toBeFocused();
+    // From the keyboard the focus lands in the search box, and never drops to the page.
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("dm-folder-search")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toBeHidden();
+    // The opened DM takes the focus into its message box.
+    await expect(page.getByTestId("msg-textarea")).toBeFocused();
     await dockButton(page).click();
     await expect(panel(page)).toBeVisible();
     await page.getByTestId("channel-3").click();

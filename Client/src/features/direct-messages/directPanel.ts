@@ -10,19 +10,26 @@
  */
 import { Disposable } from "@lib/disposable";
 import { appendChildren, createElement } from "@lib/dom";
-import { reconcileChildren } from "@lib/net/reconcile";
+import { reconcileModels } from "@lib/net/reconcile";
 import { enableRovingNavigation, setRovingTabindex } from "@lib/ui/a11y";
 import { onPrefChange } from "@lib/prefs/preferences";
 import { atEachMidnight } from "../messaging/formatting";
 import { channelsStore } from "@stores/channels.store";
-import { dmStore } from "@stores/dm.store";
+import { dmStore, type DmChannel } from "@stores/dm.store";
 import { requestsText } from "../../i18n/requests";
 import { shellText } from "../../i18n/shell";
 import { buildDmEntries } from "./dmEntries";
 import type { DmFolderOptions } from "./dmFolder";
 import { dmMatchesQuery, dmSearchText } from "./dmSearch";
 import { pinnedDms } from "./SidebarDmHelpers";
-import { buildDmRow, createLeavePrompt, dmRowSignature, watchDmListInputs } from "./sidebarDmRow";
+import {
+  buildDmPreviewRow,
+  createLeavePrompt,
+  createRowOwners,
+  dmPreviewRowModel,
+  type DmPreviewRowModel,
+  watchDmListInputs,
+} from "./sidebarDmRow";
 
 const ROW = "[data-testid='dm-entry']";
 
@@ -36,13 +43,15 @@ export interface DirectPanel {
 export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
   const owner = new Disposable();
   const unsubs: Array<() => void> = [];
-  const rowOwners = new Map<Element, Disposable>();
   const leave = createLeavePrompt(owner.signal);
   const rowContext = {
     onSelectDm: opts.onSelectDm,
     menu: opts.menu,
     confirmLeave: leave.confirmLeave,
   };
+  const rows = createRowOwners<DmPreviewRowModel>((model, signal) =>
+    buildDmPreviewRow(model, signal, rowContext),
+  );
 
   const panel = createElement("div", {
     class: "deck-direct-panel",
@@ -93,19 +102,11 @@ export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
   function render(): void {
     const channels = pinnedDms(dmStore.getState().channels);
     const shown = channels.filter((dm) => dmMatchesQuery(dmSearchText(dm), filter.value));
-    reconcileChildren(list, shown, {
+    reconcileModels<DmChannel, DmPreviewRowModel>(list, shown, {
       key: (dm) => String(dm.channelId),
-      signature: dmRowSignature,
-      create: (dm) => {
-        const rowOwner = new Disposable();
-        const el = buildDmRow(dm, rowOwner.signal, rowContext);
-        rowOwners.set(el, rowOwner);
-        return el;
-      },
-      dispose: (el) => {
-        rowOwners.get(el)?.destroy();
-        rowOwners.delete(el);
-      },
+      model: dmPreviewRowModel,
+      create: rows.create,
+      dispose: rows.dispose,
     });
     const activeId = String(channelsStore.getState().activeChannelId ?? "");
     for (const row of list.querySelectorAll<HTMLElement>(ROW)) {
@@ -129,8 +130,7 @@ export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
     focusFirst: () => filter.focus(),
     destroy: () => {
       owner.destroy();
-      for (const rowOwner of rowOwners.values()) rowOwner.destroy();
-      rowOwners.clear();
+      rows.destroyAll();
       for (const unsub of unsubs) unsub();
       panel.remove();
     },

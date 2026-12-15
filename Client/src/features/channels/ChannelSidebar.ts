@@ -154,8 +154,16 @@ export function createChannelSidebar(options: ChannelSidebarOptions): MountableC
         placeFolder();
         disposable.addCleanup(
           directDocked.subscribe(() => {
+            const hadFocus = folder.contains(document.activeElement);
+            // The tree's one Tab stop is re-chosen below; a stop the folder kept would be a second.
+            for (const item of folder.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
+              item.setAttribute("tabindex", "-1");
+            }
             placeFolder();
             treeNav?.refresh();
+            if (hadFocus && !folder.isConnected) {
+              treeEl.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+            }
           }),
         );
       }

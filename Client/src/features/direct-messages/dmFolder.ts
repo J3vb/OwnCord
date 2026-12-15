@@ -41,6 +41,7 @@ import { buildDmEntries } from "./dmEntries";
 import {
   buildDmFolderRow,
   createLeavePrompt,
+  createRowOwners,
   dmFolderRowModel,
   watchDmListInputs,
   type DmFolderRowModel,
@@ -109,13 +110,15 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
   const unsubs: Array<() => void> = [];
   const rendered: Array<() => void> = [];
   // Each row's menu listeners die with the row, not with the folder.
-  const rowOwners = new Map<Element, Disposable>();
   const leave = createLeavePrompt(owner.signal);
   const rowContext = {
     onSelectDm: opts.onSelectDm,
     menu: opts.menu,
     confirmLeave: leave.confirmLeave,
   };
+  const rows = createRowOwners<DmFolderRowModel>((model, signal) =>
+    buildDmFolderRow(model, signal, rowContext),
+  );
 
   const root = createElement("div", { class: "server-tree-direct" });
   const { head, chevron, badge } = buildHeader(opts.onNewDm);
@@ -169,16 +172,8 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
     reconcileModels<DmChannel, DmFolderRowModel>(list, shown, {
       key: (dm) => String(dm.channelId),
       model: (dm) => dmFolderRowModel(dm, activeId),
-      create: (model) => {
-        const rowOwner = new Disposable();
-        const el = buildDmFolderRow(model, rowOwner.signal, rowContext);
-        rowOwners.set(el, rowOwner);
-        return el;
-      },
-      dispose: (el) => {
-        rowOwners.get(el)?.destroy();
-        rowOwners.delete(el);
-      },
+      create: rows.create,
+      dispose: rows.dispose,
     });
     // A focused row that went away hands focus to the header, never to the page.
     if (hadFocus && !list.contains(document.activeElement)) head.focus();
@@ -242,8 +237,7 @@ export function createDmFolder(opts: DmFolderOptions): TreeSection {
     },
     destroy: () => {
       owner.destroy();
-      for (const rowOwner of rowOwners.values()) rowOwner.destroy();
-      rowOwners.clear();
+      rows.destroyAll();
       for (const unsub of unsubs) unsub();
     },
   };

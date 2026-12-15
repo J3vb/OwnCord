@@ -1719,12 +1719,12 @@ export async function expectDirectReachable(page: Page): Promise<void> {
 /**
  * DM mode is showing: Classic swaps the sidebar for the DM list under a back
  * header; Command Deck keeps the channel tree, with the Direct folder's (or
- * the Direct panel's, opened here) Message requests entry in it.
+ * the open Direct panel's) Message requests entry in it.
  */
 export async function expectDmMode(page: Page): Promise<void> {
-  const deck = await isDeckLayout(page);
-  if (deck) await openHome(page);
-  const marker = deck ? page.getByTestId("dm-requests-entry") : page.getByTestId("dm-back-header");
+  const marker = (await isDeckLayout(page))
+    ? page.getByTestId("dm-requests-entry")
+    : page.getByTestId("dm-back-header");
   await expect(marker).toBeVisible();
 }
 

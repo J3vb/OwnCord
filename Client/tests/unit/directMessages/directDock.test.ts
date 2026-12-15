@@ -16,9 +16,10 @@ import {
 } from "../../../src/features/direct-messages/dmFolder";
 import { Disposable } from "../../../src/lib/disposable";
 import { addDmToChannelsStore, dmStore, type DmChannel } from "../../../src/stores/dm.store";
-import { channelsStore, setActiveChannel } from "../../../src/stores/channels.store";
+import { channelsStore, setActiveChannel, setChannels } from "../../../src/stores/channels.store";
+import { readyChannel } from "../../helpers/channelVerdicts";
 import { uiStore } from "../../../src/stores/ui.store";
-import { dmRecipient, makeDm, resetDmAndUiState } from "../../helpers/dmHarness";
+import { dmWithUser, resetDmAndUiState } from "../../helpers/dmHarness";
 import { resetChannelsState } from "../../helpers/storeSeeds";
 
 const onSelectDm = vi.fn<(dm: DmChannel) => void>();
@@ -35,8 +36,7 @@ function options(): DmFolderOptions {
   };
 }
 
-const dm = (id: number, extra: Partial<DmChannel> = {}): DmChannel =>
-  makeDm({ channelId: id, recipient: dmRecipient(10 + id, `User${id}`), ...extra });
+const dm = dmWithUser;
 
 const flush = (): void => {
   channelsStore.flush();
@@ -158,6 +158,38 @@ describe("Direct dock", () => {
     expect(panel()).toBeNull();
   });
 
+  it("leaves the focus where it was when opened with the pointer", () => {
+    const before = document.activeElement;
+    button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(panel()).not.toBeNull();
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("gives the focus back to the button after a keyboard pick", () => {
+    seed(dm(1));
+    button().click();
+    rows()[0]!.focus();
+    rows()[0]!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(onSelectDm).toHaveBeenCalledTimes(1);
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("still closes on Esc while a closed dialog stays mounted and hidden", () => {
+    const closed = document.createElement("div");
+    closed.style.display = "none";
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    closed.appendChild(dialog);
+    document.body.appendChild(closed);
+    button().click();
+    esc(document.activeElement!);
+    expect(panel()).toBeNull();
+    closed.remove();
+  });
+
   it("stays open for a click or Esc in a menu or dialog it opened", () => {
     button().click();
     const menu = document.createElement("div");
@@ -189,17 +221,23 @@ describe("Direct dock", () => {
   });
 });
 
+/** A tree-mode channel sidebar with the Direct folder, mounted in a fresh container. */
+function mountTree() {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const sidebar = createChannelSidebar({
+    tree: true,
+    onVoiceJoin: vi.fn(),
+    onOpenCall: vi.fn(),
+    direct: () => createDmFolder(options()),
+  });
+  sidebar.mount(container);
+  return { container, sidebar };
+}
+
 describe("the tree's Direct folder", () => {
   it("leaves the tree while the dock is on screen and comes back after", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const sidebar = createChannelSidebar({
-      tree: true,
-      onVoiceJoin: vi.fn(),
-      onOpenCall: vi.fn(),
-      direct: () => createDmFolder(options()),
-    });
-    sidebar.mount(container);
+    const { container, sidebar } = mountTree();
     const folder = (): Element | null => container.querySelector(".server-tree-direct");
     expect(folder()).not.toBeNull();
     dock.setDocked(true);
@@ -212,18 +250,28 @@ describe("the tree's Direct folder", () => {
     container.remove();
   });
 
+  it("comes back with no second Tab stop, and a focused row hands its focus to the tree", async () => {
+    setChannels([readyChannel(1, "chat")]);
+    channelsStore.flush();
+    const { container, sidebar } = mountTree();
+    const head = container.querySelector<HTMLElement>(".server-tree-direct-head")!;
+    head.focus();
+    expect(head.getAttribute("tabindex")).toBe("0");
+    dock.setDocked(true);
+    await Promise.resolve();
+    expect(head.isConnected).toBe(false);
+    expect(container.contains(document.activeElement)).toBe(true);
+    dock.setDocked(false);
+    await Promise.resolve();
+    expect(container.querySelectorAll('[role="treeitem"][tabindex="0"]')).toHaveLength(1);
+    sidebar.destroy?.();
+    container.remove();
+  });
+
   it("is left out from the start when the dock is already on screen", async () => {
     dock.setDocked(true);
     await Promise.resolve();
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const sidebar = createChannelSidebar({
-      tree: true,
-      onVoiceJoin: vi.fn(),
-      onOpenCall: vi.fn(),
-      direct: () => createDmFolder(options()),
-    });
-    sidebar.mount(container);
+    const { container, sidebar } = mountTree();
     expect(container.querySelector(".server-tree-direct")).toBeNull();
     sidebar.destroy?.();
     container.remove();

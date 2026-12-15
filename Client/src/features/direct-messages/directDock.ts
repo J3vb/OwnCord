@@ -14,6 +14,7 @@ import { createElement } from "@lib/dom";
 import { createStore } from "@lib/store";
 import { isImeCommit } from "@lib/text/ime";
 import { placePopover } from "@lib/ui/deckPlacement";
+import { displayedDialogs, isDisplayed } from "@lib/ui/dialogOpen";
 import { createDirectButton } from "./directButton";
 import { createDirectPanel, type DirectPanel } from "./directPanel";
 import type { DmFolderOptions } from "./dmFolder";
@@ -29,6 +30,12 @@ export const directDocked = {
 
 /** Layers the panel opens that are not inside it: menus and dialogs. */
 const LAYERS = '.context-menu, .modal-overlay, [aria-modal="true"]';
+
+/** A menu or dialog on screen takes Esc first; a mounted but hidden one (closed Settings) does not. */
+function layerOnScreen(): boolean {
+  const menus = Array.from(document.querySelectorAll<HTMLElement>(".context-menu"));
+  return displayedDialogs().length > 0 || menus.some(isDisplayed);
+}
 
 export interface DirectDockInput {
   /** The DM rows' actions, read at each open. */
@@ -59,7 +66,7 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
     root: element,
     revealSidebar: undefined,
     owner,
-    onOpen: () => (panel === null ? open() : close()),
+    onOpen: (_button, viaKeyboard) => (panel === null ? open(viaKeyboard) : close()),
   });
   button.dataset.testid = "deck-direct-dock";
   button.setAttribute("aria-haspopup", "dialog");
@@ -90,11 +97,16 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
 
   function onKeyDown(e: KeyboardEvent): void {
     if (e.key !== "Escape" || e.defaultPrevented || isImeCommit(e)) return;
-    if (document.querySelector(LAYERS) !== null) return;
+    if (layerOnScreen()) return;
     e.preventDefault();
     const active = document.activeElement;
     close(active !== null && element.contains(active));
   }
+
+  const focusInside = (): boolean => {
+    const active = document.activeElement;
+    return active !== null && element.contains(active) && active !== button;
+  };
 
   /** The actions with the panel closed first, so each lands on the page, not in it. */
   function closingActions(): DmFolderOptions {
@@ -102,7 +114,8 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
     return {
       ...opts,
       onSelectDm: (dm) => {
-        close();
+        // A keyboard pick loses its row with the panel: the focus returns to the button.
+        close(focusInside());
         opts.onSelectDm(dm);
       },
       onNewDm: () => {
@@ -110,13 +123,15 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
         opts.onNewDm();
       },
       onOpenView: (id) => {
-        close();
+        close(focusInside());
         opts.onOpenView?.(id, button);
       },
     };
   }
 
-  function open(): void {
+  /** Opened from the keyboard, the focus lands in the search box; a pointer open leaves it,
+   *  so a touch screen raises no keyboard. */
+  function open(viaKeyboard: boolean): void {
     if (panel !== null || owner.signal.aborted) return;
     panel = createDirectPanel(closingActions());
     element.appendChild(panel.element);
@@ -127,7 +142,7 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
     document.addEventListener("keydown", onKeyDown, { signal });
     window.addEventListener("resize", place, { signal });
     place();
-    panel.focusFirst();
+    if (viaKeyboard) panel.focusFirst();
   }
 
   function close(restoreFocus = false): void {
