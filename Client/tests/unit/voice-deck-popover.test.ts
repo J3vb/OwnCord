@@ -3,6 +3,7 @@
 // the button again. Classic and the phone layout keep the panel inline.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Disposable } from "../../src/lib/disposable";
+import { DECK_SLOT_MOVED } from "../../src/lib/ui/deckPlacement";
 import {
   createDeckPopover,
   isDeckPopoverMode,
@@ -371,6 +372,21 @@ describe("createDeckPopover", () => {
     left = 700;
     window.dispatchEvent(new Event("resize"));
     expect(panel.style.left).toBe("536px");
+  });
+
+  it("re-places an open panel when the Deck frame moves the widget, and leaves a closed one", () => {
+    useDeck();
+    let left = 600;
+    anchor.getBoundingClientRect = () => rect(left, 900, 32, 32);
+    Object.defineProperty(panel, "offsetWidth", { configurable: true, value: 360 });
+    const pop = popover();
+    pop.open();
+    left = 100;
+    window.dispatchEvent(new Event(DECK_SLOT_MOVED));
+    expect(panel.style.left).toBe("8px");
+    pop.close();
+    window.dispatchEvent(new Event(DECK_SLOT_MOVED));
+    expect(panel.style.left).toBe("");
   });
 
   it("ends with its owner: listeners gone, the button plain again", () => {

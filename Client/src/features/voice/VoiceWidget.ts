@@ -306,8 +306,8 @@ export function createVoiceWidget(options: VoiceWidgetOptions): MountableCompone
     return btn;
   }
 
-  /** What the popovers sit above: the Deck status bar, so they cover none
-   *  of the widget's rows. */
+  /** What the popovers sit above: the Deck status bar while the widget is in
+   *  it, else the widget itself, so they cover none of its rows. */
   function statusBarTop(): Element | null {
     return root?.closest(".deck-status-bar") ?? root;
   }
