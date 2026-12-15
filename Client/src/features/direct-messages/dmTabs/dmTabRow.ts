@@ -1,0 +1,195 @@
+/**
+ * The Command Deck's chat tabs: one wide tab per open conversation in the
+ * status bar, left of the Direct button. A tab shows the avatar, the name, the
+ * last line (or "typing...") and the unread count; x, a middle click or Delete
+ * closes it. The tabs that do not fit stay in the Direct panel, marked open.
+ *
+ * Arrow keys step between the tabs, so the row is one Tab stop.
+ */
+import { Disposable } from "@lib/disposable";
+import { appendChildren, createElement } from "@lib/dom";
+import { createIcon } from "@lib/icons";
+import { reconcileModels } from "@lib/net/reconcile";
+import { enableRovingNavigation, setRovingTabindex } from "@lib/ui/a11y";
+import { channelsStore } from "@stores/channels.store";
+import { dmStore, type DmChannel } from "@stores/dm.store";
+import { membersStore } from "@stores/members.store";
+import { requestsText } from "../../../i18n/requests";
+import { buildAvatar } from "../dmAvatars";
+import {
+  buildCountBadge,
+  convoOfModel,
+  createRowOwners,
+  dmFolderRowModel,
+  type DmFolderRowModel,
+  watchDmListInputs,
+} from "../sidebarDmRow";
+import { closeTab, openTabIds, subscribeOpenTabs, watchDmList } from "./openTabs";
+
+/** A tab's width and the gap between tabs, as deck.css draws them. */
+export const TAB_WIDTH = 200;
+export const TAB_GAP = 4;
+
+const TAB = "[data-testid='deck-dm-tab']";
+
+interface DmTabModel extends DmFolderRowModel {
+  readonly typing: boolean;
+}
+
+function tabModel(dm: DmChannel, activeId: number | null): DmTabModel {
+  const typing = (membersStore.getState().typingUsers.get(dm.channelId)?.size ?? 0) > 0;
+  return { ...dmFolderRowModel(dm, activeId), typing };
+}
+
+/** How many tabs fit in `width`; with no measurement, every tab. */
+export function tabsThatFit(width: number | null): number {
+  if (width === null) return Number.POSITIVE_INFINITY;
+  return Math.max(0, Math.floor((width + TAB_GAP) / (TAB_WIDTH + TAB_GAP)));
+}
+
+export interface DmTabRowInput {
+  /** Opens the conversation, as picking it in the Direct panel does. */
+  readonly onSelect: (dm: DmChannel) => void;
+}
+
+export interface DmTabRow {
+  readonly element: HTMLElement;
+  readonly destroy: () => void;
+}
+
+function buildTab(model: DmTabModel, signal: AbortSignal, input: DmTabRowInput): HTMLElement {
+  const item = createElement("div", {
+    class: model.active ? "deck-dm-tab active" : "deck-dm-tab",
+    role: "listitem",
+  });
+  item.dataset.channelId = String(model.channelId);
+  const open = createElement("button", {
+    type: "button",
+    class: "deck-dm-tab-open",
+    "data-testid": "deck-dm-tab",
+    tabindex: "-1",
+    title: model.preview,
+    // i18n-exempt: a key name for assistive tech, not shown text
+    "aria-keyshortcuts": "Delete",
+  });
+  if (model.active) open.setAttribute("aria-current", "page");
+  const body = createElement("span", { class: "deck-dm-tab-body" });
+  const line = createElement(
+    "span",
+    { class: model.typing ? "deck-dm-tab-line typing" : "deck-dm-tab-line" },
+    model.typing ? requestsText("dm.tabTyping") : model.preview,
+  );
+  appendChildren(body, createElement("span", { class: "deck-dm-tab-name" }, model.name), line);
+  appendChildren(open, buildAvatar(convoOfModel(model)), body);
+  const badge = buildCountBadge(model);
+  if (badge !== null) open.appendChild(badge);
+  const close = createElement("button", {
+    type: "button",
+    class: "deck-dm-tab-close",
+    "data-testid": "deck-dm-tab-close",
+    tabindex: "-1",
+    "aria-label": requestsText("dm.tabClose", { name: model.name }),
+  });
+  close.appendChild(createIcon("x", 14));
+  appendChildren(item, open, close);
+
+  const live = (): DmChannel | undefined =>
+    dmStore.getState().channels.find((c) => c.channelId === model.channelId);
+  open.addEventListener(
+    "click",
+    () => {
+      const dm = live();
+      if (dm !== undefined) input.onSelect(dm);
+    },
+    { signal },
+  );
+  open.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      e.preventDefault();
+      closeTab(model.channelId);
+    },
+    { signal },
+  );
+  item.addEventListener(
+    "auxclick",
+    (e) => {
+      if (e.button === 1) closeTab(model.channelId);
+    },
+    { signal },
+  );
+  close.addEventListener("click", () => closeTab(model.channelId), { signal });
+  return item;
+}
+
+export function createDmTabRow(input: DmTabRowInput): DmTabRow {
+  const owner = new Disposable();
+  const unsubs: Array<() => void> = [];
+  const element = createElement("div", {
+    class: "deck-dm-tabs",
+    role: "list",
+    "aria-label": requestsText("dm.tabs"),
+    "data-testid": "deck-dm-tabs",
+  });
+  const rows = createRowOwners<DmTabModel>((model, signal) => buildTab(model, signal, input));
+  let width: number | null = null;
+
+  function render(): void {
+    const channels = dmStore.getState().channels;
+    const byId = new Map(channels.map((dm) => [dm.channelId, dm]));
+    const open = openTabIds()
+      .map((id) => byId.get(id))
+      .filter((dm): dm is DmChannel => dm !== undefined);
+    const shown = open.slice(0, tabsThatFit(width));
+    const activeId = channelsStore.getState().activeChannelId;
+    reconcileModels<DmChannel, DmTabModel>(element, shown, {
+      key: (dm) => String(dm.channelId),
+      model: (dm) => tabModel(dm, activeId),
+      create: rows.create,
+      dispose: rows.dispose,
+    });
+    // A tab closed with the focus on it hands the focus to its neighbour.
+    setRovingTabindex(element, TAB);
+  }
+
+  function refocusAfterClose(): void {
+    const active = document.activeElement;
+    const hadFocus = active instanceof Node && element.contains(active);
+    render();
+    if (!hadFocus || (document.activeElement !== null && element.contains(document.activeElement)))
+      return;
+    element.querySelector<HTMLElement>(`${TAB}[tabindex="0"]`)?.focus();
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentBoxSize[0];
+      if (box === undefined) return;
+      const next = Math.round(box.inlineSize);
+      if (next === width) return;
+      width = next;
+      render();
+    });
+    observer.observe(element);
+    owner.addCleanup(() => observer.disconnect());
+  }
+
+  render();
+  enableRovingNavigation(element, TAB, owner.signal, "horizontal");
+  watchDmList(owner.signal);
+  watchDmListInputs(owner.signal, unsubs, render);
+  unsubs.push(subscribeOpenTabs(refocusAfterClose));
+  owner.onStoreChange(channelsStore, (s) => s.activeChannelId, render);
+  owner.onStoreChange(membersStore, (s) => s.typingUsers, render);
+
+  return {
+    element,
+    destroy: () => {
+      owner.destroy();
+      for (const unsub of unsubs) unsub();
+      rows.destroyAll();
+      element.remove();
+    },
+  };
+}

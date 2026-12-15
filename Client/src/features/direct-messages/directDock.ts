@@ -8,9 +8,13 @@
  * the button again, picking a conversation, "+" and opening People or Message
  * requests close it. A row's menu, the leave prompt and other dialogs it opens
  * sit outside it, so a click or Esc there leaves it open.
+ *
+ * With Developer mode on, the open chats' tabs sit left of the button, and
+ * picking a conversation in the panel gives it a tab.
  */
 import { Disposable } from "@lib/disposable";
 import { createElement } from "@lib/dom";
+import { onPrefChange } from "@lib/prefs/preferences";
 import { createStore } from "@lib/store";
 import { isImeCommit } from "@lib/text/ime";
 import { placePopover } from "@lib/ui/deckPlacement";
@@ -18,8 +22,15 @@ import { displayedDialogs, isDisplayed } from "@lib/ui/dialogOpen";
 import { createDirectButton } from "./directButton";
 import { createDirectPanel, type DirectPanel } from "./directPanel";
 import type { DmFolderOptions } from "./dmFolder";
+import { isDeveloperMode } from "../developer-mode/developerTools";
+import { createDmTabRow, type DmTabRow } from "./dmTabs/dmTabRow";
+import { openTab } from "./dmTabs/openTabs";
 
-const docked = createStore({ on: false });
+/** `by` is the dock that set it on: a dock torn down after its replacement mounted leaves it on. */
+const docked = createStore<{ readonly on: boolean; readonly by: object | null }>({
+  on: false,
+  by: null,
+});
 
 /** Whether the dock is on screen, which takes the Direct folder out of the tree. */
 export const directDocked = {
@@ -73,6 +84,27 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
   button.setAttribute("aria-expanded", "false");
   element.appendChild(button);
 
+  let onScreen = false;
+  let tabs: DmTabRow | null = null;
+  /** The tabs follow Developer mode while the dock is on screen. */
+  function placeTabs(): void {
+    const want = onScreen && isDeveloperMode() && !owner.signal.aborted;
+    if (want && tabs === null) {
+      tabs = createDmTabRow({
+        onSelect: (dm) => {
+          close();
+          input.options().onSelectDm(dm);
+        },
+      });
+      element.insertBefore(tabs.element, button);
+    } else if (!want && tabs !== null) {
+      tabs.destroy();
+      tabs = null;
+    }
+    element.classList.toggle("has-tabs", tabs !== null);
+  }
+  onPrefChange(["developerMode"], placeTabs, owner.signal);
+
   function place(): void {
     if (panel === null) return;
     const el = panel.element;
@@ -116,6 +148,7 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
       onSelectDm: (dm) => {
         // A keyboard pick loses its row with the panel: the focus returns to the button.
         close(focusInside());
+        if (tabs !== null) openTab(dm.channelId);
         opts.onSelectDm(dm);
       },
       onNewDm: () => {
@@ -133,7 +166,7 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
    *  so a touch screen raises no keyboard. */
   function open(viaKeyboard: boolean): void {
     if (panel !== null || owner.signal.aborted) return;
-    panel = createDirectPanel(closingActions());
+    panel = createDirectPanel(closingActions(), tabs !== null);
     element.appendChild(panel.element);
     button.setAttribute("aria-expanded", "true");
     openScope = new Disposable();
@@ -157,7 +190,13 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
 
   function setDocked(on: boolean): void {
     if (!on) close();
-    docked.setState(() => ({ on }));
+    onScreen = on;
+    const self = element;
+    docked.setState((s) => {
+      if (on) return { on: true, by: self };
+      return s.by === self ? { on: false, by: null } : s;
+    });
+    placeTabs();
   }
 
   owner.addCleanup(() => setDocked(false));
