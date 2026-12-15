@@ -8,6 +8,7 @@
  */
 import { makeChannel } from "../helpers/channelFactory";
 import { makeDm } from "../helpers/dmHarness";
+import { openTab, openTabIds } from "../../src/features/direct-messages/dmTabs/openTabs";
 import { hasWaved, markWaved } from "../../src/features/messaging/message-list/welcomeRows";
 import {
   rememberReadingPosition,
@@ -286,6 +287,17 @@ const PROBES: readonly Probe[] = [
     name: "blocks:store",
     mutate: () => setUserBlockedByMe(5, true),
     isInitial: () => blocksStore.getState().blockedByMe.size === 0,
+  },
+  {
+    // The saved list stays on the device; only the held copy goes, so the probe
+    // drops the saved one to see that nothing is still held.
+    name: "dm-tabs:open",
+    mutate: () => {
+      openTab(7);
+      localStorage.removeItem("owncord:settings:deckDmTabs");
+      expect(openTabIds()).toEqual([7]);
+    },
+    isInitial: () => openTabIds().length === 0,
   },
   {
     name: "sidebar-pins:store",

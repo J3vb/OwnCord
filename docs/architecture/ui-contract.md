@@ -304,6 +304,16 @@ People or Message requests close it, while a row's menu and the leave prompt
 leave it open. While the dock is on screen (`directDocked`) the tree takes its
 Direct folder out, so the tree's keys never reach a hidden row.
 
+With Developer mode on, the dock also draws chat tabs left of its button
+(`features/direct-messages/dmTabs/`, `data-testid="deck-dm-tab"`): one 200px
+tab per open conversation with its avatar, name, last line (or "typing...")
+and unread count. Picking a DM in the panel opens its tab; x, a middle click or
+Delete closes it, and a new message in a closed conversation brings it back.
+The list is kept on this device per server, newest first. The panel marks every
+conversation with a tab (`.has-tab`), so one whose tab did not fit is still
+found there. The arrow keys move between tabs, so the
+row is one Tab stop. A tab opens its conversation in the main chat.
+
 The room Info block is Command Deck only. While you are in a server voice room
 (not a DM call), the member column shows it after the Buddies scroller
 (`features/deck/roomInfoPanel.ts`, `data-testid="room-info"`): a header with the

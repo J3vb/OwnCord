@@ -219,6 +219,17 @@ describe("Direct dock", () => {
     expect(panel()).toBeNull();
     expect(directDocked.get()).toBe(false);
   });
+
+  it("stays on when a replaced dock is torn down after its successor mounted", () => {
+    dock.setDocked(true);
+    const nextOwner = new Disposable();
+    const next = createDirectDock({ options, base: () => bar, owner: nextOwner });
+    next.setDocked(true);
+    owner.destroy();
+    expect(directDocked.get()).toBe(true);
+    nextOwner.destroy();
+    expect(directDocked.get()).toBe(false);
+  });
 });
 
 /** A tree-mode channel sidebar with the Direct folder, mounted in a fresh container. */

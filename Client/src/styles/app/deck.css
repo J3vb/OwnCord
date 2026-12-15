@@ -268,6 +268,96 @@ html.layout-deck .deck-direct-panel-empty {
   margin: 8px 4px;
   color: var(--text-muted);
 }
+/* Developer mode: the chat tabs fill the bar left of the Direct button. A tab
+   is 200 px wide (TAB_WIDTH in dmTabRow.ts); the panel marks every
+   conversation with a tab, so one that did not fit is still found there. */
+html.layout-deck .deck-direct-dock.has-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+}
+html.layout-deck .deck-dm-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+html.layout-deck .deck-dm-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 200px;
+  box-sizing: border-box;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-dm-tab.active {
+  border-color: var(--border-control);
+  background: var(--bg-primary);
+}
+html.layout-deck .deck-dm-tab-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 6px;
+  border: none;
+  background: none;
+  color: var(--text-normal);
+  text-align: start;
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-tab-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+html.layout-deck .deck-dm-tab-name,
+html.layout-deck .deck-dm-tab-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-dm-tab-name {
+  color: var(--header-primary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+html.layout-deck .deck-dm-tab-line {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-dm-tab-line.typing {
+  font-style: italic;
+}
+html.layout-deck .deck-dm-tab-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-tab-close:hover {
+  color: var(--text-normal);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-direct-panel-list .has-tab {
+  border-left: 2px solid var(--border-control);
+}
 
 /* In a call the voice widget needs the room, so your row keeps its old width. */
 html.layout-deck .deck-status-bar:has(.voice-widget.visible) .user-bar {

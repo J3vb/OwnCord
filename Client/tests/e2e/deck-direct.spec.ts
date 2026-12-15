@@ -140,6 +140,37 @@ test.describe("Command Deck Direct dock and folder", () => {
     await expect(head(page)).toHaveCount(0);
   });
 
+  test("with Developer mode, a picked DM gets a chat tab left of the Direct button that reopens it, and closes with x", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    const tabs = page.getByTestId("deck-dm-tabs");
+    const tab = page.getByTestId("deck-dm-tab");
+    await expect(tab).toHaveCount(0);
+    await dockButton(page).click();
+    await dm(page, MIRA).click();
+    await expect(tab).toHaveCount(1);
+    await expect(tab.first()).toContainText("Mira");
+    await expect(tab.first()).toHaveAttribute("aria-current", "page");
+    // The tab sits in the status bar, left of the Direct button, on one line.
+    const tabBox = (await tab.first().boundingBox())!;
+    const buttonBox = (await dockButton(page).boundingBox())!;
+    expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(buttonBox.x);
+    expect(Math.round(tabBox.width)).toBeLessThanOrEqual(200);
+    // The panel marks a conversation that has a tab.
+    await dockButton(page).click();
+    await expect(dm(page, MIRA)).toHaveClass(/has-tab/);
+    await dm(page, TESS).click();
+    await expect(tab).toHaveCount(2);
+    await expect(tab.first()).toContainText("Tess");
+    // A tab opens its conversation in the chat.
+    await tab.nth(1).click();
+    await expect(tab.nth(1)).toHaveAttribute("aria-current", "page");
+    await tabs.getByRole("button", { name: "Close the Tess tab" }).click();
+    await expect(tab).toHaveCount(1);
+    await expect(tab.first()).toContainText("Mira");
+  });
+
   test("at 780 px the Direct button counts unread DMs plus the request", async ({ page }) => {
     await startDirectScene(page, { viewport: { width: 780, height: 600 } });
     const button = page.getByTestId("deck-direct");
