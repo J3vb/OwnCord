@@ -108,7 +108,11 @@ export async function startDirectScene(
   await navigateToMainPageReady(page);
   if (options.layout === "classic") return;
   await expect(page.locator("html")).toHaveClass(/layout-deck/);
-  await expect(page.locator(".server-tree-direct-head")).toBeVisible();
+  await expect(
+    page
+      .locator(".server-tree-direct-head, [data-testid=deck-direct-dock]")
+      .filter({ visible: true }),
+  ).toHaveCount(1);
 }
 
 /** Opens Lounge's call view, joined, with avatar tiles only, at the scene's

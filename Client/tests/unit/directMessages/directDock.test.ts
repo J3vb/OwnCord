@@ -1,0 +1,231 @@
+/**
+ * The Command Deck's Direct dock: the status bar's labelled Direct button and
+ * the panel it opens above itself, holding every DM. While the dock is on
+ * screen the tree leaves out its Direct folder.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createChannelSidebar } from "../../../src/features/channels/ChannelSidebar";
+import {
+  createDirectDock,
+  directDocked,
+  type DirectDock,
+} from "../../../src/features/direct-messages/directDock";
+import {
+  createDmFolder,
+  type DmFolderOptions,
+} from "../../../src/features/direct-messages/dmFolder";
+import { Disposable } from "../../../src/lib/disposable";
+import { addDmToChannelsStore, dmStore, type DmChannel } from "../../../src/stores/dm.store";
+import { channelsStore, setActiveChannel } from "../../../src/stores/channels.store";
+import { uiStore } from "../../../src/stores/ui.store";
+import { dmRecipient, makeDm, resetDmAndUiState } from "../../helpers/dmHarness";
+import { resetChannelsState } from "../../helpers/storeSeeds";
+
+const onSelectDm = vi.fn<(dm: DmChannel) => void>();
+const onNewDm = vi.fn<() => void>();
+const onOpenView = vi.fn();
+
+function options(): DmFolderOptions {
+  return {
+    onSelectDm,
+    onNewDm,
+    menu: undefined,
+    destinations: { people: { build: vi.fn() } },
+    onOpenView,
+  };
+}
+
+const dm = (id: number, extra: Partial<DmChannel> = {}): DmChannel =>
+  makeDm({ channelId: id, recipient: dmRecipient(10 + id, `User${id}`), ...extra });
+
+const flush = (): void => {
+  channelsStore.flush();
+  dmStore.flush();
+  uiStore.flush();
+};
+
+function seed(...channels: DmChannel[]): void {
+  dmStore.setState(() => ({ channels }));
+  for (const c of channels) addDmToChannelsStore(c);
+  flush();
+}
+
+let owner: Disposable;
+let bar: HTMLElement;
+let dock: DirectDock;
+
+const button = (): HTMLButtonElement =>
+  dock.element.querySelector<HTMLButtonElement>("[data-testid=deck-direct-dock]")!;
+const panel = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-testid=deck-direct-panel]");
+const rows = (): HTMLElement[] =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-testid=dm-entry]"));
+const esc = (target: Element): void => {
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+  );
+};
+
+beforeEach(() => {
+  resetDmAndUiState();
+  resetChannelsState();
+  onSelectDm.mockClear();
+  onNewDm.mockClear();
+  onOpenView.mockClear();
+  owner = new Disposable();
+  bar = document.createElement("div");
+  document.body.appendChild(bar);
+  dock = createDirectDock({ options, base: () => bar, owner });
+  bar.appendChild(dock.element);
+});
+
+afterEach(() => {
+  owner.destroy();
+  bar.remove();
+  for (const el of document.querySelectorAll(".modal-overlay, .context-menu")) el.remove();
+});
+
+describe("Direct dock", () => {
+  it("is a labelled button that opens and closes a dialog holding every DM, pinned first", () => {
+    seed(dm(1, { unreadCount: 2 }), dm(2));
+    expect(button().textContent).toContain("Direct");
+    expect(button().getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(button().querySelector(".deck-direct-badge")!.textContent).toBe("2");
+    button().click();
+    expect(panel()).not.toBeNull();
+    expect(panel()!.getAttribute("role")).toBe("dialog");
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+    expect(rows().map((r) => r.dataset.channelId)).toEqual(["1", "2"]);
+    expect(document.querySelector("[data-testid=dm-people-entry]")).not.toBeNull();
+    expect(document.activeElement).toBe(document.querySelector("[data-testid=dm-folder-search]"));
+    button().click();
+    expect(panel()).toBeNull();
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("filters by the typed name and says when there is no DM at all", () => {
+    seed(dm(1), dm(2));
+    button().click();
+    const search = document.querySelector<HTMLInputElement>("[data-testid=dm-folder-search]")!;
+    search.value = "User2";
+    search.dispatchEvent(new Event("input"));
+    expect(rows().map((r) => r.dataset.channelId)).toEqual(["2"]);
+    expect(document.querySelector<HTMLElement>(".deck-direct-panel-empty")!.hidden).toBe(true);
+    seed();
+    expect(rows()).toHaveLength(0);
+    expect(document.querySelector<HTMLElement>(".deck-direct-panel-empty")!.hidden).toBe(false);
+  });
+
+  it("draws a DM that arrives while open and marks the open conversation", () => {
+    seed(dm(1));
+    button().click();
+    seed(dm(1), dm(3));
+    expect(rows().map((r) => r.dataset.channelId)).toEqual(["1", "3"]);
+    setActiveChannel(3);
+    flush();
+    expect(
+      rows()
+        .find((r) => r.dataset.channelId === "3")!
+        .classList.contains("active"),
+    ).toBe(true);
+  });
+
+  it("closes before it opens a conversation, People or a new DM", () => {
+    seed(dm(1));
+    button().click();
+    rows()[0]!.click();
+    expect(panel()).toBeNull();
+    expect(onSelectDm).toHaveBeenCalledTimes(1);
+    button().click();
+    document.querySelector<HTMLElement>("[data-testid=dm-people-entry]")!.click();
+    expect(panel()).toBeNull();
+    expect(onOpenView).toHaveBeenCalledWith("people", button());
+    button().click();
+    document.querySelector<HTMLElement>("[data-testid=dm-folder-new]")!.click();
+    expect(panel()).toBeNull();
+    expect(onNewDm).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("closes on Esc with the focus back on the button, and on a click outside", () => {
+    button().click();
+    esc(document.activeElement!);
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(button());
+    button().click();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(panel()).toBeNull();
+  });
+
+  it("stays open for a click or Esc in a menu or dialog it opened", () => {
+    button().click();
+    const menu = document.createElement("div");
+    menu.className = "context-menu";
+    document.body.appendChild(menu);
+    menu.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    esc(menu);
+    expect(panel()).not.toBeNull();
+    menu.remove();
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    document.body.appendChild(overlay);
+    overlay.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(panel()).not.toBeNull();
+  });
+
+  it("closes when taken off screen, and with its owner", () => {
+    dock.setDocked(true);
+    flush();
+    expect(directDocked.get()).toBe(true);
+    button().click();
+    dock.setDocked(false);
+    expect(panel()).toBeNull();
+    dock.setDocked(true);
+    button().click();
+    owner.destroy();
+    expect(panel()).toBeNull();
+    expect(directDocked.get()).toBe(false);
+  });
+});
+
+describe("the tree's Direct folder", () => {
+  it("leaves the tree while the dock is on screen and comes back after", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const sidebar = createChannelSidebar({
+      tree: true,
+      onVoiceJoin: vi.fn(),
+      onOpenCall: vi.fn(),
+      direct: () => createDmFolder(options()),
+    });
+    sidebar.mount(container);
+    const folder = (): Element | null => container.querySelector(".server-tree-direct");
+    expect(folder()).not.toBeNull();
+    dock.setDocked(true);
+    await Promise.resolve();
+    expect(folder()).toBeNull();
+    dock.setDocked(false);
+    await Promise.resolve();
+    expect(folder()).not.toBeNull();
+    sidebar.destroy?.();
+    container.remove();
+  });
+
+  it("is left out from the start when the dock is already on screen", async () => {
+    dock.setDocked(true);
+    await Promise.resolve();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const sidebar = createChannelSidebar({
+      tree: true,
+      onVoiceJoin: vi.fn(),
+      onOpenCall: vi.fn(),
+      direct: () => createDmFolder(options()),
+    });
+    sidebar.mount(container);
+    expect(container.querySelector(".server-tree-direct")).toBeNull();
+    sidebar.destroy?.();
+    container.remove();
+  });
+});

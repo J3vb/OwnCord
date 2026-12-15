@@ -89,6 +89,17 @@ async function expectReached(target: Locator): Promise<void> {
   await expect(target).toBeFocused();
 }
 
+/** Classic: Home. Command Deck: the status bar's Direct button, from the keyboard. */
+async function openDirect(page: Page, layout: "classic" | "deck"): Promise<void> {
+  if (layout === "classic") {
+    await page.getByTestId("server-rail-home").click();
+    return;
+  }
+  await expectReached(page.getByTestId("deck-direct-dock"));
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("deck-direct-panel")).toBeVisible();
+}
+
 const region = (page: Page, name: string) => page.getByRole("region", { name });
 
 for (const layout of ["classic", "deck"] as const) {
@@ -118,7 +129,7 @@ for (const layout of ["classic", "deck"] as const) {
     });
 
     test("People is reached through Home and opens its view", async ({ page }) => {
-      if (layout === "classic") await page.getByTestId("server-rail-home").click();
+      await openDirect(page, layout);
       const people = page.getByTestId("dm-people-entry");
       await expectReached(people);
       await page.keyboard.press("Enter");
@@ -126,7 +137,7 @@ for (const layout of ["classic", "deck"] as const) {
     });
 
     test("Message requests is reached through Home and opens its view", async ({ page }) => {
-      if (layout === "classic") await page.getByTestId("server-rail-home").click();
+      await openDirect(page, layout);
       const requests = page.getByTestId("dm-requests-entry");
       await expect(requests).toHaveAccessibleName("Message requests, 1 waiting");
       await expectReached(requests);
@@ -146,8 +157,11 @@ for (const layout of ["classic", "deck"] as const) {
         await expect(page.getByTestId("server-menu-notifications")).toBeVisible();
       });
 
-      test("the Direct folder header shows, so the bar has no Direct button", async ({ page }) => {
-        await expect(page.locator(".server-tree-direct-head")).toBeVisible();
+      test("the status bar's Direct button is reached, and neither the tree nor the top bar repeats it", async ({
+        page,
+      }) => {
+        await expectReached(page.getByTestId("deck-direct-dock"));
+        await expect(page.locator(".server-tree-direct-head")).toHaveCount(0);
         await expect(page.getByTestId("deck-direct")).toHaveCount(0);
       });
     }

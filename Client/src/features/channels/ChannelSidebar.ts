@@ -27,6 +27,7 @@ import {
   type SidebarInputs,
 } from "./sidebarInputs";
 import { createVoiceRows } from "./voiceSidebarRows";
+import { directDocked } from "../direct-messages/directDock";
 
 export type { ChannelSidebarOptions, VoiceModerationCallbacks } from "./channelSidebarTypes";
 export { buildVoiceModOptions } from "./voiceModOptions";
@@ -143,8 +144,20 @@ export function createChannelSidebar(options: ChannelSidebarOptions): MountableC
       // Built before the first render, so its first draw is stamped by that render's refresh().
       directSection = options.direct?.() ?? null;
       if (directSection !== null) {
-        treeEl.appendChild(directSection.element);
+        const folder = directSection.element;
         directSection.onRender(() => treeNav?.refresh());
+        // While the status bar's Direct dock is on screen the DMs live there, not here.
+        const placeFolder = (): void => {
+          if (directDocked.get()) folder.remove();
+          else treeEl.appendChild(folder);
+        };
+        placeFolder();
+        disposable.addCleanup(
+          directDocked.subscribe(() => {
+            placeFolder();
+            treeNav?.refresh();
+          }),
+        );
       }
       appendChildren(root, header, treeEl);
     } else {

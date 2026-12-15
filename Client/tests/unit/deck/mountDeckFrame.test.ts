@@ -508,13 +508,13 @@ describe("mountDeckFrame", () => {
     cleanup(result);
   });
 
-  it("keeps the voice slot at the end of the sidebar in a wide window; the status bar holds only the user bar", () => {
+  it("keeps the voice slot at the end of the sidebar in a wide window; the status bar holds the user bar and the Direct dock", () => {
     stubDrawerMedia(false);
     const result = mountArea(container);
     const teardown = mountDeckFrame(deckInput(result))!;
     const { userBar, voiceWidget } = result.frameSlots;
     const bar = root.lastElementChild as HTMLElement;
-    expect(Array.from(bar.children)).toEqual([userBar]);
+    expect(Array.from(bar.children)).toEqual([userBar, bar.querySelector(".deck-direct-dock")]);
     expect(result.sidebarWrapper.lastElementChild).toBe(voiceWidget);
     expect(voiceWidget.classList.contains("deck-slot")).toBe(false);
     expect(userBar.classList.contains("deck-slot")).toBe(true);
@@ -534,7 +534,7 @@ describe("mountDeckFrame", () => {
     expect(Array.from(bar.children)).toEqual([userBar, voiceWidget]);
     expect(voiceWidget.classList.contains("deck-slot")).toBe(true);
     media.set(false);
-    expect(Array.from(bar.children)).toEqual([userBar]);
+    expect(Array.from(bar.children)).toEqual([userBar, bar.querySelector(".deck-direct-dock")]);
     expect(result.sidebarWrapper.lastElementChild).toBe(voiceWidget);
     expect(voiceWidget.classList.contains("deck-slot")).toBe(false);
     // The same element moves: whatever the widget drew inside stays.
@@ -570,8 +570,8 @@ describe("mountDeckFrame", () => {
     const teardown = mountDeckFrame(deckInput(result))!;
     const button = vi.mocked(createDirectButton).mock.results.at(-1)!.value as HTMLElement;
     const badge = button.querySelector<HTMLElement>(".deck-direct-badge")!;
-    // The Direct button's and the voice slot's.
-    expect(media.listeners()).toBe(2);
+    // The Direct button's, the Direct dock's and the voice slot's.
+    expect(media.listeners()).toBe(3);
     teardown();
     expect(media.listeners()).toBe(0);
     const user = { id: 7, username: "u7", avatar: "", status: "online" as const };

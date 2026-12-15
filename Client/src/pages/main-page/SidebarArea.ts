@@ -30,10 +30,6 @@ import { mountMembersAndMode } from "./sidebar-area/sidebarContent";
 import { mountVoiceAndSwitcher } from "./sidebar-area/sidebarVoiceSwitch";
 import type { SidebarScope } from "./sidebar-area/sidebarScope";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface SidebarAreaOptions {
   readonly ws: WsClient;
   readonly api: ApiClient;
@@ -98,12 +94,9 @@ export interface SidebarAreaResult {
   readonly frameSlots: {
     readonly userBar: HTMLDivElement;
     readonly voiceWidget: HTMLDivElement;
+    readonly direct: SidebarScope["dmFolderOptions"];
   };
 }
-
-// ---------------------------------------------------------------------------
-// Factory
-// ---------------------------------------------------------------------------
 
 export function createSidebarArea(opts: SidebarAreaOptions): SidebarAreaResult {
   const sc = {} as SidebarScope;
@@ -266,6 +259,10 @@ export function createSidebarArea(opts: SidebarAreaOptions): SidebarAreaResult {
     syncMemberSection: sc.syncMemberSection,
     renameGroup: sc.renameGroup,
     openCall: sc.openCall,
-    frameSlots: { userBar: sc.userBarSlot, voiceWidget: sc.voiceWidgetSlot },
+    frameSlots: {
+      userBar: sc.userBarSlot,
+      voiceWidget: sc.voiceWidgetSlot,
+      direct: sc.dmFolderOptions,
+    },
   };
 }

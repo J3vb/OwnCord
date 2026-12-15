@@ -287,10 +287,22 @@ The Direct button is another. Classic counts unread DMs and waiting message
 requests on the server rail's Home button; Command Deck shows the same count on
 an envelope button at the right end of its top bar
 (`features/direct-messages/directButton.ts`, `data-testid="deck-direct"`),
-hidden at zero. A click moves focus to the Direct folder's header in the tree,
-opening the sidebar drawer first at 800px and below. Its rules live in
+hidden at zero, while the sidebar is folded into the drawer (800px and below,
+and the phone layout). A click moves focus to the Direct folder's header in
+the tree, opening the drawer first. Its rules live in
 `styles/app/server-tabs.css`, held to its own colour policy in
 `tests/unit/deck/server-tabs-css.test.ts`.
+
+Wider, the DMs live in the Direct dock instead
+(`features/direct-messages/directDock.ts`): the same button with a "Direct"
+label at the right end of the status bar (`data-testid="deck-direct-dock"`)
+opens the Direct panel above itself (`directPanel.ts`,
+`data-testid="deck-direct-panel"`): "+", People, Message requests, a search
+box and every DM with its last line and time. The panel is built on open and
+destroyed on close; Esc, a click away, the button again, a picked DM, "+" and
+People or Message requests close it, while a row's menu and the leave prompt
+leave it open. While the dock is on screen (`directDocked`) the tree takes its
+Direct folder out, so the tree's keys never reach a hidden row.
 
 The room Info block is Command Deck only. While you are in a server voice room
 (not a DM call), the member column shows it after the Buddies scroller
