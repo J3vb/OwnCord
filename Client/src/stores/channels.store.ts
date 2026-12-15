@@ -240,6 +240,18 @@ export function removeChannel(id: number): void {
 }
 
 /**
+ * Take the open-time snapshot a message list reads for its NEW divider: the
+ * unread count and the read pointer as they were before the visit cleared
+ * them. `setActiveChannel` takes it for the main view; a surface that opens a
+ * channel beside it takes its own.
+ * @public
+ */
+export function noteChannelOpened(id: number, unread: number, pointer: number | undefined): void {
+  unreadOnOpen.set(id, unread);
+  pointerOnOpen.set(id, pointer);
+}
+
+/**
  * Set the active channel by id (or null to deselect). Clears the unread and
  * mention counts for the activated channel — the server's channel_focus does
  * the same server-side, so the badges must not survive the visit locally.
@@ -255,8 +267,8 @@ export function setActiveChannel(id: number | null, options?: { clearUnread?: bo
   // knowable (see unreadOnOpen). Done outside setState so the updater stays a
   // pure function of previous state.
   if (id !== null) {
-    unreadOnOpen.set(id, channelsStore.getState().channels.get(id)?.unreadCount ?? 0);
-    pointerOnOpen.set(id, channelsStore.getState().channels.get(id)?.lastReadMessageId);
+    const row = channelsStore.getState().channels.get(id);
+    noteChannelOpened(id, row?.unreadCount ?? 0, row?.lastReadMessageId);
   }
   const clear = options?.clearUnread ?? true;
   channelsStore.setState((prev) => {

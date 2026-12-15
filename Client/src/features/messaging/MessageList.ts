@@ -7,6 +7,7 @@ import { Disposable } from "@lib/disposable";
 import { setOwnedTimeout } from "@lib/dom";
 import { messagesStore, getChannelMessages, isWindowDetached } from "@stores/messages.store";
 import { takeReadingPosition } from "./message-list/readingPositions";
+import { claimListSurface, type ReleaseListSurface } from "./listSurfaces";
 import { preloadInlineEdit } from "./inlineEditLoader";
 import { clearContentParseCache } from "./content/contentParser";
 import { getPointerOnOpen, getUnreadOnOpen } from "@stores/channels.store";
@@ -123,6 +124,7 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     closeProfilePopup: null,
   };
   const api = {} as ListApi;
+  let releaseSurface: ReleaseListSurface | null = null;
   Object.assign(
     api,
     createListWindow(st, api),
@@ -149,6 +151,9 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
   // ---------------------------------------------------------------------------
 
   function mount(parentContainer: Element): void {
+    // First, so a list this one displaces writes its per-channel state before
+    // this one reads it.
+    releaseSurface = claimListSurface(st.options.channelId, st.options.onDisplaced);
     const dom = buildListDom(st, api);
     wireListInput(st, api, dom);
     observeListResize(st, api, dom);
@@ -208,6 +213,8 @@ export function createMessageList(options: MessageListOptions): MessageListCompo
     st.edit = null;
     st.editGen++;
     setLiveTailInView(st.options.channelId, true);
+    releaseSurface?.();
+    releaseSurface = null;
     api.beginRowRender();
     if (st.scrollRafId !== 0) {
       cancelAnimationFrame(st.scrollRafId);

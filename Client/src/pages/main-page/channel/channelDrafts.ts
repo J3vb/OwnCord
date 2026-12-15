@@ -9,6 +9,7 @@ import type {
 import { getChannelMessages } from "@stores/messages.store";
 import { loadSavedDraft, saveDraft, type SavedDraft } from "@lib/prefs/savedDrafts";
 import { isBlankDraft } from "../../../features/messaging/channelTeardown";
+import { stashUnsentFiles } from "../../../features/messaging/draftStash";
 import { DRAFT_SAVE_DELAY_MS } from "./channelShared";
 import type { ChannelState, ChannelApi } from "./channelState";
 
@@ -79,16 +80,7 @@ export function createChannelDrafts(st: ChannelState, cc: ChannelApi) {
       scheduleDraftSave();
       return;
     }
-    const stashed = st.draftByChannel.get(sentTo);
-    st.draftByChannel.set(sentTo, {
-      ...stashed,
-      content: stashed?.content ?? "",
-      replyTo: stashed?.replyTo ?? reply,
-      attachments: [
-        ...(stashed?.attachments ?? []),
-        ...files.map((f) => ({ ...f, uploadedAt: 0, unsent: true })),
-      ],
-    });
+    stashUnsentFiles(sentTo, files, reply);
   }
 
   return { persistDraft, saveMountedDraft, scheduleDraftSave, restoreSavedDraft, putBackUnsent };
