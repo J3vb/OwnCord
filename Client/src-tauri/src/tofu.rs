@@ -65,6 +65,14 @@ fn ring_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
+/// Makes ring the process-wide rustls provider. Dependencies that build their
+/// own rustls config from the process default find it set from startup on;
+/// before, the first proxy connection installed it as a side effect. A
+/// provider some dependency already installed is kept.
+pub(crate) fn install_default_crypto_provider() {
+    let _ = ring_provider().install_default();
+}
+
 /// A client config that trusts exactly `verifier`, on the ring provider with
 /// rustls' default protocol versions. Every proxy builds its TLS config here.
 pub(crate) fn client_config_with_verifier(
@@ -499,9 +507,14 @@ mod tests {
         assert!(suites
             .iter()
             .any(|s| s.version() == &rustls::version::TLS12));
+        let ring: Vec<_> = ring_provider()
+            .cipher_suites
+            .iter()
+            .map(|s| s.suite())
+            .collect();
+        let used: Vec<_> = suites.iter().map(|s| s.suite()).collect();
         assert_eq!(
-            suites.len(),
-            ring_provider().cipher_suites.len(),
+            used, ring,
             "the helper must use the ring provider's full suite list"
         );
     }

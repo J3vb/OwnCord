@@ -222,6 +222,7 @@ pub fn keep_loopback_off_proxies() {
 pub fn run() {
     // First, so a panic anywhere after the log plugin starts reaches the log.
     diagnostics::install_panic_hook();
+    tofu::install_default_crypto_provider();
     #[cfg(target_os = "linux")]
     window_activation::stash_launch_token();
     let builder = tauri::Builder::default();
