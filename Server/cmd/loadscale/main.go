@@ -54,7 +54,7 @@ func main() {
 }
 
 func execute(ctx context.Context, p *plan, c *clients, summaryPath string) int {
-	r := &run{p: p, c: c, m: newRegistry(), startMS: time.Now().UnixMilli()}
+	r := &run{p: p, c: c, m: newRegistry(), startMS: time.Now().UnixMilli(), burst: &loginTimeline{}}
 	fmt.Printf("loadscale: %d connections over %d channels, %d logins, %d s run (GOMAXPROCS %d)\n",
 		p.peak, len(p.channels), p.logins, p.totalS(), runtime.GOMAXPROCS(0))
 	gen := r.drive(ctx)
@@ -77,6 +77,7 @@ func execute(ctx context.Context, p *plan, c *clients, summaryPath string) int {
 	// run's log carries every figure even when its artifact cannot be fetched.
 	fmt.Println(string(raw))
 	printWindows(doc)
+	fmt.Print(r.burst.String())
 	if len(failed) > 0 {
 		for _, f := range failed {
 			fmt.Println("threshold missed:", f)
