@@ -149,6 +149,7 @@ anything an operator must do first.)
 ### Under the hood
 
 - **Desktop app moves to Tauri 2.13** and its HTTP plugin to 2.10.0. On Linux this brings the newer GTK bindings Tauri now uses; nothing changes on screen.
+- **Support bundles: the client log now notes when the window freezes for a second or more**, with how long it took, how much of that was the app's own code versus drawing, and which parts of the app ran. At most 5 notes a minute. Windows and the browser only.
 
 ### Known issues
 
