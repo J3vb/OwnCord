@@ -78,52 +78,55 @@ export function subscribeOpenTabs(onChange: () => void): () => void {
   return openTabs.subscribeSelector((s) => s.ids, onChange);
 }
 
-/** What the DM list watch compares against: each conversation's unread count. */
-let lastUnread: ReadonlyMap<number, number> | null = null;
+/** Bumped by the session reset, so every watch takes the next list as a fresh baseline. */
+let resetGeneration = 0;
 
 function unreadOf(channels: readonly DmChannel[]): Map<number, number> {
   return new Map(channels.map((dm) => [dm.channelId, dm.unreadCount + dm.mentionCount]));
 }
 
 /**
- * Apply one DM list change: a conversation whose unread count rose gets its tab
- * back, and an open tab whose conversation left the list closes. The first list
- * after sign-in only sets the baseline, so the unread a server reports at
- * connect opens nothing.
+ * One watch of the DM list, with its own baseline: a conversation whose unread
+ * count rose gets its tab back, and an open tab whose conversation left the list
+ * closes. The first list after a session reset only sets the baseline, so the
+ * unread a server reports at connect opens nothing. An empty baseline (the list
+ * a reset leaves before the server's arrives) is one too: a first DM that comes
+ * with unread then waits for its next message to get a tab.
  */
-export function applyDmListChange(channels: readonly DmChannel[]): void {
-  const next = unreadOf(channels);
-  const previous = lastUnread;
-  lastUnread = next;
-  if (previous === null || previous.size === 0) return;
-  const { ids } = current();
-  const gone = ids.filter((id) => previous.has(id) && !next.has(id));
-  const risen = channels
-    .filter((dm) => !ids.includes(dm.channelId))
-    .filter((dm) => (next.get(dm.channelId) ?? 0) > (previous.get(dm.channelId) ?? 0))
-    .map((dm) => dm.channelId);
-  if (gone.length === 0 && risen.length === 0) return;
-  write([...risen, ...ids.filter((id) => !gone.includes(id))]);
+export function createDmListWatch(
+  initial: readonly DmChannel[] = [],
+): (channels: readonly DmChannel[]) => void {
+  let previous = unreadOf(initial);
+  let generation = resetGeneration;
+  return (channels) => {
+    const next = unreadOf(channels);
+    const before = previous;
+    const fresh = generation !== resetGeneration;
+    previous = next;
+    generation = resetGeneration;
+    if (fresh || before.size === 0) return;
+    const { ids } = current();
+    const gone = ids.filter((id) => before.has(id) && !next.has(id));
+    const risen = channels
+      .filter((dm) => !ids.includes(dm.channelId))
+      .filter((dm) => (next.get(dm.channelId) ?? 0) > (before.get(dm.channelId) ?? 0))
+      .map((dm) => dm.channelId);
+    if (gone.length === 0 && risen.length === 0) return;
+    write([...risen, ...ids.filter((id) => !gone.includes(id))]);
+  };
 }
 
 /** Follows the DM list until `signal` ends; the tab row runs it while it is on screen. */
 export function watchDmList(signal: AbortSignal): void {
   if (signal.aborted) return;
-  lastUnread = unreadOf(dmStore.getState().channels);
-  const unsub = dmStore.subscribeSelector((s) => s.channels, applyDmListChange);
-  signal.addEventListener(
-    "abort",
-    () => {
-      unsub();
-      lastUnread = null;
-    },
-    { once: true },
-  );
+  const apply = createDmListWatch(dmStore.getState().channels);
+  const unsub = dmStore.subscribeSelector((s) => s.channels, apply);
+  signal.addEventListener("abort", unsub, { once: true });
 }
 
 /** A signed-out or switched session forgets the held list; the next read loads the new server's. */
 export function resetOpenTabs(): void {
   openTabs.setState(() => INITIAL);
-  lastUnread = null;
+  resetGeneration += 1;
 }
 void registerSessionReset("dm-tabs:open", resetOpenTabs); // app-lifetime

@@ -9,7 +9,7 @@ import {
 } from "../../../src/features/direct-messages/directDock";
 import type { DmFolderOptions } from "../../../src/features/direct-messages/dmFolder";
 import {
-  applyDmListChange,
+  createDmListWatch,
   closeTab,
   MAX_OPEN_TABS,
   openTab,
@@ -101,6 +101,7 @@ describe("open tabs", () => {
   });
 
   it("a new message brings a closed tab back, the first list after sign-in opens nothing, and a DM that leaves closes its tab", () => {
+    const applyDmListChange = createDmListWatch();
     applyDmListChange([dm(1, { unreadCount: 4 }), dm(2)]);
     expect(openTabIds()).toEqual([]);
     openTab(2);
@@ -112,6 +113,20 @@ describe("open tabs", () => {
     expect(openTabIds()).toEqual([2]);
     applyDmListChange([dm(1, { unreadCount: 5 })]);
     expect(openTabIds()).toEqual([]);
+  });
+
+  it("a session reset makes the next list a baseline, and two watches agree", () => {
+    const a = createDmListWatch([dm(1)]);
+    const b = createDmListWatch([dm(1)]);
+    a([dm(1, { unreadCount: 1 })]);
+    b([dm(1, { unreadCount: 1 })]);
+    expect(openTabIds()).toEqual([1]);
+    closeTab(1);
+    resetOpenTabs();
+    a([dm(1, { unreadCount: 9 })]);
+    expect(openTabIds()).toEqual([]);
+    a([dm(1, { unreadCount: 10 })]);
+    expect(openTabIds()).toEqual([1]);
   });
 });
 
@@ -200,11 +215,15 @@ describe("the dock's tab row", () => {
     dock.element.querySelectorAll<HTMLButtonElement>("[data-testid=deck-dm-tab-close]")[0]!.click();
     await settle();
     expect(openTabIds()).toEqual([2, 1]);
-    tabs()[0]!.focus();
-    tabs()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    openTab(3);
     await settle();
-    expect(openTabIds()).toEqual([1]);
-    expect(document.activeElement).toBe(tabs()[0]);
+    // Delete on the middle tab moves the focus to the tab that takes its place.
+    tabs()[1]!.focus();
+    tabs()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    await settle();
+    expect(openTabIds()).toEqual([3, 1]);
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(tabs()[1]!.tabIndex).toBe(0);
   });
 
   it("draws no tab for a conversation no longer in the list", async () => {

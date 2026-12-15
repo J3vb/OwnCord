@@ -269,8 +269,8 @@ html.layout-deck .deck-direct-panel-empty {
   color: var(--text-muted);
 }
 /* Developer mode: the chat tabs fill the bar left of the Direct button. A tab
-   is 200 px wide (TAB_WIDTH in dmTabRow.ts); those that do not fit are marked
-   in the panel instead. */
+   is 200 px wide (TAB_WIDTH in dmTabRow.ts); the panel marks every
+   conversation with a tab, so one that did not fit is still found there. */
 html.layout-deck .deck-direct-dock.has-tabs {
   flex: 1 1 auto;
   min-width: 0;

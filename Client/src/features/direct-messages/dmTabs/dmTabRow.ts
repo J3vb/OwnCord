@@ -2,7 +2,8 @@
  * The Command Deck's chat tabs: one wide tab per open conversation in the
  * status bar, left of the Direct button. A tab shows the avatar, the name, the
  * last line (or "typing...") and the unread count; x, a middle click or Delete
- * closes it. The tabs that do not fit stay in the Direct panel, marked open.
+ * closes it. Every conversation with a tab is marked in the Direct panel, so one
+ * whose tab did not fit is still found there.
  *
  * Arrow keys step between the tabs, so the row is one Tab stop.
  */
@@ -70,7 +71,7 @@ function buildTab(model: DmTabModel, signal: AbortSignal, input: DmTabRowInput):
     tabindex: "-1",
     title: model.preview,
     // i18n-exempt: a key name for assistive tech, not shown text
-    "aria-keyshortcuts": "Delete",
+    "aria-keyshortcuts": "Delete Backspace",
   });
   if (model.active) open.setAttribute("aria-current", "page");
   const body = createElement("span", { class: "deck-dm-tab-body" });
@@ -149,24 +150,28 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
       create: rows.create,
       dispose: rows.dispose,
     });
-    // A tab closed with the focus on it hands the focus to its neighbour.
     setRovingTabindex(element, TAB);
   }
 
+  /** A tab closed from the keyboard hands the focus to the tab that takes its place. */
   function refocusAfterClose(): void {
     const active = document.activeElement;
-    const hadFocus = active instanceof Node && element.contains(active);
+    const before = Array.from(element.querySelectorAll<HTMLElement>(TAB));
+    const index = active instanceof HTMLElement ? before.indexOf(active) : -1;
     render();
-    if (!hadFocus || (document.activeElement !== null && element.contains(document.activeElement)))
-      return;
-    element.querySelector<HTMLElement>(`${TAB}[tabindex="0"]`)?.focus();
+    if (index < 0 || (active !== null && element.contains(active))) return;
+    const after = Array.from(element.querySelectorAll<HTMLElement>(TAB));
+    const next = after[Math.min(index, after.length - 1)];
+    if (next === undefined) return;
+    for (const cell of after) cell.tabIndex = cell === next ? 0 : -1;
+    next.focus();
   }
 
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver((entries) => {
-      const box = entries[0]?.contentBoxSize[0];
-      if (box === undefined) return;
-      const next = Math.round(box.inlineSize);
+      const rect = entries[0]?.contentRect;
+      if (rect === undefined) return;
+      const next = Math.round(rect.width);
       if (next === width) return;
       width = next;
       render();

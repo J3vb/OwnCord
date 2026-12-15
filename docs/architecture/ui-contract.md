@@ -309,8 +309,9 @@ With Developer mode on, the dock also draws chat tabs left of its button
 tab per open conversation with its avatar, name, last line (or "typing...")
 and unread count. Picking a DM in the panel opens its tab; x, a middle click or
 Delete closes it, and a new message in a closed conversation brings it back.
-The list is kept on this device per server, newest first. Tabs that do not fit
-are marked in the panel (`.has-tab`). The arrow keys move between tabs, so the
+The list is kept on this device per server, newest first. The panel marks every
+conversation with a tab (`.has-tab`), so one whose tab did not fit is still
+found there. The arrow keys move between tabs, so the
 row is one Tab stop. A tab opens its conversation in the main chat.
 
 The room Info block is Command Deck only. While you are in a server voice room
