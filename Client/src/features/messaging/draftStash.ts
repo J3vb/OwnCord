@@ -12,6 +12,23 @@ import type { ComposerDraft, ReplyTarget, SentAttachment } from "./MessageInput"
 
 const draftByChannel = new Map<number, ComposerDraft>();
 
+/** Composers kept alive off screen (the minimised popup chat's), by channel:
+ *  each hands its draft over when another composer takes the channel's. */
+const liveHolders = new Map<number, () => void>();
+
+/**
+ * A composer that stays mounted while hidden holds its channel's draft:
+ * `handOver` stashes that draft and destroys the composer, and runs when
+ * another surface takes the channel's draft. Returns the release, a no-op once
+ * replaced, handed over or reset.
+ */
+export function holdDraft(channelId: number, handOver: () => void): () => void {
+  liveHolders.set(channelId, handOver);
+  return () => {
+    if (liveHolders.get(channelId) === handOver) liveHolders.delete(channelId);
+  };
+}
+
 /** Empty drafts are not stored, so leaving a channel with nothing typed
  *  leaves no entry behind. */
 export function hasDraftContent(draft: ComposerDraft): boolean {
@@ -32,6 +49,9 @@ export function stashDraft(channelId: number, draft: ComposerDraft): void {
 
 /** The channel's stashed draft, removed from the stash; undefined when none is held. */
 export function takeDraft(channelId: number): ComposerDraft | undefined {
+  const holder = liveHolders.get(channelId);
+  liveHolders.delete(channelId);
+  holder?.();
   const draft = draftByChannel.get(channelId);
   draftByChannel.delete(channelId);
   return draft;
@@ -62,6 +82,7 @@ export function clearDraftStash(): void {
     for (const upload of draft.uploads ?? []) upload.owner.destroy();
   }
   draftByChannel.clear();
+  liveHolders.clear();
 }
 
 void registerSessionReset("messaging:draftStash", clearDraftStash); // app-lifetime

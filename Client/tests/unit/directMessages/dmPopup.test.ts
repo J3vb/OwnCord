@@ -1,0 +1,370 @@
+/**
+ * The Command Deck's popup chat: one DM's list and composer above its tab.
+ * Minimised it keeps the composer (and its draft) and drops the list, so it
+ * marks nothing read; closed it stashes the draft; the main chat opening its
+ * DM displaces it and takes the draft; a full ready reloads its tail once.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDmPopup, type DmPopup } from "../../../src/features/direct-messages/dmTabs/dmPopup";
+import type { DmPopupDeps } from "../../../src/features/direct-messages/dmTabs/dmPopupDeps";
+import {
+  closeTab,
+  openTab,
+  openTabIds,
+  resetOpenTabs,
+} from "../../../src/features/direct-messages/dmTabs/openTabs";
+import { createDirectDock } from "../../../src/features/direct-messages/directDock";
+import type { DmFolderOptions } from "../../../src/features/direct-messages/dmFolder";
+import { createMessageList } from "../../../src/features/messaging/MessageList";
+import { takeDraft } from "../../../src/features/messaging/draftStash";
+import { Disposable } from "../../../src/lib/disposable";
+import type { ApiClient } from "../../../src/lib/api";
+import { setChannelMutesHost } from "../../../src/lib/prefs/channelMutes";
+import { savePref } from "../../../src/lib/prefs/preferences";
+import { channelsStore, setActiveChannel } from "../../../src/stores/channels.store";
+import { dmStore, type DmChannel } from "../../../src/stores/dm.store";
+import { messagesStore, resetMessagesStore } from "../../../src/stores/messages.store";
+import { popupSurfaceId } from "../../../src/stores/popupSurface";
+import { noteMessageSeen, setMarkReadSender } from "../../../src/stores/readState";
+import { dmRecipient, makeDm } from "../../helpers/dmHarness";
+import { createMockWsClient } from "../../helpers/mock-ws";
+import { makeOpts, signInAs } from "../../helpers/message-actions-fixtures";
+import { resetChannelsState } from "../../helpers/storeSeeds";
+import "../../helpers/resizeObserverStub";
+
+const MIRA = 50;
+const TESS = 60;
+
+const mira = makeDm({ channelId: MIRA, recipient: dmRecipient(10, "Mira"), unreadCount: 2 });
+const tess = makeDm({ channelId: TESS, recipient: dmRecipient(11, "Tess") });
+
+const loadMessages = vi.fn<(channelId: number, signal: AbortSignal) => Promise<void>>(
+  async () => {},
+);
+const fakeApi = {
+  getConfig: () => ({ host: "popup.example" }),
+  uploadFile: vi.fn(),
+  discardUpload: vi.fn(async () => {}),
+  getMessagesAround: vi.fn(async () => ({ messages: [] })),
+} as unknown as ApiClient;
+
+function deps(): DmPopupDeps {
+  return {
+    ws: createMockWsClient(),
+    api: fakeApi,
+    msgCtrl: {
+      loadMessages,
+      loadOlderMessages: vi.fn(async () => {}),
+      loadNewerMessages: vi.fn(async () => {}),
+    },
+    typingLimiter: { tryConsume: () => true },
+    showToast: vi.fn(),
+  };
+}
+
+/** The page: a chat area beside a status bar that holds the dock. */
+let page: HTMLElement;
+let chatArea: HTMLElement;
+let statusBar: HTMLElement;
+let host: HTMLElement;
+let owner: Disposable;
+let popup: DmPopup;
+const onOpenInMain = vi.fn<(dm: DmChannel) => void>();
+let marks: Array<[number, number | undefined]>;
+
+const root = (): HTMLElement | null => host.querySelector("[data-testid=deck-dm-popup]");
+const textarea = (): HTMLTextAreaElement | null =>
+  root()?.querySelector<HTMLTextAreaElement>("textarea") ?? null;
+const listMounted = (): boolean =>
+  (root()?.querySelector("[data-testid=deck-dm-popup-messages]")?.childElementCount ?? 0) > 0;
+const dmUnread = (id: number): number | undefined =>
+  dmStore.getState().channels.find((c) => c.channelId === id)?.unreadCount;
+
+function type(text: string): void {
+  const box = textarea()!;
+  box.value = text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function open(dm: DmChannel): boolean {
+  openTab(dm.channelId);
+  return popup.open(dm);
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  resetChannelsState();
+  resetMessagesStore();
+  signInAs("member");
+  setChannelMutesHost("popup.example");
+  resetOpenTabs();
+  dmStore.setState(() => ({ channels: [mira, tess] }));
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  marks = [];
+  setMarkReadSender((c, m) => marks.push([c, m]));
+  loadMessages.mockClear();
+  onOpenInMain.mockClear();
+  page = document.createElement("div");
+  chatArea = document.createElement("div");
+  statusBar = document.createElement("div");
+  host = document.createElement("div");
+  statusBar.appendChild(host);
+  page.append(chatArea, statusBar);
+  document.body.appendChild(page);
+  owner = new Disposable();
+  popup = createDmPopup({
+    deps: deps(),
+    host,
+    owner,
+    anchor: () => null,
+    base: () => statusBar,
+    tabs: () => null,
+    onOpenInMain,
+    onCall: undefined,
+  });
+});
+
+afterEach(() => {
+  owner.destroy();
+  page.remove();
+  setMarkReadSender(null);
+  takeDraft(MIRA);
+  takeDraft(TESS);
+  resetOpenTabs();
+  setChannelMutesHost(null);
+  vi.restoreAllMocks();
+});
+
+describe("the popup chat", () => {
+  it("opens expanded as the DM's read surface, and another chat takes its place", () => {
+    expect(open(mira)).toBe(true);
+    expect(root()?.hidden).toBe(false);
+    expect(popupSurfaceId()).toBe(MIRA);
+    expect(dmUnread(MIRA)).toBe(0);
+    expect(listMounted()).toBe(true);
+    expect(loadMessages).toHaveBeenCalledTimes(1);
+    expect(loadMessages.mock.calls[0]![0]).toBe(MIRA);
+
+    open(tess);
+    expect(host.querySelectorAll("[data-testid=deck-dm-popup]")).toHaveLength(1);
+    expect(root()?.dataset.channelId).toBe(String(TESS));
+    expect(popupSurfaceId()).toBe(TESS);
+  });
+
+  it("minimises on -, a click on the page and Esc, keeping the draft and dropping the list", () => {
+    open(mira);
+    type("see you at eight");
+    root()!.querySelector<HTMLButtonElement>("[data-testid=deck-dm-popup-minimise]")!.click();
+    expect(root()?.hidden).toBe(true);
+    expect(popupSurfaceId()).toBeNull();
+    expect(listMounted()).toBe(false);
+    expect(textarea()?.value).toBe("see you at eight");
+
+    open(mira);
+    expect(listMounted()).toBe(true);
+    expect(textarea()?.value).toBe("see you at eight");
+    // A click inside the popup is not a click away; one on the page is.
+    textarea()!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(popupSurfaceId()).toBe(MIRA);
+    chatArea.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(root()?.hidden).toBe(true);
+    expect(textarea()?.value).toBe("see you at eight");
+
+    open(mira);
+    textarea()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(root()?.hidden).toBe(true);
+    expect(textarea()?.value).toBe("see you at eight");
+  });
+
+  it("takes Esc for itself, so the page's Escape (mark the main chat read) never sees it", () => {
+    open(mira);
+    const page = vi.fn();
+    const scope = new Disposable();
+    document.addEventListener("keydown", page, { signal: scope.signal });
+    try {
+      const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      textarea()!.dispatchEvent(esc);
+      expect(esc.defaultPrevented).toBe(true);
+      expect(page).not.toHaveBeenCalled();
+    } finally {
+      scope.destroy();
+    }
+  });
+
+  it("leaves an Esc that something inside it took (an open autocomplete) alone", () => {
+    open(mira);
+    textarea()!.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
+    textarea()!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(root()?.hidden).toBe(false);
+    expect(popupSurfaceId()).toBe(MIRA);
+  });
+
+  it("minimising sends what the list saw once, and with no list nothing reads it after", () => {
+    open(mira);
+    noteMessageSeen(MIRA, 99);
+    popup.minimise();
+    expect(marks).toEqual([[MIRA, 99]]);
+    expect(popupSurfaceId()).toBeNull();
+    expect(listMounted()).toBe(false);
+    popup.minimise();
+    expect(marks).toEqual([[MIRA, 99]]);
+  });
+
+  it("x closes the tab and the chat, and the draft goes to the stash", () => {
+    open(mira);
+    type("later");
+    root()!.querySelector<HTMLButtonElement>("[data-testid=deck-dm-popup-close]")!.click();
+    expect(openTabIds()).not.toContain(MIRA);
+    expect(root()).toBeNull();
+    expect(popupSurfaceId()).toBeNull();
+    expect(takeDraft(MIRA)?.content).toBe("later");
+  });
+
+  it("a tab closed elsewhere closes its chat", () => {
+    open(mira);
+    closeTab(MIRA);
+    return Promise.resolve().then(() => {
+      dmStore.flush();
+      expect(root()).toBeNull();
+    });
+  });
+
+  it("closes, dropping its draft, when the DM leaves the list", async () => {
+    open(mira);
+    type("gone soon");
+    dmStore.setState(() => ({ channels: [tess] }));
+    dmStore.flush();
+    expect(root()).toBeNull();
+    expect(popupSurfaceId()).toBeNull();
+    expect(takeDraft(MIRA)).toBeUndefined();
+  });
+
+  it("is never opened for the main chat's DM", () => {
+    setActiveChannel(MIRA);
+    expect(open(mira)).toBe(false);
+    expect(root()).toBeNull();
+    expect(popupSurfaceId()).toBeNull();
+  });
+
+  it("the main chat opening its DM displaces it, takes the draft, and leaves the seen state alone", () => {
+    open(mira);
+    type("moved over");
+    noteMessageSeen(MIRA, 99);
+    marks.length = 0;
+    // What the main chat does: activate the DM, mount its list, then its composer takes the draft.
+    setActiveChannel(MIRA);
+    const main = document.createElement("div");
+    document.body.appendChild(main);
+    const list = createMessageList(makeOpts({ channelId: MIRA }));
+    list.mount(main);
+    try {
+      expect(popupSurfaceId()).toBeNull();
+      expect(root()?.hidden).toBe(true);
+      expect(listMounted()).toBe(false);
+      expect(takeDraft(MIRA)?.content).toBe("moved over");
+      // The composer went with its draft.
+      expect(textarea()).toBeNull();
+      expect(marks).toEqual([]);
+    } finally {
+      list.destroy?.();
+      main.remove();
+    }
+  });
+
+  it("a full ready while expanded reloads the tail once; minimised, nothing until it expands", async () => {
+    open(mira);
+    // The open's own load has finished.
+    await Promise.resolve();
+    await Promise.resolve();
+    const setLoaded = (on: boolean): void => {
+      messagesStore.setState((prev) => {
+        const loaded = new Set(prev.loadedChannels);
+        if (on) loaded.add(MIRA);
+        else loaded.delete(MIRA);
+        return { ...prev, loadedChannels: loaded };
+      });
+      messagesStore.flush();
+    };
+    setLoaded(true);
+    loadMessages.mockClear();
+    setLoaded(false);
+    expect(loadMessages).toHaveBeenCalledTimes(1);
+
+    setLoaded(true);
+    popup.minimise();
+    loadMessages.mockClear();
+    setLoaded(false);
+    expect(loadMessages).not.toHaveBeenCalled();
+    open(mira);
+    expect(loadMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("a teardown during a load hands that load an ended signal, so nothing is installed", () => {
+    open(mira);
+    const signal = loadMessages.mock.calls[0]![1];
+    expect(signal.aborted).toBe(false);
+    type("unsent");
+    owner.destroy();
+    expect(signal.aborted).toBe(true);
+    expect(root()).toBeNull();
+    expect(popupSurfaceId()).toBeNull();
+    // The page is ending: the draft is saved to disk, never stashed past the session.
+    expect(takeDraft(MIRA)).toBeUndefined();
+  });
+});
+
+describe("the dock with the popup chat", () => {
+  const onSelectDm = vi.fn<(dm: DmChannel) => void>();
+  // Only the pick is under test: the panel's other actions are inert.
+  const options = (): DmFolderOptions => ({
+    destinations: undefined,
+    menu: undefined,
+    onOpenView: undefined,
+    onNewDm: () => {},
+    onSelectDm,
+  });
+
+  afterEach(() => {
+    savePref("developerMode", false);
+    onSelectDm.mockClear();
+  });
+
+  it("a tab opens its chat in the popup; the main chat's DM focuses the main chat instead", async () => {
+    savePref("developerMode", true);
+    const dockOwner = new Disposable();
+    const dock = createDirectDock({
+      options,
+      base: () => statusBar,
+      owner: dockOwner,
+      popup: deps,
+    });
+    statusBar.appendChild(dock.element);
+    dock.setDocked(true);
+    try {
+      openTab(MIRA);
+      dmStore.flush();
+      await Promise.resolve();
+      const tab = (): HTMLElement =>
+        dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-tab]")!;
+      tab().click();
+      await vi.dynamicImportSettled();
+      expect(dock.element.querySelector("[data-testid=deck-dm-popup]")).not.toBeNull();
+      expect(popupSurfaceId()).toBe(MIRA);
+      expect(onSelectDm).not.toHaveBeenCalled();
+      // The expanded chat's tab folds it back.
+      tab().click();
+      expect(popupSurfaceId()).toBeNull();
+
+      setActiveChannel(MIRA);
+      channelsStore.flush();
+      tab().click();
+      expect(onSelectDm).toHaveBeenCalledWith(expect.objectContaining({ channelId: MIRA }));
+      expect(popupSurfaceId()).toBeNull();
+    } finally {
+      dockOwner.destroy();
+      dock.element.remove();
+    }
+  });
+});

@@ -349,7 +349,8 @@ test.describe("Command Deck fold and top bar toggle", () => {
   });
 
   test("in a DM the toggle is hidden and takes no space", async ({ page }) => {
-    await startDirectScene(page);
+    // A DM in the main chat: with Developer mode a pick opens the popup chat instead.
+    await startDirectScene(page, { developerMode: false });
     await expect(toggle(page)).toBeVisible();
     await page.getByTestId("deck-direct-dock").click();
     await page.locator(`[data-testid=dm-entry][data-channel-id="${MIRA}"]`).click();

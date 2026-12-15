@@ -3,6 +3,7 @@
  * rather than `channel_focus` — the local badge clearing is the easy half; not
  * moving the connection's focused channel is the reason this exists.
  */
+import { setPopupSurface } from "../../src/stores/popupSurface";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { makeDm } from "../helpers/dmHarness";
 
@@ -514,6 +515,36 @@ describe("markActiveChannelReadOnUnload", () => {
     markActiveChannelReadOnUnload();
 
     expect(sent).toEqual([2]);
+  });
+
+  it("marks the expanded popup chat's DM read beside the active channel", () => {
+    setChannels([channel(1, 0), channel(2, 0), channel(3, 0)]);
+    noteMessageSeen(1, 5);
+    noteMessageSeen(2, 5);
+    noteMessageSeen(3, 5);
+    setActiveChannel(1);
+    setPopupSurface(3);
+    try {
+      markActiveChannelReadOnUnload();
+    } finally {
+      setPopupSurface(null);
+    }
+
+    expect(sent).toEqual([1, 3]);
+  });
+
+  it("marks a popup DM that is the active channel once", () => {
+    setChannels([channel(1, 0)]);
+    noteMessageSeen(1, 5);
+    setActiveChannel(1);
+    setPopupSurface(1);
+    try {
+      markActiveChannelReadOnUnload();
+    } finally {
+      setPopupSurface(null);
+    }
+
+    expect(sent).toEqual([1]);
   });
 
   it("sends nothing with no active channel", () => {

@@ -9,6 +9,7 @@ import { channelNotificationLevel, shouldNotifyForLevel } from "@lib/prefs/notif
 import { loadUserStatus } from "@lib/presence/userStatus";
 import { authStore } from "@stores/auth.store";
 import { channelsStore } from "@stores/channels.store";
+import { isPopupSurface } from "@stores/popupSurface";
 import { dmStore, dmDisplayName } from "@stores/dm.store";
 import { isWindowDetached } from "@stores/messages.store";
 import { membersStore } from "@stores/members.store";
@@ -306,18 +307,15 @@ export function notifyIncomingMessage(payload: ChatMessagePayload): void {
   if (isIgnoredSender(payload)) return;
 
   // Don't notify if the window is focused AND the message is in the active
-  // channel — UNLESS that channel is showing a detached around-window.
+  // channel (or the expanded popup chat's DM) — UNLESS that channel is showing a detached around-window.
   // "Active" only means this is the channel on screen; a jump to
   // an old permalink/reply/search hit can leave it detached from the live
   // tail (messages.store's detachedChannels), in which case the user is
   // reading back-history and cannot see the new message at all — addMessage
   // silently refuses to append it. Without this check that combination
   // suppresses the one thing that would have told the user anything arrived.
-  const focused = isWindowFocused();
-  const activeChannelId = channelsStore.getState().activeChannelId;
-  if (focused && payload.channel_id === activeChannelId && !isWindowDetached(payload.channel_id)) {
-    return;
-  }
+  const focus = surfaceFocus(payload.channel_id, undefined);
+  if (focus.viewing) return;
 
   // While the app is focused and the message is in some other
   // channel, the popup and the taskbar flash are interruptions the user cannot
@@ -326,7 +324,7 @@ export function notifyIncomingMessage(payload: ChatMessagePayload): void {
   // focused on a *different* channel is the only case: a detached
   // around-window in the active channel must still popup and flash,
   // because the new message is not on screen at all.
-  const focusedElsewhere = focused && payload.channel_id !== activeChannelId;
+  const focusedElsewhere = focus.elsewhere;
 
   const directMention = mentionsCurrentUser(payload.content, {
     mentions: payload.mentions,
@@ -473,11 +471,11 @@ function chimeUnlessOsSounds(popup: Promise<boolean> | null, mentioned: boolean)
   });
 }
 
-/** Whether `channelId` is the open channel, or the open thread: the reader's current surface. */
+/** Whether `channelId` is the open channel, the open thread or the expanded popup chat's DM:
+ *  the reader's current surface. */
 function isOpenSurface(channelId: number, thread: ThreadNotifyContext | undefined): boolean {
-  return thread !== undefined
-    ? thread.watching
-    : channelId === channelsStore.getState().activeChannelId;
+  if (thread !== undefined) return thread.watching;
+  return channelId === channelsStore.getState().activeChannelId || isPopupSurface(channelId);
 }
 
 /** Whether the reader can see `channelId` now: its surface, unless a detached window hides the live tail. */

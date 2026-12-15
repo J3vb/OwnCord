@@ -3,6 +3,7 @@ import { channelsStore } from "../../stores/channels.store";
 import { dmStore } from "../../stores/dm.store";
 import { makeChannel } from "../../../tests/helpers/channelFactory";
 import { makeDm, dmRecipient } from "../../../tests/helpers/dmHarness";
+import { popupSurfaceStore, setPopupSurface } from "../../stores/popupSurface";
 import { startNotificationClearing } from "./clearOnRead";
 
 function seed(unread: Record<number, number>, active: number | null): void {
@@ -99,6 +100,18 @@ describe("startNotificationClearing", () => {
     clearMessages.mockClear();
     setActive(3);
     expect(cleared()).toEqual([3]);
+  });
+
+  it("withdraws the DM the popup chat expands on, beside the channel on screen", () => {
+    stop = startNotificationClearing({ clearMessages });
+    clearMessages.mockClear();
+    try {
+      setPopupSurface(50);
+      popupSurfaceStore.flush();
+      expect(cleared()).toEqual([1, 50]);
+    } finally {
+      setPopupSurface(null);
+    }
   });
 
   it("leaves the shade alone while the app is hidden, and clears on return", () => {

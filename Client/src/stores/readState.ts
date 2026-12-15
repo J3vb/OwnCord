@@ -10,6 +10,7 @@
 
 import { channelsStore, clearUnread, setReadPointer } from "@stores/channels.store";
 import { dmStore, clearDmUnread, setDmReadPointer } from "@stores/dm.store";
+import { popupSurfaceId } from "@stores/popupSurface";
 import { isChannelAway, isChannelCovered, isWindowAway, setTailInView } from "./readStateAway";
 import { announceMarkUnreadFailure, type MarkUnreadNotice } from "@lib/readStateNotices";
 import { cancelPendingMarkAll, queueMarkRead } from "@lib/readStateBulk";
@@ -225,12 +226,16 @@ export function noteLiveMessageSeen(channelId: number, signal: AbortSignal): voi
  * from it and nothing covering the chat.
  */
 export function markActiveChannelReadOnUnload(): void {
-  const active = channelsStore.getState().activeChannelId;
-  if (active === null || isChannelAway(active) || isChannelCovered()) return;
+  if (isChannelCovered()) return;
+  // The active channel and the expanded popup chat's DM: both are on screen.
+  const shown = [channelsStore.getState().activeChannelId, popupSurfaceId()].filter(
+    (id): id is number => id !== null && !isChannelAway(id),
+  );
+  if (shown.length === 0) return;
   // The pointer only moves to what was seen, so no unread-badge gate: a
   // message that arrived unseen is simply above the highest seen id.
   cancelPendingLiveSeen();
-  sendSeen(active);
+  for (const id of new Set(shown)) sendSeen(id);
 }
 
 // -- Read pointer --------------------------------------------------

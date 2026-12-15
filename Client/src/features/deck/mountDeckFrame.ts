@@ -17,6 +17,7 @@ import { shellText } from "../../i18n/shell";
 import { createDirectButton } from "../direct-messages/directButton";
 import { createDirectDock } from "../direct-messages/directDock";
 import type { DmFolderOptions } from "../direct-messages/dmFolder";
+import type { DmPopupDeps } from "../direct-messages/dmTabs/dmPopupDeps";
 import { mountServerTabs } from "../server-rail/mountServerTabs";
 import type { ServerSwitcherDeps } from "../server-rail/switcherOptions";
 import { createDeckPing } from "./deckPing";
@@ -45,6 +46,8 @@ export interface DeckFrameInput {
   readonly memberToggle?: HTMLButtonElement;
   /** `api.getConfig().host`: the server whose icon the merged title bar shows. */
   readonly serverHost?: string;
+  /** What the Direct dock's popup chat needs, once the page has it. */
+  readonly popup?: () => DmPopupDeps | null;
 }
 
 /** Writes each bar's measured height on `root`, where the overlays read it. */
@@ -114,7 +117,12 @@ function mountDirectDock(statusBar: HTMLElement, input: DeckFrameInput, owner: D
   owner.addCleanup(() => child.destroy());
   let dock: ReturnType<typeof createDirectDock>;
   try {
-    dock = createDirectDock({ options, base: () => statusBar, owner: child });
+    dock = createDirectDock({
+      options,
+      base: () => statusBar,
+      owner: child,
+      ...(input.popup === undefined ? {} : { popup: input.popup }),
+    });
   } catch (err: unknown) {
     child.destroy();
     log.warn("Command Deck Direct dock failed to build", err);

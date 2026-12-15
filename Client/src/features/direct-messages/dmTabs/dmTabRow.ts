@@ -15,6 +15,7 @@ import { enableRovingNavigation, setRovingTabindex } from "@lib/ui/a11y";
 import { channelsStore } from "@stores/channels.store";
 import { dmStore, type DmChannel } from "@stores/dm.store";
 import { membersStore } from "@stores/members.store";
+import { isPopupSurface, popupSurfaceStore } from "@stores/popupSurface";
 import { requestsText } from "../../../i18n/requests";
 import { buildAvatar } from "../dmAvatars";
 import {
@@ -35,11 +36,14 @@ const TAB = "[data-testid='deck-dm-tab']";
 
 interface DmTabModel extends DmFolderRowModel {
   readonly typing: boolean;
+  /** Its chat is expanded in the popup above it. */
+  readonly expanded: boolean;
 }
 
 function tabModel(dm: DmChannel, activeId: number | null): DmTabModel {
   const typing = (membersStore.getState().typingUsers.get(dm.channelId)?.size ?? 0) > 0;
-  return { ...dmFolderRowModel(dm, activeId), typing };
+  const expanded = isPopupSurface(dm.channelId);
+  return { ...dmFolderRowModel(dm, activeId), typing, expanded };
 }
 
 /** How many tabs fit in `width`; with no measurement, every tab. */
@@ -51,6 +55,8 @@ export function tabsThatFit(width: number | null): number {
 export interface DmTabRowInput {
   /** Opens the conversation, as picking it in the Direct panel does. */
   readonly onSelect: (dm: DmChannel) => void;
+  /** A tab opens its chat in the popup chat: it says whether that is expanded. */
+  readonly popup?: boolean;
 }
 
 export interface DmTabRow {
@@ -60,7 +66,7 @@ export interface DmTabRow {
 
 function buildTab(model: DmTabModel, signal: AbortSignal, input: DmTabRowInput): HTMLElement {
   const item = createElement("div", {
-    class: model.active ? "deck-dm-tab active" : "deck-dm-tab",
+    class: `deck-dm-tab${model.active ? " active" : ""}${model.expanded ? " popup-open" : ""}`,
     role: "listitem",
   });
   item.dataset.channelId = String(model.channelId);
@@ -74,6 +80,10 @@ function buildTab(model: DmTabModel, signal: AbortSignal, input: DmTabRowInput):
     "aria-keyshortcuts": "Delete Backspace",
   });
   if (model.active) open.setAttribute("aria-current", "page");
+  if (input.popup === true) {
+    open.setAttribute("aria-haspopup", "dialog");
+    open.setAttribute("aria-expanded", String(model.expanded));
+  }
   const body = createElement("span", { class: "deck-dm-tab-body" });
   const line = createElement(
     "span",
@@ -187,6 +197,7 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
   unsubs.push(subscribeOpenTabs(refocusAfterClose));
   owner.onStoreChange(channelsStore, (s) => s.activeChannelId, render);
   owner.onStoreChange(membersStore, (s) => s.typingUsers, render);
+  owner.onStoreChange(popupSurfaceStore, (s) => s.channelId, render);
 
   return {
     element,
