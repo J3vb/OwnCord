@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -11,7 +12,7 @@ import (
 
 func TestChannelUserOverride_UpsertGetDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	chID := mustCreateChannel(t, database, "secret", "text", "", "", 0)
@@ -57,7 +58,7 @@ func TestChannelUserOverride_UpsertGetDelete(t *testing.T) {
 // the other at zero.
 func TestGetMemberGrants_MergesBothLayers(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	roleOnly := mustCreateChannel(t, database, "role-only", "text", "", "", 0)
@@ -104,7 +105,7 @@ func TestGetMemberGrants_MergesBothLayers(t *testing.T) {
 // channel id that has been reused.
 func TestChannelUserOverride_CascadesOnChannelDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	chID := mustCreateChannel(t, database, "doomed", "text", "", "", 0)
@@ -121,7 +122,7 @@ func TestChannelUserOverride_CascadesOnChannelDelete(t *testing.T) {
 
 func TestGetChannelUserOverrides_ByChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	chID := mustCreateChannel(t, database, "listing", "text", "", "", 0)

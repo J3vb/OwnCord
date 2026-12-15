@@ -7,6 +7,7 @@ import (
 )
 
 func TestClientErrorFormat(t *testing.T) {
+	t.Parallel()
 	err := ClientError{Code: "BAD_REQUEST", Message: "field missing"}
 	want := "BAD_REQUEST: field missing"
 	if got := err.Error(); got != want {
@@ -15,10 +16,12 @@ func TestClientErrorFormat(t *testing.T) {
 }
 
 func TestClientErrorImplementsError(t *testing.T) {
+	t.Parallel()
 	var _ error = ClientError{}
 }
 
 func TestResultEmpty(t *testing.T) {
+	t.Parallel()
 	r := Result{}
 	if r.Events != nil {
 		t.Error("expected nil Events")
@@ -32,6 +35,7 @@ func TestResultEmpty(t *testing.T) {
 }
 
 func TestResultWithError(t *testing.T) {
+	t.Parallel()
 	r := Result{Error: ClientError{Code: "RATE_LIMITED", Message: "slow down"}}
 	if r.Error == nil {
 		t.Fatal("expected non-nil Error")
@@ -47,6 +51,7 @@ func TestResultWithError(t *testing.T) {
 }
 
 func TestResultWithReply(t *testing.T) {
+	t.Parallel()
 	reply := []byte(`{"type":"chat_send_ok","id":"req-1"}`)
 	r := Result{Reply: reply}
 	if !bytes.Equal(r.Reply, reply) {
@@ -55,6 +60,7 @@ func TestResultWithReply(t *testing.T) {
 }
 
 func TestResultWithEvents(t *testing.T) {
+	t.Parallel()
 	evt := PresenceEvent{payload: []byte(`{"type":"presence"}`)}
 	r := Result{Events: []Event{evt}}
 	if len(r.Events) != 1 {
@@ -68,6 +74,7 @@ func TestResultWithEvents(t *testing.T) {
 // ── EventType tests ─────────────────────────────────────────────────────────
 
 func TestEventTypes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		event    Event
@@ -84,6 +91,7 @@ func TestEventTypes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := tt.event.EventType(); got != tt.wantType {
 				t.Errorf("EventType() = %q, want %q", got, tt.wantType)
 			}
@@ -94,6 +102,7 @@ func TestEventTypes(t *testing.T) {
 // ── Routing interface tests ─────────────────────────────────────────────────
 
 func TestChannelEventInterface(t *testing.T) {
+	t.Parallel()
 	evt := channelEvt{evType: MsgTypeChatMessage, channelID: 10, payload: []byte("p")}
 	var iface ChannelEvent = evt
 	if iface.ChannelID() != 10 {
@@ -105,6 +114,7 @@ func TestChannelEventInterface(t *testing.T) {
 }
 
 func TestExcludeSenderEventInterface(t *testing.T) {
+	t.Parallel()
 	evt := TypingChannelEvent{channelID: 5, excludeUserID: 42, payload: []byte("typing")}
 	var iface ExcludeSenderEvent = evt
 	if iface.ChannelID() != 5 {
@@ -119,6 +129,7 @@ func TestExcludeSenderEventInterface(t *testing.T) {
 }
 
 func TestSequencedDMEventInterface(t *testing.T) {
+	t.Parallel()
 	evt := dmEvt{evType: MsgTypeChatMessage, channelID: 100, participantIDs: []int64{1, 2}, payload: []byte("m")}
 	var iface SequencedDMEvent = evt
 	if iface.ChannelID() != 100 {
@@ -134,6 +145,7 @@ func TestSequencedDMEventInterface(t *testing.T) {
 }
 
 func TestSequencedDMEventDefensiveCopy(t *testing.T) {
+	t.Parallel()
 	orig := []int64{1, 2, 3}
 	evt := dmEvt{participantIDs: orig}
 	got := evt.ParticipantIDs()
@@ -144,6 +156,7 @@ func TestSequencedDMEventDefensiveCopy(t *testing.T) {
 }
 
 func TestUserTargetedEventInterface(t *testing.T) {
+	t.Parallel()
 	events := []struct {
 		name   string
 		event  UserTargetedEvent
@@ -154,6 +167,7 @@ func TestUserTargetedEventInterface(t *testing.T) {
 	}
 	for _, tt := range events {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if tt.event.TargetUserID() != tt.target {
 				t.Errorf("TargetUserID() = %d, want %d", tt.event.TargetUserID(), tt.target)
 			}
@@ -165,6 +179,7 @@ func TestUserTargetedEventInterface(t *testing.T) {
 }
 
 func TestBroadcastAllEventInterface(t *testing.T) {
+	t.Parallel()
 	events := []struct {
 		name  string
 		event BroadcastAllEvent
@@ -175,6 +190,7 @@ func TestBroadcastAllEventInterface(t *testing.T) {
 	}
 	for _, tt := range events {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if tt.event.Payload() == nil {
 				t.Error("Payload() should not be nil")
 			}
@@ -183,6 +199,7 @@ func TestBroadcastAllEventInterface(t *testing.T) {
 }
 
 func TestVoiceChannelEventInterface(t *testing.T) {
+	t.Parallel()
 	evt := VoiceE2EEAnnounceEvent{voiceChannelID: 15, excludeUserID: 7, payload: []byte("ann")}
 	var iface VoiceChannelEvent = evt
 	if iface.VoiceChannelID() != 15 {
@@ -197,6 +214,7 @@ func TestVoiceChannelEventInterface(t *testing.T) {
 }
 
 func TestVoiceChannelGuardedEventInterface(t *testing.T) {
+	t.Parallel()
 	evt := VoiceE2EEOfferGuardedEvent{voiceChannelID: 20, targetUserID: 5, payload: []byte("offer")}
 	var iface VoiceChannelGuardedEvent = evt
 	if iface.VoiceChannelID() != 20 {
@@ -213,6 +231,7 @@ func TestVoiceChannelGuardedEventInterface(t *testing.T) {
 // ── SequencedDMEvent checked before ChannelEvent ────────────────────────────
 
 func TestDMEventsImplementBothInterfaces(t *testing.T) {
+	t.Parallel()
 	// dmEvt satisfies SequencedDMEvent AND ChannelEvent (it has ChannelID +
 	// Payload). This test documents that EmitEvents must check SequencedDMEvent
 	// first.

@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestStickerCRUDRoundTrip(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "sticker-uploader")
 
@@ -58,7 +59,7 @@ func TestStickerCRUDRoundTrip(t *testing.T) {
 // and goes with its message.
 func TestMessageStickerSurvivesStickerDeleteAndCascadesWithMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "sticker-author")
 	st, err := database.CreateSticker(ctx, "Wave", nil, "uuid-wave", "image/png", uid)

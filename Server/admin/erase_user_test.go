@@ -8,17 +8,9 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
-
-// The erasure touches every table, so these rows run on the real migration
-// set rather than adminSchema. Migration 001 seeds the roles: 1 Owner,
-// 2 Admin, 4 Member.
-func openMigratedAdminDB(t *testing.T) *db.DB {
-	t.Helper()
-	database := openMigratedDB(t)
-	return database
-}
 
 func sessionFor(t *testing.T, database *db.DB, username string, roleID int) (int64, string) {
 	t.Helper()
@@ -31,7 +23,7 @@ func sessionFor(t *testing.T, database *db.DB, username string, roleID int) (int
 }
 
 func TestAdminAPI_DeleteUser_ErasesTheAccount(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	hub := &mockHub{}
@@ -59,7 +51,7 @@ func TestAdminAPI_DeleteUser_ErasesTheAccount(t *testing.T) {
 }
 
 func TestAdminAPI_DeleteUser_Refusals(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -94,7 +86,7 @@ func TestAdminAPI_DeleteUser_Refusals(t *testing.T) {
 }
 
 func TestAdminAPI_DeleteUser_NoModerationServiceFailsClosed(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	svc.Moderation = nil

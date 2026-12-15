@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // connectionsHub reports a socket count beside the mock hub's user count.
@@ -40,7 +41,7 @@ type systemHealth struct {
 
 func getSystemHealth(t *testing.T, src admin.SystemSources, hub admin.HubBroadcaster) (systemHealth, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "9.9.9", hub, nil, nil, nil, newTestServices(database), admin.SetupOptions{System: src})
 	w := doRequest(t, handler, http.MethodGet, "/system/health", createAdminUser(t, database), nil)
 	requireStatus(t, w, http.StatusOK)
@@ -129,9 +130,9 @@ func TestAdminAPI_SystemHealth_DatabaseStates(t *testing.T) {
 // View Diagnostics only, like the support bundle that carries the same
 // snapshot.
 func TestAdminAPI_SystemHealth_Gate(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{})
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	if w := doRequest(t, handler, http.MethodGet, "/system/health", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator status = %d, want 403", w.Code)
 	}

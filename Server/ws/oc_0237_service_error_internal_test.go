@@ -12,7 +12,6 @@ package ws
 // replies with the fixed string "an internal error occurred".
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,9 +21,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
+//nolint:paralleltest // swaps the default logger
 func TestServiceErrorToResult_InternalErrorDoesNotLeakAndIsLogged(t *testing.T) {
 	prev := slog.Default()
-	var buf bytes.Buffer
+	var buf lockedBuffer
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 

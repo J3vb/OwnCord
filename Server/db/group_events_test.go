@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // groupRowFixture is a three-member group DM (alice owns it) with a plain
@@ -21,7 +22,7 @@ type groupRowFixture struct {
 
 func newGroupRowFixture(t *testing.T) groupRowFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice")
 	bob := seedUser(t, database, "bob")
 	carol := seedUser(t, database, "carol")

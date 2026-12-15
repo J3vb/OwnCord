@@ -251,6 +251,9 @@ The Android app is the same client and Rust crate, built by Tauri into an APK.
 The Gradle project is committed under `Client/src-tauri/gen/android/`; edit it
 there (the manifest, `app/build.gradle.kts`), never regenerate it with
 `tauri android init`, which would overwrite those edits.
+`app/build.gradle.kts` also lifts libraries Tauri's own Android module brings
+in at an older version (Jackson, in its `constraints` block); each says when
+it can go, and each needs a row in `Client/scripts/third-party-notices.mjs`.
 
 - **Get an APK:** every PR that touches the client source or the Rust shell
   runs the `Android APK` job in CI. It builds a signed arm64 APK and uploads it
@@ -258,7 +261,13 @@ there (the manifest, `app/build.gradle.kts`), never regenerate it with
   page. Runs from a fork or from Dependabot have no signing secrets, so they
   build an unsigned APK as a compile check and upload nothing. The same job
   runs the Kotlin unit tests (Robolectric) once per SDK level listed in
-  `app/src/test/resources/robolectric.properties`, on Java 21.
+  `app/src/test/resources/robolectric.properties`, on Java 21, then Android
+  Lint (`:app:lintArm64Debug`, configured in the `lint` block of
+  `app/build.gradle.kts`). Any Lint error fails the job, including a call to
+  an API above minSdk 28 without an `SDK_INT` check (`NewApi`, `InlinedApi`);
+  the reports are uploaded as the `android-lint-<sha>` artifact.
+  `app/lint-baseline.xml` lists accepted errors; it is empty and may only
+  shrink: a new entry needs the `raise-baseline` label.
 - **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
   Test Depth and by `release.yml` (whose `publish` job needs it), builds the
   release APK for x86_64, installs it on an x86_64 emulator and fails unless

@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"sync"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"go.uber.org/goleak"
@@ -37,6 +36,8 @@ import (
 // Skipped under -short. Run explicitly with:
 //
 //	go test ./ws/ -race -run TheLoadTest -count=1
+//
+//nolint:paralleltest // counts goroutines
 func TestTheLoadTest(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping load/soak test in -short mode")
@@ -60,7 +61,7 @@ func TestTheLoadTest(t *testing.T) {
 		broadcastIters = ws.RaceScaled(30)
 	)
 
-	// Deliberately not the shared openServeTestDB(t) helper: it closes the DB
+	// Deliberately not the shared testdb.Open helper: it closes the DB
 	// via t.Cleanup, which fires AFTER this function's own defers (including
 	// the goleak check above) — leaving database/sql's connectionOpener
 	// goroutine looking "leaked" at check time even though it would close
@@ -69,12 +70,11 @@ func TestTheLoadTest(t *testing.T) {
 	// check honest.
 	database, err := db.Open(":memory:")
 	if err != nil {
-		t.Fatalf("db.Open: %v", err)
+		t.Fatalf("soak database open: %v", err)
 	}
 	defer func() { _ = database.Close() }()
-	migrFS := fstest.MapFS{"001_schema.sql": {Data: serveTestSchema}}
-	if err := db.MigrateFS(database, migrFS); err != nil {
-		t.Fatalf("MigrateFS: %v", err)
+	if err := db.Migrate(database); err != nil {
+		t.Fatalf("soak database migrate: %v", err)
 	}
 
 	limiter := auth.NewRateLimiter()

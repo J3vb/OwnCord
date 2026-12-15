@@ -19,6 +19,7 @@ export const callDeckText = /* @__PURE__ */ defineCatalog("callDeck", {
   "dock.share": "Share",
   "dock.stop": "Stop",
   "dock.music": "Music",
+  "dock.people": "People",
   "dock.leave": "Leave",
   "dock.lineSr": "{room}. {users} {security}",
 

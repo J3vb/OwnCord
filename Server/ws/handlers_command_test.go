@@ -5,6 +5,7 @@ package ws_test
 import (
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/plugin"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -25,7 +26,7 @@ func newCommandTestClient(t *testing.T, hub *ws.Hub, buf int) (*ws.Client, chan 
 // newRegistryHub builds a hub wired to an empty plugin registry.
 func newRegistryHub(t *testing.T) *ws.Hub {
 	t.Helper()
-	database := openTestDB(t)
+	database := testdb.Open(t)
 	reg, err := plugin.NewRegistry(plugin.Config{Store: database})
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
@@ -60,6 +61,7 @@ func expectErrorFrame(t *testing.T, send chan []byte) {
 
 // TestChatCommand_NoRegistry returns an error when no plugin registry is wired.
 func TestChatCommand_NoRegistry_ReturnsError(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	c, send := newCommandTestClient(t, hub, 4)
 	hub.HandleMessageForTest(c, chatCommandFrame("/hello"))
@@ -69,6 +71,7 @@ func TestChatCommand_NoRegistry_ReturnsError(t *testing.T) {
 // TestChatCommand_UnknownCommand returns an error when the registry has no
 // plugin owning the command.
 func TestChatCommand_UnknownCommand_ReturnsError(t *testing.T) {
+	t.Parallel()
 	hub := newRegistryHub(t)
 	c, send := newCommandTestClient(t, hub, 4)
 	hub.HandleMessageForTest(c, chatCommandFrame("/notexist"))
@@ -77,6 +80,7 @@ func TestChatCommand_UnknownCommand_ReturnsError(t *testing.T) {
 
 // TestChatCommand_MalformedPayload returns bad-request when payload is not valid JSON.
 func TestChatCommand_MalformedPayload_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	c, send := newCommandTestClient(t, hub, 4)
 	hub.HandleMessageForTest(c, []byte(`{"type":"chat_command","payload":"not-an-object"}`))
@@ -89,6 +93,7 @@ func TestChatCommand_MalformedPayload_ReturnsBadRequest(t *testing.T) {
 // running DispatchCommand (and therefore the plugin's WASM invocation) once
 // per frame with no cap.
 func TestChatCommand_RateLimited_ReturnsError(t *testing.T) {
+	t.Parallel()
 	hub := newRegistryHub(t)
 	c, send := newCommandTestClient(t, hub, 32)
 

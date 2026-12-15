@@ -73,7 +73,6 @@ type ReactionDeps struct {
 // test without LiveKit.
 type VoiceTokenGenerator interface {
 	GenerateToken(userID int64, username string, channelID int64, voiceJoinToken string, canPublish, canVideo, canScreenShare bool) (string, error)
-	URL() string
 }
 
 // VoiceModerator applies the effects of a voice moderation action beyond the

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -54,6 +55,7 @@ func readyFor(t *testing.T, hub *ws.Hub, database *db.DB, userID int64) []byte {
 // A private text channel and a private voice channel carry private=true; a
 // public one carries an explicit false (never omitted).
 func TestBuildReady_PrivateFlag(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "private-ready")
 	ctx := context.Background()
@@ -87,6 +89,7 @@ func TestBuildReady_PrivateFlag(t *testing.T) {
 // Edge case 2: no default role row. The frame is not failed and nothing is
 // private.
 func TestPrivateFlag_NoDefaultRoleIsNotPrivate(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 	denyDefaultRoleRead(t, f.database, f.ch.ID)
 	f.exec(t, `UPDATE roles SET is_default = 0`)
@@ -111,6 +114,7 @@ func TestPrivateFlag_NoDefaultRoleIsNotPrivate(t *testing.T) {
 // channel_create RefreshChannelVisibility sends to users who can still see the
 // channel; both frames carry the same value for every recipient.
 func TestPrivateFlag_FramesFollowOverrideChange(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 
 	updateFlag := func(send chan []byte) any {
@@ -175,7 +179,8 @@ func (r *racingPrivacy) Snapshot(ctx context.Context) (service.ChannelPrivacySna
 // building. The flag comes from the single snapshot read, ready is built once,
 // and nothing panics on the vanished channel.
 func TestBuildReady_PrivateFlagUsesOneSnapshot(t *testing.T) {
-	database := openCoverageDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	ctx := context.Background()
 	rp := &racingPrivacy{ChannelPrivacy: service.NewChannelPrivacyService(database), database: database}
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, ChannelPrivacy: rp})
@@ -215,6 +220,7 @@ func recvChannelCreatePrivate(t *testing.T, send chan []byte, chID int64) any {
 // BroadcastChannelCreate carries private=true for a channel the default role
 // cannot read (the moderator, who can, receives the frame).
 func TestBroadcastChannelCreate_CarriesPrivateFlag(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 	chID := seedTestChannel(t, f.database, "private-new-room")
 	denyDefaultRoleRead(t, f.database, chID)
@@ -231,6 +237,7 @@ func TestBroadcastChannelCreate_CarriesPrivateFlag(t *testing.T) {
 // The timeout refresh (NotifyModAction -> RefreshUserChannels) re-sends each
 // visible channel with its private flag.
 func TestNotifyModAction_TimeoutRefreshCarriesPrivateFlag(t *testing.T) {
+	t.Parallel()
 	f := newAffordanceFixture(t, true)
 	denyDefaultRoleRead(t, f.database, f.ch.ID)
 	f.hub.NotifyModAction(f.modID, 1, "timeout", "test", nil)
@@ -252,7 +259,8 @@ func (failingPrivacy) ChannelIsPrivate(context.Context, int64) (bool, error) {
 
 // A failed read must not fail ready or a frame: everything is private=false.
 func TestBuildReady_PrivacyReadFailureIsNotPrivate(t *testing.T) {
-	database := openCoverageDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, ChannelPrivacy: failingPrivacy{}})
 	user := seedCoverageOwner(t, database, "private-bulkfail")
 	id, _ := database.CreateChannel(context.Background(), "locked", "text", "", "", 0)

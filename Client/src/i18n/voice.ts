@@ -153,6 +153,8 @@ export const voiceText = defineCatalog("voice", {
   "grid.showMyCamera": "Show my camera",
   "grid.peopleStrip": "People without video",
   "grid.showStrip": "Show participant strip",
+  "grid.hidePeople": "Hide people",
+  "grid.showPeople": "Show people",
   "grid.popOutCall": "Pop out call",
   "grid.popInCall": "Bring the call back",
   "grid.popoutTitle": "Call — OwnCord",
@@ -336,6 +338,9 @@ export const voiceText = defineCatalog("voice", {
   "share.changeFailed": "Couldn't change what you're sharing",
   "share.qualityFailed": "Couldn't change the stream quality",
   "share.appAudioFailed": "Couldn't share this app's sound. The picture is still shared.",
+  "share.screenAudioFailed": "Couldn't share your computer's sound. The picture is still shared.",
+  "share.hostCaptureFallback":
+    "OwnCord couldn't capture that directly, so Windows will ask what to share.",
   "music.share": "Share music",
   "music.stop": "Stop music",
   "music.lost": "Music sharing stopped when the connection dropped",

@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -29,7 +30,7 @@ func TestAuditCoverage_AdminMutations(t *testing.T) {
 	// recorder installed after seeding.
 	fixture := func(t *testing.T, opts ...admin.SetupOptions) (http.Handler, *db.DB, string, int64) {
 		t.Helper()
-		database := openAdminTestDB(t)
+		database := testdb.Open(t)
 		handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), opts...)
 		token := createAdminUser(t, database)
 		chID := mustCreateChannel(t, database, "secret", "text")
@@ -42,7 +43,7 @@ func TestAuditCoverage_AdminMutations(t *testing.T) {
 	}{
 		{"recovery credential issued", "recovery_assist_issued", func(t *testing.T) (*audittest.Recorder, []string) {
 			handler, database, token, _ := fixture(t)
-			target := mustCreateUser(t, database, "locked-out", "hash", 3)
+			target := mustCreateUser(t, database, "locked-out", "hash", 4)
 			rec := audittest.Install(t, database)
 			w := doRequest(t, handler, http.MethodPost, "/users/"+itoa(target)+"/recovery-credential", token,
 				map[string]any{"verification": "in_person"})
@@ -56,19 +57,19 @@ func TestAuditCoverage_AdminMutations(t *testing.T) {
 		{"channel role perms set", "channel_perms_update", func(t *testing.T) (*audittest.Recorder, []string) {
 			handler, database, token, chID := fixture(t)
 			rec := audittest.Install(t, database)
-			w := doRequest(t, handler, http.MethodPut, "/channels/"+itoa(chID)+"/permissions/3", token,
+			w := doRequest(t, handler, http.MethodPut, "/channels/"+itoa(chID)+"/permissions/4", token,
 				map[string]any{"allow": 0, "deny": permissions.ReadMessages})
 			requireStatus(t, w, http.StatusOK)
 			return rec, nil
 		}},
 		{"channel role perms clear", "channel_perms_clear", func(t *testing.T) (*audittest.Recorder, []string) {
 			handler, database, token, chID := fixture(t)
-			if w := doRequest(t, handler, http.MethodPut, "/channels/"+itoa(chID)+"/permissions/3", token,
+			if w := doRequest(t, handler, http.MethodPut, "/channels/"+itoa(chID)+"/permissions/4", token,
 				map[string]any{"allow": 0, "deny": permissions.ReadMessages}); w.Code != http.StatusOK {
 				t.Fatalf("seed override: status = %d; body = %s", w.Code, w.Body.String())
 			}
 			rec := audittest.Install(t, database)
-			w := doRequest(t, handler, http.MethodDelete, "/channels/"+itoa(chID)+"/permissions/3", token, nil)
+			w := doRequest(t, handler, http.MethodDelete, "/channels/"+itoa(chID)+"/permissions/4", token, nil)
 			if w.Code != http.StatusNoContent && w.Code != http.StatusOK {
 				t.Fatalf("status = %d; body = %s", w.Code, w.Body.String())
 			}
@@ -208,7 +209,7 @@ func TestAuditCoverage_AdminMutations(t *testing.T) {
 			return rec, []string{token}
 		}},
 		{"config write (setup wizard)", "config_write", func(t *testing.T) (*audittest.Recorder, []string) {
-			database := openAdminTestDB(t)
+			database := testdb.Open(t)
 			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 			handler := wizardHandler(t, database, cfgPath, make(chan string, 1))
 			rec := audittest.Install(t, database)
@@ -247,7 +248,7 @@ func TestAuditCoverage_AdminMutations(t *testing.T) {
 // logLevelFixture builds the admin API with a runtime log-level controller.
 func logLevelFixture(t *testing.T) (http.Handler, *db.DB, string) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	var lv slog.LevelVar
 	lvl := admin.NewLogLevelController(&lv, slog.LevelInfo)
 	t.Cleanup(lvl.Close)

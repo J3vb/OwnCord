@@ -28,6 +28,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // voiceJoinWSMsg builds a raw voice_join WebSocket frame for the given channel.
@@ -41,7 +42,7 @@ func voiceJoinWSMsg(channelID int64) []byte {
 
 func TestNewRouter_LiveKitProcessStartFailure_VoiceJoinFailsClosed(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{

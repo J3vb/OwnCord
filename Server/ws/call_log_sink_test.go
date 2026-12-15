@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -82,6 +83,7 @@ func (f *callSinkFixture) event(call db.CallInfo, content string) service.CallLo
 }
 
 func TestCallLogSink_ChatMessageSequencedAndReplayedToDMAudience(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	ev := f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", Participants: []int64{f.alice.ID}}, "started a call.")
 	f.hub.CallLogCreated(context.Background(), ev)
@@ -129,6 +131,7 @@ func TestCallLogSink_ChatMessageSequencedAndReplayedToDMAudience(t *testing.T) {
 }
 
 func TestCallLogSink_EndIsChatEditedWithNullEditedAt(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	ended := "2026-10-16 10:05:00"
 	ev := f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", EndedAt: &ended, Participants: []int64{f.alice.ID, f.bob.ID}},
@@ -165,6 +168,7 @@ func TestCallLogSink_EndIsChatEditedWithNullEditedAt(t *testing.T) {
 }
 
 func TestCallLogSink_ReopenComesBeforeChatMessage(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	ev := f.event(db.CallInfo{StartedAt: "2026-10-16 10:00:00", Participants: []int64{f.alice.ID}}, "started a call.")
 	ev.Reopens = []service.RingReopen{{UserID: f.bob.ID, Summary: db.DMChannelInfo{ChannelID: f.dm}}}
@@ -185,7 +189,7 @@ func TestCallLog_JoinReachesDMThroughHub(t *testing.T) {
 	t.Parallel()
 	// The fully migrated schema: the call tables are not in the hand-written
 	// handler schema.
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubDeps(t, database, limiter, svc)
@@ -230,7 +234,7 @@ func TestCallLog_JoinReachesDMThroughHub(t *testing.T) {
 // call row the caller's join produced.
 func TestCallLog_DeclineAddsNoParticipant(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubDeps(t, database, limiter, svc)

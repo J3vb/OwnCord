@@ -11,6 +11,8 @@ import (
 // finishes after handleFreshConnect read the allowed set but before registerNow
 // leaves the held-role set unchanged. The post-register re-check must still drop
 // the inherited channel topic.
+//
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook, handleReconnectPreRegisterRaceHook
 func TestFreshConnectFallback_ChannelOverridePreRegister_RevalidatesTopics(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
@@ -64,6 +66,8 @@ func TestFreshConnectFallback_ChannelOverridePreRegister_RevalidatesTopics(t *te
 
 // A fallback with nothing changed keeps its inherited channel topic and does
 // not run the revocation pass.
+//
+//nolint:paralleltest // sets handleReconnectPreRegisterRaceHook
 func TestFreshConnectFallback_NoChange_KeepsInheritedTopic(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()

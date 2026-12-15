@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/api"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/gen2brain/h265/heic"
 	"github.com/gen2brain/h265/hevc"
@@ -237,7 +238,7 @@ func appleLayout(t *testing.T) hlayout {
 // that nothing of the original is served in its place.
 func heicRefused(t *testing.T, content []byte) {
 	t.Helper()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	dir := t.TempDir()
 	store, err := storage.New(dir, 10)
 	if err != nil {
@@ -283,7 +284,7 @@ func TestHEICLayout_PlainStillAndGridConvert(t *testing.T) {
 // dimensions and that its preview is a JPEG of that size.
 func heicConverts(t *testing.T, content []byte) {
 	t.Helper()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "heicok", 4)
 	id, mime, w, h := uploadFull(t, router, token, "x.heic", content)

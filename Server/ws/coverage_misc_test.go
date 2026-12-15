@@ -17,6 +17,7 @@ import (
 // ─── SetClientVoiceChID stores the tracked voice channel ─────────────────────
 
 func TestSetClientVoiceChID_SetsValue(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	send := make(chan []byte, 4)
 	c := ws.NewTestClient(hub, 1, send)
@@ -28,6 +29,7 @@ func TestSetClientVoiceChID_SetsValue(t *testing.T) {
 }
 
 func TestSetClientVoiceChID_ZeroClearsVoice(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	send := make(chan []byte, 4)
 	c := ws.NewTestClient(hub, 1, send)
@@ -40,6 +42,7 @@ func TestSetClientVoiceChID_ZeroClearsVoice(t *testing.T) {
 }
 
 func TestSetClientVoiceChID_LastWriteWins(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	send := make(chan []byte, 4)
 	c := ws.NewTestClient(hub, 1, send)
@@ -54,6 +57,7 @@ func TestSetClientVoiceChID_LastWriteWins(t *testing.T) {
 // ─── buildJSON error fallback (messages.go:18 — 75% coverage) ────────────────
 
 func TestBuildJSON_UnmarshalableValue_ReturnsFallback(t *testing.T) {
+	t.Parallel()
 	// math.Inf is not valid JSON — forces the error path in buildJSON.
 	out := ws.BuildJSONForTest(math.Inf(1))
 	if !json.Valid(out) {
@@ -70,6 +74,7 @@ func TestBuildJSON_UnmarshalableValue_ReturnsFallback(t *testing.T) {
 }
 
 func TestBuildJSON_ChannelValue_ReturnsFallback(t *testing.T) {
+	t.Parallel()
 	// Channels are not JSON-marshalable.
 	out := ws.BuildJSONForTest(make(chan int))
 	if !json.Valid(out) {
@@ -80,6 +85,7 @@ func TestBuildJSON_ChannelValue_ReturnsFallback(t *testing.T) {
 // ─── GracefulStop with clients having voice state (hub.go:188 — 75%) ─────────
 
 func TestGracefulStop_WithClientsHavingVoiceState(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 
 	user := seedCoverageOwner(t, database, "graceful-voice-user")
@@ -133,6 +139,7 @@ func cancelledContext() context.Context {
 // ─── Ping message type (handlers.go — pong response) ─────────────────────────
 
 func TestHandleMessage_Ping_ReturnsPong(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "ping-user")
 	c, send := connectClient(t, hub, user, 0, 4)
@@ -156,6 +163,7 @@ func TestHandleMessage_Ping_ReturnsPong(t *testing.T) {
 // ─── buildReady with voice channel having participants ────────────────────────
 
 func TestBuildReady_VoiceChannelWithParticipants(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "ready-voice-user")
 	role, rErr := database.GetRoleByID(context.Background(), 1)
@@ -187,6 +195,7 @@ func TestBuildReady_VoiceChannelWithParticipants(t *testing.T) {
 }
 
 func TestBuildReady_MultipleChannelTypes(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "ready-multi-user")
 	role, rErr := database.GetRoleByID(context.Background(), 1)
@@ -229,6 +238,7 @@ func TestBuildReady_MultipleChannelTypes(t *testing.T) {
 // ─── channel_focus handler ───────────────────────────────────────────────────
 
 func TestHandleChannelFocus_InvalidChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "cf-bad-chid")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -246,6 +256,7 @@ func TestHandleChannelFocus_InvalidChannelID(t *testing.T) {
 }
 
 func TestHandleChannelFocus_ValidChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "cf-valid")
 	chID := seedTestChannel(t, database, "cf-valid-chan")
@@ -266,6 +277,7 @@ func TestHandleChannelFocus_ValidChannel(t *testing.T) {
 // ─── presence handler error paths ────────────────────────────────────────────
 
 func TestHandlePresence_InvalidStatus(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "pres-bad-status")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -282,6 +294,7 @@ func TestHandlePresence_InvalidStatus(t *testing.T) {
 }
 
 func TestHandlePresence_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "pres-bad-payload")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -298,6 +311,7 @@ func TestHandlePresence_InvalidPayload(t *testing.T) {
 // ─── typing handler error path ───────────────────────────────────────────────
 
 func TestHandleTyping_InvalidChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "typing-bad-chid")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -316,6 +330,7 @@ func TestHandleTyping_InvalidChannelID(t *testing.T) {
 // ─── message builder coverage ────────────────────────────────────────────────
 
 func TestBuildPresenceMsg_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := ws.BuildJSONForTest(map[string]any{
 		"type": "presence",
 		"payload": map[string]any{
@@ -329,6 +344,7 @@ func TestBuildPresenceMsg_ValidJSON(t *testing.T) {
 }
 
 func TestBuildChatSendOK_ValidJSON(t *testing.T) {
+	t.Parallel()
 	msg := ws.BuildChatSendOKForTest("req-1", 1, "2024-01-01T00:00:00Z", "", false, nil)
 	if !json.Valid(msg) {
 		t.Error("buildChatSendOK output is not valid JSON")
@@ -338,6 +354,7 @@ func TestBuildChatSendOK_ValidJSON(t *testing.T) {
 // ─── SendToUser full buffer path (hub.go:308 — 87.5%) ───────────────────────
 
 func TestSendToUser_FullBuffer_ReturnsFalse(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "send-full-user")
 	// Create a send channel with buffer size 1.
@@ -356,6 +373,7 @@ func TestSendToUser_FullBuffer_ReturnsFalse(t *testing.T) {
 // ─── handleChatSend with attachments (handlers.go:127 — 76.2%) ──────────────
 
 func TestHandleChatSend_WithAttachments_NoPermission(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	// Use a member user.
 	user := seedUserWithRole(t, database, "attach-noperm-user", 4)
@@ -381,6 +399,7 @@ func TestHandleChatSend_WithAttachments_NoPermission(t *testing.T) {
 }
 
 func TestHandleChatSend_WithAttachments_Success(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "attach-ok-user")
 	chID := seedTestChannel(t, database, "attach-ok-chan")
@@ -407,6 +426,7 @@ func TestHandleChatSend_WithAttachments_Success(t *testing.T) {
 // ─── chat_send with nil user → FORBIDDEN ──────────────────────────
 
 func TestChatSend_NilUser_DeniesPermission(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	chID := seedTestChannel(t, database, "perm-nil-user-chan")
 	send := make(chan []byte, 16)
@@ -431,6 +451,7 @@ func TestChatSend_NilUser_DeniesPermission(t *testing.T) {
 // ─── deliverBroadcast with full send buffer (hub.go:344) ─────────────────────
 
 func TestDeliverBroadcast_FullBuffer_DropsMessage(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "bcast-full-user")
 	// Create a tiny send buffer.
@@ -457,6 +478,7 @@ func TestDeliverBroadcast_FullBuffer_DropsMessage(t *testing.T) {
 }
 
 func TestBuildAuthOK_NonNilAvatar(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "authok-avatar-user")
 	// Set a non-nil avatar.
@@ -480,6 +502,7 @@ func TestBuildAuthOK_NonNilAvatar(t *testing.T) {
 // ─── Webhook parse helpers ──────────────────────────────────────────────────
 
 func TestWebhookParseIdentity_Valid(t *testing.T) {
+	t.Parallel()
 	id, err := ws.ParseIdentityForTest("user-42")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -490,6 +513,7 @@ func TestWebhookParseIdentity_Valid(t *testing.T) {
 }
 
 func TestWebhookParseIdentity_Invalid(t *testing.T) {
+	t.Parallel()
 	_, err := ws.ParseIdentityForTest("invalid")
 	if err == nil {
 		t.Fatal("expected error for invalid identity, got nil")
@@ -497,6 +521,7 @@ func TestWebhookParseIdentity_Invalid(t *testing.T) {
 }
 
 func TestWebhookParseRoomChannelID_Valid(t *testing.T) {
+	t.Parallel()
 	id, err := ws.ParseRoomChannelIDForTest("channel-5")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -507,6 +532,7 @@ func TestWebhookParseRoomChannelID_Valid(t *testing.T) {
 }
 
 func TestWebhookParseRoomChannelID_Invalid(t *testing.T) {
+	t.Parallel()
 	_, err := ws.ParseRoomChannelIDForTest("bad")
 	if err == nil {
 		t.Fatal("expected error for invalid room name, got nil")
@@ -516,6 +542,7 @@ func TestWebhookParseRoomChannelID_Invalid(t *testing.T) {
 // ─── getLastActivity (client.go:153) ─────────────────────────────────────────
 
 func TestGetLastActivity_ReturnsZeroForNewTestClient(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	send := make(chan []byte, 4)
 	c := ws.NewTestClient(hub, 1, send)
@@ -527,6 +554,7 @@ func TestGetLastActivity_ReturnsZeroForNewTestClient(t *testing.T) {
 }
 
 func TestGetLastActivity_UpdatedByTouch(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	send := make(chan []byte, 4)
 	c := ws.NewTestClient(hub, 1, send)
@@ -542,6 +570,7 @@ func TestGetLastActivity_UpdatedByTouch(t *testing.T) {
 }
 
 func TestGetLastActivity_MultipleTouch(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	send := make(chan []byte, 4)
 	c := ws.NewTestClient(hub, 1, send)
@@ -561,6 +590,7 @@ func TestGetLastActivity_MultipleTouch(t *testing.T) {
 // ─── BroadcastToChannel / BroadcastToAll full-channel path ──────────────────
 
 func TestBroadcastToChannel_DropsWhenFull(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	// Don't start Run() — broadcast channel will fill up.
 	// The broadcast channel capacity is 256.
@@ -576,6 +606,7 @@ func TestBroadcastToChannel_DropsWhenFull(t *testing.T) {
 }
 
 func TestBroadcastToAll_DropsWhenFull(t *testing.T) {
+	t.Parallel()
 	hub, _ := newCoverageHub(t)
 	for range 260 {
 		hub.BroadcastToAll([]byte(`{"type":"test"}`))

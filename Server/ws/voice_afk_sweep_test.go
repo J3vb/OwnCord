@@ -11,6 +11,7 @@ import (
 
 // ─── presence idle stamp ────────────────────────────────────────────────────
 
+//nolint:paralleltest // sets afkNow
 func TestLivePresence_IdleSinceKeptAcrossCustomStatusAndExpiry(t *testing.T) {
 	t0 := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
 	t1 := t0.Add(7 * time.Minute)
@@ -54,6 +55,7 @@ func TestLivePresence_IdleSinceKeptAcrossCustomStatusAndExpiry(t *testing.T) {
 }
 
 func TestBuildVoiceMoved_ModeratorBytesUnchanged(t *testing.T) {
+	t.Parallel()
 	const want = `{"type":"voice_moved","payload":{"to_channel_id":5}}`
 	if got := string(buildVoiceMoved(5, "", 0)); got != want {
 		t.Fatalf("moderator voice_moved = %s, want %s", got, want)
@@ -154,6 +156,7 @@ func (h *vmHarness) rowChannel(m *vmMember) int64 {
 	return row.ChannelID
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_MovesIdleMemberAfterTimeout(t *testing.T) {
 	r := newAFKRig(t, 2)
 	alice, bob := r.members[0], r.members[1]
@@ -178,6 +181,7 @@ func TestSweepAFK_MovesIdleMemberAfterTimeout(t *testing.T) {
 	r.check()
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_SkipsBeforeTimeout_DMCall_AFKChannelItself_ArchivedAFK(t *testing.T) {
 	t.Run("before the timeout", func(t *testing.T) {
 		r := newAFKRig(t, 1)
@@ -249,6 +253,7 @@ func TestSweepAFK_SkipsBeforeTimeout_DMCall_AFKChannelItself_ArchivedAFK(t *test
 	})
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_SkipsWhenTargetCannotJoinOrAFKFull(t *testing.T) {
 	t.Run("cannot connect", func(t *testing.T) {
 		r := newAFKRig(t, 1)
@@ -277,6 +282,7 @@ func TestSweepAFK_SkipsWhenTargetCannotJoinOrAFKFull(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_UserReturnsBeforeEvict(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -293,6 +299,7 @@ func TestSweepAFK_UserReturnsBeforeEvict(t *testing.T) {
 	r.check()
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_ChannelSwitchRacesEvict(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -315,6 +322,7 @@ func TestSweepAFK_ChannelSwitchRacesEvict(t *testing.T) {
 	r.check()
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_ParkedConnectionUntouched(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -337,6 +345,7 @@ func TestSweepAFK_ParkedConnectionUntouched(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_KeepsModeratorMuteThroughRejoin(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -362,6 +371,7 @@ func TestSweepAFK_KeepsModeratorMuteThroughRejoin(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_RejoinBlockRefusesAutomaticReturn(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -382,6 +392,7 @@ func TestSweepAFK_RejoinBlockRefusesAutomaticReturn(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_BoundedPerSweepAndStopsOnCtx(t *testing.T) {
 	r := newAFKRig(t, afkMovesPerSweep+3)
 	for _, m := range r.members {
@@ -420,6 +431,8 @@ func TestSweepAFK_BoundedPerSweepAndStopsOnCtx(t *testing.T) {
 // A sweep must not move more members than the AFK channel has room for: the
 // stored count does not rise until each client answers voice_moved, so the
 // sweep counts its own moves. The member who does not fit stays where they are.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_CappedChannelTakesOnlyWhatFits(t *testing.T) {
 	r := newAFKRig(t, 2)
 	a, b := r.members[0], r.members[1]
@@ -441,6 +454,8 @@ func TestSweepAFK_CappedChannelTakesOnlyWhatFits(t *testing.T) {
 
 // A member who comes back and goes idle again inside the window has a new idle
 // stamp; the sweep must judge by that, not by the stamp it snapshotted.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_IdleAgainAfterReturnIsNotMovedOnTheOldStamp(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -459,6 +474,8 @@ func TestSweepAFK_IdleAgainAfterReturnIsNotMovedOnTheOldStamp(t *testing.T) {
 
 // A connection that is replaced after the snapshot is never evicted, even
 // while presence and channel still match.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_ReplacedConnectionIsNotEvicted(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -475,6 +492,8 @@ func TestSweepAFK_ReplacedConnectionIsNotEvicted(t *testing.T) {
 // When the voice_moved send is refused (the member's queue is full), the
 // moderator-flag stash is cleared again: nothing is left to turn the member's
 // next unrelated join into a server mute.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_FailedMovedSendClearsStash(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -505,6 +524,8 @@ func TestSweepAFK_FailedMovedSendClearsStash(t *testing.T) {
 
 // A member with moderation in flight is skipped, not waited for: the eviction
 // would otherwise race the moderator's mute and could drop it.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_SkipsMemberWithModerationInFlight(t *testing.T) {
 	r := newAFKRig(t, 1)
 	a := r.members[0]
@@ -529,6 +550,8 @@ func TestSweepAFK_SkipsMemberWithModerationInFlight(t *testing.T) {
 
 // If the administrator unsets the AFK channel while a sweep is running, the
 // remaining candidates are not evicted towards it.
+//
+//nolint:paralleltest // sets afkAfterEvictHook, afkSweepSnapshotHook
 func TestSweepAFK_StopsWhenTheAFKChannelIsUnsetMidSweep(t *testing.T) {
 	r := newAFKRig(t, 2)
 	a, b := r.members[0], r.members[1]

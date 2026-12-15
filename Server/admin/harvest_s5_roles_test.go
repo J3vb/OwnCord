@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -26,7 +27,7 @@ func (failingMembersStore) ListUserIDsByRole(context.Context, int64) ([]int64, e
 }
 
 func TestAdminAPI_PatchRole_MemberLookupFailureBlanketInvalidates(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	inv := &mockPermInvalidator{}
 	roleSvc := service.NewRoleService(
@@ -39,7 +40,7 @@ func TestAdminAPI_PatchRole_MemberLookupFailureBlanketInvalidates(t *testing.T) 
 
 	// Strip the seeded Member role down to READ_MESSAGES — a permissions
 	// change whose members could not be enumerated.
-	w := doRequest(t, handler, http.MethodPatch, "/roles/3", token, map[string]any{
+	w := doRequest(t, handler, http.MethodPatch, "/roles/4", token, map[string]any{
 		"permissions": permissions.ReadMessages,
 	})
 	requireStatus(t, w, http.StatusOK)

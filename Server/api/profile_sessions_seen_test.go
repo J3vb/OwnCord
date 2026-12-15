@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -29,7 +30,7 @@ func (s *seenCountingStore) MarkSessionsSeen(ctx context.Context, userID, except
 // read and never takes the writer.
 func TestListSessions_WritesOnlyWhenAnotherLoginIsUnseen(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	store := &seenCountingStore{DB: database}
 	limiter := auth.NewRateLimiter()
 	r := chi.NewRouter()

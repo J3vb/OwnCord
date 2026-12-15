@@ -3,6 +3,8 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // OC-0323: mark_read / channel_focus read the channel's newest message id, and
@@ -22,7 +24,7 @@ import (
 
 func TestMarkChannelReadAtLatest_KeepsAMentionRaisedAfterTheSnapshot(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reader := seedUser(t, database, "read-state-reader")
 	author := seedUser(t, database, "read-state-author")
@@ -72,7 +74,7 @@ func TestMarkChannelReadAtLatest_KeepsAMentionRaisedAfterTheSnapshot(t *testing.
 // survives, because IncrementMentionCounts' guard sees the reader behind it.
 func TestMarkChannelReadAtLatest_LaterMentionStillCounts(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reader := seedUser(t, database, "later-reader")
 	author := seedUser(t, database, "later-author")
@@ -97,7 +99,7 @@ func TestMarkChannelReadAtLatest_LaterMentionStillCounts(t *testing.T) {
 // error and not a row that claims to have read something.
 func TestMarkChannelReadAtLatest_EmptyChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reader := seedUser(t, database, "empty-reader")
 	chID := seedChannel(t, database, "empty-ch")

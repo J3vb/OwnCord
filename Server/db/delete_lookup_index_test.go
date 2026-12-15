@@ -3,6 +3,8 @@ package db_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Deleting a message or a channel makes SQLite look up every row that points
@@ -11,7 +13,7 @@ import (
 // held the writer for seconds on a server with many channels.
 func TestDeleteLookups_PlansSeekIndexes(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	for _, tc := range []struct{ table, column, index string }{
 		{"channels", "thread_post_message_id", "idx_channels_thread_post_message"},
 		{"message_requests", "first_message_id", "idx_message_requests_first_message"},

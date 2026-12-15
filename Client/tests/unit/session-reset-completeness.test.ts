@@ -128,6 +128,7 @@ import {
   setServerNotificationDefault,
 } from "../../src/lib/prefs/notificationDefaults";
 import { applyVideoBitrateCap, videoBitrateCap } from "../../src/features/voice/videoBitrateCap";
+import { applyVideoFec, FEC_MODE_OFF, videoFecMode } from "../../src/features/voice/videoFec";
 import { getChannelMutesHost, setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import {
   bindGifFavoritesApi,
@@ -621,6 +622,13 @@ const PROBES: readonly Probe[] = [
       applyVideoBitrateCap(6_000_000);
     },
     isInitial: () => videoBitrateCap() === 0,
+  },
+  {
+    name: "voice:video-fec",
+    mutate: () => {
+      applyVideoFec(true);
+    },
+    isInitial: () => videoFecMode() === FEC_MODE_OFF,
   },
   {
     name: "notificationDefaults:holder",

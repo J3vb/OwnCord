@@ -38,308 +38,309 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 298 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 299 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`). Auth and Deadline are the route's row in `Server/api/route_facts_*.go`: auth is `public` (answers without a bearer token), `session` (any authenticated account, some with a permission check of their own) or `admin` (the admin panel perimeter or the Administrator permission); deadline is `bound` (the 15 s request deadline applies) or `exempt` (streams or runs long by design).
 
-| Method  | Path                                                                 |
-| ------- | -------------------------------------------------------------------- |
-| GET     | `/`                                                                  |
-| GET     | `/admin/`                                                            |
-| GET     | `/admin/*`                                                           |
-| PUT     | `/admin/api/afk-channel`                                             |
-| GET     | `/admin/api/archive`                                                 |
-| GET     | `/admin/api/archive/download`                                        |
-| POST    | `/admin/api/archive/link`                                            |
-| GET     | `/admin/api/attention`                                               |
-| GET     | `/admin/api/audit-log`                                               |
-| POST    | `/admin/api/backup`                                                  |
-| GET     | `/admin/api/backups`                                                 |
-| DELETE  | `/admin/api/backups/{name}`                                          |
-| GET     | `/admin/api/backups/{name}/download`                                 |
-| POST    | `/admin/api/backups/{name}/link`                                     |
-| POST    | `/admin/api/backups/{name}/restore`                                  |
-| GET     | `/admin/api/channels`                                                |
-| POST    | `/admin/api/channels`                                                |
-| GET     | `/admin/api/channels/categories`                                     |
-| POST    | `/admin/api/channels/categories`                                     |
-| PUT     | `/admin/api/channels/categories/order`                               |
-| DELETE  | `/admin/api/channels/categories/{id}`                                |
-| PATCH   | `/admin/api/channels/categories/{id}`                                |
-| GET     | `/admin/api/channels/categories/{id}/permissions`                    |
-| DELETE  | `/admin/api/channels/categories/{id}/permissions/{roleId}`           |
-| PUT     | `/admin/api/channels/categories/{id}/permissions/{roleId}`           |
-| DELETE  | `/admin/api/channels/categories/{id}/user-permissions/{userId}`      |
-| PUT     | `/admin/api/channels/categories/{id}/user-permissions/{userId}`      |
-| DELETE  | `/admin/api/channels/{id}`                                           |
-| PATCH   | `/admin/api/channels/{id}`                                           |
-| GET     | `/admin/api/channels/{id}/access/explain`                            |
-| POST    | `/admin/api/channels/{id}/access/preview`                            |
-| PUT     | `/admin/api/channels/{id}/forum`                                     |
-| PUT     | `/admin/api/channels/{id}/join-to-create`                            |
-| GET     | `/admin/api/channels/{id}/permissions`                               |
-| POST    | `/admin/api/channels/{id}/permissions/sync`                          |
-| DELETE  | `/admin/api/channels/{id}/permissions/{roleId}`                      |
-| PUT     | `/admin/api/channels/{id}/permissions/{roleId}`                      |
-| DELETE  | `/admin/api/channels/{id}/retention`                                 |
-| PUT     | `/admin/api/channels/{id}/retention`                                 |
-| DELETE  | `/admin/api/channels/{id}/user-permissions/{userId}`                 |
-| PUT     | `/admin/api/channels/{id}/user-permissions/{userId}`                 |
-| GET     | `/admin/api/config`                                                  |
-| GET     | `/admin/api/config/settings`                                         |
-| PATCH   | `/admin/api/config/settings`                                         |
-| GET     | `/admin/api/discord-imports/latest`                                  |
-| POST    | `/admin/api/discord-imports/upload`                                  |
-| GET     | `/admin/api/discord-imports/{id}`                                    |
-| POST    | `/admin/api/discord-imports/{id}/cancel`                             |
-| GET     | `/admin/api/logs/history`                                            |
-| DELETE  | `/admin/api/logs/level`                                              |
-| GET     | `/admin/api/logs/level`                                              |
-| PATCH   | `/admin/api/logs/level`                                              |
-| GET     | `/admin/api/logs/stream`                                             |
-| POST    | `/admin/api/logs/ticket`                                             |
-| GET     | `/admin/api/me`                                                      |
-| GET     | `/admin/api/registrations`                                           |
-| POST    | `/admin/api/registrations/{id}/approve`                              |
-| POST    | `/admin/api/registrations/{id}/deny`                                 |
-| POST    | `/admin/api/restart`                                                 |
-| GET     | `/admin/api/retention`                                               |
-| GET     | `/admin/api/retention/channels`                                      |
-| GET     | `/admin/api/retention/preview`                                       |
-| POST    | `/admin/api/retention/preview`                                       |
-| GET     | `/admin/api/roles`                                                   |
-| POST    | `/admin/api/roles`                                                   |
-| PATCH   | `/admin/api/roles/reorder`                                           |
-| DELETE  | `/admin/api/roles/{id}`                                              |
-| PATCH   | `/admin/api/roles/{id}`                                              |
-| DELETE  | `/admin/api/server-icon`                                             |
-| PUT     | `/admin/api/server-icon`                                             |
-| GET     | `/admin/api/settings`                                                |
-| PATCH   | `/admin/api/settings`                                                |
-| POST    | `/admin/api/setup`                                                   |
-| GET     | `/admin/api/setup/status`                                            |
-| GET     | `/admin/api/stats`                                                   |
-| GET     | `/admin/api/storage/files`                                           |
-| POST    | `/admin/api/storage/files/delete`                                    |
-| GET     | `/admin/api/storage/leftovers`                                       |
-| POST    | `/admin/api/storage/leftovers`                                       |
-| GET     | `/admin/api/storage/members`                                         |
-| GET     | `/admin/api/storage/summary`                                         |
-| POST    | `/admin/api/support-bundles/download`                                |
-| POST    | `/admin/api/support-bundles/preview`                                 |
-| GET     | `/admin/api/system/health`                                           |
-| GET     | `/admin/api/system/livekit`                                          |
-| POST    | `/admin/api/system/livekit/restart`                                  |
-| GET     | `/admin/api/system/slow-requests`                                    |
-| GET     | `/admin/api/system/stats`                                            |
-| GET     | `/admin/api/tokens`                                                  |
-| POST    | `/admin/api/tokens`                                                  |
-| DELETE  | `/admin/api/tokens/{id}`                                             |
-| GET     | `/admin/api/updates`                                                 |
-| POST    | `/admin/api/updates/apply`                                           |
-| GET     | `/admin/api/users`                                                   |
-| DELETE  | `/admin/api/users/{id}`                                              |
-| PATCH   | `/admin/api/users/{id}`                                              |
-| POST    | `/admin/api/users/{id}/recovery-credential`                          |
-| DELETE  | `/admin/api/users/{id}/roles/{roleId}`                               |
-| PUT     | `/admin/api/users/{id}/roles/{roleId}`                               |
-| DELETE  | `/admin/api/users/{id}/sessions`                                     |
-| PATCH   | `/admin/api/users/{id}/upload-limit`                                 |
-| GET     | `/admin/api/webhooks`                                                |
-| POST    | `/admin/api/webhooks`                                                |
-| DELETE  | `/admin/api/webhooks/{id}`                                           |
-| PATCH   | `/admin/api/webhooks/{id}`                                           |
-| POST    | `/admin/api/webhooks/{id}/rotate`                                    |
-| GET     | `/api/v1/admin/plugins/`                                             |
-| POST    | `/api/v1/admin/plugins/install`                                      |
-| DELETE  | `/api/v1/admin/plugins/{id}`                                         |
-| POST    | `/api/v1/admin/plugins/{id}/disable`                                 |
-| POST    | `/api/v1/admin/plugins/{id}/enable`                                  |
-| POST    | `/api/v1/appeals/`                                                   |
-| GET     | `/api/v1/appeals/mine`                                               |
-| POST    | `/api/v1/appeals/{id}/withdraw`                                      |
-| DELETE  | `/api/v1/auth/account`                                               |
-| POST    | `/api/v1/auth/login`                                                 |
-| POST    | `/api/v1/auth/logout`                                                |
-| GET     | `/api/v1/auth/me`                                                    |
-| POST    | `/api/v1/auth/recover`                                               |
-| POST    | `/api/v1/auth/register`                                              |
-| POST    | `/api/v1/auth/verify-totp`                                           |
-| POST    | `/api/v1/batch`                                                      |
-| GET     | `/api/v1/blocks/`                                                    |
-| DELETE  | `/api/v1/blocks/{userId}`                                            |
-| PUT     | `/api/v1/blocks/{userId}`                                            |
-| GET     | `/api/v1/channels/`                                                  |
-| GET     | `/api/v1/channels/{id}/media`                                        |
-| GET     | `/api/v1/channels/{id}/media/months`                                 |
-| GET     | `/api/v1/channels/{id}/messages`                                     |
-| GET     | `/api/v1/channels/{id}/messages/around/{messageId}`                  |
-| POST    | `/api/v1/channels/{id}/messages/purge`                               |
-| GET     | `/api/v1/channels/{id}/messages/{messageId}/reactions/{emoji}/users` |
-| DELETE  | `/api/v1/channels/{id}/nsfw-acknowledgement/`                        |
-| PUT     | `/api/v1/channels/{id}/nsfw-acknowledgement/`                        |
-| GET     | `/api/v1/channels/{id}/pins`                                         |
-| DELETE  | `/api/v1/channels/{id}/pins/{messageId}`                             |
-| POST    | `/api/v1/channels/{id}/pins/{messageId}`                             |
-| PATCH   | `/api/v1/channels/{id}/room`                                         |
-| GET     | `/api/v1/channels/{id}/threads`                                      |
-| GET     | `/api/v1/client-update/{target}/{current_version}`                   |
-| GET     | `/api/v1/diagnostics/connectivity`                                   |
-| GET     | `/api/v1/dm-requests/`                                               |
-| POST    | `/api/v1/dm-requests/{id}/accept`                                    |
-| POST    | `/api/v1/dm-requests/{id}/block`                                     |
-| POST    | `/api/v1/dm-requests/{id}/delete`                                    |
-| POST    | `/api/v1/dm-requests/{id}/ignore`                                    |
-| GET     | `/api/v1/dms/`                                                       |
-| POST    | `/api/v1/dms/`                                                       |
-| POST    | `/api/v1/dms/group`                                                  |
-| DELETE  | `/api/v1/dms/{channelId}`                                            |
-| PATCH   | `/api/v1/dms/{channelId}`                                            |
-| DELETE  | `/api/v1/dms/{channelId}/icon`                                       |
-| POST    | `/api/v1/dms/{channelId}/icon`                                       |
-| POST    | `/api/v1/dms/{channelId}/members`                                    |
-| DELETE  | `/api/v1/dms/{channelId}/members/{userId}`                           |
-| PUT     | `/api/v1/dms/{channelId}/owner`                                      |
-| GET     | `/api/v1/emoji/`                                                     |
-| POST    | `/api/v1/emoji/`                                                     |
-| DELETE  | `/api/v1/emoji/{id}`                                                 |
-| GET     | `/api/v1/emoji/{id}/image`                                           |
-| GET     | `/api/v1/external/image`                                             |
-| GET     | `/api/v1/external/preview`                                           |
-| GET     | `/api/v1/files/{id}`                                                 |
-| POST    | `/api/v1/files/{id}/link`                                            |
-| GET     | `/api/v1/files/{id}/thumb`                                           |
-| DELETE  | `/api/v1/gif/favorites`                                              |
-| GET     | `/api/v1/gif/favorites`                                              |
-| PUT     | `/api/v1/gif/favorites`                                              |
-| GET     | `/api/v1/gif/search`                                                 |
-| GET     | `/api/v1/gif/trending`                                               |
-| GET     | `/api/v1/health`                                                     |
-| GET     | `/api/v1/info`                                                       |
-| GET     | `/api/v1/invites/`                                                   |
-| POST    | `/api/v1/invites/`                                                   |
-| DELETE  | `/api/v1/invites/id/{id}`                                            |
-| DELETE  | `/api/v1/invites/{code}`                                             |
-| GET     | `/api/v1/invites/{code}/redemptions`                                 |
-| GET     | `/api/v1/link-previews/images/{hash}`                                |
-| GET     | `/api/v1/livekit/health`                                             |
-| POST    | `/api/v1/livekit/webhook`                                            |
-| GET     | `/api/v1/metrics`                                                    |
-| GET     | `/api/v1/metrics/prometheus`                                         |
-| GET     | `/api/v1/moderation/appeals/`                                        |
-| GET     | `/api/v1/moderation/appeals/{id}`                                    |
-| POST    | `/api/v1/moderation/appeals/{id}/assign`                             |
-| POST    | `/api/v1/moderation/appeals/{id}/decide`                             |
-| POST    | `/api/v1/moderation/channels/`                                       |
-| GET     | `/api/v1/moderation/channels/categories`                             |
-| POST    | `/api/v1/moderation/channels/categories`                             |
-| PUT     | `/api/v1/moderation/channels/categories/order`                       |
-| DELETE  | `/api/v1/moderation/channels/categories/{id}`                        |
-| PATCH   | `/api/v1/moderation/channels/categories/{id}`                        |
-| DELETE  | `/api/v1/moderation/channels/{id}`                                   |
-| PATCH   | `/api/v1/moderation/channels/{id}`                                   |
-| PUT     | `/api/v1/moderation/channels/{id}/forum`                             |
-| PUT     | `/api/v1/moderation/channels/{id}/join-to-create`                    |
-| GET     | `/api/v1/moderation/members/`                                        |
-| PATCH   | `/api/v1/moderation/members/{id}`                                    |
-| DELETE  | `/api/v1/moderation/members/{id}/roles/{roleId}`                     |
-| PUT     | `/api/v1/moderation/members/{id}/roles/{roleId}`                     |
-| DELETE  | `/api/v1/moderation/members/{id}/sessions`                           |
-| GET     | `/api/v1/moderation/queue/`                                          |
-| GET     | `/api/v1/moderation/queue/{id}`                                      |
-| POST    | `/api/v1/moderation/queue/{id}/act`                                  |
-| POST    | `/api/v1/moderation/queue/{id}/assign`                               |
-| POST    | `/api/v1/moderation/queue/{id}/close`                                |
-| POST    | `/api/v1/moderation/queue/{id}/notes`                                |
-| GET     | `/api/v1/moderation/users/{id}/actions`                              |
-| PUT     | `/api/v1/moderation/users/{id}/nickname`                             |
-| POST    | `/api/v1/moderation/users/{id}/timeout`                              |
-| POST    | `/api/v1/moderation/users/{id}/untimeout`                            |
-| POST    | `/api/v1/moderation/users/{id}/warn`                                 |
-| GET     | `/api/v1/push/subscriptions`                                         |
-| POST    | `/api/v1/push/subscriptions`                                         |
-| DELETE  | `/api/v1/push/subscriptions/{id}`                                    |
-| GET     | `/api/v1/push/vapid`                                                 |
-| POST    | `/api/v1/reports/`                                                   |
-| GET     | `/api/v1/reports/mine`                                               |
-| GET     | `/api/v1/search`                                                     |
-| GET     | `/api/v1/server-icon`                                                |
-| GET     | `/api/v1/server-info`                                                |
-| DELETE  | `/api/v1/server/lockdown/`                                           |
-| GET     | `/api/v1/server/lockdown/`                                           |
-| PUT     | `/api/v1/server/lockdown/`                                           |
-| GET     | `/api/v1/stickers/`                                                  |
-| POST    | `/api/v1/stickers/`                                                  |
-| DELETE  | `/api/v1/stickers/{id}`                                              |
-| PATCH   | `/api/v1/stickers/{id}`                                              |
-| GET     | `/api/v1/stickers/{id}/image`                                        |
-| GET     | `/api/v1/threads/{id}`                                               |
-| POST    | `/api/v1/uploads`                                                    |
-| DELETE  | `/api/v1/uploads/{id}`                                               |
-| PATCH   | `/api/v1/users/me/`                                                  |
-| GET     | `/api/v1/users/me/api-tokens`                                        |
-| DELETE  | `/api/v1/users/me/api-tokens/{id}`                                   |
-| DELETE  | `/api/v1/users/me/avatar`                                            |
-| POST    | `/api/v1/users/me/avatar`                                            |
-| DELETE  | `/api/v1/users/me/banner`                                            |
-| POST    | `/api/v1/users/me/banner`                                            |
-| GET     | `/api/v1/users/me/moderation`                                        |
-| GET     | `/api/v1/users/me/notes/{userId}`                                    |
-| PUT     | `/api/v1/users/me/notes/{userId}`                                    |
-| POST    | `/api/v1/users/me/notices/{id}/ack`                                  |
-| PUT     | `/api/v1/users/me/password`                                          |
-| GET     | `/api/v1/users/me/privacy`                                           |
-| PUT     | `/api/v1/users/me/privacy`                                           |
-| GET     | `/api/v1/users/me/recovery-kit`                                      |
-| POST    | `/api/v1/users/me/recovery-kit`                                      |
-| DELETE  | `/api/v1/users/me/sessions`                                          |
-| GET     | `/api/v1/users/me/sessions`                                          |
-| DELETE  | `/api/v1/users/me/sessions/{id}`                                     |
-| GET     | `/api/v1/users/me/storage`                                           |
-| DELETE  | `/api/v1/users/me/totp`                                              |
-| POST    | `/api/v1/users/me/totp/confirm`                                      |
-| POST    | `/api/v1/users/me/totp/enable`                                       |
-| POST    | `/api/v1/users/me/totp/recovery-codes`                               |
-| GET     | `/api/v1/users/me/uploads`                                           |
-| DELETE  | `/api/v1/users/me/uploads/{id}`                                      |
-| GET     | `/api/v1/webhooks/{id}/{token}`                                      |
-| POST    | `/api/v1/webhooks/{id}/{token}`                                      |
-| POST    | `/api/v1/webhooks/{id}/{token}/github`                               |
-| DELETE  | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       |
-| GET     | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       |
-| PATCH   | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       |
-| POST    | `/api/v1/webhooks/{id}/{token}/slack`                                |
-| GET     | `/api/v1/ws`                                                         |
-| GET     | `/api/webhooks/{id}/{token}`                                         |
-| POST    | `/api/webhooks/{id}/{token}`                                         |
-| POST    | `/api/webhooks/{id}/{token}/github`                                  |
-| DELETE  | `/api/webhooks/{id}/{token}/messages/{msg}`                          |
-| GET     | `/api/webhooks/{id}/{token}/messages/{msg}`                          |
-| PATCH   | `/api/webhooks/{id}/{token}/messages/{msg}`                          |
-| POST    | `/api/webhooks/{id}/{token}/slack`                                   |
-| GET     | `/assets/*`                                                          |
-| GET     | `/health`                                                            |
-| GET     | `/invite-assets/invite.css`                                          |
-| GET     | `/invite-assets/invite.js`                                           |
-| GET     | `/invite/{code}`                                                     |
-| CONNECT | `/livekit/*`                                                         |
-| DELETE  | `/livekit/*`                                                         |
-| GET     | `/livekit/*`                                                         |
-| HEAD    | `/livekit/*`                                                         |
-| OPTIONS | `/livekit/*`                                                         |
-| PATCH   | `/livekit/*`                                                         |
-| POST    | `/livekit/*`                                                         |
-| PUT     | `/livekit/*`                                                         |
-| QUERY   | `/livekit/*`                                                         |
-| TRACE   | `/livekit/*`                                                         |
-| CONNECT | `/metrics/*`                                                         |
-| DELETE  | `/metrics/*`                                                         |
-| GET     | `/metrics/*`                                                         |
-| HEAD    | `/metrics/*`                                                         |
-| OPTIONS | `/metrics/*`                                                         |
-| PATCH   | `/metrics/*`                                                         |
-| POST    | `/metrics/*`                                                         |
-| PUT     | `/metrics/*`                                                         |
-| QUERY   | `/metrics/*`                                                         |
-| TRACE   | `/metrics/*`                                                         |
+| Method  | Path                                                                 | Auth    | Deadline |
+| ------- | -------------------------------------------------------------------- | ------- | -------- |
+| GET     | `/`                                                                  | public  | bound    |
+| GET     | `/admin/`                                                            | public  | bound    |
+| GET     | `/admin/*`                                                           | public  | bound    |
+| PUT     | `/admin/api/afk-channel`                                             | admin   | bound    |
+| GET     | `/admin/api/archive`                                                 | admin   | exempt   |
+| GET     | `/admin/api/archive/download`                                        | public  | exempt   |
+| POST    | `/admin/api/archive/link`                                            | admin   | bound    |
+| GET     | `/admin/api/attention`                                               | admin   | bound    |
+| GET     | `/admin/api/audit-log`                                               | admin   | bound    |
+| POST    | `/admin/api/backup`                                                  | admin   | exempt   |
+| GET     | `/admin/api/backups`                                                 | admin   | bound    |
+| DELETE  | `/admin/api/backups/{name}`                                          | admin   | bound    |
+| GET     | `/admin/api/backups/{name}/download`                                 | public  | exempt   |
+| POST    | `/admin/api/backups/{name}/link`                                     | admin   | bound    |
+| POST    | `/admin/api/backups/{name}/restore`                                  | admin   | exempt   |
+| GET     | `/admin/api/channels`                                                | admin   | bound    |
+| POST    | `/admin/api/channels`                                                | admin   | bound    |
+| GET     | `/admin/api/channels/categories`                                     | admin   | bound    |
+| POST    | `/admin/api/channels/categories`                                     | admin   | bound    |
+| PUT     | `/admin/api/channels/categories/order`                               | admin   | bound    |
+| DELETE  | `/admin/api/channels/categories/{id}`                                | admin   | bound    |
+| PATCH   | `/admin/api/channels/categories/{id}`                                | admin   | bound    |
+| GET     | `/admin/api/channels/categories/{id}/permissions`                    | admin   | bound    |
+| DELETE  | `/admin/api/channels/categories/{id}/permissions/{roleId}`           | admin   | bound    |
+| PUT     | `/admin/api/channels/categories/{id}/permissions/{roleId}`           | admin   | bound    |
+| DELETE  | `/admin/api/channels/categories/{id}/user-permissions/{userId}`      | admin   | bound    |
+| PUT     | `/admin/api/channels/categories/{id}/user-permissions/{userId}`      | admin   | bound    |
+| DELETE  | `/admin/api/channels/{id}`                                           | admin   | bound    |
+| PATCH   | `/admin/api/channels/{id}`                                           | admin   | bound    |
+| GET     | `/admin/api/channels/{id}/access/explain`                            | admin   | bound    |
+| POST    | `/admin/api/channels/{id}/access/preview`                            | admin   | bound    |
+| PUT     | `/admin/api/channels/{id}/forum`                                     | admin   | bound    |
+| PUT     | `/admin/api/channels/{id}/join-to-create`                            | admin   | bound    |
+| GET     | `/admin/api/channels/{id}/permissions`                               | admin   | bound    |
+| POST    | `/admin/api/channels/{id}/permissions/sync`                          | admin   | bound    |
+| DELETE  | `/admin/api/channels/{id}/permissions/{roleId}`                      | admin   | bound    |
+| PUT     | `/admin/api/channels/{id}/permissions/{roleId}`                      | admin   | bound    |
+| DELETE  | `/admin/api/channels/{id}/retention`                                 | admin   | bound    |
+| PUT     | `/admin/api/channels/{id}/retention`                                 | admin   | bound    |
+| DELETE  | `/admin/api/channels/{id}/user-permissions/{userId}`                 | admin   | bound    |
+| PUT     | `/admin/api/channels/{id}/user-permissions/{userId}`                 | admin   | bound    |
+| GET     | `/admin/api/config`                                                  | admin   | bound    |
+| GET     | `/admin/api/config/settings`                                         | admin   | bound    |
+| PATCH   | `/admin/api/config/settings`                                         | admin   | bound    |
+| GET     | `/admin/api/discord-imports/latest`                                  | admin   | bound    |
+| POST    | `/admin/api/discord-imports/upload`                                  | admin   | exempt   |
+| GET     | `/admin/api/discord-imports/{id}`                                    | admin   | bound    |
+| POST    | `/admin/api/discord-imports/{id}/cancel`                             | admin   | bound    |
+| GET     | `/admin/api/logs/history`                                            | admin   | bound    |
+| DELETE  | `/admin/api/logs/level`                                              | admin   | bound    |
+| GET     | `/admin/api/logs/level`                                              | admin   | bound    |
+| PATCH   | `/admin/api/logs/level`                                              | admin   | bound    |
+| GET     | `/admin/api/logs/stream`                                             | admin   | exempt   |
+| POST    | `/admin/api/logs/ticket`                                             | admin   | bound    |
+| GET     | `/admin/api/me`                                                      | admin   | bound    |
+| GET     | `/admin/api/registrations`                                           | admin   | bound    |
+| POST    | `/admin/api/registrations/{id}/approve`                              | admin   | bound    |
+| POST    | `/admin/api/registrations/{id}/deny`                                 | admin   | bound    |
+| POST    | `/admin/api/restart`                                                 | admin   | exempt   |
+| GET     | `/admin/api/retention`                                               | admin   | bound    |
+| GET     | `/admin/api/retention/channels`                                      | admin   | bound    |
+| GET     | `/admin/api/retention/preview`                                       | admin   | bound    |
+| POST    | `/admin/api/retention/preview`                                       | admin   | bound    |
+| GET     | `/admin/api/roles`                                                   | admin   | bound    |
+| POST    | `/admin/api/roles`                                                   | admin   | bound    |
+| PATCH   | `/admin/api/roles/reorder`                                           | admin   | bound    |
+| DELETE  | `/admin/api/roles/{id}`                                              | admin   | bound    |
+| PATCH   | `/admin/api/roles/{id}`                                              | admin   | bound    |
+| DELETE  | `/admin/api/server-icon`                                             | admin   | bound    |
+| PUT     | `/admin/api/server-icon`                                             | admin   | bound    |
+| GET     | `/admin/api/settings`                                                | admin   | bound    |
+| PATCH   | `/admin/api/settings`                                                | admin   | bound    |
+| GET     | `/admin/api/settings/schema`                                         | admin   | bound    |
+| POST    | `/admin/api/setup`                                                   | public  | bound    |
+| GET     | `/admin/api/setup/status`                                            | public  | bound    |
+| GET     | `/admin/api/stats`                                                   | admin   | bound    |
+| GET     | `/admin/api/storage/files`                                           | admin   | bound    |
+| POST    | `/admin/api/storage/files/delete`                                    | admin   | bound    |
+| GET     | `/admin/api/storage/leftovers`                                       | admin   | bound    |
+| POST    | `/admin/api/storage/leftovers`                                       | admin   | bound    |
+| GET     | `/admin/api/storage/members`                                         | admin   | bound    |
+| GET     | `/admin/api/storage/summary`                                         | admin   | bound    |
+| POST    | `/admin/api/support-bundles/download`                                | admin   | bound    |
+| POST    | `/admin/api/support-bundles/preview`                                 | admin   | bound    |
+| GET     | `/admin/api/system/health`                                           | admin   | bound    |
+| GET     | `/admin/api/system/livekit`                                          | admin   | bound    |
+| POST    | `/admin/api/system/livekit/restart`                                  | admin   | bound    |
+| GET     | `/admin/api/system/slow-requests`                                    | admin   | bound    |
+| GET     | `/admin/api/system/stats`                                            | admin   | bound    |
+| GET     | `/admin/api/tokens`                                                  | admin   | bound    |
+| POST    | `/admin/api/tokens`                                                  | admin   | bound    |
+| DELETE  | `/admin/api/tokens/{id}`                                             | admin   | bound    |
+| GET     | `/admin/api/updates`                                                 | admin   | bound    |
+| POST    | `/admin/api/updates/apply`                                           | admin   | exempt   |
+| GET     | `/admin/api/users`                                                   | admin   | bound    |
+| DELETE  | `/admin/api/users/{id}`                                              | admin   | exempt   |
+| PATCH   | `/admin/api/users/{id}`                                              | admin   | bound    |
+| POST    | `/admin/api/users/{id}/recovery-credential`                          | admin   | bound    |
+| DELETE  | `/admin/api/users/{id}/roles/{roleId}`                               | admin   | bound    |
+| PUT     | `/admin/api/users/{id}/roles/{roleId}`                               | admin   | bound    |
+| DELETE  | `/admin/api/users/{id}/sessions`                                     | admin   | bound    |
+| PATCH   | `/admin/api/users/{id}/upload-limit`                                 | admin   | bound    |
+| GET     | `/admin/api/webhooks`                                                | admin   | bound    |
+| POST    | `/admin/api/webhooks`                                                | admin   | bound    |
+| DELETE  | `/admin/api/webhooks/{id}`                                           | admin   | bound    |
+| PATCH   | `/admin/api/webhooks/{id}`                                           | admin   | bound    |
+| POST    | `/admin/api/webhooks/{id}/rotate`                                    | admin   | bound    |
+| GET     | `/api/v1/admin/plugins/`                                             | admin   | bound    |
+| POST    | `/api/v1/admin/plugins/install`                                      | admin   | exempt   |
+| DELETE  | `/api/v1/admin/plugins/{id}`                                         | admin   | bound    |
+| POST    | `/api/v1/admin/plugins/{id}/disable`                                 | admin   | exempt   |
+| POST    | `/api/v1/admin/plugins/{id}/enable`                                  | admin   | exempt   |
+| POST    | `/api/v1/appeals/`                                                   | session | bound    |
+| GET     | `/api/v1/appeals/mine`                                               | session | bound    |
+| POST    | `/api/v1/appeals/{id}/withdraw`                                      | session | bound    |
+| DELETE  | `/api/v1/auth/account`                                               | session | exempt   |
+| POST    | `/api/v1/auth/login`                                                 | public  | bound    |
+| POST    | `/api/v1/auth/logout`                                                | session | bound    |
+| GET     | `/api/v1/auth/me`                                                    | session | bound    |
+| POST    | `/api/v1/auth/recover`                                               | public  | bound    |
+| POST    | `/api/v1/auth/register`                                              | public  | bound    |
+| POST    | `/api/v1/auth/verify-totp`                                           | public  | bound    |
+| POST    | `/api/v1/batch`                                                      | session | bound    |
+| GET     | `/api/v1/blocks/`                                                    | session | bound    |
+| DELETE  | `/api/v1/blocks/{userId}`                                            | session | bound    |
+| PUT     | `/api/v1/blocks/{userId}`                                            | session | bound    |
+| GET     | `/api/v1/channels/`                                                  | session | bound    |
+| GET     | `/api/v1/channels/{id}/media`                                        | session | bound    |
+| GET     | `/api/v1/channels/{id}/media/months`                                 | session | bound    |
+| GET     | `/api/v1/channels/{id}/messages`                                     | session | bound    |
+| GET     | `/api/v1/channels/{id}/messages/around/{messageId}`                  | session | bound    |
+| POST    | `/api/v1/channels/{id}/messages/purge`                               | session | bound    |
+| GET     | `/api/v1/channels/{id}/messages/{messageId}/reactions/{emoji}/users` | session | bound    |
+| DELETE  | `/api/v1/channels/{id}/nsfw-acknowledgement/`                        | session | bound    |
+| PUT     | `/api/v1/channels/{id}/nsfw-acknowledgement/`                        | session | bound    |
+| GET     | `/api/v1/channels/{id}/pins`                                         | session | bound    |
+| DELETE  | `/api/v1/channels/{id}/pins/{messageId}`                             | session | bound    |
+| POST    | `/api/v1/channels/{id}/pins/{messageId}`                             | session | bound    |
+| PATCH   | `/api/v1/channels/{id}/room`                                         | session | bound    |
+| GET     | `/api/v1/channels/{id}/threads`                                      | session | bound    |
+| GET     | `/api/v1/client-update/{target}/{current_version}`                   | public  | exempt   |
+| GET     | `/api/v1/diagnostics/connectivity`                                   | admin   | bound    |
+| GET     | `/api/v1/dm-requests/`                                               | session | bound    |
+| POST    | `/api/v1/dm-requests/{id}/accept`                                    | session | bound    |
+| POST    | `/api/v1/dm-requests/{id}/block`                                     | session | bound    |
+| POST    | `/api/v1/dm-requests/{id}/delete`                                    | session | bound    |
+| POST    | `/api/v1/dm-requests/{id}/ignore`                                    | session | bound    |
+| GET     | `/api/v1/dms/`                                                       | session | bound    |
+| POST    | `/api/v1/dms/`                                                       | session | bound    |
+| POST    | `/api/v1/dms/group`                                                  | session | bound    |
+| DELETE  | `/api/v1/dms/{channelId}`                                            | session | bound    |
+| PATCH   | `/api/v1/dms/{channelId}`                                            | session | bound    |
+| DELETE  | `/api/v1/dms/{channelId}/icon`                                       | session | bound    |
+| POST    | `/api/v1/dms/{channelId}/icon`                                       | session | exempt   |
+| POST    | `/api/v1/dms/{channelId}/members`                                    | session | bound    |
+| DELETE  | `/api/v1/dms/{channelId}/members/{userId}`                           | session | bound    |
+| PUT     | `/api/v1/dms/{channelId}/owner`                                      | session | bound    |
+| GET     | `/api/v1/emoji/`                                                     | session | bound    |
+| POST    | `/api/v1/emoji/`                                                     | session | exempt   |
+| DELETE  | `/api/v1/emoji/{id}`                                                 | session | bound    |
+| GET     | `/api/v1/emoji/{id}/image`                                           | session | bound    |
+| GET     | `/api/v1/external/image`                                             | session | bound    |
+| GET     | `/api/v1/external/preview`                                           | session | bound    |
+| GET     | `/api/v1/files/{id}`                                                 | session | exempt   |
+| POST    | `/api/v1/files/{id}/link`                                            | session | bound    |
+| GET     | `/api/v1/files/{id}/thumb`                                           | session | exempt   |
+| DELETE  | `/api/v1/gif/favorites`                                              | session | bound    |
+| GET     | `/api/v1/gif/favorites`                                              | session | bound    |
+| PUT     | `/api/v1/gif/favorites`                                              | session | bound    |
+| GET     | `/api/v1/gif/search`                                                 | session | bound    |
+| GET     | `/api/v1/gif/trending`                                               | session | bound    |
+| GET     | `/api/v1/health`                                                     | public  | bound    |
+| GET     | `/api/v1/info`                                                       | public  | bound    |
+| GET     | `/api/v1/invites/`                                                   | session | bound    |
+| POST    | `/api/v1/invites/`                                                   | session | bound    |
+| DELETE  | `/api/v1/invites/id/{id}`                                            | session | bound    |
+| DELETE  | `/api/v1/invites/{code}`                                             | session | bound    |
+| GET     | `/api/v1/invites/{code}/redemptions`                                 | session | bound    |
+| GET     | `/api/v1/link-previews/images/{hash}`                                | session | bound    |
+| GET     | `/api/v1/livekit/health`                                             | public  | bound    |
+| POST    | `/api/v1/livekit/webhook`                                            | public  | bound    |
+| GET     | `/api/v1/metrics`                                                    | public  | bound    |
+| GET     | `/api/v1/metrics/prometheus`                                         | public  | bound    |
+| GET     | `/api/v1/moderation/appeals/`                                        | session | bound    |
+| GET     | `/api/v1/moderation/appeals/{id}`                                    | session | bound    |
+| POST    | `/api/v1/moderation/appeals/{id}/assign`                             | session | bound    |
+| POST    | `/api/v1/moderation/appeals/{id}/decide`                             | session | bound    |
+| POST    | `/api/v1/moderation/channels/`                                       | session | bound    |
+| GET     | `/api/v1/moderation/channels/categories`                             | session | bound    |
+| POST    | `/api/v1/moderation/channels/categories`                             | session | bound    |
+| PUT     | `/api/v1/moderation/channels/categories/order`                       | session | bound    |
+| DELETE  | `/api/v1/moderation/channels/categories/{id}`                        | session | bound    |
+| PATCH   | `/api/v1/moderation/channels/categories/{id}`                        | session | bound    |
+| DELETE  | `/api/v1/moderation/channels/{id}`                                   | session | bound    |
+| PATCH   | `/api/v1/moderation/channels/{id}`                                   | session | bound    |
+| PUT     | `/api/v1/moderation/channels/{id}/forum`                             | session | bound    |
+| PUT     | `/api/v1/moderation/channels/{id}/join-to-create`                    | session | bound    |
+| GET     | `/api/v1/moderation/members/`                                        | session | bound    |
+| PATCH   | `/api/v1/moderation/members/{id}`                                    | session | bound    |
+| DELETE  | `/api/v1/moderation/members/{id}/roles/{roleId}`                     | session | bound    |
+| PUT     | `/api/v1/moderation/members/{id}/roles/{roleId}`                     | session | bound    |
+| DELETE  | `/api/v1/moderation/members/{id}/sessions`                           | session | bound    |
+| GET     | `/api/v1/moderation/queue/`                                          | session | bound    |
+| GET     | `/api/v1/moderation/queue/{id}`                                      | session | bound    |
+| POST    | `/api/v1/moderation/queue/{id}/act`                                  | session | bound    |
+| POST    | `/api/v1/moderation/queue/{id}/assign`                               | session | bound    |
+| POST    | `/api/v1/moderation/queue/{id}/close`                                | session | bound    |
+| POST    | `/api/v1/moderation/queue/{id}/notes`                                | session | bound    |
+| GET     | `/api/v1/moderation/users/{id}/actions`                              | session | bound    |
+| PUT     | `/api/v1/moderation/users/{id}/nickname`                             | session | bound    |
+| POST    | `/api/v1/moderation/users/{id}/timeout`                              | session | bound    |
+| POST    | `/api/v1/moderation/users/{id}/untimeout`                            | session | bound    |
+| POST    | `/api/v1/moderation/users/{id}/warn`                                 | session | bound    |
+| GET     | `/api/v1/push/subscriptions`                                         | session | bound    |
+| POST    | `/api/v1/push/subscriptions`                                         | session | bound    |
+| DELETE  | `/api/v1/push/subscriptions/{id}`                                    | session | bound    |
+| GET     | `/api/v1/push/vapid`                                                 | session | bound    |
+| POST    | `/api/v1/reports/`                                                   | session | bound    |
+| GET     | `/api/v1/reports/mine`                                               | session | bound    |
+| GET     | `/api/v1/search`                                                     | session | bound    |
+| GET     | `/api/v1/server-icon`                                                | public  | bound    |
+| GET     | `/api/v1/server-info`                                                | public  | bound    |
+| DELETE  | `/api/v1/server/lockdown/`                                           | session | bound    |
+| GET     | `/api/v1/server/lockdown/`                                           | session | bound    |
+| PUT     | `/api/v1/server/lockdown/`                                           | session | bound    |
+| GET     | `/api/v1/stickers/`                                                  | session | bound    |
+| POST    | `/api/v1/stickers/`                                                  | session | exempt   |
+| DELETE  | `/api/v1/stickers/{id}`                                              | session | bound    |
+| PATCH   | `/api/v1/stickers/{id}`                                              | session | bound    |
+| GET     | `/api/v1/stickers/{id}/image`                                        | session | bound    |
+| GET     | `/api/v1/threads/{id}`                                               | session | bound    |
+| POST    | `/api/v1/uploads`                                                    | session | exempt   |
+| DELETE  | `/api/v1/uploads/{id}`                                               | session | bound    |
+| PATCH   | `/api/v1/users/me/`                                                  | session | bound    |
+| GET     | `/api/v1/users/me/api-tokens`                                        | session | bound    |
+| DELETE  | `/api/v1/users/me/api-tokens/{id}`                                   | session | bound    |
+| DELETE  | `/api/v1/users/me/avatar`                                            | session | bound    |
+| POST    | `/api/v1/users/me/avatar`                                            | session | exempt   |
+| DELETE  | `/api/v1/users/me/banner`                                            | session | bound    |
+| POST    | `/api/v1/users/me/banner`                                            | session | exempt   |
+| GET     | `/api/v1/users/me/moderation`                                        | session | bound    |
+| GET     | `/api/v1/users/me/notes/{userId}`                                    | session | bound    |
+| PUT     | `/api/v1/users/me/notes/{userId}`                                    | session | bound    |
+| POST    | `/api/v1/users/me/notices/{id}/ack`                                  | session | bound    |
+| PUT     | `/api/v1/users/me/password`                                          | session | bound    |
+| GET     | `/api/v1/users/me/privacy`                                           | session | bound    |
+| PUT     | `/api/v1/users/me/privacy`                                           | session | bound    |
+| GET     | `/api/v1/users/me/recovery-kit`                                      | session | bound    |
+| POST    | `/api/v1/users/me/recovery-kit`                                      | session | bound    |
+| DELETE  | `/api/v1/users/me/sessions`                                          | session | bound    |
+| GET     | `/api/v1/users/me/sessions`                                          | session | bound    |
+| DELETE  | `/api/v1/users/me/sessions/{id}`                                     | session | bound    |
+| GET     | `/api/v1/users/me/storage`                                           | session | bound    |
+| DELETE  | `/api/v1/users/me/totp`                                              | session | bound    |
+| POST    | `/api/v1/users/me/totp/confirm`                                      | session | bound    |
+| POST    | `/api/v1/users/me/totp/enable`                                       | session | bound    |
+| POST    | `/api/v1/users/me/totp/recovery-codes`                               | session | bound    |
+| GET     | `/api/v1/users/me/uploads`                                           | session | bound    |
+| DELETE  | `/api/v1/users/me/uploads/{id}`                                      | session | bound    |
+| GET     | `/api/v1/webhooks/{id}/{token}`                                      | public  | bound    |
+| POST    | `/api/v1/webhooks/{id}/{token}`                                      | public  | bound    |
+| POST    | `/api/v1/webhooks/{id}/{token}/github`                               | public  | bound    |
+| DELETE  | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       | public  | bound    |
+| GET     | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       | public  | bound    |
+| PATCH   | `/api/v1/webhooks/{id}/{token}/messages/{msg}`                       | public  | bound    |
+| POST    | `/api/v1/webhooks/{id}/{token}/slack`                                | public  | bound    |
+| GET     | `/api/v1/ws`                                                         | public  | exempt   |
+| GET     | `/api/webhooks/{id}/{token}`                                         | public  | bound    |
+| POST    | `/api/webhooks/{id}/{token}`                                         | public  | bound    |
+| POST    | `/api/webhooks/{id}/{token}/github`                                  | public  | bound    |
+| DELETE  | `/api/webhooks/{id}/{token}/messages/{msg}`                          | public  | bound    |
+| GET     | `/api/webhooks/{id}/{token}/messages/{msg}`                          | public  | bound    |
+| PATCH   | `/api/webhooks/{id}/{token}/messages/{msg}`                          | public  | bound    |
+| POST    | `/api/webhooks/{id}/{token}/slack`                                   | public  | bound    |
+| GET     | `/assets/*`                                                          | public  | bound    |
+| GET     | `/health`                                                            | public  | bound    |
+| GET     | `/invite-assets/invite.css`                                          | public  | bound    |
+| GET     | `/invite-assets/invite.js`                                           | public  | bound    |
+| GET     | `/invite/{code}`                                                     | public  | bound    |
+| CONNECT | `/livekit/*`                                                         | public  | exempt   |
+| DELETE  | `/livekit/*`                                                         | public  | exempt   |
+| GET     | `/livekit/*`                                                         | public  | exempt   |
+| HEAD    | `/livekit/*`                                                         | public  | exempt   |
+| OPTIONS | `/livekit/*`                                                         | public  | exempt   |
+| PATCH   | `/livekit/*`                                                         | public  | exempt   |
+| POST    | `/livekit/*`                                                         | public  | exempt   |
+| PUT     | `/livekit/*`                                                         | public  | exempt   |
+| QUERY   | `/livekit/*`                                                         | public  | exempt   |
+| TRACE   | `/livekit/*`                                                         | public  | exempt   |
+| CONNECT | `/metrics/*`                                                         | public  | bound    |
+| DELETE  | `/metrics/*`                                                         | public  | bound    |
+| GET     | `/metrics/*`                                                         | public  | bound    |
+| HEAD    | `/metrics/*`                                                         | public  | bound    |
+| OPTIONS | `/metrics/*`                                                         | public  | bound    |
+| PATCH   | `/metrics/*`                                                         | public  | bound    |
+| POST    | `/metrics/*`                                                         | public  | bound    |
+| PUT     | `/metrics/*`                                                         | public  | bound    |
+| QUERY   | `/metrics/*`                                                         | public  | bound    |
+| TRACE   | `/metrics/*`                                                         | public  | bound    |
 
 <!-- gendocs:routes:end -->
 
@@ -5012,7 +5013,7 @@ Authorization is two-layered:
 | `/admin/api/discord-imports…`                                                                                                                        | `MANAGE_CHANNELS`                                                                                                                                                                                                                                                                                            |
 | `GET/POST/PATCH/DELETE /admin/api/roles…` (incl. `/roles/reorder`)                                                                                   | `MANAGE_ROLES`                                                                                                                                                                                                                                                                                               |
 | `GET /admin/api/audit-log`                                                                                                                           | `VIEW_AUDIT_LOG`                                                                                                                                                                                                                                                                                             |
-| `GET/PATCH /admin/api/settings`, `PUT /admin/api/afk-channel`                                                                                        | `MANAGE_SERVER`                                                                                                                                                                                                                                                                                              |
+| `GET/PATCH /admin/api/settings`, `GET /admin/api/settings/schema`, `PUT /admin/api/afk-channel`                                                      | `MANAGE_SERVER`                                                                                                                                                                                                                                                                                              |
 | `GET /admin/api/config`                                                                                                                              | `MANAGE_SERVER`                                                                                                                                                                                                                                                                                              |
 | `GET/PATCH /admin/api/config/settings`, `POST /admin/api/restart`                                                                                    | Owner role **or** `MANAGE_CONFIG` (`permissions.CanManageConfig`; `ADMINISTRATOR` does not pass) — WP 8.4d                                                                                                                                                                                                   |
 | `POST /admin/api/system/livekit/restart`                                                                                                             | Owner role **or** `MANAGE_CONFIG` (`permissions.CanManageConfig`; `ADMINISTRATOR` does not pass)                                                                                                                                                                                                             |
@@ -6116,6 +6117,57 @@ Returns the settings table as a flat string map, e.g.:
 
 ---
 
+### GET /admin/api/settings/schema
+
+**Auth:** `MANAGE_SERVER`
+
+Every setting `PATCH /admin/api/settings` writes, in a stable order, with the
+facts the server checks it against. The admin panel reads its defaults and
+ranges from here; the table under [Every writable setting](#every-writable-setting)
+is generated from the same source.
+
+```json
+{
+  "settings": [
+    {
+      "key": "join_alarm_count",
+      "kind": "int",
+      "default": "10",
+      "min": 2,
+      "max": 1000,
+      "allows_zero": true,
+      "owner_only": false,
+      "client": false
+    },
+    {
+      "key": "afk_timeout_seconds",
+      "kind": "enum",
+      "default": "300",
+      "options": ["60", "300", "900", "1800", "3600"],
+      "owner_only": false,
+      "client": false
+    }
+  ]
+}
+```
+
+- `kind`: `bool`, `int`, `enum`, `text`, `list` (comma-separated) or `channel`
+  (a channel id, blank for none).
+- `default`: the stored value in force while no row exists, in stored form
+  (`require_2fa` stores `1`/`0`, other switches `true`/`false`); `null` when
+  something else supplies it (the upload file-type lists fall back to
+  config.yaml). `backup_scope` reads `unset` until the owner chooses, a value a
+  PATCH cannot write.
+- `min`, `max` (`int` only): the accepted range. `allows_zero`: `0` is also
+  accepted (off, or no limit) though `min` is above it. `allows_empty`: blank is
+  also accepted (automatic).
+- `options` (`enum` only): every accepted value; blank is listed when it is one.
+- `owner_only`: a PATCH touching the key needs the Owner role.
+- `client`: every member's app is told the value (`auth_ok`'s
+  `server_settings` and the `server_settings` frame).
+
+---
+
 ### PATCH /admin/api/settings
 
 Update settings. Keys are validated against a whitelist before anything is
@@ -6134,7 +6186,8 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `voice_owner_movable`, `game_activity_enabled`, `welcome_channel_id`,
 `voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`,
 `join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`,
-`new_member_wait_minutes`, `mention_spam_limit`, `voice_text_chat_enabled`.
+`new_member_wait_minutes`, `mention_spam_limit`, `voice_text_chat_enabled`,
+`voice_video_fec_enabled`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6181,27 +6234,33 @@ since WP 8.10a, the song they are listening to are shown on this server (the
 admin panel calls it "Member activity (games and music)"): `true` (the default while no row exists) or `false`, also
 accepted as `1`/`0`, stored as `true`/`false`. Unlike `voice_owner_movable` it
 is not owner-only: `MANAGE_SERVER` may change it. A save hands the value to the
-running hub, which clears every shown game and song when it is `false` and sends the
+running hub, which clears every shown game and song when it is `false` and sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`game_activity_policy`](protocol.md#game_activity_policy-server---client-broadcast)
-frame to every connected client; an unreadable row at start-up counts as `false`.
+frame) to every connected client; an unreadable row at start-up counts as `false`.
 
 `voice_max_video_kbps` is the most video one person may send, camera and screen
 share together, in kbit/s: `0` (the default while no row exists) for no limit,
 otherwise `300` to `50000`; anything else is refused with `400`. `MANAGE_SERVER`
 may change it. LiveKit cannot cap one publisher, so the server only states the
 cap and OwnCord clients keep their video under it. A save hands the value to the
-running hub, which sends the
+running hub, which sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`video_bitrate_cap`](protocol.md#video_bitrate_cap-server---client-broadcast)
-frame to every connected client, so streams already live follow it; an
+frame) to every connected client, so streams already live follow it; an
 unreadable row at start-up counts as no limit.
 
 `default_notification_level` is the server default notification level members'
 apps use when the member has chosen none: `all` or `mentions`, or blank (also the
 state while no row exists) for no default; anything else is refused with `400`.
 `MANAGE_SERVER` may change it. A save hands the value to the running hub, which
-sends the
+sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`notification_default`](protocol.md#notification_default-server---client-broadcast)
-frame to every connected client, so open apps follow it without reconnecting.
+frame) to every connected client, so open apps follow it without reconnecting.
 The change is audited as `setting_change`.
 
 `voice_text_chat_enabled` is the server switch for voice channel text chat:
@@ -6210,9 +6269,23 @@ stored as `true`/`false`. `MANAGE_SERVER` may change it. A voice channel's own
 `text_chat` overrides it (see [Channel Management](#channel-management-admin)).
 While a voice channel's chat is off, members' apps hide it and the server refuses
 new messages and edits there (`FORBIDDEN`); the messages already sent are kept.
-A save hands the value to the running hub, which sends the
+A save hands the value to the running hub, which sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame (and the older
 [`voice_text_chat`](protocol.md#voice_text_chat-server---client-broadcast)
-frame to every connected client; an unreadable row counts as on.
+frame) to every connected client; an unreadable row counts as on.
+
+`voice_video_fec_enabled` is the server switch for downstream video repair:
+`true` (the default while no row exists) or `false`, also accepted as `1`/`0`,
+stored as `true`/`false`. `MANAGE_SERVER` may change it. While it is on,
+members' apps ask the media server for FlexFEC repair packets, in adaptive mode,
+on every video track they receive, so the server adds them only while that
+viewer's link loses packets. The media server must have
+`rtc.flexfec.downstream_enabled` (the bundled one does; see
+`Server/livekit.yaml.example`). A save sends it in the
+[`server_settings`](protocol.md#server_settings-server---client-broadcast)
+frame, and open apps switch the tracks they are watching at once; an
+unreadable row counts as on.
 
 `join_alarm_count` (`0` = off, or `2` to `1000`; default 10), `join_alarm_minutes`
 (`1` to `60`; default 5) and `join_alarm_auto_lockdown` (boolean, stored
@@ -6288,6 +6361,44 @@ panel reads the values in effect from
 
 Enabling `require_2fa` is refused unless registration is closed **and** every
 user has TOTP enabled.
+
+#### Every writable setting
+
+<!-- gendocs:settings:start -->
+
+Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 27 settings. The default is the stored value in force while no row exists.
+
+| Key                          | Kind    | Default            | Accepts                                | Owner only | Sent to apps |
+| ---------------------------- | ------- | ------------------ | -------------------------------------- | ---------- | ------------ |
+| `server_name`                | text    | `OwnCord Server`   | —                                      | no         | no           |
+| `motd`                       | text    | `Welcome!`         | —                                      | no         | no           |
+| `appeal_contact`             | text    | blank              | —                                      | no         | no           |
+| `require_2fa`                | bool    | `0`                | `true`, `false`, `1`, `0`              | no         | no           |
+| `registration_mode`          | enum    | `invite`           | `closed`, `invite`, `approval`, `open` | no         | no           |
+| `backup_schedule`            | enum    | `off`              | `off`, `daily`, `weekly`               | yes        | no           |
+| `backup_retention`           | int     | `0`                | `0` or 7 to 3650                       | yes        | no           |
+| `backup_scope`               | enum    | `unset`            | `database`, `everything`               | yes        | no           |
+| `backup_disk_ack`            | text    | blank              | —                                      | yes        | no           |
+| `retention_days`             | int     | `0`                | 0 to 3650                              | no         | no           |
+| `upload_blocked_extensions`  | list    | config.yaml's list | —                                      | yes        | no           |
+| `upload_allowed_extensions`  | list    | config.yaml's list | —                                      | yes        | no           |
+| `afk_timeout_seconds`        | enum    | `300`              | `60`, `300`, `900`, `1800`, `3600`     | no         | no           |
+| `voice_owner_movable`        | bool    | `true`             | `true`, `false`, `1`, `0`              | yes        | no           |
+| `game_activity_enabled`      | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+| `welcome_channel_id`         | channel | blank              | —                                      | no         | no           |
+| `voice_max_video_kbps`       | int     | `0`                | `0` or 300 to 50000                    | no         | yes          |
+| `voice_room_max_users`       | int     | `200`              | `0` or 2 to 1000                       | no         | no           |
+| `server_upload_mbps`         | int     | `0`                | 0 to 100000                            | no         | no           |
+| `default_notification_level` | enum    | blank              | blank, `all`, `mentions`               | no         | yes          |
+| `join_alarm_count`           | int     | `10`               | `0` or 2 to 1000                       | no         | no           |
+| `join_alarm_minutes`         | int     | `5`                | 1 to 60                                | no         | no           |
+| `join_alarm_auto_lockdown`   | bool    | `false`            | `true`, `false`, `1`, `0`              | no         | no           |
+| `new_member_wait_minutes`    | int     | blank              | blank or 0 to 1440                     | no         | no           |
+| `mention_spam_limit`         | int     | `30`               | 0 to 1000                              | no         | no           |
+| `voice_text_chat_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+| `voice_video_fec_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+
+<!-- gendocs:settings:end -->
 
 #### Response 200 OK -- the full settings map after the update.
 

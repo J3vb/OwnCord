@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -40,7 +41,7 @@ func (b *watermarkVoiceBroadcaster) DisconnectFromVoiceInChannel(ctx context.Con
 // full-ready path instead (v035).
 func TestCreateGroupDM_BumpsVisibilityWatermark(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 	tokens := []string{
@@ -64,7 +65,7 @@ func TestCreateGroupDM_BumpsVisibilityWatermark(t *testing.T) {
 // no longer a member of (v031).
 func TestLeaveGroupDM_EvictsLeaverFromVoice(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 	tokens := []string{
@@ -89,7 +90,7 @@ func TestLeaveGroupDM_EvictsLeaverFromVoice(t *testing.T) {
 // unchanged, so their voice session (if any) must not be touched.
 func TestCloseDM_OneToOneDoesNotEvictVoice(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 	tokens := []string{
@@ -116,7 +117,7 @@ func TestCloseDM_OneToOneDoesNotEvictVoice(t *testing.T) {
 // would stay in it indefinitely.
 func TestBlockUser_EvictsBlockedUserFromSharedDMVoice(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 	tokens := []string{
@@ -143,7 +144,7 @@ func TestBlockUser_EvictsBlockedUserFromSharedDMVoice(t *testing.T) {
 // eviction capability must not fire at all.
 func TestBlockUser_NoSharedDM_NoEviction(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 	alice := dmCreateToken(t, database, "alice", 4)
@@ -163,7 +164,7 @@ func TestBlockUser_NoSharedDM_NoEviction(t *testing.T) {
 // must not evict them from the group's call.
 func TestBlockUser_GroupDMOnly_NoEviction(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &watermarkVoiceBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 	tokens := []string{

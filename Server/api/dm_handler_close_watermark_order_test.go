@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // orderRecordingCloseDMBroadcaster records the order MarkVisibilityChanged
@@ -40,7 +42,7 @@ func (b *orderRecordingCloseDMBroadcaster) SendToUser(userID int64, msg []byte) 
 // already closed.
 func TestCloseDM_WatermarkBumpsBeforeTheNotifySend(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &orderRecordingCloseDMBroadcaster{mockBroadcaster: &mockBroadcaster{}}
 	router := buildDMRouter(database, bc)
 

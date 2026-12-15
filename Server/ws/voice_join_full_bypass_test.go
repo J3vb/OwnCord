@@ -68,6 +68,7 @@ func joinAndExpectChannel(t *testing.T, hub *ws.Hub, database *db.DB, c *ws.Clie
 // TestVoice_Join_FullChannel_ModeratorAdmitted: a member is refused a full
 // channel (TestVoice_Join_ChannelFull), a voice moderator joins it anyway.
 func TestVoice_Join_FullChannel_ModeratorAdmitted(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChanMaxUsers(t, database, "vc-full-mod", 1)
 	fillVoiceChannel(t, hub, database, chanID, "full-mod-filler")
@@ -82,6 +83,7 @@ func TestVoice_Join_FullChannel_ModeratorAdmitted(t *testing.T) {
 // (OC-0351) holds a member in their old call, but lets a voice moderator
 // through, and the moderator lands in the full channel.
 func TestVoice_Join_SwitchToFullChannel_ModeratorAdmitted(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanA := seedVoiceChan(t, database, "vc-full-mod-a")
 	chanB := seedVoiceChanMaxUsers(t, database, "vc-full-mod-b", 1)
@@ -98,6 +100,7 @@ func TestVoice_Join_SwitchToFullChannel_ModeratorAdmitted(t *testing.T) {
 // denies MUTE_MEMBERS to the moderator's role takes the bypass away there, the
 // same way it takes away voice moderation in that channel.
 func TestVoice_Join_FullChannel_ModeratorDeniedInChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChanMaxUsers(t, database, "vc-full-mod-deny", 1)
 	mod := seedVoiceModerator(t, database, "full-mod-deny")
@@ -121,6 +124,7 @@ func TestVoice_Join_FullChannel_ModeratorDeniedInChannel(t *testing.T) {
 // to the destination's cap, and lets through a target who moderates voice
 // there, since that target's own re-join would be admitted.
 func TestVoiceMod_Move_IntoFullChannel(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		targetRole int
@@ -131,6 +135,7 @@ func TestVoiceMod_Move_IntoFullChannel(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newVoiceModHub(t)
 			fromID := seedVoiceChan(t, database, "vc-move-full-from")
 			toID := seedVoiceChanMaxUsers(t, database, "vc-move-full-to", 1)

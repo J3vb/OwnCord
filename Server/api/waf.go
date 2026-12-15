@@ -90,6 +90,9 @@ func wafInlineEngine(paranoiaLevel int) (coraza.WAF, error) {
 				SecRule ARGUMENTS_LIMIT_REACHED "@eq 1" \
 					"id:900011,phase:2,deny,status:403,log,msg:'Argument limit exceeded'"
 
+				# Every route whose body is not inspected is declared skipWAF in route_facts_*.go;
+				# TestRouteFacts_WAFBodySkipMatchesTheRules fails when these rules and those rows disagree.
+
 				# Exclude the health endpoint from body inspection. The WebSocket
 				# upgrade (/api/v1/ws) needs no exclusion: it carries no body and
 				# no query arguments, so these rules have nothing there to match.

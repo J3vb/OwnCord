@@ -9,6 +9,7 @@ import (
 )
 
 func TestWrapWithSeq(t *testing.T) {
+	t.Parallel()
 	if got := string(wrapWithSeq([]byte(`{"type":"x"}`), 7)); got != `{"seq":7,"type":"x"}` {
 		t.Errorf("wrapWithSeq = %s", got)
 	}

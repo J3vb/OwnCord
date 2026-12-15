@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestAdminAuthMiddleware_DBErrorIsNotUnauthorized verifies that when
@@ -24,7 +25,7 @@ import (
 // desktop client to clear auth and delete the stored credential for a
 // session that was never actually revoked.
 func TestAdminAuthMiddleware_DBErrorIsNotUnauthorized(t *testing.T) {
-	database := openWhiteboxTestDB(t)
+	database := testdb.Open(t)
 
 	uid := mustCreateUser(t, database, "dberroruser", "$2a$12$x", 1)
 	token := "db-error-token"

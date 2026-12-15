@@ -51,6 +51,7 @@ func seedOC0006VideoStreamUser(t *testing.T, database *db.DB, username string) i
 // screenshare=1 matches her single row), so it reads slot usage as 1, not 2,
 // and wrongly admits Bob's third stream.
 func TestEnableVideoSlot_SameUserDoubleStreamCountsTwoSlots(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0006VideoStreamDB(t)
 	chID := mustCreateVideoCappedChannel(t, database, "capped-room-samerow", 2)

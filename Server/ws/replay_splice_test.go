@@ -25,6 +25,7 @@ func replyFrameForTest() []byte {
 // stored while it held seqMu: replayCopy of the wrapped frame. The live bytes
 // are wrapWithSeq, unchanged, and keep the snippet.
 func TestStoredCopy_MatchesReplayCopyOfWrapped(t *testing.T) {
+	t.Parallel()
 	frames := map[string][]byte{
 		"reply":      replyFrameForTest(),
 		"plain":      []byte(`{"type":"chat_message","payload":{"id":1,"referenced_message":null}}`),
@@ -47,6 +48,7 @@ func TestStoredCopy_MatchesReplayCopyOfWrapped(t *testing.T) {
 }
 
 func TestStoredCopy_ReplyFrameStoredAndLive(t *testing.T) {
+	t.Parallel()
 	msg := replyFrameForTest()
 	wrapped := wrapWithSeq(msg, 9)
 	stored := storedCopy(newReplaySplice(msg), msg, wrapped, 9)

@@ -31,6 +31,8 @@ func (s *wedgedLeaveVoiceStore) LeaveIfMatch(ctx context.Context, _, _ int64, _ 
 // The retries run on a goroutine detached from the caller's ctx, so the hub's
 // stop channel is checked only between attempts. Each attempt must still give
 // up at its own deadline: a wedged DB otherwise parks the goroutine for good.
+//
+//nolint:paralleltest // sets voiceLeaveRetryTimeout
 func TestLeaveVoiceChannelWithRetry_RetryAttemptsAreBounded(t *testing.T) {
 	old := voiceLeaveRetryTimeout.Load()
 	voiceLeaveRetryTimeout.Store(int64(20 * time.Millisecond))

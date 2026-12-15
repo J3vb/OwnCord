@@ -18,6 +18,7 @@
 // enforce it).
 import type {
   AppAudio,
+  HostCapture,
   MusicAudio,
   AppMetadata,
   AppProcess,
@@ -78,6 +79,14 @@ const musicAudio: MusicAudio = {
 
 const appAudio: AppAudio = {
   available: async () => false,
+  start: async () => ({ ok: false, code: "unavailable" }),
+  stop: async () => undefined,
+};
+
+// A browser tab shares through the browser's own picker.
+const hostCapture: HostCapture = {
+  available: async () => false,
+  sources: async () => null,
   start: async () => ({ ok: false, code: "unavailable" }),
   stop: async () => undefined,
 };
@@ -380,6 +389,7 @@ const gpuAdapter: GpuAdapter = {
 export const browser: Platform = {
   ...secureMembers,
   appAudio,
+  hostCapture,
   appMetadata,
   appProcess,
   autostart,

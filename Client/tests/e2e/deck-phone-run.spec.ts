@@ -404,16 +404,22 @@ test.describe("phone Command Deck at 360 x 640", () => {
   );
 });
 
+const SIDEBAR_LEAVE = "[data-testid='unified-sidebar'] .vw-controls .disconnect";
+
 test.describe("phone Command Deck across 899/900 px", () => {
   test.use(PIXEL_7.use);
 
-  test("resizing keeps Mute and Leave reachable in the status bar", async ({ page }) => {
+  test("resizing keeps Mute and Leave reachable: Leave in the call panel at 900 px, in the status bar below", async ({
+    page,
+  }) => {
     await startPhoneDeck(page, { voice: true });
     await enterCall(page);
     await expectOneMuteAndLeave(page, "412 px");
     await page.setViewportSize({ width: 900, height: 839 });
     await expect.poll(() => reachableCount(page, BAR_MUTE)).toBe(1);
-    await expect.poll(() => reachableCount(page, BAR_LEAVE)).toBe(1);
+    // At 900 px the sidebar is on screen, so the call panel sits under the tree.
+    await expect.poll(() => reachableCount(page, SIDEBAR_LEAVE)).toBe(1);
+    await expect.poll(() => reachableCount(page, BAR_LEAVE)).toBe(0);
     await expectNoPageScroll(page);
     await page.setViewportSize({ width: 899, height: 839 });
     await expectOneMuteAndLeave(page, "899 px");

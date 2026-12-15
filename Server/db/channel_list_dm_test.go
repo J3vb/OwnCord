@@ -3,11 +3,13 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestListChannels_LeavesDMRowsOut(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	guild := mustCreateChannel(t, database, "general", "text", "", "", 0)

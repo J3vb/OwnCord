@@ -53,30 +53,40 @@ function namesTitle(src, title) {
 
 /**
  * RegExp matching every quarantined test, by `file` then `title`. Playwright
- * greps the spec path relative to the config's own folder, so the same spec
- * reads `tests/e2e/native/x.spec.ts` under the root config and
- * `../native/x.spec.ts` under one in `tests/e2e/config/`. The pattern matches
- * the part below `tests/e2e/`, which both spellings share.
+ * greps the spec path relative to the config's rootDir: its own folder, or its
+ * top-level `testDir` when it sets one. A config in `tests/e2e/config/` with
+ * per-project test folders reads `../native/x.spec.ts`, which the
+ * `(?:^|/)<path below tests/e2e/>` form matches.
+ *
+ * A config whose rootDir is a test folder (`tests/e2e` for the root config,
+ * `tests/e2e/fullstack` and the like) reads the path below that folder, after
+ * the project name and a space. It passes `rootDir` (relative to Client/), and
+ * only an entry under that folder also gets the exact remainder of its path,
+ * so a spec of the same name in another folder is never matched.
  */
-export function quarantinePattern(entries) {
+export function quarantinePattern(entries, { rootDir } = {}) {
   if (!entries || entries.length === 0) return undefined;
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const below = (file) => file.replace(/^tests\/e2e\//, "");
-  return new RegExp(
-    entries.map((e) => `(?:^|/)${escape(below(e.file))}.*${escape(e.title)}`).join("|"),
-  );
+  const root = rootDir ? `${rootDir.replace(/\/+$/, "")}/` : undefined;
+  const path = (file) =>
+    root && file.startsWith(root)
+      ? `(?:(?:^|/)${escape(below(file))}|(?:^|\\s)${escape(file.slice(root.length))})`
+      : `(?:^|/)${escape(below(file))}`;
+  return new RegExp(entries.map((e) => `${path(e.file)}.*${escape(e.title)}`).join("|"));
 }
 
 /**
  * Value for a Playwright config's `grepInvert`: the quarantined tests, or
  * undefined when `OWNCORD_FLAKES=1` asks to run everything (confirming a fix,
- * or watching a recovery).
+ * or watching a recovery). `rootDir` is the config's top-level `testDir`,
+ * relative to Client/, when it sets one (see quarantinePattern).
  */
-export function quarantineGrepInvert(env = process.env) {
+export function quarantineGrepInvert({ rootDir, env = process.env } = {}) {
   if (env.OWNCORD_FLAKES === "1") return undefined;
   try {
     const { quarantine } = JSON.parse(readFileSync(QUARANTINE_PATH, "utf8"));
-    return quarantinePattern(quarantine ?? []);
+    return quarantinePattern(quarantine ?? [], { rootDir });
   } catch {
     // A missing or malformed manifest must not hide tests: returning undefined
     // here runs everything, and scripts/check-quarantine.mjs — which fails CI on

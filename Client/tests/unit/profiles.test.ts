@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockInvoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -11,8 +11,6 @@ import {
   deriveCompatibility,
   type CreateProfileData,
   type ServerProfile,
-  type FetchFn,
-  type HealthStatus,
   type ProfilesState,
 } from "@lib/presence/profiles";
 import { type SettingsStore as PersistenceBackend } from "../../src/platform/contracts/settings";
@@ -48,21 +46,6 @@ function createMockBackend(): PersistenceBackend & {
       saved.push(data);
     },
   };
-}
-
-// ---------------------------------------------------------------------------
-// Mock fetch
-// ---------------------------------------------------------------------------
-
-function createMockFetch(handler: (url: string, init?: RequestInit) => Promise<Response>): FetchFn {
-  return handler as unknown as FetchFn;
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -113,7 +96,6 @@ describe("deriveCompatibility", () => {
 
 describe("ProfileManager", () => {
   let backend: ReturnType<typeof createMockBackend>;
-  let mockFetch: Mock;
 
   beforeEach(() => {
     backend = createMockBackend();
@@ -121,11 +103,10 @@ describe("ProfileManager", () => {
     vi.stubGlobal("crypto", {
       randomUUID: vi.fn(() => nextUuid()),
     });
-    mockFetch = vi.fn();
   });
 
-  function mgr(fetchFn?: FetchFn) {
-    return createProfileManager(backend, fetchFn ?? (mockFetch as unknown as FetchFn));
+  function mgr() {
+    return createProfileManager(backend);
   }
 
   // ── CRUD ─────────────────────────────────────────────────
@@ -270,139 +251,6 @@ describe("ProfileManager", () => {
     });
   });
 
-  // ── Health check ─────────────────────────────────────────
-
-  describe("health checks", () => {
-    it("returns online status for a healthy server", async () => {
-      const fetchFn = createMockFetch(async () => jsonResponse({ version: "1.2.3" }));
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      const result = await m.checkHealth(profile.id);
-
-      expect(result.status).toBe("online");
-      expect(result.version).toBe("1.2.3");
-      expect(typeof result.latencyMs).toBe("number");
-    });
-
-    it("sets status to checking before resolving", async () => {
-      const states: Array<HealthStatus | undefined> = [];
-      let resolveReq!: () => void;
-      const pending = new Promise<void>((r) => {
-        resolveReq = r;
-      });
-
-      const fetchFn = createMockFetch(async () => {
-        await pending;
-        return jsonResponse({ version: "1.0.0" });
-      });
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      // Subscribe to capture the "checking" state
-      m.store.subscribe((state: ProfilesState) => {
-        states.push(state.healthStatuses.get(profile.id));
-      });
-
-      const healthPromise = m.checkHealth(profile.id);
-
-      // At this point, state should have been set to "checking"
-      const checkingState = m.store.getState().healthStatuses.get(profile.id);
-      expect(checkingState?.status).toBe("checking");
-
-      resolveReq();
-      await healthPromise;
-
-      const finalState = m.store.getState().healthStatuses.get(profile.id);
-      expect(finalState?.status).toBe("online");
-    });
-
-    it("returns offline when fetch throws", async () => {
-      const fetchFn = createMockFetch(async () => {
-        throw new Error("network error");
-      });
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      const result = await m.checkHealth(profile.id);
-
-      expect(result.status).toBe("offline");
-      expect(result.latencyMs).toBeNull();
-      expect(result.version).toBeNull();
-    });
-
-    it("returns offline for non-OK response", async () => {
-      const fetchFn = createMockFetch(async () => jsonResponse({ error: "bad" }, 500));
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      const result = await m.checkHealth(profile.id);
-
-      expect(result.status).toBe("offline");
-      expect(typeof result.latencyMs).toBe("number");
-    });
-
-    it("returns offline for nonexistent profile", async () => {
-      const m = mgr();
-      const result = await m.checkHealth("nonexistent");
-      expect(result.status).toBe("offline");
-    });
-
-    it("pings the correct URL with /api/v1/health", async () => {
-      let capturedUrl = "";
-      const fetchFn = createMockFetch(async (url) => {
-        capturedUrl = url;
-        return jsonResponse({ version: "1.0.0" });
-      });
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      await m.checkHealth(profile.id);
-
-      expect(capturedUrl).toBe("https://localhost:8443/api/v1/health");
-    });
-
-    it("uses AbortController signal in fetch call", async () => {
-      let capturedSignal: AbortSignal | undefined;
-      const fetchFn = createMockFetch(async (_url, init) => {
-        capturedSignal = init?.signal ?? undefined;
-        return jsonResponse({ version: "1.0.0" });
-      });
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      await m.checkHealth(profile.id);
-
-      expect(capturedSignal).toBeInstanceOf(AbortSignal);
-    });
-
-    it("checkAllHealth pings all profiles in parallel", async () => {
-      const pingedHosts: string[] = [];
-      const fetchFn = createMockFetch(async (url) => {
-        pingedHosts.push(url);
-        return jsonResponse({ version: "2.0.0" });
-      });
-      const m = mgr(fetchFn);
-      const p1 = m.addProfile(sampleData);
-      const p2 = m.addProfile(sampleData2);
-
-      const results = await m.checkAllHealth();
-
-      expect(results.size).toBe(2);
-      expect(results.get(p1.id)?.status).toBe("online");
-      expect(results.get(p2.id)?.status).toBe("online");
-      expect(pingedHosts).toHaveLength(2);
-      expect(pingedHosts).toContain("https://localhost:8443/api/v1/health");
-      expect(pingedHosts).toContain("https://prod.example.com:443/api/v1/health");
-    });
-
-    it("checkAllHealth returns empty map when no profiles", async () => {
-      const m = mgr();
-      const results = await m.checkAllHealth();
-      expect(results.size).toBe(0);
-    });
-  });
-
   // ── Export / Import ──────────────────────────────────────
 
   describe("export and import", () => {
@@ -414,7 +262,7 @@ describe("ProfileManager", () => {
       const exported = m1.exportProfiles();
 
       const backend2 = createMockBackend();
-      const m2 = createProfileManager(backend2, mockFetch as unknown as FetchFn);
+      const m2 = createProfileManager(backend2);
       const result = m2.importProfiles(exported);
 
       expect(result.imported).toBe(2);
@@ -539,7 +387,7 @@ describe("ProfileManager", () => {
       const exported = m1.exportProfiles();
 
       const backend2 = createMockBackend();
-      const m2 = createProfileManager(backend2, mockFetch as unknown as FetchFn);
+      const m2 = createProfileManager(backend2);
       m2.importProfiles(exported);
 
       const imported = m2.getAll();
@@ -672,42 +520,6 @@ describe("ProfileManager", () => {
     });
   });
 
-  // ── Health check — online_users parsing ────────────────
-
-  describe("health check — response parsing", () => {
-    it("parses online_users from health response", async () => {
-      const fetchFn = createMockFetch(async () =>
-        jsonResponse({ version: "1.2.3", online_users: 5 }),
-      );
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      const result = await m.checkHealth(profile.id);
-
-      expect(result.onlineUsers).toBe(5);
-    });
-
-    it("returns null onlineUsers when field is missing", async () => {
-      const fetchFn = createMockFetch(async () => jsonResponse({ version: "1.2.3" }));
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      const result = await m.checkHealth(profile.id);
-
-      expect(result.onlineUsers).toBeNull();
-    });
-
-    it("returns null version when field is not a string", async () => {
-      const fetchFn = createMockFetch(async () => jsonResponse({ version: 123 }));
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      const result = await m.checkHealth(profile.id);
-
-      expect(result.version).toBeNull();
-    });
-  });
-
   // ── Reactive store ───────────────────────────────────────
 
   describe("reactive store", () => {
@@ -735,18 +547,6 @@ describe("ProfileManager", () => {
 
       expect(states).toHaveLength(1);
       expect(states[0]!.profiles).toHaveLength(0);
-    });
-
-    it("healthStatuses updates are visible via store", async () => {
-      const fetchFn = createMockFetch(async () => jsonResponse({ version: "3.0.0" }));
-      const m = mgr(fetchFn);
-      const profile = m.addProfile(sampleData);
-
-      await m.checkHealth(profile.id);
-
-      const statuses = m.store.getState().healthStatuses;
-      expect(statuses.get(profile.id)?.status).toBe("online");
-      expect(statuses.get(profile.id)?.version).toBe("3.0.0");
     });
   });
 
@@ -911,7 +711,7 @@ describe("ProfileManager", () => {
       });
 
       const backend = createTauriBackend();
-      const m = createProfileManager(backend, mockFetch as unknown as FetchFn);
+      const m = createProfileManager(backend);
 
       await m.loadProfiles();
       // The four well-formed originals must have survived the load.

@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/J3vb/OwnCord/Server/ws/hubsettings"
 )
@@ -61,62 +60,6 @@ func (h *Hub) BroadcastUploadPolicy() {
 	}
 }
 
-type gameActivityState struct {
-	// on is written only under mu (and once at build); read lock-free by the handler, ready and
-	// auth_ok, and under presenceFeed.mu by applyActivity and the presence emitters.
-	on atomic.Bool
-	mu syncutil.Ranked[lockRankSerialiser] // orders ApplyGameActivityPolicy's saves
-}
-
-const gameActivityReadTimeout = 5 * time.Second
-
-func (h *Hub) readGameActivitySwitch(ctx context.Context) (enabled, ok bool, err error) {
-	return service.GameActivityEnabledFromRead(h.settings.cache.Reader().Setting(ctx, service.GameActivityEnabledKey))
-}
-
-// initGameActivityPolicy sets the switch from the stored setting at build; an unreadable setting
-// turns it off (fail closed: the admin may have turned it off) and warns.
-func (h *Hub) initGameActivityPolicy() {
-	ctx, cancel := context.WithTimeout(context.Background(), gameActivityReadTimeout)
-	defer cancel()
-	enabled, ok, err := h.readGameActivitySwitch(ctx)
-	if !ok {
-		slog.Warn("game_activity_policy: reading the setting failed", "stage", "init", "error", err)
-		enabled = false
-	}
-	h.settings.gameActivity.on.Store(enabled)
-}
-
-// ApplyGameActivityPolicy makes the hub follow the saved switch: re-read the stored value (saved if
-// that fails), store the flag, clear every shown game when off, and send game_activity_policy to
-// every client.
-// Saves are serialised end to end (gameActivity.mu) and re-read under it, so two close together
-// leave the database's last one. The flag is stored before the sweep takes presenceFeed.mu: a set
-// reaching applyActivity after the sweep sees false and is dropped, one before it is cleared by the
-// sweep (higher seq). The policy frame goes out after presenceFeed.mu is released, unsequenced and
-// direct (like upload_policy; auth_ok carries the value on every connect).
-// Lock order: gameActivity.mu, the settings read, presenceFeed.mu, Hub.mu (read), then the client
-// leaves. The read runs against Background with its own bound.
-func (h *Hub) ApplyGameActivityPolicy(saved bool) {
-	h.settings.gameActivity.mu.Lock()
-	defer h.settings.gameActivity.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), gameActivityReadTimeout)
-	defer cancel()
-	enabled, ok, err := h.readGameActivitySwitch(ctx)
-	if !ok {
-		slog.Warn("game_activity_policy: reading the setting failed", "stage", "apply", "error", err)
-		enabled = saved
-	}
-	h.settings.gameActivity.on.Store(enabled)
-	if !enabled {
-		h.clearAllGameActivity()
-	}
-	msg := buildGameActivityPolicy(enabled)
-	for _, c := range h.clientSnapshot() {
-		c.trySendMsg(msg)
-	}
-}
-
 // clearAllGameActivity clears every connection's game and song through swapActivityLocked
 // (sequenced presence for a visible user, the user's own frame for an invisible one, a queued
 // connect entry superseded). presenceFeed.mu is held across the sweep so no set or older presence
@@ -135,18 +78,14 @@ func (h *Hub) clientSnapshot() []*Client {
 	return h.allClientsLocked()
 }
 
-// hubSettings groups the settings cache, upload-policy serialiser, game activity switch and video
-// cap. It holds ranked locks (lock_order.go); never copy it.
-// uploadPolicyMu orders BroadcastUploadPolicy's saves.
+// hubSettings groups the settings cache, the serialiser of every settings broadcast and the client
+// settings. It holds ranked locks (lock_order.go); never copy it.
+// uploadPolicyMu orders BroadcastUploadPolicy's and ApplySavedSettings' saves.
 type hubSettings struct {
 	cache          hubsettings.Cache
 	uploadPolicyMu syncutil.Ranked[lockRankSerialiser]
-	gameActivity   gameActivityState
-	videoCap       videoCapState
-	// notificationDefault is the admin's server default notification level, ordered by uploadPolicyMu.
-	notificationDefault notificationDefaultState
-	// voiceTextChat is the server switch for voice channel text chat, ordered by uploadPolicyMu.
-	voiceTextChat atomic.Bool
+	// server holds the client settings auth_ok carries as server_settings, ordered by uploadPolicyMu.
+	server serverSettingsState
 	// linkPreviews is whether the unfurl workers run; set once at start, read lock-free by ready.
 	linkPreviews atomic.Bool
 }

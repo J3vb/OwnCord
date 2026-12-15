@@ -17,7 +17,7 @@ import (
 func TestProcess_IsRunningWhileStarting_NoRaceOnCmdProcess(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "fake-livekit.sh")
-	content := "#!/bin/sh\nsleep 1\n"
+	content := "#!/bin/sh\n[ \"$1\" = --version ] && exec echo livekit-server version 1.14.0\nsleep 1\n"
 	if runtime.GOOS == "windows" {
 		script = filepath.Join(dir, "fake-livekit.bat")
 		content = "@ping -n 2 127.0.0.1 > nul\r\n"

@@ -32,6 +32,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
+//nolint:paralleltest // sets refreshChannelVisibilityRaceHook
 func TestRefreshChannelVisibility_ReconnectDuringFanOutActsOnLiveClient(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)

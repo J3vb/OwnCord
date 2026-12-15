@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // nsfwChannel seeds a plain channel and flips its nsfw flag on.
@@ -21,7 +22,7 @@ func nsfwChannel(t *testing.T, database *db.DB, name string) int64 {
 func TestAcknowledgeNSFW_RevokeAndHasNSFWAcknowledgement(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "acker")
 	chID := nsfwChannel(t, database, "labelled")
 
@@ -53,7 +54,7 @@ func TestAcknowledgeNSFW_RevokeAndHasNSFWAcknowledgement(t *testing.T) {
 func TestListNSFWAcknowledgedUserIDs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := nsfwChannel(t, database, "labelled")
 	other := nsfwChannel(t, database, "other-labelled")
 	alice := seedUser(t, database, "alice")
@@ -93,7 +94,7 @@ func TestListNSFWAcknowledgedUserIDs(t *testing.T) {
 func TestDeleteNSFWAcknowledgementsForChannel(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := nsfwChannel(t, database, "labelled")
 	other := nsfwChannel(t, database, "other-labelled")
 	alice := seedUser(t, database, "alice")
@@ -122,7 +123,7 @@ func TestDeleteNSFWAcknowledgementsForChannel(t *testing.T) {
 func TestNSFW_ChannelDeletionCascades(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := nsfwChannel(t, database, "doomed")
 	alice := seedUser(t, database, "alice")
 
@@ -151,7 +152,7 @@ func TestNSFW_ChannelDeletionCascades(t *testing.T) {
 func TestNSFW_NewSessionInheritsTheAcknowledgement(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "multi-device")
 	chID := nsfwChannel(t, database, "labelled")
 
@@ -182,7 +183,7 @@ func TestNSFW_NewSessionInheritsTheAcknowledgement(t *testing.T) {
 func TestAdminUpdateChannel_ClearsAcksInTheSameCommit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := nsfwChannel(t, database, "was-labelled")
 	alice := seedUser(t, database, "alice")
 	if _, err := database.AcknowledgeNSFW(ctx, alice, chID); err != nil {
@@ -210,7 +211,7 @@ func TestAdminUpdateChannel_ClearsAcksInTheSameCommit(t *testing.T) {
 func TestChannelContentGateAndAcknowledgedChannelIDs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "gater")
 	plain := seedChannel(t, database, "plain")
 	labelled := nsfwChannel(t, database, "labelled")

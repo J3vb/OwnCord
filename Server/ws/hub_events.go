@@ -288,18 +288,6 @@ func eventNamesUser(data []byte, userID int64) bool {
 	return hit
 }
 
-// messageFamily lists the frame types that carry or name a message's content: what a retention
-// purge removes and a tombstone drops.
-var messageFamily = map[string]struct{}{
-	MsgTypeChatMessage:         {},
-	MsgTypeChatEdited:          {},
-	MsgTypeChatDeleted:         {},
-	MsgTypeChatBulkDeleted:     {},
-	MsgTypeReactionUpdate:      {},
-	MsgTypePollUpdate:          {},
-	MsgTypeMessageLinkPreviews: {},
-}
-
 func eventNamesMessage(data []byte, ids map[int64]struct{}) bool {
 	refs, ok := parseFrameRefs(data)
 	return ok && messageIn(&refs, ids)
@@ -329,10 +317,10 @@ func extractEventType(payload []byte) string {
 	return string(eventTypeBytes(payload))
 }
 
-// frameIsContentBearing is contentBearingKinds[extractEventType(payload)] without the string: a
+// frameIsContentBearing is FrameFacts[extractEventType(payload)].Content without the string: a
 // map index on string(bytes) does not allocate.
 func frameIsContentBearing(payload []byte) bool {
-	return contentBearingKinds[string(eventTypeBytes(payload))]
+	return FrameFacts[string(eventTypeBytes(payload))].Content
 }
 
 // eventTypeBytes is extractEventType's scan; the result aliases payload, nil on failure.

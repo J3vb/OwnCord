@@ -37,6 +37,7 @@ import (
 // The DB row and the key holder election must not diverge from each other:
 // once the row is gone, updateKeyHolder must run for whoever it named.
 func TestFreshConnectCleanStaleVoice_ClearsOldClientVoiceState(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
 	uid := seedHarvestVoiceUser(t, database, "oc0252-user")
@@ -86,6 +87,7 @@ func TestFreshConnectCleanStaleVoice_ClearsOldClientVoiceState(t *testing.T) {
 // mapping returns (nil, nil) either way, which is exactly the branch
 // upgradeAndAuth must treat as fatal.
 func TestUpgradeAndAuth_RoleLookupFailure_FailsClosed(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
 	uid := seedHarvestVoiceUser(t, database, "oc0269-user")
@@ -160,6 +162,7 @@ func TestUpgradeAndAuth_RoleLookupFailure_FailsClosed(t *testing.T) {
 // status, so a ban committing during the handshake window went unnoticed and
 // the connection sailed through to full registration.
 func TestRefreshUserSnapshot_FailsClosedForBannedUser(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
 	uid := seedHarvestVoiceUser(t, database, "oc0272-user")

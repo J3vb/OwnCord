@@ -17,6 +17,7 @@ import (
 // TestReaction_AddReaction_BroadcastsReactionUpdate verifies that adding a
 // valid reaction broadcasts a reaction_update event.
 func TestReaction_AddReaction_BroadcastsReactionUpdate(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner1")
 	chID := seedTestChannel(t, database, "react-chan1")
@@ -38,6 +39,7 @@ func TestReaction_AddReaction_BroadcastsReactionUpdate(t *testing.T) {
 // TestReaction_RemoveReaction_BroadcastsReactionUpdate verifies that removing
 // a reaction broadcasts a reaction_update event with action=remove.
 func TestReaction_RemoveReaction_BroadcastsReactionUpdate(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner2")
 	chID := seedTestChannel(t, database, "react-chan2")
@@ -64,6 +66,7 @@ func TestReaction_RemoveReaction_BroadcastsReactionUpdate(t *testing.T) {
 // TestReaction_InvalidPayload_ReturnsBadRequest verifies that a malformed
 // reaction payload returns BAD_REQUEST.
 func TestReaction_InvalidPayload_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner3")
 	chID := seedTestChannel(t, database, "react-chan3")
@@ -82,6 +85,7 @@ func TestReaction_InvalidPayload_ReturnsBadRequest(t *testing.T) {
 // TestReaction_EmptyEmoji_ReturnsBadRequest verifies that an empty emoji string
 // is rejected.
 func TestReaction_EmptyEmoji_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner4")
 	chID := seedTestChannel(t, database, "react-chan4")
@@ -102,6 +106,7 @@ func TestReaction_EmptyEmoji_ReturnsBadRequest(t *testing.T) {
 // emoji shortcode limit (32) plus its two colons, so a reaction has to clear 34
 // runes to be refused.
 func TestReaction_TooLongEmoji_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner5")
 	chID := seedTestChannel(t, database, "react-chan5")
@@ -122,6 +127,7 @@ func TestReaction_TooLongEmoji_ReturnsBadRequest(t *testing.T) {
 // TestReaction_ControlCharInEmoji_ReturnsBadRequest verifies that an emoji
 // containing a control character (U+0000–U+001F) is rejected.
 func TestReaction_ControlCharInEmoji_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner6")
 	chID := seedTestChannel(t, database, "react-chan6")
@@ -141,6 +147,7 @@ func TestReaction_ControlCharInEmoji_ReturnsBadRequest(t *testing.T) {
 // a non-existent message returns the single NOT_FOUND answer shared with
 // deleted and unreadable messages.
 func TestReaction_NonExistentMessage_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner7")
 	chID := seedTestChannel(t, database, "react-chan7")
@@ -158,6 +165,7 @@ func TestReaction_NonExistentMessage_ReturnsNotFound(t *testing.T) {
 // TestReaction_DuplicateAdd_ReturnsCONFLICT verifies that adding the same
 // emoji twice returns a CONFLICT error (DB unique constraint).
 func TestReaction_DuplicateAdd_ReturnsConflict(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner8")
 	chID := seedTestChannel(t, database, "react-chan8")
@@ -181,6 +189,7 @@ func TestReaction_DuplicateAdd_ReturnsConflict(t *testing.T) {
 // TestReaction_InvalidMessageID_ReturnsBadRequest verifies that message_id=0
 // is rejected before any DB call.
 func TestReaction_InvalidMessageID_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-owner9")
 	chID := seedTestChannel(t, database, "react-chan9")
@@ -198,6 +207,7 @@ func TestReaction_InvalidMessageID_ReturnsBadRequest(t *testing.T) {
 // ─── BUG-126: Deleted messages must not be reactable ─────────────────────────
 
 func TestReaction_DeletedMessage_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "react-del-owner")
 	chID := seedTestChannel(t, database, "react-del-chan")
@@ -222,6 +232,7 @@ func TestReaction_DeletedMessage_ReturnsNotFound(t *testing.T) {
 // on a message in a channel the caller cannot read answer NOT_FOUND, the same
 // code as a missing message, and write nothing.
 func TestReaction_UnreadableChannel_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	owner := seedOwnerUser(t, database, "react-unread-owner")
 	member := seedMemberUser(t, database, "react-unread-member")
@@ -251,6 +262,7 @@ func TestReaction_UnreadableChannel_ReturnsNotFound(t *testing.T) {
 // TestReaction_CapErrorCode verifies that a 21st distinct emoji is refused with
 // REACTION_LIMIT and that nothing is broadcast.
 func TestReaction_CapErrorCode(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "reaction-cap")
 	chID := seedTestChannel(t, database, "reaction-cap-chan")

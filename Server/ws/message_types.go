@@ -112,6 +112,7 @@ const (
 	MsgTypeVoiceRoomWarning    = "voice_room_warning"   // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
 	MsgTypeNotificationDefault = "notification_default" // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
 	MsgTypeVoiceTextChat       = "voice_text_chat"      // the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+	MsgTypeServerSettings      = "server_settings"      // the server settings an admin save changed, by setting key, unsequenced; auth_ok's server_settings carries every one on each connect and resume
 	MsgTypeServerRestart       = "server_restart"
 	MsgTypeJoinAlarm           = "join_alarm"         // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced
 	MsgTypeModQueue            = "mod_queue"          // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only
@@ -138,6 +139,174 @@ const (
 	MsgTypePluginBroadcast     = "plugin_broadcast"    // plugin channel broadcast, gated by the sender's SEND_MESSAGES
 	MsgTypeNSFWAck             = "nsfw_ack"            // second-device signal after acknowledge/revoke; unsequenced, not replayed (B5-7)
 )
+
+// CommandDeadline says how a command's handler is bounded in time.
+type CommandDeadline string
+
+const (
+	// CommandDeadlineBound: the handler runs under the per-frame deadline.
+	CommandDeadlineBound CommandDeadline = "bound"
+	// CommandDeadlineExempt: the handler runs on the connection context; the
+	// fact's DeadlineReason says why.
+	CommandDeadlineExempt CommandDeadline = "exempt"
+	// CommandDeadlineHandshake: the auth handshake reads the frame; it never
+	// reaches the handler registry.
+	CommandDeadlineHandshake CommandDeadline = "handshake"
+)
+
+// CommandFact is what protocol/schema.json declares about one client -> server command.
+type CommandFact struct {
+	Deadline       CommandDeadline
+	DeadlineReason string // set exactly when Deadline is exempt
+	// Capability is the ready.capabilities key that gates the command, or empty
+	// when every server supports it.
+	Capability string
+}
+
+// CommandFacts holds the declared facts of every client -> server message type, keyed by wire name.
+// It is built once and never written.
+var CommandFacts = map[string]CommandFact{
+	MsgTypeAuth:              {Deadline: CommandDeadlineHandshake},
+	MsgTypeChatSend:          {Deadline: CommandDeadlineBound},
+	MsgTypeChatForward:       {Deadline: CommandDeadlineBound},
+	MsgTypePollCreate:        {Deadline: CommandDeadlineBound},
+	MsgTypePollVote:          {Deadline: CommandDeadlineBound},
+	MsgTypePollEnd:           {Deadline: CommandDeadlineBound},
+	MsgTypeThreadCreate:      {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeThreadUpdate:      {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeThreadDelete:      {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeThreadFocus:       {Deadline: CommandDeadlineBound, Capability: "threads"},
+	MsgTypeForumPostCreate:   {Deadline: CommandDeadlineBound, Capability: "forums"},
+	MsgTypeThreadFollow:      {Deadline: CommandDeadlineBound, Capability: "thread_follows"},
+	MsgTypeSidebarPin:        {Deadline: CommandDeadlineBound, Capability: "sidebar_pins"},
+	MsgTypeChatEdit:          {Deadline: CommandDeadlineBound},
+	MsgTypeChatDelete:        {Deadline: CommandDeadlineBound},
+	MsgTypeReactionAdd:       {Deadline: CommandDeadlineBound},
+	MsgTypeReactionRemove:    {Deadline: CommandDeadlineBound},
+	MsgTypeTypingStart:       {Deadline: CommandDeadlineBound},
+	MsgTypeChannelFocus:      {Deadline: CommandDeadlineBound},
+	MsgTypeMarkRead:          {Deadline: CommandDeadlineBound},
+	MsgTypeMarkUnread:        {Deadline: CommandDeadlineBound},
+	MsgTypePresenceUpdate:    {Deadline: CommandDeadlineBound},
+	MsgTypeActivityUpdate:    {Deadline: CommandDeadlineBound, Capability: "game_activity"},
+	MsgTypeListeningUpdate:   {Deadline: CommandDeadlineBound, Capability: "listening_activity"},
+	MsgTypeVoiceJoin:         {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceLeave:        {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceMute:         {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceDeafen:       {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceCamera:       {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceScreenshare:  {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceModMute:      {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceModDeafen:    {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceModMove:      {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceModKick:      {Deadline: CommandDeadlineExempt, DeadlineReason: "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"},
+	MsgTypeVoiceStatusSet:    {Deadline: CommandDeadlineBound},
+	MsgTypePing:              {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceTokenRefresh: {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceE2EEAnnounce: {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceE2EEOffer:    {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceWatch:        {Deadline: CommandDeadlineBound},
+	MsgTypeVoiceSpeak:        {Deadline: CommandDeadlineBound},
+	MsgTypeCallRing:          {Deadline: CommandDeadlineBound},
+	MsgTypeCallDecline:       {Deadline: CommandDeadlineBound},
+	MsgTypeChatCommand:       {Deadline: CommandDeadlineExempt, DeadlineReason: "runs a plugin with its own time budget"},
+}
+
+// FrameFact is what protocol/schema.json declares about one server -> client frame.
+type FrameFact struct {
+	// Content is true for a frame that carries a message body or discloses one, which the
+	// NSFW content gate narrows to readers who acknowledged the channel; false for metadata.
+	Content bool
+	// ContentReason is the schema's why for the classification: always set for a content
+	// frame, set for a metadata frame when the reason is not obvious.
+	ContentReason string
+	// MessageFamily is true for a frame that carries or names a message's content, which a
+	// retention purge removes and a tombstone drops.
+	MessageFamily bool
+}
+
+// FrameFacts holds the declared facts of every server -> client message type, keyed by wire name.
+// It is built once and never written.
+var FrameFacts = map[string]FrameFact{
+	MsgTypeAuthOK:              {Content: false},
+	MsgTypeAuthError:           {Content: false},
+	MsgTypeReady:               {Content: false, ContentReason: "buildReady carries channel/member/voice state only, never message content"},
+	MsgTypeChatMessage:         {Content: true, ContentReason: "a message body", MessageFamily: true},
+	MsgTypeChatSendOK:          {Content: false, ContentReason: "direct to the sender, who already knows their own content"},
+	MsgTypeChatForwardOK:       {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypePollCreateOK:        {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypePollVoteOK:          {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypePollEndOK:           {Content: false, ContentReason: "direct to the sender; ids only"},
+	MsgTypeThreadCreateOK:      {Content: false, ContentReason: "direct to the sender, who just named the thread"},
+	MsgTypeThreadUpdateOK:      {Content: false, ContentReason: "direct to the sender; the thread id only"},
+	MsgTypeThreadFollowOK:      {Content: false, ContentReason: "direct to the sender; the thread id and a flag only"},
+	MsgTypeSidebarPinOK:        {Content: false, ContentReason: "channel ids and a rev to one user, never a topic"},
+	MsgTypeSidebarPinsUpdate:   {Content: false, ContentReason: "channel ids and a rev to one user, never a topic"},
+	MsgTypeThreadFollowUpdate:  {Content: false, ContentReason: "goes to one user after the follower and read-access checks, never to a topic, so the gate has nothing to add"},
+	MsgTypeForumPostCreateOK:   {Content: false, ContentReason: "direct to the sender, who already knows their own content"},
+	MsgTypeThreadChanged:       {Content: true, ContentReason: "a thread's name, which discloses what the parent's unacknowledged members may not read"},
+	MsgTypeThreadDeleted:       {Content: false, ContentReason: "ids only"},
+	MsgTypeChatEdited:          {Content: true, ContentReason: "a message body", MessageFamily: true},
+	MsgTypeChatDeleted:         {Content: false, ContentReason: "ids only", MessageFamily: true},
+	MsgTypeChatPinned:          {Content: false, ContentReason: "ids + flag only, no message body"},
+	MsgTypeChatBulkDeleted:     {Content: false, ContentReason: "ids only", MessageFamily: true},
+	MsgTypeReactionUpdate:      {Content: true, ContentReason: "names a message and carries its reactions", MessageFamily: true},
+	MsgTypePollUpdate:          {Content: true, ContentReason: "names a message and carries its tallies, as reaction_update does", MessageFamily: true},
+	MsgTypeMessageLinkPreviews: {Content: true, ContentReason: "a linked page's title and description, which discloses what the message links to", MessageFamily: true},
+	MsgTypeTyping:              {Content: false},
+	MsgTypePresence:            {Content: false},
+	MsgTypePresenceBatch:       {Content: false},
+	MsgTypeChannelCreate:       {Content: false, ContentReason: "must reach every viewer, including the one that turns the label on"},
+	MsgTypeChannelUpdate:       {Content: false, ContentReason: "must reach every viewer, including the one that turns the label on"},
+	MsgTypeChannelDelete:       {Content: false},
+	MsgTypeVoiceState:          {Content: false},
+	MsgTypeVoiceConfig:         {Content: false},
+	MsgTypeVoiceToken:          {Content: false},
+	MsgTypeVoiceLeaveBC:        {Content: false},
+	MsgTypeVoiceMoved:          {Content: false},
+	MsgTypeVoiceDisconnected:   {Content: false},
+	MsgTypeVoiceChannelSession: {Content: false, ContentReason: "a voice channel's status line, shown on the channel row like its name"},
+	MsgTypeMemberJoin:          {Content: false},
+	MsgTypeMemberUpdate:        {Content: false},
+	MsgTypeMemberUpdateBatch:   {Content: false},
+	MsgTypeUserUpdate:          {Content: false},
+	MsgTypeMemberBan:           {Content: false},
+	MsgTypeRolesUpdate:         {Content: false},
+	MsgTypeEmojiUpdate:         {Content: false},
+	MsgTypeStickerUpdate:       {Content: false},
+	MsgTypeUploadPolicy:        {Content: false},
+	MsgTypeGameActivityPolicy:  {Content: false},
+	MsgTypeVideoBitrateCap:     {Content: false},
+	MsgTypeVoiceRoomWarning:    {Content: false, ContentReason: "a channel id and counts, to administrators only"},
+	MsgTypeNotificationDefault: {Content: false},
+	MsgTypeVoiceTextChat:       {Content: false},
+	MsgTypeServerSettings:      {Content: false},
+	MsgTypeServerRestart:       {Content: false},
+	MsgTypeJoinAlarm:           {Content: false, ContentReason: "a count and a window length only; names no account"},
+	MsgTypeModQueue:            {Content: false, ContentReason: "a report's public id and state only; never message content"},
+	MsgTypeModAction:           {Content: false, ContentReason: "a warning/timeout notice to its own subject; never message content"},
+	MsgTypeMemberTimeouts:      {Content: false, ContentReason: "active-timeout ids and expiries to moderators and the target; never message content"},
+	MsgTypeChannelCategories:   {Content: false, ContentReason: "category ids, names and positions to MANAGE_CHANNELS holders only; never message content"},
+	MsgTypeAppealStatus:        {Content: false, ContentReason: "an appeal's state to its own appellant only; never message content"},
+	MsgTypeMentionCount:        {Content: false, ContentReason: "a channel id and this user's own mention total only; never message content"},
+	MsgTypeReadState:           {Content: false, ContentReason: "a channel id and this user's own read pointer and counts only; never message content"},
+	MsgTypeChannelActivity:     {Content: false, ContentReason: "ids and flags only; the author id is withheld from an unacknowledged reader of a labelled channel"},
+	MsgTypeError:               {Content: false},
+	MsgTypePong:                {Content: false},
+	MsgTypeDMChannelOpen:       {Content: false, ContentReason: "DMs cannot be labelled"},
+	MsgTypeDMChannelClose:      {Content: false, ContentReason: "DMs cannot be labelled"},
+	MsgTypeDMRequest:           {Content: false, ContentReason: "DMs cannot be labelled"},
+	MsgTypeCallIncoming:        {Content: false},
+	MsgTypeCallDeclined:        {Content: false},
+	MsgTypeVoiceWatching:       {Content: false},
+	MsgTypeVoiceRoster:         {Content: false},
+	MsgTypeVoiceSpeaking:       {Content: false, ContentReason: "a user id and a flag only"},
+	MsgTypeVoiceE2EEAnnounceBC: {Content: false},
+	MsgTypeVoiceE2EEOfferRelay: {Content: false},
+	MsgTypeCommandReply:        {Content: false, ContentReason: "ephemeral, direct to the invoking client"},
+	MsgTypePluginBroadcast:     {Content: true, ContentReason: "plugin-authored content posted into a channel"},
+	MsgTypeNSFWAck:             {Content: false, ContentReason: "the gate's own signal, not gated content"},
+}
 
 // RestartReason is the closed set of values for server_restart.reason.
 type RestartReason string

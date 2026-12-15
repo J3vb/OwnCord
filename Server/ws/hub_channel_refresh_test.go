@@ -58,6 +58,7 @@ func assertNoMsgType(t *testing.T, send chan []byte, msgType string) {
 }
 
 func TestRefreshChannelVisibility_TargetedSends(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -107,6 +108,7 @@ func TestRefreshChannelVisibility_TargetedSends(t *testing.T) {
 // per-recipient, two clients must be able to receive different answers from
 // the same RefreshChannelVisibility call.
 func TestRefreshChannelVisibility_TargetedCreateCarriesPerClientCanSend(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -167,6 +169,7 @@ func TestRefreshChannelVisibility_TargetedCreateCarriesPerClientCanSend(t *testi
 // to MOVE_MEMBERS without MUTE_MEMBERS moves but does not moderate, and a
 // user override denying MOVE_MEMBERS flips only the move verdict.
 func TestRefreshChannelVisibility_TargetedCreateCarriesCanMoveVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -240,6 +243,7 @@ func TestRefreshChannelVisibility_TargetedCreateCarriesCanMoveVoice(t *testing.T
 // moderator's voice controls without a reconnect — and the member, who never
 // held MUTE_MEMBERS, is told false throughout.
 func TestRefreshChannelVisibility_TargetedCreateCarriesCanModerateVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -314,6 +318,7 @@ func TestRefreshChannelVisibility_TargetedCreateCarriesCanModerateVoice(t *testi
 // A newly created channel has no earlier verdict for an absent field to keep,
 // so the creation fan-out must carry each recipient's own can_moderate_voice.
 func TestBroadcastChannelCreate_CarriesPerRecipientCanModerateVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -369,6 +374,7 @@ func TestBroadcastChannelCreate_CarriesPerRecipientCanModerateVoice(t *testing.T
 }
 
 func TestRefreshChannelVisibility_ForcesFullResyncForStaleResumes(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 
 	chID := seedTestChannel(t, database, "watermark-room")
@@ -405,6 +411,7 @@ func TestRefreshChannelVisibility_ForcesFullResyncForStaleResumes(t *testing.T) 
 // the authorization it was granted under. DM topics are membership-gated, not
 // role-gated, so they must survive.
 func TestBroadcastMemberUpdate_RevokesUnreadableSubscriptions(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -477,6 +484,7 @@ func TestBroadcastMemberUpdate_RevokesUnreadableSubscriptions(t *testing.T) {
 // rather than left half-revoked: the client reconnects and rebuilds from a
 // ready payload computed with the new role.
 func TestBroadcastMemberUpdate_ClosesSocketWhenVisibilityUnresolved(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()

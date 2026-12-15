@@ -202,6 +202,7 @@ func TestFreshConnect_FailedFirstHandshakeStillAnnouncesOnNextConnect(t *testing
 // droppable: a slow client gets the newcomer's member_join and drops the
 // batch, and is marked stale rather than kicked.
 func TestPresenceHerd_WindowWithNewMemberKicksNoSlowClient(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	slow := connect("slow", true)
 	settle(t, h)
@@ -239,6 +240,7 @@ func TestPresenceHerd_WindowWithNewMemberKicksNoSlowClient(t *testing.T) {
 // lost: every connected client is marked stale, and the snapshot request is
 // retried until one gets through.
 func TestPresenceBatch_LostAtEnqueueRepairsBySnapshot(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	ctx := context.Background()
@@ -276,6 +278,7 @@ func TestPresenceBatch_LostAtEnqueueRepairsBySnapshot(t *testing.T) {
 }
 
 func TestPresenceBatch_InvisibleEntryIsOfflineToOthersTrueToSelf(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	ghost := connect("ghost", true)
 	other := connect("other", true)
@@ -423,6 +426,7 @@ func TestPresenceDrop_ForcesFullReadyOnResume(t *testing.T) {
 }
 
 func TestPresenceBatch_ErasedUserLosesOnlyItsOwnEntry(t *testing.T) {
+	t.Parallel()
 	h := &Hub{tombstones: replayPurgeState{users: map[int64]uint64{7: 0}}}
 	msg, _ := h.buildPresenceBatch(map[int64]pendingPresence{7: {status: db.StatusOffline}, 8: {status: db.StatusOnline}})
 	if msg == nil || eventNamesUser(msg, 7) || !eventNamesUser(msg, 8) {
@@ -434,6 +438,7 @@ func TestPresenceBatch_ErasedUserLosesOnlyItsOwnEntry(t *testing.T) {
 }
 
 func TestPresenceUpdate_InsideTheWindowStillDeliversTheNewMember(t *testing.T) {
+	t.Parallel()
 	h := &Hub{broadcast: make(chan broadcastMsg, 8)}
 	m := memberJoinUser{ID: 9, Username: "newcomer"}
 	h.queuePresence(9, pendingPresence{status: db.StatusOnline, member: &m})
@@ -486,6 +491,7 @@ func fullSnapshot(t *testing.T, c *Client) map[int64]string {
 }
 
 func TestPresenceSnapshot_InvisibleIsIndistinguishableFromOffline(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	observer := connect("observer", true)
@@ -517,6 +523,7 @@ func TestPresenceSnapshot_InvisibleIsIndistinguishableFromOffline(t *testing.T) 
 // A presence_batch lost at enqueue consumed no seq, so replay cannot carry
 // it: a resume from before the loss must take the full ready.
 func TestPresenceBatch_LostAtEnqueueForcesFullReadyOnResume(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	ctx := context.Background()
@@ -590,6 +597,7 @@ func TestPresenceSnapshot_RepairsADroppedCustomStatus(t *testing.T) {
 }
 
 func TestPresenceSnapshot_InvisibleTextOnlyToSelf(t *testing.T) {
+	t.Parallel()
 	h, _, connect := presenceBatchHub(t)
 	ctx := context.Background()
 	observer := connect("observer", true)

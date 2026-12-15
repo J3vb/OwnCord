@@ -54,6 +54,7 @@ func requirePlainChatMessage(t *testing.T, database *db.DB, send <-chan []byte, 
 // is an ordinary message: it is stored with kind 0 and its frame carries
 // neither field.
 func TestChatSend_ClientKindAndCallFieldsIgnored(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-kind1")
 	chID := seedTestChannel(t, database, "send-kind-chan")
@@ -71,6 +72,7 @@ func TestChatSend_ClientKindAndCallFieldsIgnored(t *testing.T) {
 // The db layer cannot import ws, so it carries the wire name itself. The two
 // must stay the generated enum value.
 func TestMessageKindCall_WireNameMatchesSchemaEnum(t *testing.T) {
+	t.Parallel()
 	if db.MessageKindNameCall != string(ws.MessageKindCall) {
 		t.Errorf("db wire name %q, generated enum %q", db.MessageKindNameCall, ws.MessageKindCall)
 	}
@@ -80,6 +82,7 @@ func TestMessageKindCall_WireNameMatchesSchemaEnum(t *testing.T) {
 // group_event is an ordinary message: stored with kind 0, no group_event row,
 // and its frame carries neither field.
 func TestChatSend_ClientKindAndGroupEventIgnored(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-kind2")
 	chID := seedTestChannel(t, database, "send-kind-group-chan")
@@ -97,6 +100,7 @@ func TestChatSend_ClientKindAndGroupEventIgnored(t *testing.T) {
 // The db layer cannot import ws, so it carries the wire names itself. Each
 // stored kind must map to the generated enum value.
 func TestMessageKindName_MatchesSchemaEnum(t *testing.T) {
+	t.Parallel()
 	want := map[int64]ws.MessageKind{
 		db.MessageKindCall:        ws.MessageKindCall,
 		db.MessageKindGroupAdd:    ws.MessageKindGroupAdd,

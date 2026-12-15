@@ -12,6 +12,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestAdminAPI_LogStreamTicketFlow_APIToken verifies that an API-token
@@ -19,7 +20,7 @@ import (
 // ticket, redeem it for the SSE backfill, and that revoking the token
 // invalidates tickets minted before the revocation.
 func TestAdminAPI_LogStreamTicketFlow_APIToken(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	logBuf := admin.NewRingBuffer(8)
 	logBuf.Write(admin.LogEntry{Timestamp: "2026-07-31T10:00:00Z", Level: "INFO", Message: "hello from ring", Source: "server"})
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, logBuf, nil, newTestServices(database))

@@ -16,6 +16,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/go-chi/chi/v5"
@@ -53,7 +54,7 @@ type stickerHarness struct {
 
 func newStickerHarness(t *testing.T) *stickerHarness {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	pinGateRoles(t, database)
 
 	dir := t.TempDir()

@@ -8,6 +8,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -22,7 +23,7 @@ import (
 // would correctly show the same user offline.
 func TestCreateDM_RecipientStatus_OfflineWhenDisconnected(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 
 	r := chi.NewRouter()

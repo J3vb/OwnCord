@@ -96,6 +96,7 @@ func (f *stashJoin) moderateBeforeTheLastStep(t *testing.T, muted bool) {
 // A join that is rolled back by its own last step (the roster read failing) must
 // put the moderator mute it consumed back on the client, so the retry joins muted.
 func TestVoiceJoin_RosterReadFailureKeepsModeratorMuteForRetry(t *testing.T) {
+	t.Parallel()
 	f := newStashJoin(t)
 	f.c.voice.stashModFlags(true, false, nil)
 
@@ -112,6 +113,8 @@ func TestVoiceJoin_RosterReadFailureKeepsModeratorMuteForRetry(t *testing.T) {
 
 // A moderator's change that lands on the join's row before its last step fails
 // is what the retry carries, not the flags the join started with.
+//
+//nolint:paralleltest // sets voiceJoinPostTokenRaceHook
 func TestVoiceJoin_RosterReadFailureCarriesWhatTheRowHeld(t *testing.T) {
 	for _, tc := range []struct {
 		name            string

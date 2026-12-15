@@ -110,6 +110,8 @@ func runDeafenMoveRace(t *testing.T, prefix string, deafened, preDeafened bool) 
 // not the stale channel snapshot the mute write just failed to match
 // against, or the rollback silently no-ops when the mismatch was caused by a
 // channel move rather than the target leaving voice entirely.
+//
+//nolint:paralleltest // sets voiceModDeafenPreMuteRaceHook
 func TestVoiceModDeafen_RollbackFollowsTargetChannelMove(t *testing.T) {
 	state := runDeafenMoveRace(t, "deafen", true, false)
 	if state.ServerDeafened {
@@ -134,6 +136,8 @@ func TestVoiceModDeafen_RollbackFollowsTargetChannelMove(t *testing.T) {
 // instead scope the APPLY direction to the channel that WAS authorized
 // (state.ChannelID), so a target who moved channels mid-request simply ends
 // up with the rollback matching zero rows -- the safe outcome.
+//
+//nolint:paralleltest // sets voiceModDeafenPreMuteRaceHook
 func TestVoiceModDeafen_UndeafenRollbackDoesNotApplyOnUnauthorizedChannel(t *testing.T) {
 	// deafened: false -- an UNDEAFEN, the opposite direction from the sibling
 	// test above, against a target seeded with a server deafen on chanA.

@@ -38,6 +38,7 @@ var settingSamples = map[string]string{
 	NewMemberWaitKey:            "",
 	MentionSpamLimitKey:         "30",
 	VoiceTextChatEnabledKey:     "1",
+	VoiceVideoFECEnabledKey:     "false",
 }
 
 // TestSettingDefs_SamplesCoverEveryWritableRow: a sample per writable row and none for a key the PATCH

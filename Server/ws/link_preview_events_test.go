@@ -17,6 +17,7 @@ func titledCard(title string) linkwire.Card {
 }
 
 func TestLinkPreviewsChanged_ChannelSubscribersGetASequencedReplayableFrame(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	drainChanTimeout(h.aliceFrames, 50*time.Millisecond)
@@ -48,6 +49,7 @@ func TestLinkPreviewsChanged_ChannelSubscribersGetASequencedReplayableFrame(t *t
 
 // An empty list is sent as [], never null: it tells clients to drop the cards they hold.
 func TestLinkPreviewsChanged_ClearIsAnEmptyArray(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	drainChanTimeout(h.aliceFrames, 50*time.Millisecond)
@@ -60,6 +62,7 @@ func TestLinkPreviewsChanged_ClearIsAnEmptyArray(t *testing.T) {
 }
 
 func TestLinkPreviewsChanged_DMGoesToParticipantsOnly(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	drainChanTimeout(h.aliceFrames, 50*time.Millisecond)
 	drainChanTimeout(h.bobFr, 50*time.Millisecond)
@@ -85,6 +88,7 @@ func TestLinkPreviewsChanged_DMGoesToParticipantsOnly(t *testing.T) {
 
 // The frame discloses what a message links to, so an unacknowledged NSFW subscriber is not sent it.
 func TestLinkPreviewsChanged_NSFWGated(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	if _, err := h.database.ExecContext(context.Background(), `UPDATE channels SET nsfw = 1 WHERE id = ?`, h.dstChan); err != nil {
 		t.Fatal(err)
@@ -132,6 +136,7 @@ func seqOf(t *testing.T, f map[string]any) float64 {
 // A card that is already cached is announced the instant its job is queued; the job is queued
 // only after the message's own frame is out, so the card never overtakes its message.
 func TestLinkPreviews_CachedCardIsSequencedAfterItsMessage(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.svc.Messages.SetLinkUnfurler(readyUnfurler{hub: h.hub})
 	h.focus(h.bobCl, h.dstChan)

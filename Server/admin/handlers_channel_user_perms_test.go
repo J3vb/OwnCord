@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -19,7 +20,7 @@ import (
 
 func seedOverrideTarget(t *testing.T, database *db.DB, username string) int64 {
 	t.Helper()
-	uid := mustCreateUser(t, database, username, "$2a$12$placeholder", 3)
+	uid := mustCreateUser(t, database, username, "$2a$12$placeholder", 4)
 	return uid
 }
 
@@ -135,7 +136,7 @@ func TestPutChannelUserPermission_DMRejected(t *testing.T) {
 }
 
 func TestChannelUserPermission_NonAdminForbidden(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_ = createAdminUser(t, database)
 	memberToken := createMemberUser(t, database)
@@ -163,9 +164,9 @@ func TestChannelUserPermission_NonAdminForbidden(t *testing.T) {
 // permission bit their own role lacks (e.g. MANAGE_SERVER) to a member by
 // writing it into a per-user channel override.
 func TestPutChannelUserPermission_ModeratorCannotEscalate(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "moduser")
 	target := seedOverrideTarget(t, database, "escalate-target")
 
 	chID := mustCreateChannel(t, database, "escalate", "text")
@@ -187,10 +188,10 @@ func TestPutChannelUserPermission_ModeratorCannotEscalate(t *testing.T) {
 // without this guard a Moderator could deny a higher-ranked member channel
 // access their role grants.
 func TestPutChannelUserPermission_CannotTargetHigherRankedUser(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// Actor: Moderator at position 60 holding MANAGE_CHANNELS + READ_MESSAGES.
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "mod-hier")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "mod-hier")
 	// Target holds a role ranked ABOVE the actor.
 	seniorID, _ := createRoleUser(t, database, 11, "Senior", permissions.ReadMessages, 80, "senior-hier")
 
@@ -269,10 +270,10 @@ func TestDeleteChannelUserPermission_ClearsOverride(t *testing.T) {
 // being REMOVED, not skip the escalation guard because hierarchy alone
 // passes.
 func TestDeleteChannelUserPermission_EscalationGuard(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// Actor: MANAGE_CHANNELS holder without MANAGE_MESSAGES or ADMINISTRATOR.
-	_, modToken := createRoleUser(t, database, 10, "Moderator", permissions.ManageChannels, 70, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", permissions.ManageChannels, 70, "moduser")
 	target := seedOverrideTarget(t, database, "escalate-del-target")
 
 	chID := mustCreateChannel(t, database, "escalate-del-user", "text")
@@ -294,9 +295,9 @@ func TestDeleteChannelUserPermission_EscalationGuard(t *testing.T) {
 // still clears the existing deny bit, which is a grant
 // (TestPutChannelPermission_ClearByZeroMaskEscalationGuard's per-user twin).
 func TestPutChannelUserPermission_ClearByZeroMaskEscalationGuard(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", permissions.ManageChannels, 70, "moduser")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", permissions.ManageChannels, 70, "moduser")
 	target := seedOverrideTarget(t, database, "escalate-zero-target")
 
 	chID := mustCreateChannel(t, database, "escalate-zero-user", "text")

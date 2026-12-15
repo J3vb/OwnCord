@@ -33,14 +33,14 @@ type mockHub struct {
 	onVoiceCleanup func(channelID int64)
 	// uploadPolicyBroadcasts counts BroadcastUploadPolicy calls.
 	uploadPolicyBroadcasts int
-	// gameActivityPolicies records every ApplyGameActivityPolicy call.
+	// gameActivityPolicies, videoBitrateCaps (kbit/s), notificationDefaults and voiceTextChats record, read
+	// as the hub reads them, each saved value of those keys handed to ApplySavedSettings. The handler hands
+	// the hub every save; the hub ignores keys that are not client settings (pinned in ws), so these record
+	// only saves that wrote the key.
 	gameActivityPolicies []bool
-	// videoBitrateCaps records every ApplyVideoBitrateCap call.
-	videoBitrateCaps []int
-	// notificationDefaults records every ApplyNotificationDefault call.
+	videoBitrateCaps     []int
 	notificationDefaults []string
-	// voiceTextChats records every ApplyVoiceTextChat call.
-	voiceTextChats []bool
+	voiceTextChats       []bool
 }
 
 type bulkDeleteCall struct {
@@ -157,20 +157,20 @@ func (m *mockHub) BroadcastUploadPolicy() {
 	m.uploadPolicyBroadcasts++
 }
 
-func (m *mockHub) ApplyGameActivityPolicy(saved bool) {
-	m.gameActivityPolicies = append(m.gameActivityPolicies, saved)
-}
-
-func (m *mockHub) ApplyNotificationDefault(saved string) {
-	m.notificationDefaults = append(m.notificationDefaults, saved)
-}
-
-func (m *mockHub) ApplyVoiceTextChat(saved bool) {
-	m.voiceTextChats = append(m.voiceTextChats, saved)
-}
-
-func (m *mockHub) ApplyVideoBitrateCap(savedKbps int) {
-	m.videoBitrateCaps = append(m.videoBitrateCaps, savedKbps)
+func (m *mockHub) ApplySavedSettings(saved map[string]string) {
+	if v, ok := saved[service.GameActivityEnabledKey]; ok {
+		m.gameActivityPolicies = append(m.gameActivityPolicies, service.GameActivityEnabled(v))
+	}
+	if v, ok := saved[service.VoiceMaxVideoKbpsKey]; ok {
+		m.videoBitrateCaps = append(m.videoBitrateCaps, service.VoiceMaxVideoBitrate(v)/1000)
+	}
+	if v, ok := saved[service.DefaultNotificationLevelKey]; ok {
+		m.notificationDefaults = append(m.notificationDefaults, service.DefaultNotificationLevel(v))
+	}
+	if v, ok := saved[service.VoiceTextChatEnabledKey]; ok {
+		on, _ := service.VoiceTextChatEnabledFromRead(v, nil)
+		m.voiceTextChats = append(m.voiceTextChats, on)
+	}
 }
 
 func (m *mockHub) UserCount() int {

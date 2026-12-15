@@ -9,6 +9,7 @@ import (
 // flap (multiple queued states for one user inside the window) flushes as its
 // latest state, and every user that changed rides ONE presence_batch.
 func TestQueuePresence_CoalescesLatestWins(t *testing.T) {
+	t.Parallel()
 	h := &Hub{broadcast: make(chan broadcastMsg, 16)}
 
 	h.QueuePresence(1, "offline", nil)

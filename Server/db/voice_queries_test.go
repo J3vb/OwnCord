@@ -3,115 +3,10 @@ package db_test
 import (
 	"context"
 	"testing"
-	"testing/fstest"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
-
-var channelSchema = []byte(`
-CREATE TABLE IF NOT EXISTS channel_categories (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT    NOT NULL,
-    position   INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_categories_name ON channel_categories(name COLLATE NOCASE);
-CREATE TABLE IF NOT EXISTS category_overrides (
-    category_id INTEGER NOT NULL REFERENCES channel_categories(id) ON DELETE CASCADE,
-    role_id     INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
-    allow       INTEGER NOT NULL DEFAULT 0,
-    deny        INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(category_id, role_id)
-);
-CREATE TABLE IF NOT EXISTS category_user_overrides (
-    category_id INTEGER NOT NULL REFERENCES channel_categories(id) ON DELETE CASCADE,
-    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    allow       INTEGER NOT NULL DEFAULT 0,
-    deny        INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(category_id, user_id)
-);
-
-CREATE TABLE IF NOT EXISTS channels (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    name            TEXT    NOT NULL,
-    type            TEXT    NOT NULL DEFAULT 'text',
-    category_id INTEGER REFERENCES channel_categories(id) ON DELETE SET NULL,
-    permissions_synced INTEGER NOT NULL DEFAULT 0,
-    topic           TEXT,
-    position        INTEGER NOT NULL DEFAULT 0,
-    slow_mode       INTEGER NOT NULL DEFAULT 0,
-    archived        INTEGER NOT NULL DEFAULT 0,
-    created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
-    voice_max_users INTEGER NOT NULL DEFAULT 0,
-    voice_quality   TEXT,
-    mixing_threshold INTEGER,
-    voice_max_video INTEGER NOT NULL DEFAULT 10,
-    nsfw            INTEGER NOT NULL DEFAULT 0,
-    afk             INTEGER NOT NULL DEFAULT 0,
-    parent_channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
-    thread_starter_message_id INTEGER,
-    thread_owner_id INTEGER,
-    thread_archived INTEGER NOT NULL DEFAULT 0,
-    thread_locked INTEGER NOT NULL DEFAULT 0,
-    thread_auto_archive_minutes INTEGER NOT NULL DEFAULT 1440,
-    thread_last_activity_at TEXT,
-    forum_require_tag INTEGER NOT NULL DEFAULT 0,
-    forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
-    default_notification_level TEXT,
-    import_pending INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT,
-    password_version INTEGER NOT NULL DEFAULT 0,
-    join_to_create INTEGER NOT NULL DEFAULT 0,
-    temp_room INTEGER NOT NULL DEFAULT 0,
-    temp_owner_id INTEGER,
-    is_group         INTEGER NOT NULL DEFAULT 0
-);
-`)
-
-// newVoiceTestDB opens an in-memory DB with users, channels, and voice_states.
-func newVoiceTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	mustDo(t, "db.Open", err)
-	t.Cleanup(func() { _ = database.Close() })
-
-	migrFS := fstest.MapFS{
-		"001_schema.sql":   {Data: testSchema},
-		"002_channels.sql": {Data: channelSchema},
-		"003_voice.sql": {Data: []byte(`
-CREATE TABLE IF NOT EXISTS moderation_actions (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind       TEXT    NOT NULL DEFAULT 'timeout',
-    target_id  INTEGER NOT NULL DEFAULT 0,
-    lifted_at  TEXT,
-    expires_at TEXT
-);
-CREATE TABLE IF NOT EXISTS voice_states (
-    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    channel_id  INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    muted       INTEGER NOT NULL DEFAULT 0,
-    deafened    INTEGER NOT NULL DEFAULT 0,
-    speaking    INTEGER NOT NULL DEFAULT 0,
-    camera      INTEGER NOT NULL DEFAULT 0,
-    screenshare INTEGER NOT NULL DEFAULT 0,
-    server_muted    INTEGER NOT NULL DEFAULT 0,
-    server_muted_by INTEGER REFERENCES moderation_actions(id) ON DELETE SET NULL,
-    server_deafened INTEGER NOT NULL DEFAULT 0,
-    joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_voice_states_channel ON voice_states(channel_id);
-CREATE TABLE IF NOT EXISTS voice_channel_sessions (
-    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-    started_at TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT '',
-    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    rev        INTEGER NOT NULL DEFAULT 1
-);
-`)},
-	}
-	mustDo(t, "MigrateFS", db.MigrateFS(database, migrFS))
-	return database
-}
 
 // seedVoiceUser creates a user and returns its ID.
 func seedVoiceUser(t *testing.T, database *db.DB, username string) int64 {
@@ -150,7 +45,7 @@ func seedTimeoutAction(t *testing.T, database *db.DB, targetID int64, active boo
 
 func TestVoice_JoinVoiceChannel_Success(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "alice")
 	chanID := seedVoiceChannel(t, database, "general-voice")
 
@@ -176,7 +71,7 @@ func TestVoice_JoinVoiceChannel_Success(t *testing.T) {
 
 func TestVoice_JoinVoiceChannel_ReplacesExistingState(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "bob")
 	chan1 := seedVoiceChannel(t, database, "voice-1")
 	chan2 := seedVoiceChannel(t, database, "voice-2")
@@ -196,7 +91,7 @@ func TestVoice_JoinVoiceChannel_ReplacesExistingState(t *testing.T) {
 
 func TestVoice_JoinVoiceChannel_SameChannel_Idempotent(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "carol")
 	chanID := seedVoiceChannel(t, database, "voice-same")
 
@@ -209,7 +104,7 @@ func TestVoice_JoinVoiceChannel_SameChannel_Idempotent(t *testing.T) {
 
 func TestVoice_LeaveVoiceChannel_ClearsState(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "dave")
 	chanID := seedVoiceChannel(t, database, "voice-leave")
 
@@ -224,7 +119,7 @@ func TestVoice_LeaveVoiceChannel_ClearsState(t *testing.T) {
 
 func TestVoice_LeaveVoiceChannel_NoState_NoError(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "eve")
 
 	// Leaving when not in any channel should not error.
@@ -235,7 +130,7 @@ func TestVoice_LeaveVoiceChannel_NoState_NoError(t *testing.T) {
 
 func TestVoice_GetVoiceState_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "frank")
 
 	state := mustGetVoiceState(t, database, userID)
@@ -246,7 +141,7 @@ func TestVoice_GetVoiceState_NotFound(t *testing.T) {
 
 func TestVoice_GetVoiceState_IncludesUsername(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "grace")
 	chanID := seedVoiceChannel(t, database, "voice-username")
 
@@ -265,7 +160,7 @@ func TestVoice_GetVoiceState_IncludesUsername(t *testing.T) {
 
 func TestVoice_GetChannelVoiceStates_Empty(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	chanID := seedVoiceChannel(t, database, "empty-voice")
 
 	states, err := database.GetChannelVoiceStates(context.Background(), chanID)
@@ -277,7 +172,7 @@ func TestVoice_GetChannelVoiceStates_Empty(t *testing.T) {
 
 func TestVoice_GetChannelVoiceStates_MultipleUsers(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "henry")
 	u2 := seedVoiceUser(t, database, "iris")
 	u3 := seedVoiceUser(t, database, "jack")
@@ -307,7 +202,7 @@ func TestVoice_GetChannelVoiceStates_MultipleUsers(t *testing.T) {
 
 func TestVoice_UpdateVoiceMute_True(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "kate")
 	chanID := seedVoiceChannel(t, database, "voice-mute")
 
@@ -322,7 +217,7 @@ func TestVoice_UpdateVoiceMute_True(t *testing.T) {
 
 func TestVoice_UpdateVoiceMute_False(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "leo")
 	chanID := seedVoiceChannel(t, database, "voice-unmute")
 
@@ -338,7 +233,7 @@ func TestVoice_UpdateVoiceMute_False(t *testing.T) {
 
 func TestVoice_UpdateVoiceMute_NotInChannel_NoError(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "mia")
 
 	// Muting when not in a channel should not error.
@@ -349,7 +244,7 @@ func TestVoice_UpdateVoiceMute_NotInChannel_NoError(t *testing.T) {
 
 func TestVoice_UpdateVoiceDeafen_True(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "noah")
 	chanID := seedVoiceChannel(t, database, "voice-deafen")
 
@@ -364,7 +259,7 @@ func TestVoice_UpdateVoiceDeafen_True(t *testing.T) {
 
 func TestVoice_UpdateVoiceDeafen_False(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "olivia")
 	chanID := seedVoiceChannel(t, database, "voice-undeafen")
 
@@ -382,7 +277,7 @@ func TestVoice_UpdateVoiceDeafen_False(t *testing.T) {
 
 func TestVoice_ClearVoiceState_RemovesState(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "pedro")
 	chanID := seedVoiceChannel(t, database, "voice-clear")
 
@@ -397,7 +292,7 @@ func TestVoice_ClearVoiceState_RemovesState(t *testing.T) {
 
 func TestVoice_ClearVoiceState_NotInChannel_NoError(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "quinn")
 
 	mustDo(t, "ClearVoiceState for non-member", database.ClearVoiceState(context.Background(), userID))
@@ -407,7 +302,7 @@ func TestVoice_ClearVoiceState_NotInChannel_NoError(t *testing.T) {
 
 func TestVoice_GetChannelVoiceStates_IncludesUsername(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "rachel")
 	chanID := seedVoiceChannel(t, database, "voice-name-check")
 
@@ -427,7 +322,7 @@ func TestVoice_GetChannelVoiceStates_IncludesUsername(t *testing.T) {
 
 func TestVoice_UpdateVoiceCamera_True(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "cam-on")
 	chanID := seedVoiceChannel(t, database, "voice-camera")
 
@@ -442,7 +337,7 @@ func TestVoice_UpdateVoiceCamera_True(t *testing.T) {
 
 func TestVoice_UpdateVoiceCamera_False(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "cam-off")
 	chanID := seedVoiceChannel(t, database, "voice-camera-off")
 
@@ -458,7 +353,7 @@ func TestVoice_UpdateVoiceCamera_False(t *testing.T) {
 
 func TestVoice_UpdateVoiceCamera_NotInChannel_NoError(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "cam-noop")
 
 	mustDo(t, "UpdateVoiceCamera for non-member", database.UpdateVoiceCamera(context.Background(), userID, true))
@@ -468,7 +363,7 @@ func TestVoice_UpdateVoiceCamera_NotInChannel_NoError(t *testing.T) {
 
 func TestVoice_UpdateVoiceScreenshare_True(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "share-on")
 	chanID := seedVoiceChannel(t, database, "voice-screen")
 
@@ -483,7 +378,7 @@ func TestVoice_UpdateVoiceScreenshare_True(t *testing.T) {
 
 func TestVoice_UpdateVoiceScreenshare_False(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "share-off")
 	chanID := seedVoiceChannel(t, database, "voice-screen-off")
 
@@ -501,7 +396,7 @@ func TestVoice_UpdateVoiceScreenshare_False(t *testing.T) {
 
 func TestVoice_CountChannelVoiceUsers_Empty(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	chanID := seedVoiceChannel(t, database, "count-empty")
 
 	count, err := database.CountChannelVoiceUsers(context.Background(), chanID)
@@ -513,7 +408,7 @@ func TestVoice_CountChannelVoiceUsers_Empty(t *testing.T) {
 
 func TestVoice_CountChannelVoiceUsers_Multiple(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "count1")
 	u2 := seedVoiceUser(t, database, "count2")
 	u3 := seedVoiceUser(t, database, "count3")
@@ -536,7 +431,7 @@ func TestVoice_CountChannelVoiceUsers_Multiple(t *testing.T) {
 
 func TestVoice_ClearAllVoiceStates_RemovesAll(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	u1 := seedVoiceUser(t, database, "clear1")
 	u2 := seedVoiceUser(t, database, "clear2")
 	chan1 := seedVoiceChannel(t, database, "clear-ch1")
@@ -556,7 +451,7 @@ func TestVoice_ClearAllVoiceStates_RemovesAll(t *testing.T) {
 
 func TestVoice_ClearAllVoiceStates_EmptyTable_NoError(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 
 	mustDo(t, "ClearAllVoiceStates on empty table", database.ClearAllVoiceStates(context.Background()))
 }
@@ -565,7 +460,7 @@ func TestVoice_ClearAllVoiceStates_EmptyTable_NoError(t *testing.T) {
 
 func TestVoice_JoinVoiceChannel_ResetsCameraAndScreenshare(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "reset-av")
 	chan1 := seedVoiceChannel(t, database, "voice-reset1")
 	chan2 := seedVoiceChannel(t, database, "voice-reset2")
@@ -594,7 +489,7 @@ func TestVoice_JoinVoiceChannel_ResetsCameraAndScreenshare(t *testing.T) {
 
 func TestVoice_GetVoiceState_IncludesCameraAndScreenshare(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "av-fields")
 	chanID := seedVoiceChannel(t, database, "voice-av-fields")
 
@@ -632,7 +527,7 @@ func TestVoice_GetVoiceState_IncludesCameraAndScreenshare(t *testing.T) {
 
 func TestVoice_GetChannelVoiceStates_IncludesCameraAndScreenshare(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "chan-av")
 	chanID := seedVoiceChannel(t, database, "voice-chan-av")
 
@@ -654,7 +549,7 @@ func TestVoice_GetChannelVoiceStates_IncludesCameraAndScreenshare(t *testing.T) 
 
 func TestVoice_JoinVoiceChannel_SameChannel_RefreshesJoinToken(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "same-channel-token")
 	chanID := seedVoiceChannel(t, database, "voice-same-token")
 
@@ -676,7 +571,7 @@ func TestVoice_JoinVoiceChannel_SameChannel_RefreshesJoinToken(t *testing.T) {
 
 func TestVoice_LeaveVoiceChannelIfMatch_DoesNotDeleteSameChannelRejoin(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	userID := seedVoiceUser(t, database, "stale-delete")
 	chanID := seedVoiceChannel(t, database, "voice-stale-delete")
 
@@ -719,7 +614,7 @@ func TestVoice_LeaveVoiceChannelIfMatch_DoesNotDeleteSameChannelRejoin(t *testin
 
 func TestVoice_SetVoiceServerMute_ScopedToChannel(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "scope-mute-user")
 	chanA := seedVoiceChannel(t, database, "vc-scope-mute-a")
@@ -766,7 +661,7 @@ func TestVoice_SetVoiceServerMute_ScopedToChannel(t *testing.T) {
 
 func TestVoice_SetVoiceServerDeafen_ScopedToChannel(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "scope-deafen-user")
 	chanA := seedVoiceChannel(t, database, "vc-scope-deafen-a")
@@ -815,7 +710,7 @@ func TestVoice_SetVoiceServerDeafen_ScopedToChannel(t *testing.T) {
 // stale read showed must not follow the user to wherever they moved next.
 func TestVoice_MuteForTimeoutSession_ChannelMismatch(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "cas-mismatch-user")
 	chanA := seedVoiceChannel(t, database, "vc-cas-mismatch-a")
@@ -851,7 +746,7 @@ func TestVoice_MuteForTimeoutSession_ChannelMismatch(t *testing.T) {
 // which SetVoiceServerMute's own channel-only scoping would miss.
 func TestVoice_MuteForTimeoutSession_JoinedAtMismatch(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "cas-rejoin-user")
 	chanA := seedVoiceChannel(t, database, "vc-cas-rejoin-a")
@@ -886,7 +781,7 @@ func TestVoice_MuteForTimeoutSession_JoinedAtMismatch(t *testing.T) {
 // reports transitioned=false — nothing new to claim.
 func TestVoice_MuteForTimeoutSession_Transitioned(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "cas-transition-user")
 	chanA := seedVoiceChannel(t, database, "vc-cas-transition-a")
@@ -937,7 +832,7 @@ func TestVoice_MuteForTimeoutSession_Transitioned(t *testing.T) {
 // call, so a later lift of the NEW owner is not left unable to find it.
 func TestVoice_MuteForTimeoutSession_ReclaimsFromInactiveOwner(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "cas-reclaim-user")
 	chanA := seedVoiceChannel(t, database, "vc-cas-reclaim-a")
@@ -979,7 +874,7 @@ func TestVoice_MuteForTimeoutSession_ReclaimsFromInactiveOwner(t *testing.T) {
 // joined, or already left entirely.
 func TestVoice_MuteForTimeoutSession_NoSession(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "cas-nosession-user")
 	chanA := seedVoiceChannel(t, database, "vc-cas-nosession-a")
@@ -998,7 +893,7 @@ func TestVoice_MuteForTimeoutSession_NoSession(t *testing.T) {
 // action, are both orphaned candidates.
 func TestVoice_FindOrphanedVoiceMutes_FindsLiftedAndExpiredOwners(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	chanA := seedVoiceChannel(t, database, "vc-orphan-a")
 
@@ -1050,7 +945,7 @@ func TestVoice_FindOrphanedVoiceMutes_FindsLiftedAndExpiredOwners(t *testing.T) 
 // (server_muted_by NULL), are never candidates.
 func TestVoice_FindOrphanedVoiceMutes_ExcludesActiveOwnersAndManualMutes(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	chanA := seedVoiceChannel(t, database, "vc-orphan-exclude-a")
 
@@ -1083,7 +978,7 @@ func TestVoice_FindOrphanedVoiceMutes_ExcludesActiveOwnersAndManualMutes(t *test
 // unmuted target.
 func TestVoice_ClearServerMuteOwnedBy_NoSession(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "clr-nosession-user")
 
@@ -1100,7 +995,7 @@ func TestVoice_ClearServerMuteOwnedBy_NoSession(t *testing.T) {
 // is never cleared by a timeout's lift, no matter which action ids it names.
 func TestVoice_ClearServerMuteOwnedBy_ManualMuteNeverReclaimed(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "clr-manual-user")
 	chanA := seedVoiceChannel(t, database, "vc-clr-manual-a")
@@ -1125,7 +1020,7 @@ func TestVoice_ClearServerMuteOwnedBy_ManualMuteNeverReclaimed(t *testing.T) {
 // SESSION's single owner (whichever one it currently is) still clears.
 func TestVoice_ClearServerMuteOwnedBy_MatchesAnyOfTheChain(t *testing.T) {
 	t.Parallel()
-	database := newVoiceTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedVoiceUser(t, database, "clr-chain-user")
 	chanA := seedVoiceChannel(t, database, "vc-clr-chain-a")

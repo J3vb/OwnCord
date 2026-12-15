@@ -14,6 +14,7 @@ import (
 // shut: while one sweep is still running, further startSweep calls for the
 // same guard must be dropped, and once it finishes the next call runs again.
 func TestStartSweep_NeverRunsConcurrentlyWithItself(t *testing.T) {
+	t.Parallel()
 	h := &Hub{lifecycle: hubLifecycle{ctx: context.Background()}}
 
 	var inFlight atomic.Bool
@@ -77,6 +78,7 @@ func TestStartSweep_NeverRunsConcurrentlyWithItself(t *testing.T) {
 // broadcast, and handleVoiceLeave, so peers keep rendering the kicked user
 // online.
 func TestUnregisterNow_KickedClientIsNotReportedAsReplaced(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	c := NewTestClient(h, 1, make(chan []byte, 4))
 	h.clients[1] = []*Client{c}
@@ -91,6 +93,7 @@ func TestUnregisterNow_KickedClientIsNotReportedAsReplaced(t *testing.T) {
 // The genuine replacement case must keep reporting true, so a reconnect's
 // teardown does not mark the live connection's user offline.
 func TestUnregisterNow_ReplacedClientIsReportedAsReplaced(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	old := NewTestClient(h, 1, make(chan []byte, 4))
 	live := NewTestClient(h, 1, make(chan []byte, 4))
@@ -114,6 +117,7 @@ func TestUnregisterNow_ReplacedClientIsReportedAsReplaced(t *testing.T) {
 // GetChannelPermissions error to "denied", so a read-path fault alone
 // evicted every in-voice participant.
 func TestSweepStaleVoiceStates_TransientPermissionErrorDoesNotEvict(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "sweep-transient-err")
@@ -154,6 +158,7 @@ func TestSweepStaleVoiceStates_TransientPermissionErrorDoesNotEvict(t *testing.T
 // participant self-promoting and rotating the room key locally, with its
 // voice_e2ee_offers rejected as NOT_KEY_HOLDER.
 func TestSweepStaleVoiceStates_GhostRemovalReelectsKeyHolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	// Ghost has the lower userID, so it would win election if it were still a
@@ -214,6 +219,8 @@ func TestSweepStaleVoiceStates_GhostRemovalReelectsKeyHolder(t *testing.T) {
 // land reliably by staggering real goroutines. cleanupVoiceRaceClearHook
 // (test-only, nil in production) fires at exactly that point so the test
 // reproduces the interleaving deterministically instead of by luck.
+//
+//nolint:paralleltest // sets cleanupVoiceRaceClearHook
 func TestCleanupVoiceForChannel_ConcurrentJoinNotClobbered(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "cleanup-race")
@@ -268,6 +275,7 @@ func (s cancelAfterLeaveStore) LeaveIfMatch(ctx context.Context, userID, channel
 // A sweep whose ctx ends right after the ghost delete commits must still
 // announce the voice_leave: the row is gone, so no later sweep would.
 func TestSweepStaleVoiceStates_CommittedGhostDeleteStillBroadcastsAfterCancel(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	ghostUID := seedHarvestVoiceUser(t, database, "sweep-cancel-ghost")
 	survivorUID := seedHarvestVoiceUser(t, database, "sweep-cancel-survivor")

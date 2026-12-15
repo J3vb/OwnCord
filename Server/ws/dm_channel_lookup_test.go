@@ -26,6 +26,7 @@ func (r *countingReader) ListDMChannelIDsAmong(ctx context.Context, ids []int64)
 
 // A reconnecting user's open DMs count as known without a per-DM channel read.
 func TestComputeReadableChannels_OpenDMsNeedNoChannelRead(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	u := f.addUser("dm-known-a", rrMemberRole, 0)
@@ -62,6 +63,7 @@ func TestComputeReadableChannels_OpenDMsNeedNoChannelRead(t *testing.T) {
 
 // A role refresh round finds the held DMs with one narrow read, not a row per DM.
 func TestListRoleChannels_FindsHeldDMsInOneRead(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	u := f.addUser("rr-held-a", rrMemberRole, f.chA)

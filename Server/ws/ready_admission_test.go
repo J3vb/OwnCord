@@ -99,6 +99,7 @@ func dialFresh(ctx context.Context, url, token string, dialSlots chan struct{}) 
 	}
 }
 
+//nolint:paralleltest // sets readyAdmissionWait
 func TestReadyAdmission_1000FreshConnects_BoundedBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("herd simulation")
@@ -154,6 +155,7 @@ func TestReadyAdmission_1000FreshConnects_BoundedBuilds(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets readyAdmissionWait
 func TestReadyAdmission_RefusesPastDeadlineWithRetryHint(t *testing.T) {
 	database := newTeardownTestDB(t)
 	h := newTestHub(t, database, nil, nil)
@@ -201,6 +203,7 @@ func TestReadyAdmission_RefusesPastDeadlineWithRetryHint(t *testing.T) {
 }
 
 func TestReadyAdmission_WaitingSocketCountsTowardConnectionCap(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	h.readyGate = make(chan struct{}, 1)
@@ -257,6 +260,7 @@ func TestReadyAdmission_WaitingSocketCountsTowardConnectionCap(t *testing.T) {
 }
 
 func TestServerRestart_SpreadScalesWithConnectedCount(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	go h.Run()

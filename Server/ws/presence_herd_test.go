@@ -76,6 +76,7 @@ func drain(ch chan []byte) [][]byte {
 }
 
 func TestPresenceHerd_500ConnectsInOneSecond_NoKicks(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("herd simulation")
 	}

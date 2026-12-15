@@ -10,96 +10,12 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
 
-// ─── DM test schema ─────────────────────────────────────────────────────────
-
-// dmTestSchema includes roles, users, sessions, channels, messages, and DM
-// tables needed by DM handler tests.
-var dmTestSchema = []byte(schemaAccounts + schemaMessaging + schemaPolls + `
--- AuthMiddleware falls through to an API-token lookup whenever a bearer
--- token matches no session (auth.ResolveTokenHash), so this table must exist
--- even in DM-only fixtures — otherwise an ordinary "no such session" lookup
--- for a garbage/unknown token hits GetActiveAPIToken and fails with a real
--- "no such table" SQL error instead of the intended not-found sentinel.
--- The new-member wait reads its setting for a freshly created plain member.
-CREATE TABLE IF NOT EXISTS settings (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS api_tokens (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash   TEXT    NOT NULL UNIQUE,
-    label        TEXT    NOT NULL DEFAULT '',
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_used_at TEXT,
-    expires_at   TEXT,
-    revoked_at   TEXT
-);
-CREATE TABLE IF NOT EXISTS channels (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    name             TEXT    NOT NULL,
-    type             TEXT    NOT NULL DEFAULT 'text',
-    category_id INTEGER REFERENCES channel_categories(id) ON DELETE SET NULL,
-    permissions_synced INTEGER NOT NULL DEFAULT 0,
-    topic            TEXT,
-    position         INTEGER NOT NULL DEFAULT 0,
-    slow_mode        INTEGER NOT NULL DEFAULT 0,
-    archived         INTEGER NOT NULL DEFAULT 0,
-    created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
-    voice_max_users  INTEGER NOT NULL DEFAULT 0,
-    voice_quality    TEXT,
-    mixing_threshold INTEGER,
-    voice_max_video  INTEGER NOT NULL DEFAULT 0,
-    nsfw             INTEGER NOT NULL DEFAULT 0,
-    afk             INTEGER NOT NULL DEFAULT 0,
-    parent_channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
-    thread_starter_message_id INTEGER,
-    thread_owner_id INTEGER,
-    thread_archived INTEGER NOT NULL DEFAULT 0,
-    thread_locked INTEGER NOT NULL DEFAULT 0,
-    thread_auto_archive_minutes INTEGER NOT NULL DEFAULT 1440,
-    thread_last_activity_at TEXT,
-    forum_require_tag INTEGER NOT NULL DEFAULT 0,
-    forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
-    default_notification_level TEXT,
-    text_chat TEXT,
-    import_pending INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT,
-    password_version INTEGER NOT NULL DEFAULT 0,
-    join_to_create INTEGER NOT NULL DEFAULT 0,
-    temp_room INTEGER NOT NULL DEFAULT 0,
-    temp_owner_id INTEGER,
-    is_group         INTEGER NOT NULL DEFAULT 0,
-    dm_owner_id      INTEGER,
-    dm_icon      TEXT
-);
-CREATE TABLE IF NOT EXISTS message_group_events (
-    message_id     INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-    target_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    name           TEXT,
-    icon_removed   INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS user_blocks (
-    blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (blocker_id, blocked_id),
-    CHECK (blocker_id != blocked_id)
-);
-CREATE INDEX IF NOT EXISTS idx_message_requests_recipient_state
-    ON message_requests(recipient_id, state);
-`)
-
 // ─── helpers ────────────────────────────────────────────────────────────────
-
-func newDMTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, dmTestSchema)
-}
 
 // mockBroadcaster implements api.DMBroadcaster for tests.
 type mockBroadcaster struct {
@@ -148,7 +64,7 @@ func dmDelete(t *testing.T, router http.Handler, path, token string) *httptest.R
 
 func TestCreateDM_Success_NewDM(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -177,7 +93,7 @@ func TestCreateDM_Success_NewDM(t *testing.T) {
 
 func TestCreateDM_Success_ExistingDM(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -205,7 +121,7 @@ func TestCreateDM_Success_ExistingDM(t *testing.T) {
 
 func TestCreateDM_BadRequest_EmptyBody(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "empty_body_user", 4)
 
@@ -216,7 +132,7 @@ func TestCreateDM_BadRequest_EmptyBody(t *testing.T) {
 
 func TestCreateDM_BadRequest_NegativeRecipientID(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "neg_user", 4)
 
@@ -228,7 +144,7 @@ func TestCreateDM_BadRequest_NegativeRecipientID(t *testing.T) {
 
 func TestCreateDM_BadRequest_ZeroRecipientID(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "zero_user", 4)
 
@@ -240,7 +156,7 @@ func TestCreateDM_BadRequest_ZeroRecipientID(t *testing.T) {
 
 func TestCreateDM_BadRequest_SelfDM(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "selfuser", 4)
 	self, _ := database.GetUserByUsername(context.Background(), "selfuser")
@@ -253,7 +169,7 @@ func TestCreateDM_BadRequest_SelfDM(t *testing.T) {
 
 func TestCreateDM_NotFound_RecipientMissing(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "lonely_user", 4)
 
@@ -265,7 +181,7 @@ func TestCreateDM_NotFound_RecipientMissing(t *testing.T) {
 
 func TestCreateDM_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 
 	rr := dmPost(t, router, "/api/v1/dms", "", map[string]any{
@@ -278,7 +194,7 @@ func TestCreateDM_Unauthorized(t *testing.T) {
 
 func TestListDMs_ReturnsOpenDMs(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -308,7 +224,7 @@ func TestListDMs_ReturnsOpenDMs(t *testing.T) {
 
 func TestListDMs_EmptyArray(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "no_dms_user", 4)
 
@@ -324,7 +240,7 @@ func TestListDMs_EmptyArray(t *testing.T) {
 
 func TestListDMs_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 
 	rr := dmGet(t, router, "/api/v1/dms", "")
@@ -335,7 +251,7 @@ func TestListDMs_Unauthorized(t *testing.T) {
 
 func TestCloseDM_Success(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -363,7 +279,7 @@ func TestCloseDM_Success(t *testing.T) {
 
 func TestCloseDM_Success_VerifyRemovedFromList(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -393,7 +309,7 @@ func TestCloseDM_Success_VerifyRemovedFromList(t *testing.T) {
 
 func TestCloseDM_Forbidden_NotParticipant(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &mockBroadcaster{}
 	router := buildDMRouter(database, broadcaster)
 
@@ -417,7 +333,7 @@ func TestCloseDM_Forbidden_NotParticipant(t *testing.T) {
 
 func TestCloseDM_BadRequest_InvalidChannelID(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 	token := dmCreateToken(t, database, "badid_user", 4)
 
@@ -427,7 +343,7 @@ func TestCloseDM_BadRequest_InvalidChannelID(t *testing.T) {
 
 func TestCloseDM_Unauthorized(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil)
 
 	rr := dmDelete(t, router, "/api/v1/dms/1", "")
@@ -436,7 +352,7 @@ func TestCloseDM_Unauthorized(t *testing.T) {
 
 func TestCloseDM_NilBroadcaster(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, nil) // nil broadcaster
 
 	token := dmCreateToken(t, database, "nilbc_alice", 4)

@@ -5,13 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── handleServeFile ────────────────────────────────────────────────────────
 
 func TestServeFile_Success(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "serve1", 1)
@@ -50,7 +52,7 @@ func TestServeFile_Success(t *testing.T) {
 
 func TestServeFile_Success_PNG(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "servepng", 1)
@@ -73,7 +75,7 @@ func TestServeFile_Success_PNG(t *testing.T) {
 
 func TestServeFile_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "notfounduser", 1)
@@ -84,7 +86,7 @@ func TestServeFile_NotFound(t *testing.T) {
 
 func TestServeFile_EmptyID(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 
@@ -97,7 +99,7 @@ func TestServeFile_EmptyID(t *testing.T) {
 
 func TestServeFile_CORS_MatchingOrigin(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, []string{"https://app.example.com"})
 	token := uploadCreateToken(t, database, "corsuser", 1)
@@ -122,7 +124,7 @@ func TestServeFile_CORS_MatchingOrigin(t *testing.T) {
 
 func TestServeFile_CORS_NonMatchingOrigin(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, []string{"https://app.example.com"})
 	token := uploadCreateToken(t, database, "corsmismatch", 1)
@@ -145,7 +147,7 @@ func TestServeFile_CORS_NonMatchingOrigin(t *testing.T) {
 
 func TestServeFile_CORS_WildcardOrigin(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, []string{"*"})
 	token := uploadCreateToken(t, database, "corswildcard", 1)
@@ -168,7 +170,7 @@ func TestServeFile_CORS_WildcardOrigin(t *testing.T) {
 
 func TestServeFile_CORS_NoOriginHeader(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, []string{"*"})
 	token := uploadCreateToken(t, database, "corsnoorigin", 1)
@@ -190,7 +192,7 @@ func TestServeFile_CORS_NoOriginHeader(t *testing.T) {
 
 func TestServeFile_DBRecordMissing_ReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "dbmissing", 1)
@@ -202,7 +204,7 @@ func TestServeFile_DBRecordMissing_ReturnsNotFound(t *testing.T) {
 
 func TestServeFile_StorageFileMissing_ReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "storemissing", 1)
@@ -228,7 +230,7 @@ func TestServeFile_StorageFileMissing_ReturnsNotFound(t *testing.T) {
 
 func TestServeFile_Unauthenticated_Returns401(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "acl401uploader", 1)
@@ -247,7 +249,7 @@ func TestServeFile_Unauthenticated_Returns401(t *testing.T) {
 
 func TestServeFile_UnlinkedFile_UploaderCanAccess(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "acluploader", 1)
@@ -265,7 +267,7 @@ func TestServeFile_UnlinkedFile_UploaderCanAccess(t *testing.T) {
 
 func TestServeFile_UnlinkedFile_OtherUserForbidden(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	uploaderToken := uploadCreateToken(t, database, "aclowner", 4) // Member role
@@ -284,7 +286,7 @@ func TestServeFile_UnlinkedFile_OtherUserForbidden(t *testing.T) {
 
 func TestServeFile_AdminCannotReadAnotherUsersUnlinkedFile(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	uploaderToken := uploadCreateToken(t, database, "acluploaderadmin", 4) // Member
@@ -302,7 +304,7 @@ func TestServeFile_AdminCannotReadAnotherUsersUnlinkedFile(t *testing.T) {
 
 func TestServeFile_LinkedToGuildChannel_MemberWithPerm(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "guildmember", 4) // Member role (perms=1635, includes ReadMessages=0x0002)
@@ -340,7 +342,7 @@ func TestServeFile_LinkedToGuildChannel_MemberWithPerm(t *testing.T) {
 
 func TestServeFile_LinkedToGuildChannel_MemberWithoutPerm(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	uploaderToken := uploadCreateToken(t, database, "guilduploader2", 1) // Owner (to upload)
@@ -383,7 +385,7 @@ func TestServeFile_LinkedToGuildChannel_MemberWithoutPerm(t *testing.T) {
 
 func TestServeFile_LinkedToDM_ParticipantAllowed(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token1 := uploadCreateToken(t, database, "dmalice", 4)
@@ -416,7 +418,7 @@ func TestServeFile_LinkedToDM_ParticipantAllowed(t *testing.T) {
 
 func TestServeFile_LinkedToDM_NonParticipantForbidden(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token1 := uploadCreateToken(t, database, "dmowner", 4)
@@ -455,7 +457,7 @@ func TestServeFile_LinkedToDM_NonParticipantForbidden(t *testing.T) {
 // anyone holding the admin bit.
 func TestServeFile_LinkedToDM_AdminNonParticipantForbidden(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token1 := uploadCreateToken(t, database, "dmadminowner", 4)

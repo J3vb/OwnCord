@@ -52,11 +52,6 @@ function npmCliPath(command) {
 const step = (cmd, args, cwd = ".", label = "", env = undefined) =>
   env ? { cmd, args, cwd, label, env } : { cmd, args, cwd, label };
 
-// Windows: build.rs embeds the Common Controls manifest in the lib's unit-test
-// executable only with this set (tauri-build gives it to the app binary only).
-// Set for clippy too, so the build script does not rerun between the two.
-const WIN_TEST_MANIFEST = WIN ? { OWNCORD_WINDOWS_TEST_MANIFEST: "1" } : undefined;
-
 /**
  * A step that is skipped, with a printed reason, when `probe` is not on PATH.
  * Used for tools CI installs but a contributor may not have: golangci-lint has
@@ -159,7 +154,7 @@ const CHECK_SERVER = [
     "golangci-lint",
     ["run", "./..."],
     "Server",
-    "golangci-lint not on PATH — CI pins v2.14.0",
+    "golangci-lint not on PATH — CI pins v2.16.0",
   ),
   ...PROTOCOL_VERIFY,
   ...SQLC_VERIFY,
@@ -225,15 +220,9 @@ const CHECK_CLIENT = [
 // for clippy. They differ deliberately; do not "align" them.
 const CHECK_RUST = [
   step("cargo", ["fmt", "--all", "--", "--check"], "Client/src-tauri"),
-  step("cargo", ["test", "--lib"], "Client/src-tauri", "", WIN_TEST_MANIFEST),
+  step("cargo", ["test", "--lib"], "Client/src-tauri"),
   step("cargo", ["test", "-p", "owncord-parse"], "Client/src-tauri"),
-  step(
-    "cargo",
-    ["clippy", "--all-targets", "--", "-D", "warnings"],
-    "Client/src-tauri",
-    "",
-    WIN_TEST_MANIFEST,
-  ),
+  step("cargo", ["clippy", "--all-targets", "--", "-D", "warnings"], "Client/src-tauri"),
   step(
     "cargo",
     ["clippy", "-p", "owncord-parse", "--all-targets", "--", "-D", "warnings"],
@@ -447,6 +436,9 @@ const CHECK_HYGIENE = [
   // The baseline-raise rule runs in baseline-label.yml; its self-test, which
   // also reads every listed baseline in the real tree, rides this job.
   step("node", ["--test", "scripts/checks/check-baseline-raises.test.mjs"], "."),
+  // weekly-flake-hunt.yml plans its legs and judges their reports with this
+  // script; the workflow blocks nothing, so its self-test rides this job.
+  step("node", ["--test", "scripts/checks/flake-hunt.test.mjs"], "."),
   // The ci-check skill's verdict line and flake matcher.
   step("node", ["--test", ".claude/skills/ci-check/scripts/ci-check.test.mjs"], "."),
 ];

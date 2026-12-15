@@ -236,7 +236,7 @@ jobs:
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
 
@@ -251,7 +251,7 @@ jobs:
       - name: Lint guardrails (-tags otel,wazero)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
           skip-save-cache: true
@@ -262,7 +262,7 @@ jobs:
         env:
           GOOS: windows
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
           skip-save-cache: true
@@ -522,7 +522,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            go install golang.org/x/vuln/cmd/govulncheck@v1.8.0 && break
+            go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 && break
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep $((attempt * 10))
           done
@@ -643,7 +643,7 @@ jobs:
         if: matrix.os != 'ubuntu-latest' && env.RUN_SERVER != 'false'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: v2.16.0
           working-directory: Server/
           verify: false
 
@@ -710,8 +710,8 @@ jobs:
         run: |
           set -o pipefail
           found="$(go test -list '^TestRealLiveKit_' ./livekitproc/ ./ws/ | grep -c '^TestRealLiveKit_' || true)"
-          if [ "$found" -ne 5 ]; then
-            echo "::error::expected 5 real-SFU proofs in livekitproc and ws, found $found"
+          if [ "$found" -ne 6 ]; then
+            echo "::error::expected 6 real-SFU proofs in livekitproc and ws, found $found"
             exit 1
           fi
           go test -count=1 -p 1 -v ./livekitproc/ ./ws/ -run '^TestRealLiveKit_' | tee "$RUNNER_TEMP/real-sfu.log"
@@ -1178,8 +1178,8 @@ jobs:
       # action by commit SHA.
       - name: Install actionlint
         env:
-          ACTIONLINT_VERSION: 1.7.7
-          ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           set -euo pipefail
           url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
@@ -1235,8 +1235,8 @@ jobs:
       # commit SHA.
       - name: Install zizmor
         env:
-          ZIZMOR_VERSION: 1.30.1
-          ZIZMOR_SHA256: e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a
+          ZIZMOR_VERSION: 1.33.1
+          ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
         run: |
           set -euo pipefail
           url="https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
@@ -1346,8 +1346,8 @@ jobs:
 
       - name: Install osv-scanner
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -1402,8 +1402,8 @@ jobs:
 
       - name: Install cargo-deny
         env:
-          CARGO_DENY_VERSION: 0.20.2
-          CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+          CARGO_DENY_VERSION: 0.22.3
+          CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
         run: |
           set -euo pipefail
           url="https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
@@ -2371,21 +2371,15 @@ jobs:
       # never compiles `#[cfg(windows)]` code. Default features: the code the
       # Windows app ships, not the auto-confirm E2E build below. One command per
       # step: pwsh does not stop a step on a failed native command.
-      # OWNCORD_WINDOWS_TEST_MANIFEST makes build.rs embed the Common Controls
-      # manifest in the unit-test executable, which tauri-build gives only to
-      # the app binary (see build.rs). Set on both steps so the build script
-      # does not rerun between them; never on a step that links the app.
+      # tauri-build links the Common Controls manifest into every target, the
+      # unit-test executable included, so neither step needs its own.
       - name: Clippy lint, Windows (including test targets)
         if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
         working-directory: Client/src-tauri/
-        env:
-          OWNCORD_WINDOWS_TEST_MANIFEST: "1"
         run: cargo clippy --all-targets -- -D warnings
       - name: Rust unit tests, Windows
         if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
         working-directory: Client/src-tauri/
-        env:
-          OWNCORD_WINDOWS_TEST_MANIFEST: "1"
         run: cargo test --lib
       - run: npm ci
       - run: npm run test:e2e:build-server
@@ -2589,6 +2583,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build the APK (arm64)
+        id: apk-build
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -2609,6 +2604,39 @@ jobs:
       - name: Android unit tests
         working-directory: Client/src-tauri/gen/android
         run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :app:testArm64DebugUnitTest
+
+      # Android Lint over the app module (its lint block in app/build.gradle.kts):
+      # any error fails, a call above minSdk without a version check among them.
+      # It runs even when the unit tests failed. The debug variant reads sources,
+      # resources and the manifest only; -x keeps the Rust library build out of
+      # it, which only the tauri CLI can drive. The text report quotes source
+      # lines, so it is printed with workflow commands stopped.
+      - name: Android Lint
+        id: android-lint
+        if: ${{ !cancelled() && steps.apk-build.outcome == 'success' }}
+        working-directory: Client/src-tauri/gen/android
+        run: |
+          status=0
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :app:lintArm64Debug -x rustBuildArm64Debug || status=$?
+          report=app/build/reports/lint-results-arm64Debug.txt
+          if [ -f "$report" ]; then
+            token=$(openssl rand -hex 16)
+            echo "::stop-commands::$token"
+            cat "$report"
+            echo "::$token::"
+          else
+            echo "No text report at $report"
+          fi
+          exit "$status"
+
+      - name: Upload the Android Lint reports
+        if: ${{ !cancelled() && steps.android-lint.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-lint-${{ github.sha }}
+          path: Client/src-tauri/gen/android/app/build/reports/lint-results-arm64Debug.*
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Check signature, page alignment and size
         id: apk
@@ -2664,8 +2692,8 @@ jobs:
       - name: Install osv-scanner
         working-directory: .
         env:
-          OSV_VERSION: 2.6.0
-          OSV_SHA256: ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           set -euo pipefail
           url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
@@ -2834,7 +2862,8 @@ jobs:
   # dispatch, and main's runs are release evidence that should show the first
   # result. `needs` lists every other job in this file; add a new one there.
   # ci-rerun.yml writes attempt 1's failed jobs to its own summary before it
-  # re-runs them, and leaves a dev run red when dev has already moved on.
+  # re-runs them, and leaves a run red when dev or the pull request has
+  # already moved on.
   retry-failed:
     name: Re-run failed jobs once
     needs:

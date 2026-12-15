@@ -108,7 +108,8 @@ html.layout-deck .video-grid--deck > .video-grid__strip [aria-expanded="true"] {
     display: flex;
   }
   html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--chat,
-  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--views {
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--views,
+  html.layout-deck .video-grid--deck .video-grid__controls .video-fs-btn--people {
     display: none;
   }
 }
@@ -146,7 +147,8 @@ html.layout-deck .video-grid--deck .deck-dock > button {
 html.layout-deck .video-grid--deck .deck-dock > button > svg {
   order: -1;
 }
-html.layout-deck .video-grid--deck .deck-dock > button[aria-pressed="true"] {
+html.layout-deck .video-grid--deck .deck-dock > button[aria-pressed="true"],
+html.layout-deck .video-grid--deck .deck-dock > .video-fs-btn--people[aria-expanded="true"] {
   background: var(--bg-active);
   box-shadow: inset 0 -2px 0 var(--accent);
   color: var(--header-primary);

@@ -7,31 +7,15 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
-
-// voiceModSchema is voiceSchema plus audit_log, so the moderation handlers'
-// db.WriteAudit calls land in a real table instead of erroring out.
-var voiceModSchema = append(append([]byte{}, voiceSchema...), []byte(`
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-`)...)
 
 // newVoiceModScene builds the usual moderation fixture: one voice channel, an
 // Admin actor and a Member target, all named after tag.
@@ -66,14 +50,12 @@ func newVoiceModHub(t *testing.T) (*ws.Hub, *db.DB) {
 // for tests that pre-fill a limiter bucket.
 func newVoiceModHubWithLimiter(t *testing.T, limiter *auth.RateLimiter) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	migrFS := fstest.MapFS{"001_schema.sql": {Data: voiceModSchema}}
-	if err := db.MigrateFS(database, migrFS); err != nil {
-		t.Fatalf("MigrateFS: %v", err)
+	database := testdb.Open(t)
+	// The migrations grant MOVE_MEMBERS to the Owner alone; the move tests act
+	// as Admin and Moderator.
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE roles SET permissions = permissions | ? WHERE id IN (2, 3)`, permissions.MoveMembers); err != nil {
+		t.Fatalf("grant MOVE_MEMBERS: %v", err)
 	}
 
 	// Moderation must receive a successful SFU acknowledgement. An empty
@@ -198,6 +180,7 @@ func receiveErrorFrame(ch <-chan []byte, deadline time.Duration) (voiceModErrorF
 // base bit gets the byte-identical refusal either way, and only a holder
 // ever reaches the "not in voice" answer.
 func TestVoiceMod_Mute_WithoutMutePermission_CannotProbeVoicePresence(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-probe")
 	actor := seedVoiceUserWithRole(t, database, "mod-noperm-probe", 3) // Moderator: no MUTE_MEMBERS
@@ -244,6 +227,7 @@ func TestVoiceMod_Mute_WithoutMutePermission_CannotProbeVoicePresence(t *testing
 }
 
 func TestVoiceMod_Mute_WithoutMutePermission_Forbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-perm")
 	actor := seedVoiceUserWithRole(t, database, "mod-noperm", 3)   // Moderator: no MUTE_MEMBERS
@@ -265,6 +249,7 @@ func TestVoiceMod_Mute_WithoutMutePermission_Forbidden(t *testing.T) {
 }
 
 func TestVoiceMod_Mute_TargetOutranksActor_Forbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-rank")
 	actor := seedVoiceUserWithRole(t, database, "admin-rank", 2)  // Admin, position 80
@@ -286,6 +271,7 @@ func TestVoiceMod_Mute_TargetOutranksActor_Forbidden(t *testing.T) {
 }
 
 func TestVoiceMod_Mute_TargetNotInVoice_VoiceError(t *testing.T) {
+	t.Parallel()
 	hub, _, chanID, actor, target := newVoiceModScene(t, "absent")
 
 	c, send := connectClient(t, hub, actor, chanID, 16)
@@ -298,6 +284,7 @@ func TestVoiceMod_Mute_TargetNotInVoice_VoiceError(t *testing.T) {
 }
 
 func TestVoiceMod_Mute_WrongChannel_VoiceError(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanA := seedVoiceChan(t, database, "vc-wrong-a")
 	chanB := seedVoiceChan(t, database, "vc-wrong-b")
@@ -316,6 +303,7 @@ func TestVoiceMod_Mute_WrongChannel_VoiceError(t *testing.T) {
 }
 
 func TestVoiceMod_Kick_Self_BadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-self")
 	actor := seedVoiceUserWithRole(t, database, "admin-self", 2)
@@ -334,6 +322,7 @@ func TestVoiceMod_Kick_Self_BadRequest(t *testing.T) {
 // like "target not in voice" — a VOICE_ERROR, not FORBIDDEN — so the actor
 // cannot use the response to learn the target is in a DM call at all.
 func TestVoiceMod_Mute_TargetInDMCallActorNotParticipant_VoiceError(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	alice := seedVoiceUserWithRole(t, database, "dm-alice", 4)     // Member, DM participant
 	bob := seedVoiceUserWithRole(t, database, "dm-bob", 4)         // Member, DM participant (target)
@@ -358,6 +347,7 @@ func TestVoiceMod_Mute_TargetInDMCallActorNotParticipant_VoiceError(t *testing.T
 // A MUTE_MEMBERS holder who genuinely IS a participant of the DM call may
 // still moderate it, same as any other voice channel.
 func TestVoiceMod_Mute_TargetInDMCallActorIsParticipant_Allowed(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	admin := seedVoiceUserWithRole(t, database, "dm-admin", 2)   // Admin: MUTE_MEMBERS, DM participant
 	member := seedVoiceUserWithRole(t, database, "dm-member", 4) // Member (target)
@@ -378,6 +368,7 @@ func TestVoiceMod_Mute_TargetInDMCallActorIsParticipant_Allowed(t *testing.T) {
 // ─── happy paths ──────────────────────────────────────────────────────────────
 
 func TestVoiceMod_Mute_SetsServerMutedAndBroadcasts(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, actor, target := newVoiceModScene(t, "mute")
 
 	_, targetSend := joinVoice(t, hub, target, chanID)
@@ -411,6 +402,7 @@ func TestVoiceMod_Mute_SetsServerMutedAndBroadcasts(t *testing.T) {
 }
 
 func TestVoiceMod_Mute_Clear_LeavesSelfMuteAlone(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, actor, target := newVoiceModScene(t, "unmute")
 
 	joinVoice(t, hub, target, chanID)
@@ -433,6 +425,7 @@ func TestVoiceMod_Mute_Clear_LeavesSelfMuteAlone(t *testing.T) {
 }
 
 func TestVoiceMod_Deafen_SetsServerDeafenedAndMutes(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, actor, target := newVoiceModScene(t, "deafen")
 
 	_, targetSend := joinVoice(t, hub, target, chanID)
@@ -467,6 +460,7 @@ func TestVoiceMod_Deafen_SetsServerDeafenedAndMutes(t *testing.T) {
 // Lifting a server deafen must also lift the mute it implied, or the target
 // stays SFU-muted (and refused their own unmute) after the deafen is gone.
 func TestVoiceMod_Deafen_ClearingRestoresSelfUnmute(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, actor, target := newVoiceModScene(t, "undeafen")
 
 	targetClient, targetSend := joinVoice(t, hub, target, chanID)
@@ -508,6 +502,7 @@ func TestVoiceMod_Deafen_ClearingRestoresSelfUnmute(t *testing.T) {
 }
 
 func TestVoiceMod_Kick_RemovesFromVoiceAndNotifiesTarget(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, actor, target := newVoiceModScene(t, "kick")
 
 	_, targetSend := joinVoice(t, hub, target, chanID)
@@ -527,6 +522,7 @@ func TestVoiceMod_Kick_RemovesFromVoiceAndNotifiesTarget(t *testing.T) {
 }
 
 func TestVoiceMod_Move_DisconnectsAndSendsVoiceMoved(t *testing.T) {
+	t.Parallel()
 	hub, database, fromID, toID, actor, target := newVoiceModMoveScene(t, "move")
 
 	_, targetSend := joinVoice(t, hub, target, fromID)
@@ -556,6 +552,7 @@ func TestVoiceMod_Move_DisconnectsAndSendsVoiceMoved(t *testing.T) {
 // socket itself is sent nothing; the resume half is pinned in
 // voice_grace_modmove_test.go.
 func TestVoiceMod_Move_ParkedTargetIsMoved(t *testing.T) {
+	t.Parallel()
 	hub, database, fromID, toID, actor, target := newVoiceModMoveScene(t, "parked")
 
 	targetClient, targetSend := joinVoice(t, hub, target, fromID)
@@ -595,6 +592,7 @@ func TestVoiceMod_Move_ParkedTargetIsMoved(t *testing.T) {
 // server_muted/server_deafened must not be silently lifted by the very move
 // the moderator asked for.
 func TestVoiceMod_Move_PreservesServerMute(t *testing.T) {
+	t.Parallel()
 	hub, database, fromID, toID, actor, target := newVoiceModMoveScene(t, "move-mute")
 
 	targetClient, targetSend := joinVoice(t, hub, target, fromID)
@@ -635,6 +633,7 @@ func TestVoiceMod_Move_PreservesServerMute(t *testing.T) {
 }
 
 func TestVoiceMod_Move_TextChannelDestination_BadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-move-bad")
 	textID := mustCreateChannel(t, database, "general-move", "text")
@@ -664,6 +663,7 @@ func TestVoiceMod_Move_TextChannelDestination_BadRequest(t *testing.T) {
 // dropped from their current channel — for a re-join guaranteed to bounce,
 // leaving the target stranded out of voice entirely.
 func TestVoiceMod_Move_ArchivedDestination_BadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-move-archived-from")
 	toID := seedVoiceChan(t, database, "vc-move-archived-to")
@@ -702,6 +702,7 @@ func TestVoiceMod_Move_ArchivedDestination_BadRequest(t *testing.T) {
 // could not join themselves. The actor keeps MUTE_MEMBERS and still outranks
 // the target, so only the target's missing CONNECT_VOICE can refuse this.
 func TestVoiceMod_Move_TargetCannotConnectToDestination_Forbidden(t *testing.T) {
+	t.Parallel()
 	hub, database, fromID, toID, actor, target := newVoiceModMoveScene(t, "move-noconnect")
 
 	// Destination denies CONNECT_VOICE to the target's role (Member, id 4).
@@ -752,6 +753,7 @@ func TestVoiceMod_Move_TargetCannotConnectToDestination_Forbidden(t *testing.T) 
 // names channel B. The eviction must refuse rather than tear the target out of
 // B.
 func TestVoiceMod_Kick_EvictionIsScopedToAuthorizedChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanA := seedVoiceChan(t, database, "vc-kick-scope-a")
 	chanB := seedVoiceChan(t, database, "vc-kick-scope-b")
@@ -789,6 +791,7 @@ func TestVoiceMod_Kick_EvictionIsScopedToAuthorizedChannel(t *testing.T) {
 // A correct refusal must leave no residue: the stash should only survive a
 // move that actually evicted the target.
 func TestVoiceMod_Move_RefusedMoveClearsPendingModStash(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanA := seedVoiceChan(t, database, "vc-move-stash-a")
 	chanB := seedVoiceChan(t, database, "vc-move-stash-b") // where target "concurrently" switched to
@@ -822,6 +825,7 @@ func TestVoiceMod_Move_RefusedMoveClearsPendingModStash(t *testing.T) {
 // ─── self-service controls under a server mute ───────────────────────────────
 
 func TestVoiceMute_SelfUnmuteWhileServerMuted_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, actor, target := newVoiceModScene(t, "selfunmute")
 
 	targetClient, targetSend := joinVoice(t, hub, target, chanID)
@@ -842,6 +846,7 @@ func TestVoiceMute_SelfUnmuteWhileServerMuted_Refused(t *testing.T) {
 }
 
 func TestVoiceDeafen_SelfUndeafenWhileServerDeafened_Refused(t *testing.T) {
+	t.Parallel()
 	hub, _, chanID, actor, target := newVoiceModScene(t, "selfundeaf")
 
 	targetClient, targetSend := joinVoice(t, hub, target, chanID)
@@ -858,6 +863,7 @@ func TestVoiceDeafen_SelfUndeafenWhileServerDeafened_Refused(t *testing.T) {
 }
 
 func TestVoiceMute_SelfMuteWhileServerMuted_Allowed(t *testing.T) {
+	t.Parallel()
 	hub, _, chanID, actor, target := newVoiceModScene(t, "selfmute-ok")
 
 	targetClient, targetSend := joinVoice(t, hub, target, chanID)
@@ -886,6 +892,7 @@ func kickFromVoice(t *testing.T, hub *ws.Hub, database *db.DB, chanID int64, tar
 // P2-T5: a client whose voice was reconnecting when it was kicked answers the
 // released membership with voice_join; the kick must not be undone by it.
 func TestVoiceMod_Kick_RefusesRejoinOfThatChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-kick-rejoin")
 	otherID := seedVoiceChan(t, database, "vc-kick-other")
@@ -910,6 +917,7 @@ func TestVoiceMod_Kick_RefusesRejoinOfThatChannel(t *testing.T) {
 	waitVoiceStateIn(t, database, target.ID, otherID, "target to join another channel")
 }
 
+//nolint:paralleltest // sets voiceRejoinBlockWindow
 func TestVoiceMod_Kick_RejoinAllowedOnceTheBlockExpires(t *testing.T) {
 	ws.SetVoiceRejoinBlockWindowForTest(t, 100*time.Millisecond)
 	hub, database := newVoiceModHub(t)
@@ -929,6 +937,7 @@ func TestVoiceMod_Kick_RejoinAllowedOnceTheBlockExpires(t *testing.T) {
 // of, exactly like a live move: a fresh connect that never collects the move
 // cannot walk back into the source channel.
 func TestVoiceMod_ParkedMove_RefusesRejoinOfTheSourceChannel(t *testing.T) {
+	t.Parallel()
 	hub, database, fromID, toID, actor, target := newVoiceModMoveScene(t, "removed")
 
 	targetClient, _ := joinVoice(t, hub, target, fromID)
@@ -953,6 +962,7 @@ func TestVoiceMod_ParkedMove_RefusesRejoinOfTheSourceChannel(t *testing.T) {
 // move blocks the rejoin of the channel the target was moved out of; the
 // destination the client joins in answer stays open.
 func TestVoiceMod_Move_RefusesRejoinOfTheSourceChannel(t *testing.T) {
+	t.Parallel()
 	hub, database, fromID, toID, actor, target := newVoiceModMoveScene(t, "moved")
 
 	targetClient, targetSend := joinVoice(t, hub, target, fromID)
@@ -1001,6 +1011,7 @@ func moveAndAnswer(t *testing.T, hub *ws.Hub, database *db.DB, targetClient *ws.
 // A moved user can click their way straight back to the channel they were
 // moved out of: the rejoin block only stops an automatic reconnect rejoin.
 func TestVoiceMod_Move_UserCanRejoinTheSourceChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-back-from")
 	toID := seedVoiceChan(t, database, "vc-back-to")
@@ -1015,6 +1026,7 @@ func TestVoiceMod_Move_UserCanRejoinTheSourceChannel(t *testing.T) {
 
 // The same holds after a moderator disconnect from voice.
 func TestVoiceMod_Kick_UserCanRejoinThatChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-kick-back")
 	target := seedVoiceUserWithRole(t, database, "member-kick-back", 4)
@@ -1030,6 +1042,7 @@ func TestVoiceMod_Kick_UserCanRejoinThatChannel(t *testing.T) {
 // The user's own rejoin skips only the moderator's rejoin block: a channel
 // deny of CONNECT_VOICE still refuses it.
 func TestVoiceMod_Move_UserRejoinStillHonoursAChannelDeny(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-deny-from")
 	toID := seedVoiceChan(t, database, "vc-deny-to")
@@ -1055,6 +1068,7 @@ func TestVoiceMod_Move_UserRejoinStillHonoursAChannelDeny(t *testing.T) {
 // The user's own rejoin retires the block: a later automatic rejoin of the
 // same channel (the reconnect loop of the call the user chose) is not refused.
 func TestVoiceMod_Move_UserRejoinClearsTheBlock(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-clear-from")
 	toID := seedVoiceChan(t, database, "vc-clear-to")

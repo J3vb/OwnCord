@@ -44,13 +44,24 @@ for (const format of ["esm", "cjs"]) {
       expect(result.unhandled).toEqual([]);
     });
 
-    it("disposes a body whose header reply arrives after cancellation", async () => {
+    it("releases a body committed before cancellation exactly once", async () => {
       const result = await run("headers-late");
       expect(result.result.status).toBe("rejected");
       expect(result.bodyExists).toBe(false);
-      expect(count(result, "fetch_cancel_body")).toBe(1);
+      expect(count(result, "fetch_cancel")).toBe(1);
+      expect(count(result, "fetch_cancel_body")).toBe(0);
       expect(count(result, "fetch_read_body")).toBe(0);
       expect(result.unhandled).toEqual([]);
+      expect(result.reported).toEqual([]);
+    });
+
+    it("keeps a failed send's error when Rust already closed the request", async () => {
+      const result = await run("headers-send-failed");
+      expect(result.result).toEqual({ status: "rejected", error: "error sending request" });
+      expect(count(result, "fetch_cancel")).toBe(1);
+      expect(count(result, "fetch_cancel_body")).toBe(0);
+      expect(result.unhandled).toEqual([]);
+      expect(result.reported).toEqual([]);
     });
 
     it.each(["body-chunk", "body-eof", "body-error", "body-eof-race"])(
@@ -115,11 +126,13 @@ for (const format of ["esm", "cjs"]) {
       expect(result.unhandled).toEqual([]);
     });
 
-    it("preserves ordinary read failure and disposes its resource once", async () => {
+    it("preserves ordinary read failure without releasing the closed resource again", async () => {
       const result = await run("read-error");
       expect(result.result).toEqual({ status: "rejected", error: "response body read failed" });
-      expect(count(result, "fetch_cancel_body")).toBe(1);
+      expect(count(result, "fetch_cancel_body")).toBe(0);
+      expect(result.bodyExists).toBe(false);
       expect(result.unhandled).toEqual([]);
+      expect(result.reported).toEqual([]);
     });
 
     it("preserves successful JSON and headers and removes completed abort listeners", async () => {

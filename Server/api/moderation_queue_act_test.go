@@ -12,6 +12,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -58,7 +59,7 @@ func buildModQueueActRouter(t *testing.T) (http.Handler, *db.DB, *recordingModQu
 // newModQueueActTestDB opens a fully migrated in-memory database.
 func newModQueueActTestDB(t *testing.T) *db.DB {
 	t.Helper()
-	return openMigratedDB(t)
+	return testdb.Open(t)
 }
 
 // mintModerator creates a role with the given position and permission bits

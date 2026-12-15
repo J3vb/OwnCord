@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // seedReactionFixture creates users 1..n and a message from user 1.
@@ -33,7 +34,7 @@ func fillDistinct(t *testing.T, database *db.DB, msgID int64, n int) {
 
 func TestAddReaction_CapRefusesNewDistinctAt20(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	msgID := seedReactionFixture(t, database, 2)
 	fillDistinct(t, database, msgID, db.MaxDistinctReactions)
 
@@ -49,7 +50,7 @@ func TestAddReaction_CapRefusesNewDistinctAt20(t *testing.T) {
 
 func TestAddReaction_AllowsExistingEmojiAtCap(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	msgID := seedReactionFixture(t, database, 2)
 	fillDistinct(t, database, msgID, db.MaxDistinctReactions)
 
@@ -58,7 +59,7 @@ func TestAddReaction_AllowsExistingEmojiAtCap(t *testing.T) {
 
 func TestAddReaction_DuplicateStillConflictAtCap(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	msgID := seedReactionFixture(t, database, 1)
 	fillDistinct(t, database, msgID, db.MaxDistinctReactions)
 
@@ -73,7 +74,7 @@ func TestAddReaction_DuplicateStillConflictAtCap(t *testing.T) {
 
 func TestAddReaction_CountsDistinctNotRows(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	msgID := seedReactionFixture(t, database, 30)
 	ctx := context.Background()
 	// 19 distinct emoji, each reacted by many users: rows far exceed 20.
@@ -92,7 +93,7 @@ func TestAddReaction_CountsDistinctNotRows(t *testing.T) {
 
 func TestAddReaction_CapRaceNeverExceeds20(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	const racers = 10
 	msgID := seedReactionFixture(t, database, racers+1)
 	fillDistinct(t, database, msgID, db.MaxDistinctReactions-1)

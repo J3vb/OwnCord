@@ -7,14 +7,11 @@
  */
 
 import { createStore, type Store } from "../store";
-import { ensureHttpProxy } from "../net/httpProxy";
-import { bracketBareIPv6Host } from "../net/hostNormalize";
 import {
   isValidProfileShape,
   isValidStoredData,
   isValidStoredEnvelope,
 } from "./profilesValidation";
-import { statusForLatency } from "./latency";
 import { desktop } from "../../platform/desktop";
 import type { SettingsStore, SettingsSnapshot } from "../../platform/contracts/settings";
 
@@ -25,7 +22,6 @@ export { isValidProfileShape };
 // ---------------------------------------------------------------------------
 
 const CURRENT_SCHEMA_VERSION = 1;
-const HEALTH_TIMEOUT_MS = 3000;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -71,7 +67,6 @@ export function deriveCompatibility(
 
 export interface ProfilesState {
   readonly profiles: readonly ServerProfile[];
-  readonly healthStatuses: ReadonlyMap<string, HealthStatus>;
 }
 
 export type CreateProfileData = Omit<ServerProfile, "id" | "lastConnected">;
@@ -83,12 +78,6 @@ export interface StoredData {
   readonly schemaVersion: number;
   readonly profiles: readonly ServerProfile[];
 }
-
-/**
- * Fetch function type matching the Tauri HTTP plugin signature.
- * Allows injection of a mock in tests.
- */
-export type FetchFn = typeof globalThis.fetch;
 
 // ---------------------------------------------------------------------------
 // Default persistence backend
@@ -168,12 +157,6 @@ export interface ProfileManager {
   /** Set lastConnected to current ISO timestamp. */
   setLastConnected(id: string): void;
 
-  /** Check health of a single profile by id. Updates healthStatuses. */
-  checkHealth(profileId: string): Promise<HealthStatus>;
-
-  /** Check health of all profiles in parallel. Updates healthStatuses. */
-  checkAllHealth(): Promise<ReadonlyMap<string, HealthStatus>>;
-
   /** Export all profiles as a JSON string. */
   exportProfiles(): string;
 
@@ -181,33 +164,12 @@ export interface ProfileManager {
   importProfiles(json: string): { imported: number; skipped: number };
 }
 
-export function createProfileManager(backend: SettingsStore, fetchFn?: FetchFn): ProfileManager {
+export function createProfileManager(backend: SettingsStore): ProfileManager {
   const initialState: ProfilesState = {
     profiles: [],
-    healthStatuses: new Map(),
   };
 
   const store = createStore<ProfilesState>(initialState);
-
-  // Resolve which fetch to use: an injected mock, or the platform's HTTP
-  // client. The contract takes a URL string, so a non-string input is resolved
-  // to its URL rather than stringified — both call sites below build strings,
-  // but a Request that reached here must not become "[object Request]".
-  const doFetch: FetchFn =
-    fetchFn ??
-    ((input, init) => {
-      if (typeof input === "string") return desktop.http.fetch(input, init);
-      return desktop.http.fetch(input instanceof URL ? input.href : input.url, init);
-    });
-
-  // Resolve the origin for a health check. With an injected fetch (tests) we
-  // keep the direct https URL the mock expects; otherwise we route through the
-  // Rust HTTP TOFU proxy so profile health checks are cert-pinned like the
-  // rest of the REST surface.
-  async function resolveHealthOrigin(host: string): Promise<string> {
-    if (fetchFn) return `https://${bracketBareIPv6Host(host)}`;
-    return ensureHttpProxy(host);
-  }
 
   // ── Helpers ────────────────────────────────────────────────
 
@@ -222,50 +184,11 @@ export function createProfileManager(backend: SettingsStore, fetchFn?: FetchFn):
     }));
   }
 
-  function setHealthStatus(profileId: string, status: HealthStatus): void {
-    store.setState((prev) => {
-      const next = new Map(prev.healthStatuses);
-      next.set(profileId, status);
-      return { ...prev, healthStatuses: next };
-    });
-  }
-
   function toStoredData(): StoredData {
     return {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       profiles: [...currentProfiles()],
     };
-  }
-
-  // ── Health check implementation ────────────────────────────
-
-  async function pingHost(host: string): Promise<HealthStatus> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
-    const start = performance.now();
-
-    try {
-      const origin = await resolveHealthOrigin(host);
-      const res = await doFetch(`${origin}/api/v1/health`, {
-        signal: controller.signal,
-      });
-      const elapsed = Math.round(performance.now() - start);
-
-      if (!res.ok) {
-        return { status: "offline", latencyMs: elapsed, version: null, onlineUsers: null };
-      }
-
-      const body = (await res.json()) as { version?: string; online_users?: number };
-      const version = typeof body.version === "string" ? body.version : null;
-      const onlineUsers = typeof body.online_users === "number" ? body.online_users : null;
-      const status = statusForLatency(elapsed);
-
-      return { status, latencyMs: elapsed, version, onlineUsers };
-    } catch {
-      return { status: "offline", latencyMs: null, version: null, onlineUsers: null };
-    } finally {
-      clearTimeout(timer);
-    }
   }
 
   // ── Public API ─────────────────────────────────────────────
@@ -357,55 +280,6 @@ export function createProfileManager(backend: SettingsStore, fetchFn?: FetchFn):
         lastConnected: new Date().toISOString(),
       };
       setProfiles(profiles.map((p) => (p.id === id ? updated : p)));
-    },
-
-    async checkHealth(profileId: string): Promise<HealthStatus> {
-      const profile = currentProfiles().find((p) => p.id === profileId);
-      if (!profile) {
-        const offline: HealthStatus = {
-          status: "offline",
-          latencyMs: null,
-          version: null,
-          onlineUsers: null,
-        };
-        return offline;
-      }
-
-      setHealthStatus(profileId, {
-        status: "checking",
-        latencyMs: null,
-        version: null,
-        onlineUsers: null,
-      });
-
-      const result = await pingHost(profile.host);
-      setHealthStatus(profileId, result);
-      return result;
-    },
-
-    async checkAllHealth(): Promise<ReadonlyMap<string, HealthStatus>> {
-      const profiles = currentProfiles();
-
-      // Set all to "checking" first
-      for (const profile of profiles) {
-        setHealthStatus(profile.id, {
-          status: "checking",
-          latencyMs: null,
-          version: null,
-          onlineUsers: null,
-        });
-      }
-
-      // Ping all in parallel
-      const results = await Promise.all(
-        profiles.map(async (profile) => {
-          const result = await pingHost(profile.host);
-          setHealthStatus(profile.id, result);
-          return [profile.id, result] as const;
-        }),
-      );
-
-      return new Map(results);
     },
 
     exportProfiles(): string {

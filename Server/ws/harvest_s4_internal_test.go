@@ -29,6 +29,7 @@ import (
 // the required ordering — closeSend BEFORE UnsubscribeAll — because
 // Subscribe's only re-take guard is isSendClosed.
 func TestKickClient_SubscribeRaceCannotLeaveDeadSubscriber(t *testing.T) {
+	t.Parallel()
 	for range 300 {
 		h := newEmitTestHub()
 		c := NewTestClient(h, 1, make(chan []byte, 8))
@@ -55,6 +56,7 @@ func TestKickClient_SubscribeRaceCannotLeaveDeadSubscriber(t *testing.T) {
 // never published is permanently invisible to replay — the codebase states
 // this invariant twice (sendSequencedToUsers, the maxColdReplay cap comment).
 func TestDeliverBroadcast_ShedFrameLeavesNoSeqGap(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := make(chan []byte, 4096)
 	c := NewTestClient(h, 1, send)
@@ -106,6 +108,7 @@ readLoop:
 // bump the visibility watermark so any client resuming from a seq at or
 // before the open takes the full-ready path (whose payload includes DMs).
 func TestEmitEvents_DMChannelOpenForcesFullResyncForOlderClients(t *testing.T) {
+	t.Parallel()
 	requireDMChannelOpenRaisesWatermark(t)
 }
 
@@ -115,6 +118,7 @@ func TestEmitEvents_DMChannelOpenForcesFullResyncForOlderClients(t *testing.T) {
 // in the same function are fatal, and handleReconnect's error path already
 // falls back to the safe full-ready resync.
 func TestComputeAllowedChannels_DMLookupErrorIsFatal(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
@@ -143,6 +147,7 @@ func TestComputeAllowedChannels_DMLookupErrorIsFatal(t *testing.T) {
 // hub_broadcast.go both document that contract. A pump that returns the
 // moment it sees a closed channel drops the frame.
 func TestWritePump_DrainsQueuedFramesAfterCloseSend(t *testing.T) {
+	t.Parallel()
 	frame := []byte(`{"type":"error","payload":{"code":"BANNED"}}`)
 	c := &Client{
 		userID:   1,
@@ -189,6 +194,7 @@ func TestWritePump_DrainsQueuedFramesAfterCloseSend(t *testing.T) {
 // teardown itself whenever unregisterNow reports no replacement holds the
 // slot.
 func TestFailedHandshake_MarksUserOfflineWhenNoReplacementRemains(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)

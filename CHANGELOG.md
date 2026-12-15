@@ -110,22 +110,33 @@ anything an operator must do first.)
 - **Webhooks work with more tools that post to Discord or Slack.** They now take form and file posts (files are listed, not attached), Slack's format at the address plus `/slack`, and GitHub's own events at the address plus `/github`. A sender can also check its address and edit or delete messages it posted. With the optional WAF on, the bodies of these routes are not scanned, like other webhook posts. See `docs/webhooks.md`.
 - **Invite links skip the certificate check.** A link copied from **Invite people** now carries the server's certificate fingerprint. When a friend clicks it, their app trusts that server on first connect without the two "trust this certificate?" prompts, as long as the certificate matches. A changed certificate still warns. Needs the updated app on both sides.
 - **Invite links open a page anyone can use.** `https://<your server>/invite/<code>` shows your server's name, an **Open in OwnCord** button that opens the app with the invite filled in, a download button, and **Use it in this browser** when the server hosts the browser client.
+- **Video freezes less on a connection that loses packets.** The app asks the voice server to add repair data to the camera and screen share video it receives, only while packets are being lost: in testing, about 70% fewer freezes at 8% packet loss, for about half again as much download while it lasts. On by default; turn it off in the admin panel under Settings, Voice, "Repair lost video packets". If you run LiveKit as its own container, add the `flexfec:` block from `livekit.yaml.example` to your `livekit.yaml` (needs LiveKit 1.14.0 or later). Needs the updated app; not yet in the Linux desktop app.
 - **The setup wizard ends with a ready invite link**, using this machine's network address instead of `localhost`, so you can send it straight away.
+- **Screen sharing on Windows is one step.** OwnCord's own share window lists your screens and windows with live previews, and sharing starts from your pick; the second Windows picker is gone. A whole screen shares all sound except OwnCord's own, one window shares its app's sound. To get the Windows picker back, turn on **Use the Windows share picker** in Settings, Voice & video; if OwnCord can't capture something, Windows' picker opens instead. Needs the updated app.
+- **Admin API: `GET /admin/api/settings/schema`** lists every server setting with its default and accepted values; the admin panel's Settings page now reads its defaults and limits from it.
+- **One-click button to hide the call's people strip.** While people without video sit in the strip, the call bar has a **Hide people** / **Show people** button next to View options, the same as the View menu's **Show participant strip**. Needs the updated app; not shown on a phone.
 
 ### Changed
 
+- **Command Deck: the call controls are back under the server tree.** On a desktop, Voice Connected, the timer, ping and the camera, share, music and leave buttons sit in a panel at the bottom of the server tree again, as in Classic, instead of at the far right of the bottom bar. In a narrow window, where the tree folds into a drawer, and on a phone they stay in the bottom bar.
+- **The Android app no longer shows in Android TV launchers.** It is built for touch; phones and tablets are unchanged.
 - **Desktop app on Windows and Linux: one title bar instead of two.** The system title bar is gone; the app's own bar has Minimize, Maximize and Close, and you drag it to move the window. Under Command Deck it is the top bar with the server name and search; in Classic a slim bar shows the server's icon and name. Hovering Maximize on Windows 11 still shows the snap layouts. Tiling window managers (Hyprland, Sway, i3) get Close only.
 - **The bundled LiveKit voice server moves from 1.13.11 to 1.14.0.** No configuration change for the shipped setup. If you run LiveKit as its own container (`docker-compose.yml`), pull the new image too; if you pinned `voice.livekit_version`, raise it to `1.14.0`.
+- **The app's voice library (LiveKit client) moves from 2.24.1 to 2.26.3.** Reconnecting after a network drop is faster, and turning the mic on while a camera or screen share is still starting no longer fails. Needs the updated app.
+- **LiveKit itself now turns away someone removed from a call.** After a kick, a ban or a leave, the bundled LiveKit refuses that call's old voice pass. If you run LiveKit yourself (`docker-compose.yml` or your own `livekit.yaml`), add the `token_revocation:` block from `Server/livekit.yaml.example` and restart LiveKit (needs LiveKit 1.14.0 or later); without it OwnCord keeps removing them as before. A `voice.livekit_version` or `voice.livekit_binary` older than 1.14.0 gets a config without the block, so it still starts.
+- **The app on the server's own PC now joins voice through the server, like every other app.** It used to talk to LiveKit directly. Nothing to set up.
 - **Quick setup is now the main button in the setup wizard.** It creates your admin account with the recommended settings in one step; **Choose the settings myself** still walks through every option.
 - **Voice channels without their own user limit now stop at 200 people** after the update. Raise or remove the limit in the admin panel if your server is big enough. A channel's own user limit can now go up to 1,000 (was 99).
 - **Admins can pause new members with a lockdown.** For 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
 - **Moderators are told when many people join at once.** By default 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it switch a one-hour lockdown on by itself (off by default).
 - **New accounts wait a few minutes before posting.** In open sign-up mode, a new member who holds only the default role waits 5 minutes before they can post, react, upload, start a DM or join voice. Admins can set the wait (up to a day) or turn it off, in any mode.
 - **A mention budget per member.** By default 30 mentions a minute, with `@everyone` counting 10. A message over it is not sent; doing it again within 10 minutes brings an automatic 10-minute timeout. Moderators are exempt; admins can change the number or turn it off.
+- **Support bundles: one event code for an unreadable server setting.** `server_setting_unreadable`, with the setting's key, replaces `notification_default_unreadable`, `voice_text_chat_unreadable`, `game_activity_policy_unreadable` and `video_bitrate_cap_unreadable`.
 - **The app and the admin panel show all of this.** Moderators get a banner when the join alarm goes off, with Lock down, Review new members and Dismiss (and a phone notification on Android); a new member sees a countdown in the message box; the admin panel's Settings page has the lockdown switch and the new settings.
 
 ### Fixed
 
+- **Erasing an account now also removes the stored voice channel status updates it made.** Before, they stayed until the server's normal cleanup of old updates.
 - **The forum post and new-thread dialogs blamed the server when you were timed out.** They said "The server took too long"; they now say "You're timed out", as everywhere else.
 - **The message box stayed open in a voice channel whose text chat is off.** It now closes with the reason, and opens again when chat is turned back on.
 - **Tapping a voice channel while timed out did nothing.** It now tells you why you can't join.
@@ -134,6 +145,12 @@ anything an operator must do first.)
 - **The sign-in screen showed a version mismatch twice, in developer wording.** It now shows one card that says in plain words which side is out of date, with its Update and Choose another server buttons.
 - **Linux: screen share and music sound was now and then sent in mono.** It is put back to stereo within a few seconds, also after a reconnect.
 - **Joining a voice channel with a few hundred people in it disconnected you, over and over.** The people already in the channel now arrive in a few messages instead of one each. Needs the updated app; an older app still has the problem in very big channels.
+- **A DM you opened on one device did not show up on your other signed-in devices until they reconnected.** It now appears there right away, also when you reopen a DM you had closed.
+
+### Under the hood
+
+- **Desktop app moves to Tauri 2.13** and its HTTP plugin to 2.10.0. On Linux this brings the newer GTK bindings Tauri now uses; nothing changes on screen.
+- **Support bundles: the client log now notes when the window freezes for a second or more**, with how long it took, how much of that was the app's own code versus drawing, and which parts of the app ran. At most 5 notes a minute. Windows and the browser only.
 
 ### Known issues
 

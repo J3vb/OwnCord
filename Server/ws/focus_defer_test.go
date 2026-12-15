@@ -84,6 +84,7 @@ func drainActive(c *Client) bool {
 }
 
 func TestChannelFocusBurst_LandsOnLastChannel(t *testing.T) {
+	t.Parallel()
 	hub, c, chans, _ := newFocusHub(t, 6)
 	for _, id := range chans {
 		hub.HandleMessageForTest(c, focusFrame(id))
@@ -99,6 +100,7 @@ func TestChannelFocusBurst_LandsOnLastChannel(t *testing.T) {
 
 // Two deferrals in a row: only the newest intent may land.
 func TestChannelFocusBurst_NewestDeferredWins(t *testing.T) {
+	t.Parallel()
 	hub, c, chans, _ := newFocusHub(t, 7)
 	for _, id := range chans { // 6th and 7th are both deferred
 		hub.HandleMessageForTest(c, focusFrame(id))
@@ -113,6 +115,7 @@ func TestChannelFocusBurst_NewestDeferredWins(t *testing.T) {
 // A focus applied by the normal path supersedes a pending deferred intent, so
 // the drain finds nothing to apply and a stale channel cannot overwrite it.
 func TestChannelFocusBurst_AppliedFocusClearsPending(t *testing.T) {
+	t.Parallel()
 	hub, c, chans, _ := newFocusHub(t, 7)
 	hub.deferChannelFocus(c, chans[5], "req-defer", true)
 	hub.applyFocusResult(c, MsgTypeChannelFocus, chans[6])
@@ -132,6 +135,7 @@ func TestChannelFocusBurst_AppliedFocusClearsPending(t *testing.T) {
 }
 
 func TestChannelFocusBurst_DisconnectStopsDrain(t *testing.T) {
+	t.Parallel()
 	hub, c, chans, cancel := newFocusHub(t, 6)
 	for _, id := range chans {
 		hub.HandleMessageForTest(c, focusFrame(id))
@@ -151,6 +155,7 @@ func TestChannelFocusBurst_DisconnectStopsDrain(t *testing.T) {
 // still supersedes the pending deferred one, so the user is never moved back
 // to a channel they only passed through.
 func TestChannelFocusBurst_FailedFocusSupersedesPending(t *testing.T) {
+	t.Parallel()
 	hub, c, chans, _ := newFocusHub(t, 1)
 	hub.deferChannelFocus(c, chans[0], "req-defer", true)
 	hub.HandleMessageForTest(c, focusFrame(999_999))
@@ -191,6 +196,7 @@ func TestDeferredFocus_KeepsReadFlag(t *testing.T) {
 // A focus still parked when the socket drops must not land after the hub has
 // stripped the connection's topics: nothing would ever remove that subscription.
 func TestDeferredFocus_DoesNotLandAfterDisconnect(t *testing.T) {
+	t.Parallel()
 	hub, c, chans, _ := newFocusHub(t, 6)
 	hub.registerNowTest(c, nil)
 	for _, id := range chans {

@@ -57,6 +57,7 @@ func newExpiryClient(status string, text string, tag string) *Client {
 }
 
 func TestVisibleCustomStatus(t *testing.T) {
+	t.Parallel()
 	txt := "x"
 	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
@@ -80,8 +81,10 @@ func TestVisibleCustomStatus(t *testing.T) {
 }
 
 func TestCustomStatusExpired_BroadcastsNullPresence(t *testing.T) {
+	t.Parallel()
 	const tag = "2026-10-15T12:00:00Z"
 	t.Run("visible", func(t *testing.T) {
+		t.Parallel()
 		c := newExpiryClient(db.StatusDND, "lunch", tag)
 		h := newExpiryHub(c)
 		h.CustomStatusExpired(7, tag)
@@ -99,6 +102,7 @@ func TestCustomStatusExpired_BroadcastsNullPresence(t *testing.T) {
 		}
 	})
 	t.Run("invisible splits", func(t *testing.T) {
+		t.Parallel()
 		c := newExpiryClient(db.StatusInvisible, "secret", tag)
 		h := newExpiryHub(c)
 		h.CustomStatusExpired(7, tag)
@@ -124,6 +128,7 @@ func TestCustomStatusExpired_BroadcastsNullPresence(t *testing.T) {
 }
 
 func TestCustomStatusExpired_SupersededTagIsNoop(t *testing.T) {
+	t.Parallel()
 	c := newExpiryClient(db.StatusOnline, "new", "2026-10-15T13:00:00Z")
 	h := newExpiryHub(c)
 	// A connect presence queued for this user must survive a stale clear.
@@ -168,6 +173,7 @@ func (h *Hub) queuePresenceNoTimer(userID int64, p pendingPresence) {
 // to land); TestCustomStatusExpired_SupersededTagIsNoop is the deterministic
 // guard for it.
 func TestCustomStatusExpired_RaceWithPresenceUpdate(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -241,6 +247,8 @@ func TestCustomStatusExpired_RaceWithPresenceUpdate(t *testing.T) {
 // A same-account reconnect that replaces the client between the expirer's
 // lookup and presenceFeed.mu must not let the detached client's matching tag send a
 // null over the replacement's own status.
+//
+//nolint:paralleltest // sets customStatusExpiredLookupHook
 func TestCustomStatusExpired_ReplacedClientIsNoop(t *testing.T) {
 	old := newExpiryClient(db.StatusOnline, "old", "2026-10-15T12:00:00Z")
 	h := newExpiryHub(old)

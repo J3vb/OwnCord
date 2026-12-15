@@ -11,6 +11,7 @@ import (
 // ─── Push ────────────────────────────────────────────────────────────────────
 
 func TestPush_SingleEntry(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	rb.Push(1, 0, []byte("hello"))
 
@@ -31,6 +32,7 @@ func TestPush_SingleEntry(t *testing.T) {
 }
 
 func TestPush_MultipleInOrder(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	for i := uint64(1); i <= 5; i++ {
 		rb.Push(i, 0, fmt.Appendf(nil, "msg-%d", i))
@@ -55,6 +57,7 @@ func TestPush_MultipleInOrder(t *testing.T) {
 }
 
 func TestPush_WrapsAround(t *testing.T) {
+	t.Parallel()
 	const cap = 4
 	rb := ws.NewEventRingBuffer(cap)
 
@@ -94,6 +97,7 @@ func TestPush_WrapsAround(t *testing.T) {
 }
 
 func TestPush_OverwritesOldest(t *testing.T) {
+	t.Parallel()
 	const cap = 3
 	rb := ws.NewEventRingBuffer(cap)
 
@@ -129,6 +133,7 @@ func TestPush_OverwritesOldest(t *testing.T) {
 // ─── EventsSince ─────────────────────────────────────────────────────────────
 
 func TestEventsSince_EmptyBuffer(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	got := rb.EventsSince(0)
 	if got != nil {
@@ -137,6 +142,7 @@ func TestEventsSince_EmptyBuffer(t *testing.T) {
 }
 
 func TestEventsSince_AfterSpecificSeq(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	for i := uint64(1); i <= 5; i++ {
 		rb.Push(i, 0, fmt.Appendf(nil, "m%d", i))
@@ -152,6 +158,7 @@ func TestEventsSince_AfterSpecificSeq(t *testing.T) {
 }
 
 func TestEventsSince_TooOld(t *testing.T) {
+	t.Parallel()
 	const cap = 4
 	rb := ws.NewEventRingBuffer(cap)
 
@@ -167,6 +174,7 @@ func TestEventsSince_TooOld(t *testing.T) {
 }
 
 func TestEventsSince_AtLatestSeq(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	for i := uint64(1); i <= 5; i++ {
 		rb.Push(i, 0, []byte("x"))
@@ -186,6 +194,7 @@ func TestEventsSince_AtLatestSeq(t *testing.T) {
 // reachable whenever the server's seq counter restarts below a client's
 // remembered lastSeq (a restart with an empty event table does exactly that).
 func TestEventsSince_AheadOfNewestSeq(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	for i := uint64(1); i <= 5; i++ {
 		rb.Push(i, 0, []byte("x"))
@@ -208,6 +217,7 @@ func TestEventsSince_AheadOfNewestSeq(t *testing.T) {
 }
 
 func TestEventsSince_WraparoundOrder(t *testing.T) {
+	t.Parallel()
 	const cap = 4
 	rb := ws.NewEventRingBuffer(cap)
 
@@ -234,6 +244,7 @@ func TestEventsSince_WraparoundOrder(t *testing.T) {
 }
 
 func TestEventsSince_AfterSeqZero_ReturnsBehavior(t *testing.T) {
+	t.Parallel()
 	// afterSeq=0 is below the oldest seq in the buffer (seq starts at 1),
 	// so EventsSince treats it as "too old" and returns nil. This is correct:
 	// the server can't confirm the buffer covers everything the client missed.
@@ -269,6 +280,7 @@ func TestEventsSince_AfterSeqZero_ReturnsBehavior(t *testing.T) {
 }
 
 func TestEventsSince_AfterSeqEqualsOldest_ReturnsNil(t *testing.T) {
+	t.Parallel()
 	// BUG-085: When afterSeq == oldestSeq, the client's last event is the
 	// oldest in the buffer. We can't guarantee nothing was missed between
 	// the evicted event before oldest and oldest itself, so EventsSince
@@ -300,6 +312,7 @@ func TestEventsSince_AfterSeqEqualsOldest_ReturnsNil(t *testing.T) {
 // ─── OldestSeq ───────────────────────────────────────────────────────────────
 
 func TestOldestSeq_Empty(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	if got := rb.OldestSeq(); got != 0 {
 		t.Fatalf("expected 0 for empty buffer, got %d", got)
@@ -307,6 +320,7 @@ func TestOldestSeq_Empty(t *testing.T) {
 }
 
 func TestOldestSeq_AfterInitialPushes(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	rb.Push(10, 0, []byte("x"))
 	rb.Push(11, 0, []byte("y"))
@@ -317,6 +331,7 @@ func TestOldestSeq_AfterInitialPushes(t *testing.T) {
 }
 
 func TestOldestSeq_AfterWraparound(t *testing.T) {
+	t.Parallel()
 	const cap = 3
 	rb := ws.NewEventRingBuffer(cap)
 
@@ -333,6 +348,7 @@ func TestOldestSeq_AfterWraparound(t *testing.T) {
 // ─── Concurrency ─────────────────────────────────────────────────────────────
 
 func TestConcurrent_PushAndEventsSince(t *testing.T) {
+	t.Parallel()
 	const (
 		cap     = 64
 		writers = 4
@@ -377,6 +393,7 @@ func TestConcurrent_PushAndEventsSince(t *testing.T) {
 // ─── Table-driven: capacity boundary ─────────────────────────────────────────
 
 func TestEventsSince_CapacityBoundaries(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		cap       int
@@ -462,6 +479,7 @@ func TestEventsSince_CapacityBoundaries(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rb := ws.NewEventRingBuffer(tc.cap)
 			for i := 1; i <= tc.pushes; i++ {
 				rb.Push(uint64(i), 0, fmt.Appendf(nil, "e%d", i))

@@ -7,6 +7,7 @@ import "testing"
 // zero voiceSlot and the zero voiceRegistry must already mean "not in voice,
 // nothing parked" and be safe to use.
 func TestVoiceSlot_ZeroValueIsNotInVoice(t *testing.T) {
+	t.Parallel()
 	c := &Client{}
 
 	if got := c.voice.channel(); got != 0 {

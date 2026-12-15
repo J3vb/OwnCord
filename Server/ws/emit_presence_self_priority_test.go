@@ -28,6 +28,7 @@ import (
 // case in emit.go and was sent via h.SendToUserHigh, so this test observes
 // the frame on c.sendHigh instead of c.send, and fails.
 func TestEmitEvents_PresenceSelfEvent_UsesNormalPriorityQueue(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	// Built directly (not via the emit_test.go helpers) so send and sendHigh

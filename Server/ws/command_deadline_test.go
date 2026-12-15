@@ -105,6 +105,8 @@ func countMessages(t *testing.T, database *db.DB, channelID int64) int {
 // Edge 1: a writer held past the deadline answers REQUEST_TIMEOUT with the
 // request id and applies nothing; a retry with the same client_message_id
 // after release is a fresh send, not a duplicate.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_DeadlineSendsRequestTimeout(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, 50*time.Millisecond)
 	database := openFileDeadlineDB(t)
@@ -183,6 +185,8 @@ func (s commitThenStallStore) CreateMessageDelivery(ctx context.Context, p db.Me
 
 // Edge 2: a deadline that expires after the commit still acknowledges and
 // broadcasts, because the handler returned success.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_DeadlineAfterCommitStillSucceeds(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, time.Second)
 	database := openFileDeadlineDB(t)
@@ -206,19 +210,30 @@ func TestHandleMessage_DeadlineAfterCommitStillSucceeds(t *testing.T) {
 	}
 }
 
-// Every registered type is listed below as deadline-bound or exempt, so a new
-// handler must be classified on purpose. The exempt side is also checked
-// against the production set, so neither list can go stale.
+// protocol/schema.json declares every command's deadline. The registered
+// handlers must be exactly the commands declared bound or exempt (a handshake
+// command never reaches the registry), and the production exempt set must be
+// the declared one. TestHandleMessage_ExemptTypesHaveNoDeadline is the independent pin: it
+// drives the exempt frames through handleMessage and checks they run without a deadline, so a
+// wrong declaration here cannot make the classification agree with itself.
 func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
-	bound := []string{
-		"ping", "typing_start", "presence_update", "activity_update", "listening_update", "channel_focus", "mark_read",
-		"mark_unread", "reaction_add", "reaction_remove", "chat_send", "chat_forward", "poll_create", "poll_vote", "poll_end", "chat_edit",
-		"chat_delete", "voice_join", "voice_leave", "voice_mute", "voice_deafen",
-		"voice_camera", "voice_screenshare", "voice_e2ee_announce",
-		"voice_e2ee_offer", "voice_watch", "voice_speak", "voice_status_set", "voice_token_refresh", "call_ring", "call_decline",
-		"thread_create", "thread_update", "thread_delete", "thread_focus", "forum_post_create", "thread_follow", "sidebar_pin",
+	t.Parallel()
+	var dispatched, exempt []string
+	for typ, fact := range ws.CommandFacts {
+		switch fact.Deadline {
+		case ws.CommandDeadlineBound:
+			dispatched = append(dispatched, typ)
+		case ws.CommandDeadlineExempt:
+			dispatched = append(dispatched, typ)
+			exempt = append(exempt, typ)
+			if fact.DeadlineReason == "" {
+				t.Errorf("%s is exempt without a deadline_reason", typ)
+			}
+		case ws.CommandDeadlineHandshake:
+		default:
+			t.Errorf("%s declares deadline %q", typ, fact.Deadline)
+		}
 	}
-	exempt := []string{"voice_mod_mute", "voice_mod_deafen", "voice_mod_move", "voice_mod_kick", "chat_command"}
 
 	hub, _ := newTestHub(t)
 	registered := hub.RegisteredTypesForTest()
@@ -227,18 +242,19 @@ func TestCommandDeadline_EveryTypeClassified(t *testing.T) {
 	slices.Sort(exempt)
 	slices.Sort(production)
 	if !slices.Equal(exempt, production) {
-		t.Errorf("exempt set = %v, want %v", production, exempt)
+		t.Errorf("exempt set = %v, schema declares %v", production, exempt)
 	}
-	classified := append(slices.Clone(bound), exempt...)
-	slices.Sort(classified)
+	slices.Sort(dispatched)
 	slices.Sort(registered)
-	if !slices.Equal(classified, registered) {
-		t.Errorf("registered types = %v\nclassified (bound + exempt) = %v", registered, classified)
+	if !slices.Equal(dispatched, registered) {
+		t.Errorf("registered types = %v\nschema commands that are dispatched = %v", registered, dispatched)
 	}
 }
 
 // Exempt types dispatch on the connection context (no deadline); a bound type
 // gets one.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_ExemptTypesHaveNoDeadline(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, time.Minute)
 	hub, database := newTestHub(t)
@@ -293,6 +309,8 @@ func (s editThenStallStore) EditMessage(ctx context.Context, id, userID int64, c
 
 // A deadline that expires after an edit commits must not wipe the edited
 // message's mentions: they are resolved after the commit, so they run detached.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_EditDeadlineAfterCommitKeepsMentions(t *testing.T) {
 	ws.SetCommandDeadlineForTest(t, 50*time.Millisecond)
 	database := openFileDeadlineDB(t)

@@ -32,6 +32,19 @@ func handleGetSettings(settings *service.SettingsService) http.HandlerFunc {
 	}
 }
 
+// settingsSchemaResponse is GET /settings/schema.
+type settingsSchemaResponse struct {
+	Settings []service.SettingSchema `json:"settings"`
+}
+
+// handleGetSettingsSchema answers every writable setting's kind, default and limits, so the Settings page
+// checks values against the server's own facts instead of a copy of them.
+func handleGetSettingsSchema() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, settingsSchemaResponse{Settings: service.SettingsSchema()})
+	}
+}
+
 // seesHostFacts reports whether the caller may read the host's paths and endpoints: an ADMINISTRATOR or the
 // owner, as the support bundle leaves them out for everyone else.
 func seesHostFacts(r *http.Request) bool {
@@ -129,28 +142,10 @@ type uploadPolicyBroadcaster interface {
 	BroadcastUploadPolicy()
 }
 
-// gameActivityPolicyApplier is the hub capability that follows the game activity switch: off clears every
-// shown game and sends game_activity_policy (pinned by hub_wiring_test.go).
-type gameActivityPolicyApplier interface {
-	ApplyGameActivityPolicy(saved bool)
-}
-
-// videoBitrateCapApplier is the hub capability that follows the saved video upload cap and sends
-// video_bitrate_cap (pinned by hub_wiring_test.go).
-type videoBitrateCapApplier interface {
-	ApplyVideoBitrateCap(savedKbps int)
-}
-
-// notificationDefaultApplier is the hub capability that follows the saved server default notification level
-// and sends notification_default (pinned by hub_wiring_test.go).
-type notificationDefaultApplier interface {
-	ApplyNotificationDefault(saved string)
-}
-
-// voiceTextChatApplier is the hub capability that follows the saved voice text chat switch and sends
-// voice_text_chat (pinned by hub_wiring_test.go).
-type voiceTextChatApplier interface {
-	ApplyVoiceTextChat(saved bool)
+// savedSettingsApplier is the hub capability that follows the client settings a save wrote
+// (service.ClientSettingKeys) and sends server_settings (pinned by hub_wiring_test.go).
+type savedSettingsApplier interface {
+	ApplySavedSettings(saved map[string]string)
 }
 
 // settingsCacheExpirer is the hub capability that drops its cached copy of the settings auth_ok and ready
@@ -167,45 +162,29 @@ func expireHubSettingsCache(hub HubBroadcaster) {
 	}
 }
 
-// applyLiveSettings hands the hub the saved settings it follows live: game activity off must clear shown
-// games and a new video cap must reach live streams, not wait for the next connect. Every save also expires
+// applyLiveSettings hands the hub the save, which follows the client settings in it live (game activity off
+// clears shown games, a new video cap reaches live streams) rather than at the next connect. Every save also expires
 // the hub's settings cache, whatever keys it touched, so a new server name, motd or upload list reaches the
 // next sign-in; saves are rare and the refresh is a few small reads. all is Patch's result (nil on an early
 // failure); the stored value wins over the requested one.
 func applyLiveSettings(hub HubBroadcaster, updates, all map[string]string) {
 	expireHubSettingsCache(hub)
-	if value, changing := updates[service.GameActivityEnabledKey]; changing {
-		if a, ok := hub.(gameActivityPolicyApplier); ok {
-			if stored, read := all[service.GameActivityEnabledKey]; read {
-				value = stored
-			}
-			a.ApplyGameActivityPolicy(service.GameActivityEnabled(value))
-		}
+	if a, ok := hub.(savedSettingsApplier); ok {
+		a.ApplySavedSettings(savedValues(updates, all))
 	}
-	if value, changing := updates[service.DefaultNotificationLevelKey]; changing {
-		if a, ok := hub.(notificationDefaultApplier); ok {
-			if stored, read := all[service.DefaultNotificationLevelKey]; read {
-				value = stored
-			}
-			a.ApplyNotificationDefault(service.DefaultNotificationLevel(value))
+}
+
+// savedValues is each key of updates with its stored value, or the requested one when all lacks it (an early
+// failure leaves all nil).
+func savedValues(updates, all map[string]string) map[string]string {
+	saved := make(map[string]string, len(updates))
+	for key, value := range updates {
+		if stored, read := all[key]; read {
+			value = stored
 		}
+		saved[key] = value
 	}
-	if value, changing := updates[service.VoiceTextChatEnabledKey]; changing {
-		if a, ok := hub.(voiceTextChatApplier); ok {
-			if stored, read := all[service.VoiceTextChatEnabledKey]; read {
-				value = stored
-			}
-			a.ApplyVoiceTextChat(service.VoiceTextChatEnabled(value))
-		}
-	}
-	if value, changing := updates[service.VoiceMaxVideoKbpsKey]; changing {
-		if a, ok := hub.(videoBitrateCapApplier); ok {
-			if stored, read := all[service.VoiceMaxVideoKbpsKey]; read {
-				value = stored
-			}
-			a.ApplyVideoBitrateCap(service.VoiceMaxVideoBitrate(value) / 1000)
-		}
-	}
+	return saved
 }
 
 func handlePatchSettings(settings *service.SettingsService, retention *service.RetentionService, hub HubBroadcaster) http.HandlerFunc {

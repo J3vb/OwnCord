@@ -276,9 +276,11 @@ func proxyWebSocket(w http.ResponseWriter, r *http.Request, target *url.URL, raw
 		errc <- copyWS(ctx, frontConn, backConn)
 	}()
 
-	<-errc
+	// Either direction ending closes the relay; each side reports its own close,
+	// so the copy errors carry nothing to act on.
+	<-errc //nolint:errcheck // relay end signal, not a failure to handle
 	cancel()
-	<-errc
+	<-errc //nolint:errcheck // waits for the other direction to stop
 }
 
 // relayBackendLeave handles a resume LiveKit turned down: it then holds no participant and its first and

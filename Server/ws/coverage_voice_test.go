@@ -17,6 +17,7 @@ import (
 // ─── voice handler edge cases ────────────────────────────────────────────────
 
 func TestHandleVoiceJoin_InvalidChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-bad-chid")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -33,6 +34,7 @@ func TestHandleVoiceJoin_InvalidChannelID(t *testing.T) {
 }
 
 func TestHandleVoiceJoin_NegativeChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-neg-chid")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -49,6 +51,7 @@ func TestHandleVoiceJoin_NegativeChannelID(t *testing.T) {
 }
 
 func TestHandleVoiceMute_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vm-bad-payload")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -66,6 +69,7 @@ func TestHandleVoiceMute_InvalidPayload(t *testing.T) {
 }
 
 func TestHandleVoiceDeafen_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vd-bad-payload")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -85,6 +89,7 @@ func TestHandleVoiceDeafen_InvalidPayload(t *testing.T) {
 // ─── voice camera and screenshare error paths ────────────────────────────────
 
 func TestHandleVoiceCamera_NotInVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vc-not-in-voice")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -101,6 +106,7 @@ func TestHandleVoiceCamera_NotInVoice(t *testing.T) {
 }
 
 func TestHandleVoiceCamera_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vc-bad-payload")
 	vcID := mustCreateChannel(t, database, "cam-vc", "voice")
@@ -119,6 +125,7 @@ func TestHandleVoiceCamera_InvalidPayload(t *testing.T) {
 }
 
 func TestHandleVoiceScreenshare_NotInVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vs-not-in-voice")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -135,6 +142,7 @@ func TestHandleVoiceScreenshare_NotInVoice(t *testing.T) {
 }
 
 func TestHandleVoiceScreenshare_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vs-bad-payload")
 	vcID := mustCreateChannel(t, database, "screen-vc", "voice")
@@ -154,6 +162,7 @@ func TestHandleVoiceScreenshare_InvalidPayload(t *testing.T) {
 // ─── voice join/leave full flow (voice_handlers.go coverage) ─────────────────
 
 func TestHandleVoiceJoin_FullFlow(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-flow-user")
 	vcID := seedVoiceChannel(t, database, "vj-flow-vc")
@@ -193,6 +202,7 @@ func TestHandleVoiceJoin_FullFlow(t *testing.T) {
 // role — even though the ready payload deliberately filters them out. A member
 // who can read the channel must still receive them.
 func TestVoiceState_NotDeliveredToRolesDeniedRead(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	joiner := seedCoverageOwner(t, database, "vs-joiner")
 	vcID := seedVoiceChannel(t, database, "vs-private-vc")
@@ -250,6 +260,7 @@ func TestVoiceState_NotDeliveredToRolesDeniedRead(t *testing.T) {
 }
 
 func TestHandleVoiceJoin_AlreadyInSameChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-same-user")
 	vcID := seedVoiceChannel(t, database, "vj-same-vc")
@@ -266,6 +277,7 @@ func TestHandleVoiceJoin_AlreadyInSameChannel(t *testing.T) {
 }
 
 func TestHandleVoiceJoin_SwitchChannels(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-switch-user")
 	vc1 := seedVoiceChannel(t, database, "vj-switch-vc1")
@@ -302,6 +314,7 @@ func TestHandleVoiceJoin_SwitchChannels(t *testing.T) {
 }
 
 func TestHandleVoiceJoin_ChannelFull(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	vcID := mustCreateChannel(t, database, "full-vc", "voice")
 	mustExec(t, database, "UPDATE channels SET voice_max_users = 1 WHERE id = ?", vcID)
@@ -323,6 +336,7 @@ func TestHandleVoiceJoin_ChannelFull(t *testing.T) {
 }
 
 func TestHandleVoiceLeave_ExplicitLeave(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vl-explicit-user")
 	vcID := seedVoiceChannel(t, database, "vl-explicit-vc")
@@ -340,6 +354,7 @@ func TestHandleVoiceLeave_ExplicitLeave(t *testing.T) {
 }
 
 func TestHandleVoiceLeave_NotInVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vl-not-in-voice")
 	c, _ := connectClient(t, hub, user, 0, 16)
@@ -357,6 +372,7 @@ func TestHandleVoiceLeave_NotInVoice(t *testing.T) {
 }
 
 func TestHandleVoiceMute_FullFlow(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vm-flow-user")
 	vcID := seedVoiceChannel(t, database, "vm-flow-vc")
@@ -376,6 +392,7 @@ func TestHandleVoiceMute_FullFlow(t *testing.T) {
 }
 
 func TestHandleVoiceDeafen_FullFlow(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vd-flow-user")
 	vcID := seedVoiceChannel(t, database, "vd-flow-vc")
@@ -395,6 +412,7 @@ func TestHandleVoiceDeafen_FullFlow(t *testing.T) {
 }
 
 func TestHandleVoiceJoin_ChannelNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-notfound-user")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -413,6 +431,7 @@ func TestHandleVoiceJoin_ChannelNotFound(t *testing.T) {
 // ─── Voice join quality comes from the global config only ───────────────────
 
 func TestHandleVoiceJoin_PerChannelQualityOverrideIsNotRead(t *testing.T) {
+	t.Parallel()
 	// voice report #14: channels.voice_quality was read here but nothing ever
 	// wrote the column (not CreateChannel, not the admin channel update), so
 	// the per-channel override was dead code and is dropped. A value forced
@@ -420,6 +439,7 @@ func TestHandleVoiceJoin_PerChannelQualityOverrideIsNotRead(t *testing.T) {
 	// voice.quality is authoritative.
 	for _, forced := range []string{"high", "garbage"} {
 		t.Run(forced, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newCoverageHub(t)
 			user := seedCoverageOwner(t, database, "vj-quality-user")
 
@@ -447,6 +467,7 @@ func TestHandleVoiceJoin_PerChannelQualityOverrideIsNotRead(t *testing.T) {
 }
 
 func TestHandleVoiceJoin_MultipleParticipants(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	vcID := seedVoiceChannel(t, database, "vj-multi-vc")
 
@@ -474,6 +495,7 @@ func TestHandleVoiceJoin_MultipleParticipants(t *testing.T) {
 }
 
 func TestHandleVoiceLeave_BroadcastsToOtherParticipants(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	vcID := seedVoiceChannel(t, database, "vl-bcast-vc")
 
@@ -500,6 +522,7 @@ func TestHandleVoiceLeave_BroadcastsToOtherParticipants(t *testing.T) {
 }
 
 func TestHandleVoiceCamera_FullFlow(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vc-flow-user")
 	vcID := seedVoiceChannel(t, database, "vc-flow-vc")
@@ -519,6 +542,7 @@ func TestHandleVoiceCamera_FullFlow(t *testing.T) {
 }
 
 func TestHandleVoiceScreenshare_FullFlow(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vs-flow-user")
 	vcID := seedVoiceChannel(t, database, "vs-flow-vc")
@@ -540,6 +564,7 @@ func TestHandleVoiceScreenshare_FullFlow(t *testing.T) {
 // ─── Voice control "not in voice" guards ────────────────────────────────────
 
 func TestHandleVoiceMute_NotInVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vm-not-in-voice")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -556,6 +581,7 @@ func TestHandleVoiceMute_NotInVoice(t *testing.T) {
 }
 
 func TestHandleVoiceDeafen_NotInVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vd-not-in-voice")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -574,6 +600,7 @@ func TestHandleVoiceDeafen_NotInVoice(t *testing.T) {
 // ─── Voice join with invalid quality fallback ───────────────────────────────
 
 func TestHandleVoiceJoin_InvalidQualityFallsBackToMedium(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vj-badquality-user")
 

@@ -16,6 +16,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -72,7 +73,7 @@ func newArchiveFixture(t *testing.T, configure ...func(dir string, cfg *config.C
 		}
 	}
 
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{DataDir: dataDir},
@@ -206,7 +207,7 @@ func TestHandleArchive_CarriesConfigOverrides(t *testing.T) {
 // key files, so only the Owner may download it.
 func TestHandleArchive_RequiresOwner(t *testing.T) {
 	f := newArchiveFixture(t)
-	_, modToken := createRoleUser(t, f.database, 22, "Moderator", permissions.KickMembers, 40, "archivemod")
+	_, modToken := createRoleUser(t, f.database, 3, "Moderator", permissions.KickMembers, 40, "archivemod")
 	if w := doRequest(t, f.handler, http.MethodGet, "/archive", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator GET /archive = %d, want 403; body: %s", w.Code, w.Body.String())
 	}
@@ -221,7 +222,7 @@ func TestHandleArchive_BadDataDirIs500(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{Server: config.ServerConfig{DataDir: filepath.Join(blocker, "nope")}}
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{ConfigPath: filepath.Join(dir, "config.yaml"), RunningCfg: cfg,
@@ -390,7 +391,7 @@ func TestHandleArchive_LeavesOutTheDatabaseLock(t *testing.T) {
 // TestHandleArchive_NoRunningConfigIs500: without the running config there is
 // no data dir to archive, so the handler refuses rather than guessing one.
 func TestHandleArchive_NoRunningConfigIs500(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database),
 		admin.SetupOptions{})
 	token := createAdminUser(t, database)

@@ -17,6 +17,7 @@ import (
 // ─── voice_token_refresh (now V2 — dispatched via handleMessage) ────────────
 
 func TestHandleVoiceTokenRefresh_NotInVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vtr-notinvoice")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -30,6 +31,7 @@ func TestHandleVoiceTokenRefresh_NotInVoice(t *testing.T) {
 }
 
 func TestHandleVoiceTokenRefresh_InVoice_ReturnsToken(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vtr-invc")
 	vcID := seedVoiceChannel(t, database, "vtr-vc")
@@ -48,6 +50,7 @@ func TestHandleVoiceTokenRefresh_InVoice_ReturnsToken(t *testing.T) {
 }
 
 func TestHandleVoiceTokenRefresh_NilUser(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	// The client deliberately carries no *db.User — that is what this test
 	// covers — but the user row and the channel row must exist so the join
@@ -74,6 +77,7 @@ func TestHandleVoiceTokenRefresh_NilUser(t *testing.T) {
 // ─── rollbackVoiceJoin (voice_join.go) ──────────────────────────────────
 
 func TestRollbackVoiceJoin_ClearsVoiceStateAndBroadcasts(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "rb-user")
 	vcID := seedVoiceChannel(t, database, "rb-vc")
@@ -102,6 +106,7 @@ func TestRollbackVoiceJoin_ClearsVoiceStateAndBroadcasts(t *testing.T) {
 }
 
 func TestRollbackVoiceJoin_NoDBState_DoesNotPanic(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "rb-nostate")
 	c, _ := connectClient(t, hub, user, 0, 16)
@@ -142,6 +147,7 @@ func requireVoiceStateUnchanged(t *testing.T, database *db.DB, userID, chID int6
 // which already holds the failed join's own JoinedAt by the time it rolls
 // back — that value must scope the delete instead of being discarded.
 func TestRollbackVoiceJoin_StaleTokenDoesNotDeleteNewerJoin(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "rb-stale-token")
 	staleChID := seedVoiceChannel(t, database, "rb-stale-token-old")
@@ -170,6 +176,7 @@ func TestRollbackVoiceJoin_StaleTokenDoesNotDeleteNewerJoin(t *testing.T) {
 // "DELETE ... WHERE user_id = ?" — it must re-read the row and refuse to
 // touch it unless the row still names the channel being rolled back.
 func TestRollbackVoiceJoin_EmptyTokenDoesNotDeleteDifferentChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "rb-empty-token")
 	staleChID := seedVoiceChannel(t, database, "rb-empty-token-old")
@@ -191,6 +198,7 @@ func TestRollbackVoiceJoin_EmptyTokenDoesNotDeleteDifferentChannel(t *testing.T)
 // ─── leaveVoiceChannelWithRetry (voice_leave.go:57) ─────────────────────────
 
 func TestLeaveVoiceChannelWithRetry_SuccessOnFirstAttempt(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "lvcr-ok")
 	vcID := seedVoiceChannel(t, database, "lvcr-ok-vc")
@@ -214,6 +222,7 @@ func TestLeaveVoiceChannelWithRetry_SuccessOnFirstAttempt(t *testing.T) {
 }
 
 func TestLeaveVoiceChannelWithRetry_NoVoiceState_NilReturn(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	_ = seedCoverageOwner(t, database, "lvcr-nostate")
 
@@ -226,6 +235,7 @@ func TestLeaveVoiceChannelWithRetry_NoVoiceState_NilReturn(t *testing.T) {
 // ─── CleanupVoiceForChannel (hub.go:237) — additional paths ─────────────────
 
 func TestCleanupVoiceForChannel_WithClientsInChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user1 := seedCoverageOwner(t, database, "cvfc-u1")
 	user2 := seedCoverageOwner(t, database, "cvfc-u2")
@@ -267,6 +277,7 @@ func TestCleanupVoiceForChannel_WithClientsInChannel(t *testing.T) {
 // A member in a call whose channel is deleted or archived is told why the call ended, and a member
 // of another call is not.
 func TestCleanupVoiceForChannel_TellsTheCallersWhy(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user1 := seedCoverageOwner(t, database, "cvfc-why-u1")
 	user2 := seedCoverageOwner(t, database, "cvfc-why-u2")
@@ -301,6 +312,7 @@ func TestCleanupVoiceForChannel_TellsTheCallersWhy(t *testing.T) {
 // stale row goes away, but the live client state and the new channel's
 // voice-topic subscription are untouched.
 func TestCleanupVoiceForChannel_DoesNotClobberMovedParticipant(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "cvfc-moved")
 	oldVC := seedVoiceChannel(t, database, "cvfc-moved-old")
@@ -325,6 +337,7 @@ func TestCleanupVoiceForChannel_DoesNotClobberMovedParticipant(t *testing.T) {
 }
 
 func TestCleanupVoiceForChannel_EmptyChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	vcID := seedVoiceChannel(t, database, "cvfc-empty-vc")
 	hub.CleanupVoiceForChannel(vcID)
@@ -340,6 +353,7 @@ func TestCleanupVoiceForChannel_EmptyChannel(t *testing.T) {
 }
 
 func TestCleanupVoiceForChannel_DBStateButNoClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "cvfc-noclient")
 	vcID := seedVoiceChannel(t, database, "cvfc-noclient-vc")
@@ -357,6 +371,7 @@ func TestCleanupVoiceForChannel_DBStateButNoClient(t *testing.T) {
 // ─── sweepStaleVoiceStates (hub.go:489) ─────────────────────────────────────
 
 func TestSweepStaleVoiceStates_RemovesGhostState(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "sweep-ghost")
 	vcID := seedVoiceChannel(t, database, "sweep-ghost-vc")
@@ -380,6 +395,7 @@ func TestSweepStaleVoiceStates_RemovesGhostState(t *testing.T) {
 }
 
 func TestSweepStaleVoiceStates_PreservesActiveClientState(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "sweep-active")
 	vcID := seedVoiceChannel(t, database, "sweep-active-vc")
@@ -400,6 +416,7 @@ func TestSweepStaleVoiceStates_PreservesActiveClientState(t *testing.T) {
 }
 
 func TestSweepStaleVoiceStates_NoStatesNoPanic(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	hub.SweepStaleVoiceStatesForTest()
 
@@ -416,6 +433,7 @@ func TestSweepStaleVoiceStates_NoStatesNoPanic(t *testing.T) {
 }
 
 func TestSweepStaleVoiceStates_MismatchedChannelIsGhost(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "sweep-mismatch")
 	vc1 := seedVoiceChannel(t, database, "sweep-mismatch-vc1")
@@ -442,6 +460,7 @@ func TestSweepStaleVoiceStates_MismatchedChannelIsGhost(t *testing.T) {
 // but left the offender in the room. The sweep must now evict them — DB row
 // gone and the client's own voice state cleared.
 func TestSweepStaleVoiceStates_EvictsRevokedConnectVoice(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	// Member role (id 4), not Owner: admins bypass every channel check.
 	if _, err := database.CreateUser(context.Background(), "sweep-revoked", "hash", 4); err != nil {

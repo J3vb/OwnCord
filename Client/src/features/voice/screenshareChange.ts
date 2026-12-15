@@ -41,6 +41,7 @@ import {
 } from "./screenShare";
 import { bumpLocalShareRev } from "../../stores/voice.store";
 import { isLinuxDesktop } from "@lib/hostOs";
+import { isHostCaptureTrack } from "../../lib/voice/hostCaptureMark";
 import { fitGpuH264Share, gpuH264SizeCap, setH264GpuProfiles } from "../../lib/voice/h264Profile";
 import { h264GpuPublish } from "./videoCodec";
 import {
@@ -265,6 +266,18 @@ async function commitSourceChange(
   log.info("Screenshare source changed", { audio: freshAudio !== undefined });
 }
 
+/** The new source's capture: a share the app captures itself (Windows)
+ *  picks from OwnCord's list again, any other from the browser's picker. */
+async function freshCapture(
+  live: LiveShare,
+  captureOptions: ReturnType<typeof getScreenShareCaptureOptions>,
+): Promise<LocalTrack[]> {
+  if (!isHostCaptureTrack(live.video.mediaStreamTrack))
+    return createLocalScreenTracks(captureOptions);
+  const { createHostChangeTracks } = await import("./hostShare");
+  return createHostChangeTracks(captureOptions);
+}
+
 /** Capture the new source and put it under the published track. */
 async function swapSource(
   state: ScreenTrackState,
@@ -273,7 +286,7 @@ async function swapSource(
   run: SourceChangeRun,
 ): Promise<void> {
   const captureOptions = getScreenShareCaptureOptions(live.quality, live.fps);
-  run.fresh = await createLocalScreenTracks(captureOptions);
+  run.fresh = await freshCapture(live, captureOptions);
   const freshVideo = await prepareFreshVideo(state, deps, live, run, captureOptions);
   if (freshVideo === null) return;
   const oldAudio = live.tracks.find((t) => t.kind === Track.Kind.Audio);

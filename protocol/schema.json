@@ -3,357 +3,709 @@
   "version": 1,
   "protocol_epoch": 2,
   "client_to_server": [
-    { "wire": "auth", "go": "MsgTypeAuth", "ts": "AUTH" },
-    { "wire": "chat_send", "go": "MsgTypeChatSend", "ts": "CHAT_SEND" },
+    { "wire": "auth", "go": "MsgTypeAuth", "ts": "AUTH", "deadline": "handshake" },
+    { "wire": "chat_send", "go": "MsgTypeChatSend", "ts": "CHAT_SEND", "deadline": "bound" },
     {
       "wire": "chat_forward",
       "go": "MsgTypeChatForward",
       "ts": "CHAT_FORWARD",
-      "note": "forward one message to one target channel or DM (WP 6.9a)"
+      "note": "forward one message to one target channel or DM (WP 6.9a)",
+      "deadline": "bound"
     },
     {
       "wire": "poll_create",
       "go": "MsgTypePollCreate",
       "ts": "POLL_CREATE",
-      "note": "post a poll as a message (WP 6.9b)"
+      "note": "post a poll as a message (WP 6.9b)",
+      "deadline": "bound"
     },
     {
       "wire": "poll_vote",
       "go": "MsgTypePollVote",
       "ts": "POLL_VOTE",
-      "note": "set the sender's whole selection on a poll, [] removes the vote (WP 6.9b)"
+      "note": "set the sender's whole selection on a poll, [] removes the vote (WP 6.9b)",
+      "deadline": "bound"
     },
     {
       "wire": "poll_end",
       "go": "MsgTypePollEnd",
       "ts": "POLL_END",
-      "note": "end a poll now: its author, or anyone who may delete the message (WP 6.9b)"
+      "note": "end a poll now: its author, or anyone who may delete the message (WP 6.9b)",
+      "deadline": "bound"
     },
     {
       "wire": "thread_create",
       "go": "MsgTypeThreadCreate",
       "ts": "THREAD_CREATE",
-      "note": "start a thread on a text-channel message (WP 6.9c)"
+      "note": "start a thread on a text-channel message (WP 6.9c)",
+      "deadline": "bound",
+      "capability": "threads"
     },
-    { "wire": "thread_update", "go": "MsgTypeThreadUpdate", "ts": "THREAD_UPDATE" },
-    { "wire": "thread_delete", "go": "MsgTypeThreadDelete", "ts": "THREAD_DELETE" },
+    {
+      "wire": "thread_update",
+      "go": "MsgTypeThreadUpdate",
+      "ts": "THREAD_UPDATE",
+      "deadline": "bound",
+      "capability": "threads"
+    },
+    {
+      "wire": "thread_delete",
+      "go": "MsgTypeThreadDelete",
+      "ts": "THREAD_DELETE",
+      "deadline": "bound",
+      "capability": "threads"
+    },
     {
       "wire": "thread_focus",
       "go": "MsgTypeThreadFocus",
       "ts": "THREAD_FOCUS",
-      "note": "the second subscription slot: the thread open beside the focused channel, or null to close it (WP 6.9c)"
+      "note": "the second subscription slot: the thread open beside the focused channel, or null to close it (WP 6.9c)",
+      "deadline": "bound",
+      "capability": "threads"
     },
     {
       "wire": "forum_post_create",
       "go": "MsgTypeForumPostCreate",
       "ts": "FORUM_POST_CREATE",
-      "note": "create a forum post and its opening message in one step, idempotent on client_message_id (WP 6.9d)"
+      "note": "create a forum post and its opening message in one step, idempotent on client_message_id (WP 6.9d)",
+      "deadline": "bound",
+      "capability": "forums"
     },
     {
       "wire": "thread_follow",
       "go": "MsgTypeThreadFollow",
       "ts": "THREAD_FOLLOW",
-      "note": "follow or unfollow a thread {thread_id, follow}; idempotent (WP 6.9c)"
+      "note": "follow or unfollow a thread {thread_id, follow}; idempotent (WP 6.9c)",
+      "deadline": "bound",
+      "capability": "thread_follows"
     },
     {
       "wire": "sidebar_pin",
       "go": "MsgTypeSidebarPin",
       "ts": "SIDEBAR_PIN",
-      "note": "pin or unpin a channel or DM at the top of your own sidebar {channel_id, pinned}; idempotent, synced to your other devices"
+      "note": "pin or unpin a channel or DM at the top of your own sidebar {channel_id, pinned}; idempotent, synced to your other devices",
+      "deadline": "bound",
+      "capability": "sidebar_pins"
     },
-    { "wire": "chat_edit", "go": "MsgTypeChatEdit", "ts": "CHAT_EDIT" },
-    { "wire": "chat_delete", "go": "MsgTypeChatDelete", "ts": "CHAT_DELETE" },
-    { "wire": "reaction_add", "go": "MsgTypeReactionAdd", "ts": "REACTION_ADD" },
-    { "wire": "reaction_remove", "go": "MsgTypeReactionRemove", "ts": "REACTION_REMOVE" },
-    { "wire": "typing_start", "go": "MsgTypeTypingStart", "ts": "TYPING_START" },
-    { "wire": "channel_focus", "go": "MsgTypeChannelFocus", "ts": "CHANNEL_FOCUS" },
-    { "wire": "mark_read", "go": "MsgTypeMarkRead", "ts": "MARK_READ" },
-    { "wire": "mark_unread", "go": "MsgTypeMarkUnread", "ts": "MARK_UNREAD" },
-    { "wire": "presence_update", "go": "MsgTypePresenceUpdate", "ts": "PRESENCE_UPDATE" },
-    { "wire": "activity_update", "go": "MsgTypeActivityUpdate", "ts": "ACTIVITY_UPDATE" },
-    { "wire": "listening_update", "go": "MsgTypeListeningUpdate", "ts": "LISTENING_UPDATE" },
-    { "wire": "voice_join", "go": "MsgTypeVoiceJoin", "ts": "VOICE_JOIN" },
-    { "wire": "voice_leave", "go": "MsgTypeVoiceLeave", "ts": "VOICE_LEAVE" },
-    { "wire": "voice_mute", "go": "MsgTypeVoiceMute", "ts": "VOICE_MUTE" },
-    { "wire": "voice_deafen", "go": "MsgTypeVoiceDeafen", "ts": "VOICE_DEAFEN" },
-    { "wire": "voice_camera", "go": "MsgTypeVoiceCamera", "ts": "VOICE_CAMERA" },
-    { "wire": "voice_screenshare", "go": "MsgTypeVoiceScreenshare", "ts": "VOICE_SCREENSHARE" },
-    { "wire": "voice_mod_mute", "go": "MsgTypeVoiceModMute", "ts": "VOICE_MOD_MUTE" },
-    { "wire": "voice_mod_deafen", "go": "MsgTypeVoiceModDeafen", "ts": "VOICE_MOD_DEAFEN" },
-    { "wire": "voice_mod_move", "go": "MsgTypeVoiceModMove", "ts": "VOICE_MOD_MOVE" },
-    { "wire": "voice_mod_kick", "go": "MsgTypeVoiceModKick", "ts": "VOICE_MOD_KICK" },
+    { "wire": "chat_edit", "go": "MsgTypeChatEdit", "ts": "CHAT_EDIT", "deadline": "bound" },
+    { "wire": "chat_delete", "go": "MsgTypeChatDelete", "ts": "CHAT_DELETE", "deadline": "bound" },
+    {
+      "wire": "reaction_add",
+      "go": "MsgTypeReactionAdd",
+      "ts": "REACTION_ADD",
+      "deadline": "bound"
+    },
+    {
+      "wire": "reaction_remove",
+      "go": "MsgTypeReactionRemove",
+      "ts": "REACTION_REMOVE",
+      "deadline": "bound"
+    },
+    {
+      "wire": "typing_start",
+      "go": "MsgTypeTypingStart",
+      "ts": "TYPING_START",
+      "deadline": "bound"
+    },
+    {
+      "wire": "channel_focus",
+      "go": "MsgTypeChannelFocus",
+      "ts": "CHANNEL_FOCUS",
+      "deadline": "bound"
+    },
+    { "wire": "mark_read", "go": "MsgTypeMarkRead", "ts": "MARK_READ", "deadline": "bound" },
+    { "wire": "mark_unread", "go": "MsgTypeMarkUnread", "ts": "MARK_UNREAD", "deadline": "bound" },
+    {
+      "wire": "presence_update",
+      "go": "MsgTypePresenceUpdate",
+      "ts": "PRESENCE_UPDATE",
+      "deadline": "bound"
+    },
+    {
+      "wire": "activity_update",
+      "go": "MsgTypeActivityUpdate",
+      "ts": "ACTIVITY_UPDATE",
+      "deadline": "bound",
+      "capability": "game_activity"
+    },
+    {
+      "wire": "listening_update",
+      "go": "MsgTypeListeningUpdate",
+      "ts": "LISTENING_UPDATE",
+      "deadline": "bound",
+      "capability": "listening_activity"
+    },
+    { "wire": "voice_join", "go": "MsgTypeVoiceJoin", "ts": "VOICE_JOIN", "deadline": "bound" },
+    { "wire": "voice_leave", "go": "MsgTypeVoiceLeave", "ts": "VOICE_LEAVE", "deadline": "bound" },
+    { "wire": "voice_mute", "go": "MsgTypeVoiceMute", "ts": "VOICE_MUTE", "deadline": "bound" },
+    {
+      "wire": "voice_deafen",
+      "go": "MsgTypeVoiceDeafen",
+      "ts": "VOICE_DEAFEN",
+      "deadline": "bound"
+    },
+    {
+      "wire": "voice_camera",
+      "go": "MsgTypeVoiceCamera",
+      "ts": "VOICE_CAMERA",
+      "deadline": "bound"
+    },
+    {
+      "wire": "voice_screenshare",
+      "go": "MsgTypeVoiceScreenshare",
+      "ts": "VOICE_SCREENSHARE",
+      "deadline": "bound"
+    },
+    {
+      "wire": "voice_mod_mute",
+      "go": "MsgTypeVoiceModMute",
+      "ts": "VOICE_MOD_MUTE",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
+    {
+      "wire": "voice_mod_deafen",
+      "go": "MsgTypeVoiceModDeafen",
+      "ts": "VOICE_MOD_DEAFEN",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
+    {
+      "wire": "voice_mod_move",
+      "go": "MsgTypeVoiceModMove",
+      "ts": "VOICE_MOD_MOVE",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
+    {
+      "wire": "voice_mod_kick",
+      "go": "MsgTypeVoiceModKick",
+      "ts": "VOICE_MOD_KICK",
+      "deadline": "exempt",
+      "deadline_reason": "a voice-moderation write is paired with a LiveKit call under the voice-moderation lock; cutting the write short would split the pair"
+    },
     {
       "wire": "voice_status_set",
       "go": "MsgTypeVoiceStatusSet",
       "ts": "VOICE_STATUS_SET",
-      "note": "set or clear (empty) the status line of the voice channel the sender is in"
+      "note": "set or clear (empty) the status line of the voice channel the sender is in",
+      "deadline": "bound"
     },
-    { "wire": "ping", "go": "MsgTypePing", "ts": "PING" },
+    { "wire": "ping", "go": "MsgTypePing", "ts": "PING", "deadline": "bound" },
     {
       "wire": "voice_token_refresh",
       "go": "MsgTypeVoiceTokenRefresh",
       "ts": "VOICE_TOKEN_REFRESH",
-      "go_trailing_comment": "//nolint:gosec // G101: false positive — message type constant, not a credential"
+      "go_trailing_comment": "//nolint:gosec // G101: false positive — message type constant, not a credential",
+      "deadline": "bound"
     },
     {
       "wire": "voice_e2ee_announce",
       "go": "MsgTypeVoiceE2EEAnnounce",
-      "ts": "VOICE_E2EE_ANNOUNCE"
+      "ts": "VOICE_E2EE_ANNOUNCE",
+      "deadline": "bound"
     },
-    { "wire": "voice_e2ee_offer", "go": "MsgTypeVoiceE2EEOffer", "ts": "VOICE_E2EE_OFFER" },
-    { "wire": "voice_watch", "go": "MsgTypeVoiceWatch", "ts": "VOICE_WATCH" },
-    { "wire": "voice_speak", "go": "MsgTypeVoiceSpeak", "ts": "VOICE_SPEAK" },
-    { "wire": "call_ring", "go": "MsgTypeCallRing", "ts": "CALL_RING" },
-    { "wire": "call_decline", "go": "MsgTypeCallDecline", "ts": "CALL_DECLINE" },
+    {
+      "wire": "voice_e2ee_offer",
+      "go": "MsgTypeVoiceE2EEOffer",
+      "ts": "VOICE_E2EE_OFFER",
+      "deadline": "bound"
+    },
+    { "wire": "voice_watch", "go": "MsgTypeVoiceWatch", "ts": "VOICE_WATCH", "deadline": "bound" },
+    { "wire": "voice_speak", "go": "MsgTypeVoiceSpeak", "ts": "VOICE_SPEAK", "deadline": "bound" },
+    { "wire": "call_ring", "go": "MsgTypeCallRing", "ts": "CALL_RING", "deadline": "bound" },
+    {
+      "wire": "call_decline",
+      "go": "MsgTypeCallDecline",
+      "ts": "CALL_DECLINE",
+      "deadline": "bound"
+    },
     {
       "wire": "chat_command",
       "go": "MsgTypeChatCommand",
       "ts": "CHAT_COMMAND",
-      "note": "plugin slash-command dispatch (Phase C)"
+      "note": "plugin slash-command dispatch (Phase C)",
+      "deadline": "exempt",
+      "deadline_reason": "runs a plugin with its own time budget"
     }
   ],
   "server_to_client": [
-    { "wire": "auth_ok", "go": "MsgTypeAuthOK", "ts": "AUTH_OK" },
-    { "wire": "auth_error", "go": "MsgTypeAuthError", "ts": "AUTH_ERROR" },
-    { "wire": "ready", "go": "MsgTypeReady", "ts": "READY" },
-    { "wire": "chat_message", "go": "MsgTypeChatMessage", "ts": "CHAT_MESSAGE" },
-    { "wire": "chat_send_ok", "go": "MsgTypeChatSendOK", "ts": "CHAT_SEND_OK" },
-    { "wire": "chat_forward_ok", "go": "MsgTypeChatForwardOK", "ts": "CHAT_FORWARD_OK" },
-    { "wire": "poll_create_ok", "go": "MsgTypePollCreateOK", "ts": "POLL_CREATE_OK" },
-    { "wire": "poll_vote_ok", "go": "MsgTypePollVoteOK", "ts": "POLL_VOTE_OK" },
-    { "wire": "poll_end_ok", "go": "MsgTypePollEndOK", "ts": "POLL_END_OK" },
-    { "wire": "thread_create_ok", "go": "MsgTypeThreadCreateOK", "ts": "THREAD_CREATE_OK" },
-    { "wire": "thread_update_ok", "go": "MsgTypeThreadUpdateOK", "ts": "THREAD_UPDATE_OK" },
-    { "wire": "thread_follow_ok", "go": "MsgTypeThreadFollowOK", "ts": "THREAD_FOLLOW_OK" },
-    { "wire": "sidebar_pin_ok", "go": "MsgTypeSidebarPinOK", "ts": "SIDEBAR_PIN_OK" },
+    { "wire": "auth_ok", "go": "MsgTypeAuthOK", "ts": "AUTH_OK", "content": false },
+    { "wire": "auth_error", "go": "MsgTypeAuthError", "ts": "AUTH_ERROR", "content": false },
+    {
+      "wire": "ready",
+      "go": "MsgTypeReady",
+      "ts": "READY",
+      "content": false,
+      "content_reason": "buildReady carries channel/member/voice state only, never message content"
+    },
+    {
+      "wire": "chat_message",
+      "go": "MsgTypeChatMessage",
+      "ts": "CHAT_MESSAGE",
+      "content": true,
+      "message_family": true,
+      "content_reason": "a message body"
+    },
+    {
+      "wire": "chat_send_ok",
+      "go": "MsgTypeChatSendOK",
+      "ts": "CHAT_SEND_OK",
+      "content": false,
+      "content_reason": "direct to the sender, who already knows their own content"
+    },
+    {
+      "wire": "chat_forward_ok",
+      "go": "MsgTypeChatForwardOK",
+      "ts": "CHAT_FORWARD_OK",
+      "content": false,
+      "content_reason": "direct to the sender; ids only"
+    },
+    {
+      "wire": "poll_create_ok",
+      "go": "MsgTypePollCreateOK",
+      "ts": "POLL_CREATE_OK",
+      "content": false,
+      "content_reason": "direct to the sender; ids only"
+    },
+    {
+      "wire": "poll_vote_ok",
+      "go": "MsgTypePollVoteOK",
+      "ts": "POLL_VOTE_OK",
+      "content": false,
+      "content_reason": "direct to the sender; ids only"
+    },
+    {
+      "wire": "poll_end_ok",
+      "go": "MsgTypePollEndOK",
+      "ts": "POLL_END_OK",
+      "content": false,
+      "content_reason": "direct to the sender; ids only"
+    },
+    {
+      "wire": "thread_create_ok",
+      "go": "MsgTypeThreadCreateOK",
+      "ts": "THREAD_CREATE_OK",
+      "content": false,
+      "content_reason": "direct to the sender, who just named the thread"
+    },
+    {
+      "wire": "thread_update_ok",
+      "go": "MsgTypeThreadUpdateOK",
+      "ts": "THREAD_UPDATE_OK",
+      "content": false,
+      "content_reason": "direct to the sender; the thread id only"
+    },
+    {
+      "wire": "thread_follow_ok",
+      "go": "MsgTypeThreadFollowOK",
+      "ts": "THREAD_FOLLOW_OK",
+      "content": false,
+      "content_reason": "direct to the sender; the thread id and a flag only"
+    },
+    {
+      "wire": "sidebar_pin_ok",
+      "go": "MsgTypeSidebarPinOK",
+      "ts": "SIDEBAR_PIN_OK",
+      "content": false,
+      "content_reason": "channel ids and a rev to one user, never a topic"
+    },
     {
       "wire": "sidebar_pins_update",
       "go": "MsgTypeSidebarPinsUpdate",
       "ts": "SIDEBAR_PINS_UPDATE",
-      "note": "your pinned channel list changed {channel_ids, rev}; whole list, the higher rev wins (ready.sidebar_pins carries the same)"
+      "note": "your pinned channel list changed {channel_ids, rev}; whole list, the higher rev wins (ready.sidebar_pins carries the same)",
+      "content": false,
+      "content_reason": "channel ids and a rev to one user, never a topic"
     },
     {
       "wire": "thread_follow_update",
       "go": "MsgTypeThreadFollowUpdate",
       "ts": "THREAD_FOLLOW_UPDATE",
-      "note": "WP 6.9c: your follow of a thread changed {thread_id, following, thread?}; unsequenced, low queue, never authoritative (ready.threads is)"
+      "note": "WP 6.9c: your follow of a thread changed {thread_id, following, thread?}; unsequenced, low queue, never authoritative (ready.threads is)",
+      "content": false,
+      "content_reason": "goes to one user after the follower and read-access checks, never to a topic, so the gate has nothing to add"
     },
     {
       "wire": "forum_post_create_ok",
       "go": "MsgTypeForumPostCreateOK",
       "ts": "FORUM_POST_CREATE_OK",
-      "note": "WP 6.9d: the post exists; {thread, message_id, client_message_id, deduplicated}, to the sender only"
+      "note": "WP 6.9d: the post exists; {thread, message_id, client_message_id, deduplicated}, to the sender only",
+      "content": false,
+      "content_reason": "direct to the sender, who already knows their own content"
     },
     {
       "wire": "thread_changed",
       "go": "MsgTypeThreadChanged",
       "ts": "THREAD_CHANGED",
-      "note": "WP 6.9c: a thread was created, renamed, archived, locked or took a message; absolute ThreadInfo, sequenced on the parent channel, at most one per thread per 2 s"
+      "note": "WP 6.9c: a thread was created, renamed, archived, locked or took a message; absolute ThreadInfo, sequenced on the parent channel, at most one per thread per 2 s",
+      "content": true,
+      "content_reason": "a thread's name, which discloses what the parent's unacknowledged members may not read"
     },
     {
       "wire": "thread_deleted",
       "go": "MsgTypeThreadDeleted",
       "ts": "THREAD_DELETED",
-      "note": "WP 6.9c: a thread was deleted; {channel_id (parent), thread_id}, sequenced on the parent channel"
+      "note": "WP 6.9c: a thread was deleted; {channel_id (parent), thread_id}, sequenced on the parent channel",
+      "content": false,
+      "content_reason": "ids only"
     },
-    { "wire": "chat_edited", "go": "MsgTypeChatEdited", "ts": "CHAT_EDITED" },
-    { "wire": "chat_deleted", "go": "MsgTypeChatDeleted", "ts": "CHAT_DELETED" },
+    {
+      "wire": "chat_edited",
+      "go": "MsgTypeChatEdited",
+      "ts": "CHAT_EDITED",
+      "content": true,
+      "message_family": true,
+      "content_reason": "a message body"
+    },
+    {
+      "wire": "chat_deleted",
+      "go": "MsgTypeChatDeleted",
+      "ts": "CHAT_DELETED",
+      "content": false,
+      "content_reason": "ids only",
+      "message_family": true
+    },
     {
       "wire": "chat_pinned",
       "go": "MsgTypeChatPinned",
       "ts": "CHAT_PINNED",
-      "note": "a message was pinned or unpinned in a channel the recipient can read"
+      "note": "a message was pinned or unpinned in a channel the recipient can read",
+      "content": false,
+      "content_reason": "ids + flag only, no message body"
     },
-    { "wire": "chat_bulk_deleted", "go": "MsgTypeChatBulkDeleted", "ts": "CHAT_BULK_DELETED" },
-    { "wire": "reaction_update", "go": "MsgTypeReactionUpdate", "ts": "REACTION_UPDATE" },
+    {
+      "wire": "chat_bulk_deleted",
+      "go": "MsgTypeChatBulkDeleted",
+      "ts": "CHAT_BULK_DELETED",
+      "content": false,
+      "content_reason": "ids only",
+      "message_family": true
+    },
+    {
+      "wire": "reaction_update",
+      "go": "MsgTypeReactionUpdate",
+      "ts": "REACTION_UPDATE",
+      "content": true,
+      "message_family": true,
+      "content_reason": "names a message and carries its reactions"
+    },
     {
       "wire": "poll_update",
       "go": "MsgTypePollUpdate",
       "ts": "POLL_UPDATE",
-      "note": "a poll's full counts and version after a vote or its end (WP 6.9b)"
+      "note": "a poll's full counts and version after a vote or its end (WP 6.9b)",
+      "content": true,
+      "content_reason": "names a message and carries its tallies, as reaction_update does",
+      "message_family": true
     },
     {
       "wire": "message_link_previews",
       "go": "MsgTypeMessageLinkPreviews",
       "ts": "MESSAGE_LINK_PREVIEWS",
-      "note": "the link preview cards the server built for a message after it was sent or edited; an empty list removes them"
+      "note": "the link preview cards the server built for a message after it was sent or edited; an empty list removes them",
+      "content": true,
+      "content_reason": "a linked page's title and description, which discloses what the message links to",
+      "message_family": true
     },
-    { "wire": "typing", "go": "MsgTypeTyping", "ts": "TYPING" },
-    { "wire": "presence", "go": "MsgTypePresence", "ts": "PRESENCE" },
+    { "wire": "typing", "go": "MsgTypeTyping", "ts": "TYPING", "content": false },
+    { "wire": "presence", "go": "MsgTypePresence", "ts": "PRESENCE", "content": false },
     {
       "wire": "presence_batch",
       "go": "MsgTypePresenceBatch",
       "ts": "PRESENCE_BATCH",
-      "note": "many users' presence in one frame: the connect/disconnect coalescing window, or a full snapshot for a client whose queue dropped presence"
+      "note": "many users' presence in one frame: the connect/disconnect coalescing window, or a full snapshot for a client whose queue dropped presence",
+      "content": false
     },
-    { "wire": "channel_create", "go": "MsgTypeChannelCreate", "ts": "CHANNEL_CREATE" },
-    { "wire": "channel_update", "go": "MsgTypeChannelUpdate", "ts": "CHANNEL_UPDATE" },
-    { "wire": "channel_delete", "go": "MsgTypeChannelDelete", "ts": "CHANNEL_DELETE" },
-    { "wire": "voice_state", "go": "MsgTypeVoiceState", "ts": "VOICE_STATE" },
-    { "wire": "voice_config", "go": "MsgTypeVoiceConfig", "ts": "VOICE_CONFIG" },
-    { "wire": "voice_token", "go": "MsgTypeVoiceToken", "ts": "VOICE_TOKEN" },
+    {
+      "wire": "channel_create",
+      "go": "MsgTypeChannelCreate",
+      "ts": "CHANNEL_CREATE",
+      "content": false,
+      "content_reason": "must reach every viewer, including the one that turns the label on"
+    },
+    {
+      "wire": "channel_update",
+      "go": "MsgTypeChannelUpdate",
+      "ts": "CHANNEL_UPDATE",
+      "content": false,
+      "content_reason": "must reach every viewer, including the one that turns the label on"
+    },
+    {
+      "wire": "channel_delete",
+      "go": "MsgTypeChannelDelete",
+      "ts": "CHANNEL_DELETE",
+      "content": false
+    },
+    { "wire": "voice_state", "go": "MsgTypeVoiceState", "ts": "VOICE_STATE", "content": false },
+    { "wire": "voice_config", "go": "MsgTypeVoiceConfig", "ts": "VOICE_CONFIG", "content": false },
+    { "wire": "voice_token", "go": "MsgTypeVoiceToken", "ts": "VOICE_TOKEN", "content": false },
     {
       "wire": "voice_leave",
       "go": "MsgTypeVoiceLeaveBC",
       "ts": "VOICE_LEAVE",
-      "note": "broadcast (same string as client msg)"
+      "note": "broadcast (same string as client msg)",
+      "content": false
     },
-    { "wire": "voice_moved", "go": "MsgTypeVoiceMoved", "ts": "VOICE_MOVED" },
-    { "wire": "voice_disconnected", "go": "MsgTypeVoiceDisconnected", "ts": "VOICE_DISCONNECTED" },
+    { "wire": "voice_moved", "go": "MsgTypeVoiceMoved", "ts": "VOICE_MOVED", "content": false },
+    {
+      "wire": "voice_disconnected",
+      "go": "MsgTypeVoiceDisconnected",
+      "ts": "VOICE_DISCONNECTED",
+      "content": false
+    },
     {
       "wire": "voice_channel_session",
       "go": "MsgTypeVoiceChannelSession",
       "ts": "VOICE_CHANNEL_SESSION",
-      "note": "a voice channel's running session: since when it has been occupied and its status line; rev orders them"
+      "note": "a voice channel's running session: since when it has been occupied and its status line; rev orders them",
+      "content": false,
+      "content_reason": "a voice channel's status line, shown on the channel row like its name"
     },
-    { "wire": "member_join", "go": "MsgTypeMemberJoin", "ts": "MEMBER_JOIN" },
-    { "wire": "member_update", "go": "MsgTypeMemberUpdate", "ts": "MEMBER_UPDATE" },
+    { "wire": "member_join", "go": "MsgTypeMemberJoin", "ts": "MEMBER_JOIN", "content": false },
+    {
+      "wire": "member_update",
+      "go": "MsgTypeMemberUpdate",
+      "ts": "MEMBER_UPDATE",
+      "content": false
+    },
     {
       "wire": "member_update_batch",
       "go": "MsgTypeMemberUpdateBatch",
       "ts": "MEMBER_UPDATE_BATCH",
-      "note": "a role rename or reorder: member_update for up to 64 members in one sequenced global frame"
+      "note": "a role rename or reorder: member_update for up to 64 members in one sequenced global frame",
+      "content": false
     },
-    { "wire": "user_update", "go": "MsgTypeUserUpdate", "ts": "USER_UPDATE" },
-    { "wire": "member_ban", "go": "MsgTypeMemberBan", "ts": "MEMBER_BAN" },
-    { "wire": "roles_update", "go": "MsgTypeRolesUpdate", "ts": "ROLES_UPDATE" },
-    { "wire": "emoji_update", "go": "MsgTypeEmojiUpdate", "ts": "EMOJI_UPDATE" },
-    { "wire": "sticker_update", "go": "MsgTypeStickerUpdate", "ts": "STICKER_UPDATE" },
+    { "wire": "user_update", "go": "MsgTypeUserUpdate", "ts": "USER_UPDATE", "content": false },
+    { "wire": "member_ban", "go": "MsgTypeMemberBan", "ts": "MEMBER_BAN", "content": false },
+    { "wire": "roles_update", "go": "MsgTypeRolesUpdate", "ts": "ROLES_UPDATE", "content": false },
+    { "wire": "emoji_update", "go": "MsgTypeEmojiUpdate", "ts": "EMOJI_UPDATE", "content": false },
+    {
+      "wire": "sticker_update",
+      "go": "MsgTypeStickerUpdate",
+      "ts": "STICKER_UPDATE",
+      "content": false
+    },
     {
       "wire": "upload_policy",
       "go": "MsgTypeUploadPolicy",
       "ts": "UPLOAD_POLICY",
-      "note": "the upload file-type lists after the owner saves them in the admin panel"
+      "note": "the upload file-type lists after the owner saves them in the admin panel",
+      "content": false
     },
     {
       "wire": "game_activity_policy",
       "go": "MsgTypeGameActivityPolicy",
       "ts": "GAME_ACTIVITY_POLICY",
-      "note": "WP 8.3e-2: whether game activity is shown on this server, unsequenced, after an admin saves the switch; auth_ok carries it on every connect and resume"
+      "note": "WP 8.3e-2: whether game activity is shown on this server, unsequenced, after an admin saves the switch; auth_ok carries it on every connect and resume",
+      "content": false
     },
     {
       "wire": "video_bitrate_cap",
       "go": "MsgTypeVideoBitrateCap",
       "ts": "VIDEO_BITRATE_CAP",
-      "note": "the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
+      "note": "the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume",
+      "content": false
     },
     {
       "wire": "voice_room_warning",
       "go": "MsgTypeVoiceRoomWarning",
       "ts": "VOICE_ROOM_WARNING",
-      "note": "a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed"
+      "note": "a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed",
+      "content": false,
+      "content_reason": "a channel id and counts, to administrators only"
     },
     {
       "wire": "notification_default",
       "go": "MsgTypeNotificationDefault",
       "ts": "NOTIFICATION_DEFAULT",
-      "note": "the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
+      "note": "the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume",
+      "content": false
     },
     {
       "wire": "voice_text_chat",
       "go": "MsgTypeVoiceTextChat",
       "ts": "VOICE_TEXT_CHAT",
-      "note": "the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume"
+      "note": "the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume",
+      "content": false
     },
-    { "wire": "server_restart", "go": "MsgTypeServerRestart", "ts": "SERVER_RESTART" },
+    {
+      "wire": "server_settings",
+      "go": "MsgTypeServerSettings",
+      "ts": "SERVER_SETTINGS",
+      "note": "the server settings an admin save changed, by setting key, unsequenced; auth_ok's server_settings carries every one on each connect and resume",
+      "content": false
+    },
+    {
+      "wire": "server_restart",
+      "go": "MsgTypeServerRestart",
+      "ts": "SERVER_RESTART",
+      "content": false
+    },
     {
       "wire": "join_alarm",
       "go": "MsgTypeJoinAlarm",
       "ts": "JOIN_ALARM",
-      "note": "Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced"
+      "note": "Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced",
+      "content": false,
+      "content_reason": "a count and a window length only; names no account"
     },
     {
       "wire": "mod_queue",
       "go": "MsgTypeModQueue",
       "ts": "MOD_QUEUE",
-      "note": "B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only"
+      "note": "B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only",
+      "content": false,
+      "content_reason": "a report's public id and state only; never message content"
     },
     {
       "wire": "mod_action",
       "go": "MsgTypeModAction",
       "ts": "MOD_ACTION",
-      "note": "B5-9: a warning or timeout applied to the live target, targeted and unsequenced -- not replayed"
+      "note": "B5-9: a warning or timeout applied to the live target, targeted and unsequenced -- not replayed",
+      "content": false,
+      "content_reason": "a warning/timeout notice to its own subject; never message content"
     },
     {
       "wire": "member_timeouts",
       "go": "MsgTypeMemberTimeouts",
       "ts": "MEMBER_TIMEOUTS",
-      "note": "WP 3C-7c: the active-timeout list, to connected MODERATE_MEMBERS/Administrator holders (everyone) and each timed-out member (own entry only); targeted, unsequenced, never replayed -- replaces the viewer's list wholesale"
+      "note": "WP 3C-7c: the active-timeout list, to connected MODERATE_MEMBERS/Administrator holders (everyone) and each timed-out member (own entry only); targeted, unsequenced, never replayed -- replaces the viewer's list wholesale",
+      "content": false,
+      "content_reason": "active-timeout ids and expiries to moderators and the target; never message content"
     },
     {
       "wire": "channel_categories",
       "go": "MsgTypeChannelCategories",
       "ts": "CHANNEL_CATEGORIES",
-      "note": "WP 6.5a: the full channel category list {categories:[{id,name,position}]}, sent per connected client only to MANAGE_CHANNELS/Administrator holders after any category mutation (permission evaluated at send time); targeted, unsequenced, never replayed -- replaces the manager's list wholesale. Everyone else derives groups from the category fields on the channels they can see"
+      "note": "WP 6.5a: the full channel category list {categories:[{id,name,position}]}, sent per connected client only to MANAGE_CHANNELS/Administrator holders after any category mutation (permission evaluated at send time); targeted, unsequenced, never replayed -- replaces the manager's list wholesale. Everyone else derives groups from the category fields on the channels they can see",
+      "content": false,
+      "content_reason": "category ids, names and positions to MANAGE_CHANNELS holders only; never message content"
     },
     {
       "wire": "appeal_status",
       "go": "MsgTypeAppealStatus",
       "ts": "APPEAL_STATUS",
-      "note": "B5-10: an appeal's state changed, to the appellant only, targeted and unsequenced -- not replayed"
+      "note": "B5-10: an appeal's state changed, to the appellant only, targeted and unsequenced -- not replayed",
+      "content": false,
+      "content_reason": "an appeal's state to its own appellant only; never message content"
     },
     {
       "wire": "mention_count",
       "go": "MsgTypeMentionCount",
       "ts": "MENTION_COUNT",
-      "note": "DP-27: this user's read_states.mention_count changed in a channel; targeted and unsequenced -- the live taskbar/tray badge signal"
+      "note": "DP-27: this user's read_states.mention_count changed in a channel; targeted and unsequenced -- the live taskbar/tray badge signal",
+      "content": false,
+      "content_reason": "a channel id and this user's own mention total only; never message content"
     },
     {
       "wire": "read_state",
       "go": "MsgTypeReadState",
       "ts": "READ_STATE",
-      "note": "WP 3D-5c: the caller's read pointer moved in a channel (after every accepted mark_read and mark_unread); targeted to the caller and unsequenced -- not replayed"
+      "note": "WP 3D-5c: the caller's read pointer moved in a channel (after every accepted mark_read and mark_unread); targeted to the caller and unsequenced -- not replayed",
+      "content": false,
+      "content_reason": "a channel id and this user's own read pointer and counts only; never message content"
     },
     {
       "wire": "channel_activity",
       "go": "MsgTypeChannelActivity",
       "ts": "CHANNEL_ACTIVITY",
-      "note": "2B-2: unread hint for unfocused readable channels; batched, unsequenced, never replayed"
+      "note": "2B-2: unread hint for unfocused readable channels; batched, unsequenced, never replayed",
+      "content": false,
+      "content_reason": "ids and flags only; the author id is withheld from an unacknowledged reader of a labelled channel"
     },
-    { "wire": "error", "go": "MsgTypeError", "ts": "ERROR" },
-    { "wire": "pong", "go": "MsgTypePong", "ts": "PONG" },
-    { "wire": "dm_channel_open", "go": "MsgTypeDMChannelOpen", "ts": "DM_CHANNEL_OPEN" },
-    { "wire": "dm_channel_close", "go": "MsgTypeDMChannelClose", "ts": "DM_CHANNEL_CLOSE" },
-    { "wire": "dm_request", "go": "MsgTypeDMRequest", "ts": "DM_REQUEST" },
-    { "wire": "call_incoming", "go": "MsgTypeCallIncoming", "ts": "CALL_INCOMING" },
-    { "wire": "call_declined", "go": "MsgTypeCallDeclined", "ts": "CALL_DECLINED" },
-    { "wire": "voice_watching", "go": "MsgTypeVoiceWatching", "ts": "VOICE_WATCHING" },
+    { "wire": "error", "go": "MsgTypeError", "ts": "ERROR", "content": false },
+    { "wire": "pong", "go": "MsgTypePong", "ts": "PONG", "content": false },
+    {
+      "wire": "dm_channel_open",
+      "go": "MsgTypeDMChannelOpen",
+      "ts": "DM_CHANNEL_OPEN",
+      "content": false,
+      "content_reason": "DMs cannot be labelled"
+    },
+    {
+      "wire": "dm_channel_close",
+      "go": "MsgTypeDMChannelClose",
+      "ts": "DM_CHANNEL_CLOSE",
+      "content": false,
+      "content_reason": "DMs cannot be labelled"
+    },
+    {
+      "wire": "dm_request",
+      "go": "MsgTypeDMRequest",
+      "ts": "DM_REQUEST",
+      "content": false,
+      "content_reason": "DMs cannot be labelled"
+    },
+    {
+      "wire": "call_incoming",
+      "go": "MsgTypeCallIncoming",
+      "ts": "CALL_INCOMING",
+      "content": false
+    },
+    {
+      "wire": "call_declined",
+      "go": "MsgTypeCallDeclined",
+      "ts": "CALL_DECLINED",
+      "content": false
+    },
+    {
+      "wire": "voice_watching",
+      "go": "MsgTypeVoiceWatching",
+      "ts": "VOICE_WATCHING",
+      "content": false
+    },
     {
       "wire": "voice_roster",
       "go": "MsgTypeVoiceRoster",
       "ts": "VOICE_ROSTER",
-      "note": "the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced"
+      "note": "the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced",
+      "content": false
     },
-    { "wire": "voice_speaking", "go": "MsgTypeVoiceSpeaking", "ts": "VOICE_SPEAKING" },
+    {
+      "wire": "voice_speaking",
+      "go": "MsgTypeVoiceSpeaking",
+      "ts": "VOICE_SPEAKING",
+      "content": false,
+      "content_reason": "a user id and a flag only"
+    },
     {
       "wire": "voice_e2ee_announce",
       "go": "MsgTypeVoiceE2EEAnnounceBC",
       "ts": "VOICE_E2EE_ANNOUNCE",
-      "note": "broadcast (same string as client msg)"
+      "note": "broadcast (same string as client msg)",
+      "content": false
     },
     {
       "wire": "voice_e2ee_offer",
       "go": "MsgTypeVoiceE2EEOfferRelay",
       "ts": "VOICE_E2EE_OFFER",
-      "note": "relay (same string as client msg)"
+      "note": "relay (same string as client msg)",
+      "content": false
     },
     {
       "wire": "command_reply",
       "go": "MsgTypeCommandReply",
       "ts": "COMMAND_REPLY",
-      "note": "ephemeral plugin reply, sent only to the invoking client"
+      "note": "ephemeral plugin reply, sent only to the invoking client",
+      "content": false,
+      "content_reason": "ephemeral, direct to the invoking client"
     },
     {
       "wire": "plugin_broadcast",
       "go": "MsgTypePluginBroadcast",
       "ts": "PLUGIN_BROADCAST",
-      "note": "plugin channel broadcast, gated by the sender's SEND_MESSAGES"
+      "note": "plugin channel broadcast, gated by the sender's SEND_MESSAGES",
+      "content": true,
+      "content_reason": "plugin-authored content posted into a channel"
     },
     {
       "wire": "nsfw_ack",
       "go": "MsgTypeNSFWAck",
       "ts": "NSFW_ACK",
-      "note": "second-device signal after acknowledge/revoke; unsequenced, not replayed (B5-7)"
+      "note": "second-device signal after acknowledge/revoke; unsequenced, not replayed (B5-7)",
+      "content": false,
+      "content_reason": "the gate's own signal, not gated content"
     }
   ],
   "enums": [

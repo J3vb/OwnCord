@@ -160,6 +160,8 @@ func handBuiltCredential(t *testing.T, key, secret, identity, room string, expir
 
 // The ticket's credential names the same join as the presented one and carries
 // the rights the member holds now, not the ones the presented one carries.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestAdmitVoiceSession_IssuesCurrentRights(t *testing.T) {
 	f := newAdmitFixture(t)
 
@@ -184,6 +186,8 @@ func TestAdmitVoiceSession_IssuesCurrentRights(t *testing.T) {
 
 // A credential that names no current join is refused, and one that does not
 // verify is invalid; neither reaches the media server.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestAdmitVoiceSession_RefusesWhatIsNotACurrentJoin(t *testing.T) {
 	f := newAdmitFixture(t)
 	lk := f.hub.livekit
@@ -258,6 +262,8 @@ func (s *failingVoiceStore) State(ctx context.Context, userID int64) (*db.VoiceS
 
 // One failed membership read is retried; a second failure is reported as
 // neither admitted nor refused, so the caller answers "try again".
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestAdmitVoiceSession_MembershipReadFailure(t *testing.T) {
 	f := newAdmitFixture(t)
 	store := f.store
@@ -285,6 +291,8 @@ func TestAdmitVoiceSession_MembershipReadFailure(t *testing.T) {
 
 // Confirm applies the rights the member holds when it runs, not the ones the
 // ticket was issued with: one update, here without the microphone.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestConfirmVoiceSession_AppliesRightsThatNarrowedWhileConnecting(t *testing.T) {
 	f := newAdmitFixture(t)
 	f.beforeSession()
@@ -305,6 +313,8 @@ func TestConfirmVoiceSession_AppliesRightsThatNarrowedWhileConnecting(t *testing
 
 // With nothing changed since the ticket was issued, Confirm still applies the
 // rights once: the answer is what shows the media server holds the participant.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestConfirmVoiceSession_UnchangedRightsAreAppliedOnce(t *testing.T) {
 	f := newAdmitFixture(t)
 	ticket := f.admit()
@@ -315,6 +325,8 @@ func TestConfirmVoiceSession_UnchangedRightsAreAppliedOnce(t *testing.T) {
 // The media server can accept a session a moment before it holds the
 // participant. Confirm waits for it, and reports a participant that never
 // appears as a failure, not as confirmed.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestConfirmVoiceSession_WaitsForTheParticipant(t *testing.T) {
 	t.Run("appears after the first try", func(t *testing.T) {
 		f := newAdmitFixture(t)
@@ -335,6 +347,8 @@ func TestConfirmVoiceSession_WaitsForTheParticipant(t *testing.T) {
 
 // A join that ended since the ticket was issued is refused: Confirm removes
 // the session and leaves the identity on the removed watch.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestConfirmVoiceSession_RemovesSessionOfAJoinThatEnded(t *testing.T) {
 	f := newAdmitFixture(t)
 	f.beforeSession()
@@ -351,6 +365,8 @@ func TestConfirmVoiceSession_RemovesSessionOfAJoinThatEnded(t *testing.T) {
 
 // Confirm fails without refusing when it cannot read the join or cannot apply
 // the rights.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestConfirmVoiceSession_Failures(t *testing.T) {
 	t.Run("membership read fails", func(t *testing.T) {
 		f := newAdmitFixture(t)
@@ -378,6 +394,8 @@ func TestConfirmVoiceSession_Failures(t *testing.T) {
 
 // Confirm takes the member's moderation lock, the one every mute and unmute
 // holds across its write and its media server update.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestConfirmVoiceSession_WaitsForModerationLock(t *testing.T) {
 	f := newAdmitFixture(t)
 	ticket := f.admit()
@@ -405,6 +423,7 @@ func TestConfirmVoiceSession_WaitsForModerationLock(t *testing.T) {
 
 // With voice off there is nothing to admit.
 func TestAdmitVoiceSession_VoiceNotConfigured(t *testing.T) {
+	t.Parallel()
 	h := newTestHubWith(t, HubOptions{DB: newHarvestVoiceDB(t)})
 	_, err := h.AdmitVoiceSession(context.Background(), "anything")
 	if err == nil || errors.Is(err, ErrVoiceSessionRefused) || errors.Is(err, ErrVoiceCredentialInvalid) {
@@ -415,6 +434,8 @@ func TestAdmitVoiceSession_VoiceNotConfigured(t *testing.T) {
 // A member who may no longer stay in the channel is not admitted, and one who
 // lost that right while connecting is removed by Confirm: the gate applies the
 // same rule as the token refresh and the sweep, read past the permission cache.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestVoiceSession_RequiresTheRightToStay(t *testing.T) {
 	revoke := map[string]func(f *admitFixture){
 		"connect permission removed": func(f *admitFixture) {
@@ -462,6 +483,8 @@ func TestVoiceSession_RequiresTheRightToStay(t *testing.T) {
 
 // A channel read that fails is neither an admission nor a refusal: the
 // caller answers "try again" and nothing is issued.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestAdmitVoiceSession_ChannelReadFailure(t *testing.T) {
 	f := newAdmitFixture(t)
 	presented := f.widest()
@@ -480,6 +503,8 @@ func TestAdmitVoiceSession_ChannelReadFailure(t *testing.T) {
 // A member who may no longer stay but is still in the room (the sweep has not
 // removed them yet) is still reached by a moderator mute: the media server gets
 // exactly one update, with the microphone off.
+//
+//nolint:paralleltest // sets voiceAdmitRetryDelay, voiceConfirmRetryDelay
 func TestVoiceSession_ModerationStillReachesAMemberAboutToBeRemoved(t *testing.T) {
 	f := newAdmitFixture(t)
 	f.sessionStarts()

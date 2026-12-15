@@ -12,6 +12,7 @@ import (
 )
 
 func TestWelcomeRow_ChannelSequencedNoMentionPlusActivity(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -92,6 +93,7 @@ collect:
 }
 
 func TestWelcomeRow_NilOrEmptyResultSendsNothing(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	f.hub.WelcomeRow(context.Background(), nil)
 	f.hub.WelcomeRow(context.Background(), &service.WelcomeResult{})

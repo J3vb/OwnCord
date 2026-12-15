@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -15,7 +16,7 @@ import (
 // newWebhookAdminFixture is the admin API with a webhook service and one text channel to point webhooks at.
 func newWebhookAdminFixture(t *testing.T) (*db.DB, *service.Services, http.Handler, int64) {
 	t.Helper()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	svc.Webhooks = service.NewWebhookService(database, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -89,7 +90,7 @@ func TestWebhookRoutes_RequireManageServer(t *testing.T) {
 // An account holding the name webhooks need makes create a 409 that says so.
 func TestWebhookRoutes_CreateWhenTheWebhookNameIsTakenIsConflict(t *testing.T) {
 	database, _, handler, chID := newWebhookAdminFixture(t)
-	mustCreateUser(t, database, db.WebhookAccountName, "$2a$12$placeholder", 3)
+	mustCreateUser(t, database, db.WebhookAccountName, "$2a$12$placeholder", 4)
 	_, managerToken := createRoleUser(t, database, 23, "Server Manager", permissions.ManageServer, 45, "hookmanager")
 
 	w := doRequest(t, handler, http.MethodPost, "/webhooks", managerToken, map[string]any{"channel_id": chID, "name": "Deploys"})

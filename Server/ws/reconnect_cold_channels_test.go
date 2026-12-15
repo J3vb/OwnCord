@@ -14,6 +14,7 @@ import (
 )
 
 func TestReconnect_ColdTier_ReplaysOnlyReadableChannelContent(t *testing.T) {
+	t.Parallel()
 	e := newRingMissEnv(t, true)
 	ctx := context.Background()
 

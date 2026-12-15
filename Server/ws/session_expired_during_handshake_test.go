@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook
 func TestFreshConnect_SessionExpiredDuringHandshake_DisconnectsSocket(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()

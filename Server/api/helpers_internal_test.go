@@ -6,23 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/J3vb/OwnCord/Server/db"
 )
-
-// openMigratedDB opens an in-memory database with the full migration set.
-func openMigratedDB(t *testing.T) *db.DB {
-	t.Helper()
-	database, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := db.Migrate(database); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
-	return database
-}
 
 // serveLocal serves req as if it came from the loopback address and returns
 // the recorded response.

@@ -62,7 +62,11 @@ You can also set them as `OWNCORD_VOICE_LIVEKIT_API_KEY` and
    switch to `7882/UDP` and close the range.
 
 **An older `livekit.yaml`** still works, with two catches: a `webhook:` block
-must use the same key as `.env`, and a `key_file:` line must go.
+must use the same key as `.env`, and a `key_file:` line must go. Copy the
+`token_revocation:` block from `livekit.yaml.example` into it too (then
+`docker compose restart livekit`; it needs LiveKit 1.14.0 or later, and an older
+release refuses to start with it), so LiveKit itself turns away someone removed
+from a call ([details](hosting/reference.md#kicked-users-stay-out)).
 
 **LiveKit health on the Dashboard.** The compose file sets
 `voice.livekit_metrics_url` to `http://livekit:6789/metrics`, and
@@ -72,6 +76,16 @@ memory, and rooms, participants, tracks and traffic. The port is not published,
 so only containers on the compose network can reach it. An older `livekit.yaml`
 needs the two `prometheus:` lines added (then `docker compose restart livekit`);
 until then the card says "Not reachable".
+
+**Video repair.** `livekit.yaml.example` has a `flexfec:` block under `rtc:`
+(`downstream_enabled: true`). With it, members' apps can ask LiveKit to add
+repair packets to the video they receive while their link loses packets, so a
+lost packet is rebuilt instead of freezing the picture. An older `livekit.yaml`
+needs the block added (then `docker compose restart livekit`; it needs LiveKit
+1.14.0 or later, and an older release refuses to start with it); until then the
+apps ask and LiveKit ignores it. The admin switch is under Settings, Voice,
+"Repair lost video packets". When OwnCord runs LiveKit for you, its generated
+config already has the block, unless that LiveKit is older than 1.14.0.
 
 The card finds its source by itself. When OwnCord runs LiveKit for you
 (`livekit_binary` or `auto_download_livekit`), it reads that process

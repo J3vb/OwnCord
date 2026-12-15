@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // SRV-05 at the HTTP seam: the server's global ReadTimeout/WriteTimeout (30 s
@@ -91,7 +92,7 @@ func (l smallSendBufferListener) Accept() (net.Conn, error) {
 // deadline elapses mid-body and the upload fails.
 func TestUpload_SlowProgressingBodySurvivesRequestTimeout(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "slow-upload", 1)
@@ -131,7 +132,7 @@ func TestUpload_SlowProgressingBodySurvivesRequestTimeout(t *testing.T) {
 // mid-copy and the body truncates silently.
 func TestServeFile_SlowProgressingClientSurvivesWriteTimeout(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "slow-download", 1)
@@ -196,7 +197,7 @@ func TestServeFile_SlowProgressingClientSurvivesWriteTimeout(t *testing.T) {
 // in-flight cap can refuse.
 func TestUpload_ConcurrentUploadsPerUserCapped(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	limiter := auth.NewRateLimiter()
 	router := buildUploadRouterWithLimiter(database, store, limiter, nil)

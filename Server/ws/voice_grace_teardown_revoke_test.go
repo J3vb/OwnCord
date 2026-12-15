@@ -76,6 +76,8 @@ func (f *teardownRevokeFixture) assertParkedCallEvicted(t *testing.T) {
 // A revocation that runs while the revoked session's socket is still parking its call (its
 // teardown holds the member lock, and the socket has already left h.clients) waits for the park
 // and evicts the parked call, instead of reading the grace window before the entry lands.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_RevocationDuringTeardownEvictsParkedCall(t *testing.T) {
 	f := newTeardownRevokeFixture(t, "grace-teardown-revoke", nil)
 
@@ -117,6 +119,8 @@ func (a *parkDuringLookupAuthn) SweepSessions(ctx context.Context, hashes []stri
 
 // A socket sampled live that tears down and parks its call while the session lookup runs still
 // has that call evicted once the lookup says its session is gone.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_RevocationEvictsCallParkedDuringLookup(t *testing.T) {
 	var fake *parkDuringLookupAuthn
 	f := newTeardownRevokeFixture(t, "grace-lookup-revoke", func(database *db.DB) SocketAuthenticator {
@@ -134,6 +138,8 @@ func TestVoiceGrace_RevocationEvictsCallParkedDuringLookup(t *testing.T) {
 
 // The periodic session sweep evicts a call parked under a session that is gone, and leaves one
 // parked under a live session alone.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestSweepRevokedSessions_EvictsParkedCallOfRevokedSessionOnly(t *testing.T) {
 	t.Run("revoked", func(t *testing.T) {
 		f := newTeardownRevokeFixture(t, "grace-sweep-revoked", nil)

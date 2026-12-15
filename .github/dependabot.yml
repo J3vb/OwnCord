@@ -84,7 +84,7 @@ updates:
   # separate ecosystem from `docker`, so the pinned base-image digests above and
   # the LiveKit tag below are bumped by two different blocks — both are needed,
   # and neither subsumes the other.
-  # deploy/docker/docker-compose.otel.yml's `:latest` sidecars (jaegertracing,
+  # deploy/docker/docker-compose.otel.yml's `:latest` sidecars (jaegertracing/jaeger,
   # prometheus) sit outside this directory and are deliberately left alone: they
   # are dev-only tracing services that never ship, so a floating tag is intended.
   - package-ecosystem: docker-compose
@@ -127,7 +127,7 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Held at an exact version by Client/patches/@tauri-apps+plugin-http+2.7.0.patch.
+      # Held at an exact version by Client/patches/@tauri-apps+plugin-http+2.10.0.patch.
       # postinstall runs patch-package --error-on-fail --error-on-warn, so any bump
       # fails npm ci on a patch-version mismatch before a single test runs. Client/patches/README.md
       # says the pin lifts only when an upstream release passes the SDK boundary
@@ -202,7 +202,7 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # rfd rides into the tree on tauri-plugin-dialog (^0.17 since 2.8.4), and
+      # rfd rides into the tree on tauri-plugin-dialog (^0.18 since 2.9.0), and
       # we declare it directly only for the fatal-startup dialog in lib.rs
       # (there is no AppHandle yet, so the plugin API is unusable at that
       # point). Cargo unifies features only within a semver-compatible group,
@@ -213,7 +213,7 @@ updates:
       # still flow through.
       - dependency-name: "rfd"
         update-types: ["version-update:semver-minor"]
-      # Held at =2.7.0 with its npm half (see the @tauri-apps/plugin-http entry in
+      # Held at =2.10.0 with its npm half (see the @tauri-apps/plugin-http entry in
       # the npm block and Client/patches/README.md); one side alone fails
       # check-tauri-versions.
       - dependency-name: "tauri-plugin-http"

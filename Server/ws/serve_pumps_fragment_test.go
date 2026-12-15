@@ -48,6 +48,7 @@ func (l slowListener) Accept() (net.Conn, error) {
 }
 
 func TestWritePumpWrite_PeerPingAnsweredDuringLargeMessage(t *testing.T) {
+	t.Parallel()
 	msg := bytes.Repeat([]byte("x"), 1<<20) // about 2.6s on the slow link
 
 	srvCtx, srvCancel := context.WithCancel(context.Background())

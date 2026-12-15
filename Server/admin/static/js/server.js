@@ -6,32 +6,83 @@
    lives on Backups & restore. The owner-only upload file-type lists show
    config.yaml's value until the owner saves one here, which replaces it. */
 const EXT_KEYS=['upload_blocked_extensions','upload_allowed_extensions'];
-const AFK_TIMEOUT_DEFAULT='300';
-const AFK_TIMEOUTS=[['60','1 minute'],['300','5 minutes'],['900','15 minutes'],['1800','30 minutes'],['3600','60 minutes']];
+/* Every setting's kind, default and limits come from GET /settings/schema
+   (service.SettingsSchema), loaded with the settings, so this page keeps no
+   copy of a default or a range: labels and help text stay here, numbers do
+   not. Keyed by setting; null until loaded, and while it is null the
+   Settings page shows an error and nothing can be saved, since a value could
+   be neither checked nor told apart from its default. */
+function schemaRow(k){const s=state._settingsSchema;return s&&Object.hasOwn(s,k)?s[k]:null}
+/* The stored value the server applies while the setting has no row; '' when unknown. */
+function settingDefault(k){const r=schemaRow(k);return r&&typeof r.default==='string'?r.default:''}
+/* The schema reply keyed by setting, or null when it does not describe every
+   setting this page edits (each number with its range). */
+function parseSettingsSchema(body){
+  if(!body||!Array.isArray(body.settings))return null;
+  const out={};
+  body.settings.forEach(r=>{if(r&&typeof r.key==='string')out[r.key]=r});
+  const usable=k=>Object.hasOwn(out,k)&&(out[k].kind!=='int'||(Number.isInteger(out[k].min)&&Number.isInteger(out[k].max)))&&(out[k].kind!=='enum'||(Array.isArray(out[k].options)&&out[k].options.length>0));
+  return SETTINGS_KEYS.every(usable)?out:null;
+}
+/* Whether an int setting's schema row accepts raw as typed (digits only, as the field sends it). */
+function intAccepts(r,raw){
+  if(raw==='')return!!r.allows_empty;
+  if(!/^\d{1,9}$/.test(raw))return false;
+  const n=Number(raw);
+  return(n>=r.min&&n<=r.max)||(n===0&&!!r.allows_zero);
+}
+/* An int setting's accepted values as a phrase: "0 (off) or 2 to 1000". */
+function intRule(r){
+  const empty=r.allows_empty?'empty (automatic), ':'';
+  if(r.min===0)return empty+'0 (off) or up to '+r.max;
+  return empty+(r.allows_zero?'0 (off) or ':'')+r.min+' to '+r.max;
+}
+/* A switch as the page compares it: 'true' or 'false', anything else reading as the server's default. */
+function boolNorm(k,v){
+  const t=String(v==null?'':v);
+  if(t==='true'||t==='1')return'true';
+  if(t==='false'||t==='0')return'false';
+  const d=settingDefault(k);
+  return d==='true'||d==='1'?'true':'false';
+}
+/* The AFK timeouts the server accepts, labelled in minutes. */
+function afkTimeoutOptions(){
+  const r=schemaRow('afk_timeout_seconds');
+  return(r&&Array.isArray(r.options)?r.options:[]).map(v=>{const m=Number(v)/60;return[v,Number.isInteger(m)?m+' minute'+(m===1?'':'s'):v+' seconds']});
+}
 const AFK_JOIN_BITS=0x202; /* READ_MESSAGES | CONNECT_VOICE: both are needed to join */
 /* Owner-only: whether a Move Members holder may move the owner. Unset reads as
-   on, as the server does (service.VoiceOwnerMovable). */
+   the schema's default (on), as the server does (service.VoiceOwnerMovable). */
 const OWNER_MOVABLE_KEY='voice_owner_movable';
-/* Whether members' game activity is shown on this server (WP 8.3e-2). Unset
-   reads as on, as the server does (service.GameActivityEnabled). Manage Server
-   may change it; it is not owner-only. */
+/* Whether members' game activity is shown on this server. Unset reads as the
+   schema's default (on), as the server does (service.GameActivityEnabled).
+   Manage Server may change it; it is not owner-only. */
 const GAME_ACTIVITY_KEY='game_activity_enabled';
 /* The text chat of every voice channel that follows the server. Unset reads
-   as on, as the server does (service.VoiceTextChatEnabled). A voice channel
-   can turn its own chat on or off in its settings. */
+   as the schema's default (on), as the server does
+   (service.VoiceTextChatEnabled). A voice channel can turn its own chat on or
+   off in its settings. */
 const VOICE_TEXT_CHAT_KEY='voice_text_chat_enabled';
+/* Downstream video repair (FlexFEC): members' apps ask the media server for
+   repair packets on the video they receive. Unset reads as on, as the server
+   does (service.VoiceVideoFECEnabled). */
+const VIDEO_FEC_KEY='voice_video_fec_enabled';
 /* The level members' apps use when the member chose none: '' (no default), 'all' or 'mentions'. */
 const NOTIF_DEFAULT_KEY='default_notification_level';
 const NOTIF_DEFAULTS=[['','No default'],['all','All messages'],['mentions','Only @mentions']];
 /* The text channel that greets each new member; empty is off (WP 8.6). */
 const WELCOME_KEY='welcome_channel_id';
 /* The video upload cap per person, camera and screen share together, in
-   kbit/s; 0 or unset is no limit (service.VoiceMaxVideoKbpsKey). Any value from
-   300 to 50000 is accepted; a stored one not in the list is shown as its own
-   choice so a save never changes it by accident. */
+   kbit/s; 0 is no limit (service.VoiceMaxVideoKbpsKey). The list offers the
+   presets the schema's range accepts; a stored value not in it is shown as
+   its own choice so a save never changes it by accident. */
 const VIDEO_CAP_KEY='voice_max_video_kbps';
 const VIDEO_CAPS=[['0','No limit'],['1000','1 Mbps'],['2500','2.5 Mbps'],['4000','4 Mbps'],['6000','6 Mbps'],['8000','8 Mbps'],['10000','10 Mbps'],['15000','15 Mbps'],['20000','20 Mbps']];
-function videoCapOptions(cur){return VIDEO_CAPS.some(([v])=>v===cur)?VIDEO_CAPS:VIDEO_CAPS.concat([[cur,Number.isFinite(Number(cur))?(Number(cur)/1000)+' Mbps':'No limit (unreadable value)']])}
+function videoCapOptions(cur){
+  const r=schemaRow(VIDEO_CAP_KEY);
+  const caps=r?VIDEO_CAPS.filter(([v])=>intAccepts(r,v)):VIDEO_CAPS;
+  return caps.some(([v])=>v===cur)?caps:caps.concat([[cur,Number.isFinite(Number(cur))?(Number(cur)/1000)+' Mbps':'No limit (unreadable value)']]);
+}
 /* The server's own upload speed in Mbit/s, typed once by the admin; empty or 0
    is not set (service.ServerUploadMbpsKey). Only the viewer hint below reads
    it. A stored value that is not a whole number reads as not set. */
@@ -49,8 +100,8 @@ function uploadMbps(v){const t=String(v==null?'':v).trim();return/^\d{1,9}$/.tes
 function viewerCount(upload,perViewerMbps){return Math.floor(upload*UPLOAD_USABLE/perViewerMbps)}
 /* The hint under the cap row; empty when no upload speed is set. */
 function videoViewerHint(upload,capKbps){
-  const up=uploadMbps(upload);
-  if(!up||up>100000)return'';
+  const up=uploadMbps(upload),r=schemaRow(UPLOAD_MBPS_KEY);
+  if(!up||(r&&up>r.max))return'';
   const cap=Number(capKbps);
   const who=n=>n<1?'Not even one person':'About '+n+' '+(n===1?'person':'people');
   if(!(Number.isFinite(cap)&&cap>0)){
@@ -67,21 +118,21 @@ function updateVideoHint(){
 }
 function videoCapChanged(){updateVideoHint();markSettingsChanged()}
 /* The most people one voice room may hold; 0 is no limit, unset is the
-   measured default (service.VoiceRoomMaxUsersKey). A channel's own user limit
-   can only lower it. The numbers are docs/capacity.md's: a 2 vCPU server
-   carries 200 in one room with no loss and its voice server is full at about
-   400. Administrators get a notice in the app at 80% of it. */
+   schema's default, the measured size (service.VoiceRoomMaxUsersKey). A
+   channel's own user limit can only lower it. The measurements are
+   docs/capacity.md's: a 2 vCPU server carries 200 in one room with no loss and
+   its voice server is full at about 400. Administrators get a notice in the
+   app at 80% of it. */
 const ROOM_MAX_KEY='voice_room_max_users';
-const ROOM_MAX_DEFAULT='200';
 const ROOM_MEASURED=200;
 const ROOM_FULL=400;
-const ROOM_MAX_CEILING=1000;
 /* A stored value as the field shows it; unset is the default the server applies. */
-function roomMaxNorm(v){const t=String(v==null?'':v).trim();return t===''?ROOM_MAX_DEFAULT:t}
+function roomMaxNorm(v){const t=String(v==null?'':v).trim();return t===''?settingDefault(ROOM_MAX_KEY):t}
 /* The guide under the field: what was measured and when the notice comes. */
 function roomMaxHint(v){
-  const t=String(v==null?'':v).trim();
-  if(!/^\d{1,4}$/.test(t)||t==='1'||Number(t)>ROOM_MAX_CEILING)return'Enter 0 for no limit, or a number from 2 to '+ROOM_MAX_CEILING+'.';
+  const t=String(v==null?'':v).trim(),r=schemaRow(ROOM_MAX_KEY);
+  if(!r)return'';
+  if(t===''||!intAccepts(r,t))return'Enter 0 for no limit, or a number from '+r.min+' to '+r.max+'.';
   const n=Number(t);
   const measured='Measured: a 2 vCPU server carries '+ROOM_MEASURED+' people in one room with no loss; its voice server is full at about '+ROOM_FULL+', where sound breaks up.';
   if(n===0)return'Warning: no limit. '+measured+' Administrators still get a notice in the app at '+Math.ceil(ROOM_MEASURED*0.8)+' people.';
@@ -96,21 +147,21 @@ function updateRoomMaxHint(){
 function roomMaxChanged(){updateRoomMaxHint();markSettingsChanged()}
 /* New members and raids: the join alarm, the new-member wait and the mention
    budget ride the save bar; the lockdown has its own endpoint and applies at
-   once. Each number's range is the server's (service settings validation), so
-   a value it would refuse is caught here first and says why. */
+   once. Each number's default and range are the schema's, so a value the
+   server would refuse is caught here first and says why. */
 const AUTO_LOCKDOWN_KEY='join_alarm_auto_lockdown';
 const RAID_NUMBERS={
-  join_alarm_count:{def:'10',min:0,max:1000,skip:1,label:'New accounts that raise the alarm',rule:'0 (off) or 2 to 1000'},
-  join_alarm_minutes:{def:'5',min:1,max:60,label:'Within',rule:'1 to 60 minutes'},
-  new_member_wait_minutes:{def:'',min:0,max:1440,label:'New-member wait',rule:'empty (automatic), 0 (off) or up to 1440 minutes'},
-  mention_spam_limit:{def:'30',min:0,max:1000,label:'Mentions per minute',rule:'0 (off) or up to 1000'},
+  join_alarm_count:{label:'New accounts that raise the alarm',unit:''},
+  join_alarm_minutes:{label:'Within',unit:' minutes'},
+  new_member_wait_minutes:{label:'New-member wait',unit:' minutes'},
+  mention_spam_limit:{label:'Mentions per minute',unit:''},
 };
 const RAID_KEYS=[...Object.keys(RAID_NUMBERS),AUTO_LOCKDOWN_KEY];
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,VIDEO_FEC_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
 /* A raid setting as the server reads it: unset is its default, a toggle is true/false. */
 function raidNorm(k,v){
-  if(k===AUTO_LOCKDOWN_KEY)return(v==='true'||v==='1')?'true':'false';
-  return String(v==null?'':v).trim()||RAID_NUMBERS[k].def;
+  if(k===AUTO_LOCKDOWN_KEY)return boolNorm(k,v);
+  return String(v==null?'':v).trim()||settingDefault(k);
 }
 /* The first raid value in `body` the server would refuse, as a sentence, with its key; null when all pass. */
 /* A raid number as typed, never filled with the default: a cleared required
@@ -122,17 +173,15 @@ function raidFieldValue(el,raw){
 function raidSettingsProblem(body){
   for(const k of Object.keys(RAID_NUMBERS)){
     if(!(k in body))continue;
-    const r=RAID_NUMBERS[k],raw=String(body[k]);
-    if(raw===''&&r.def==='')continue;
-    const n=/^\d{1,5}$/.test(raw)?Number(raw):NaN;
-    if(!(n>=r.min&&n<=r.max)||(r.skip&&n===1))return{key:k,text:r.label+': use '+r.rule+'.'};
+    const r=schemaRow(k),raw=String(body[k]);
+    if(!r||!intAccepts(r,raw))return{key:k,text:RAID_NUMBERS[k].label+': use '+(r?intRule(r)+RAID_NUMBERS[k].unit:'a number the server accepts')+'.'};
   }
   return null;
 }
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
-function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY?((v==='false'||v==='0')?'false':'true'):k==='afk_timeout_seconds'?(v||AFK_TIMEOUT_DEFAULT):k===VIDEO_CAP_KEY?(String(v||'').trim()||'0'):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):k==='require_2fa'?((v==='1'||v==='true')?'true':'false'):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
+function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY||k===VIDEO_FEC_KEY||k==='require_2fa'?boolNorm(k,v):k==='afk_timeout_seconds'?(v||settingDefault(k)):k===VIDEO_CAP_KEY?(String(v||'').trim()||settingDefault(k)):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
 function settingsFormValues(keys){
   const out={};
   keys.forEach(k=>{
@@ -223,8 +272,10 @@ async function removeServerIcon(){
 }
 
 async function renderSettings(){
-  let settings,facts=null;
+  let settings,facts=null,schemaErr='';
   try{settings=await api('GET','/settings')}catch(e){return'<div class="page-title">Settings</div><p style="color:var(--text-danger)">'+esc(e.message)+'</p>'}
+  try{state._settingsSchema=parseSettingsSchema(await api('GET','/settings/schema'))}catch(e){state._settingsSchema=null;schemaErr=e.message||''}
+  if(!state._settingsSchema)return'<div class="page-title">Settings</div><p class="callout-warning" id="settingsSchemaError" role="alert">'+esc('The settings could not be shown: the server did not send their limits'+(schemaErr?' ('+schemaErr+')':'')+'. Nothing was changed, and nothing can be saved here until they load.')+'</p><button class="btn btn-accent" data-action="renderContent">Retry</button>';
   try{facts=await api('GET','/config')}catch(e){}
   EXT_KEYS.forEach(k=>{if(!(k in settings)&&facts&&Array.isArray(facts[k]))settings[k]=facts[k].join(',')});
   state._settings={...settings};
@@ -241,7 +292,7 @@ async function renderSettings(){
   html+=await raidCard(v);
   html+=settingsCard('Security',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-require_2fa-name">Require two-factor authentication</div><div class="setting-desc" id="s-require_2fa-desc">Every member must turn on 2FA before they can use the server</div></div><div class="setting-ctrl"><button class="toggle '+(on?'on':'')+'" id="s-require_2fa" role="switch" aria-checked="'+on+'" aria-labelledby="s-require_2fa-name" aria-describedby="s-require_2fa-desc" data-action="toggleSetting"></button></div></div>');
-  html+=await voiceCard(v('afk_timeout_seconds')||AFK_TIMEOUT_DEFAULT,isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)));
+  html+=await voiceCard(v('afk_timeout_seconds')||settingDefault('afk_timeout_seconds'),isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)),settingNorm(VIDEO_FEC_KEY,v(VIDEO_FEC_KEY))==='true');
   const voiceTextChatOn=settingNorm(VOICE_TEXT_CHAT_KEY,v(VOICE_TEXT_CHAT_KEY))==='true';
   html+=settingsCard('Voice channel chat',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+VOICE_TEXT_CHAT_KEY+'-name">Text chat in voice channels</div><div class="setting-desc" id="s-'+VOICE_TEXT_CHAT_KEY+'-desc">Turn it off and voice channels have no chat: members\' apps hide it and the server refuses new messages there. Old messages are kept and come back when you turn it on again. A voice channel can turn its own chat on or off in its settings</div></div><div class="setting-ctrl"><button class="toggle '+(voiceTextChatOn?'on':'')+'" id="s-'+VOICE_TEXT_CHAT_KEY+'" role="switch" aria-checked="'+voiceTextChatOn+'" aria-labelledby="s-'+VOICE_TEXT_CHAT_KEY+'-name" aria-describedby="s-'+VOICE_TEXT_CHAT_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
@@ -300,7 +351,7 @@ async function renderSettings(){
 function afkSelect(id,opts,cur,attrs){
   return'<select class="filter-select" id="'+id+'"'+attrs+'>'+opts.map(([val,label])=>'<option value="'+esc(val)+'"'+(val===cur?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
 }
-async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax){
+async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax,videoFec){
   let channels=null,chErr='';
   try{const r=await api('GET','/channels');if(Array.isArray(r))channels=r}catch(e){chErr=e.message||''}
   const voice=(channels||[]).filter(c=>c.type==='voice');
@@ -311,7 +362,7 @@ async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax){
   const chSel=channels
     ?afkSelect('s-afk_channel',opts,current?String(current.id):'',' aria-describedby="s-afk_channel-desc" data-change-action="saveAfkChannel"')
     :afkSelect('s-afk_channel',[['','Channels unavailable']],'',' disabled aria-describedby="s-afk_channel-desc"');
-  const timeoutSel=afkSelect('s-afk_timeout_seconds',AFK_TIMEOUTS,timeout,' aria-describedby="s-afk_timeout_seconds-desc" data-change-action="markSettingsChanged"');
+  const timeoutSel=afkSelect('s-afk_timeout_seconds',afkTimeoutOptions(),timeout,' aria-describedby="s-afk_timeout_seconds-desc" data-change-action="markSettingsChanged"');
   const warnings=await afkWarningsHtml(current);
   const moving=movable===null?'':'<h4 class="setting-sub">Moving members</h4>'
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+OWNER_MOVABLE_KEY+'-name">Members with Move Members can move the owner</div><div class="setting-desc" id="s-'+OWNER_MOVABLE_KEY+'-desc">Turn this off and nobody can move the owner between voice channels</div></div><div class="setting-ctrl"><button class="toggle '+(movable?'on':'')+'" id="s-'+OWNER_MOVABLE_KEY+'" role="switch" aria-checked="'+movable+'" aria-labelledby="s-'+OWNER_MOVABLE_KEY+'-name" aria-describedby="s-'+OWNER_MOVABLE_KEY+'-desc" data-action="toggleSetting"></button></div></div>';
@@ -324,13 +375,14 @@ async function voiceCard(timeout,movable,videoCap,uploadRaw,roomMax){
     +moving
     +'<h4 class="setting-sub">Room size</h4>'
     +settingsRow(ROOM_MAX_KEY,'Largest voice room','The most people one voice channel may hold at once. 0 is no limit. A channel\'s own user limit can only make it smaller. Voice moderators can still join a full room',
-      '<input class="form-input" type="number" min="0" max="'+ROOM_MAX_CEILING+'" step="1" inputmode="numeric" id="s-'+ROOM_MAX_KEY+'" value="'+esc(roomMax)+'" aria-describedby="s-'+ROOM_MAX_KEY+'-desc roomMaxHint" data-input-action="roomMaxChanged">')
+      '<input class="form-input" type="number" min="0" max="'+schemaRow(ROOM_MAX_KEY).max+'" step="1" inputmode="numeric" id="s-'+ROOM_MAX_KEY+'" value="'+esc(roomMax)+'" aria-describedby="s-'+ROOM_MAX_KEY+'-desc roomMaxHint" data-input-action="roomMaxChanged">')
     +'<div class="setting-desc" id="roomMaxHint" role="status" aria-live="polite">'+esc(roomMaxHint(roomMax))+'</div>'
     +'<h4 class="setting-sub">Video</h4>'
     +settingsRow(VIDEO_CAP_KEY,'Max video upload per person','The most one person may send for camera and screen share together. Lower it when your server\'s upload line is limited: every viewer of a stream gets their own copy from the server. Members\' apps follow it at once, with no rejoin: each viewer receives at most this much from one person (camera and share together)',afkSelect('s-'+VIDEO_CAP_KEY,videoCapOptions(videoCap),videoCap,' aria-describedby="s-'+VIDEO_CAP_KEY+'-desc" data-change-action="videoCapChanged"'))
     +'<div class="setting-desc" id="videoCapHint" role="status" aria-live="polite">'+esc(videoViewerHint(uploadRaw,videoCap))+'</div>'
     +settingsRow(UPLOAD_MBPS_KEY,'Server upload speed (Mbit/s)','Your server\'s upload speed, as your provider states it. Used only for the estimate above; it changes nothing else',
-      '<input class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" id="s-'+UPLOAD_MBPS_KEY+'" value="'+(uploadMbps(uploadRaw)?uploadMbps(uploadRaw):'')+'" aria-describedby="s-'+UPLOAD_MBPS_KEY+'-desc" data-input-action="videoCapChanged">'));
+      '<input class="form-input" type="number" min="1" max="'+schemaRow(UPLOAD_MBPS_KEY).max+'" step="1" inputmode="numeric" id="s-'+UPLOAD_MBPS_KEY+'" value="'+(uploadMbps(uploadRaw)?uploadMbps(uploadRaw):'')+'" aria-describedby="s-'+UPLOAD_MBPS_KEY+'-desc" data-input-action="videoCapChanged">')
+    +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+VIDEO_FEC_KEY+'-name">Repair lost video packets</div><div class="setting-desc" id="s-'+VIDEO_FEC_KEY+'-desc">When a member\'s connection loses packets, the server adds repair data to the video they watch, so the picture freezes less. It costs nothing on a clean connection; on a lossy one that member downloads about half again as much. Members\' apps follow it at once. A LiveKit you run yourself needs the flexfec block from livekit.yaml.example</div></div><div class="setting-ctrl"><button class="toggle '+(videoFec?'on':'')+'" id="s-'+VIDEO_FEC_KEY+'" role="switch" aria-checked="'+videoFec+'" aria-labelledby="s-'+VIDEO_FEC_KEY+'-name" aria-describedby="s-'+VIDEO_FEC_KEY+'-desc" data-action="toggleSetting"></button></div></div>');
 }
 /* Welcome messages: an ordinary setting that rides the save bar. The choices
    are Off and every non-archived text channel; a saved channel that has since
@@ -394,13 +446,14 @@ async function stopLockdown(){return once('lockdown',async()=>{
   catch(e){lockdownFailed(e)}
 })}
 function raidNumberRow(k,name,desc,v){
-  const r=RAID_NUMBERS[k];
-  return settingsRow(k,name,desc,'<input class="form-input" type="number" min="'+r.min+'" max="'+r.max+'" step="1" inputmode="numeric" id="s-'+k+'" value="'+esc(r.def?raidNorm(k,v(k)):String(v(k)||'').trim())+'"'+(r.def?' required':' placeholder="Automatic"')+' aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged">');
+  const r=schemaRow(k),def=settingDefault(k);
+  return settingsRow(k,name,desc,'<input class="form-input" type="number" min="'+(r.allows_zero?0:r.min)+'" max="'+r.max+'" step="1" inputmode="numeric" id="s-'+k+'" value="'+esc(def?raidNorm(k,v(k)):String(v(k)||'').trim())+'"'+(def?' required':' placeholder="Automatic"')+' aria-describedby="s-'+k+'-desc" data-input-action="markSettingsChanged">');
 }
 async function raidCard(v){
   let ld=null,ldErr='';
   try{ld=await lockdownApi('GET')}catch(e){ldErr=e.message||'Could not read the lockdown.'}
   const auto=raidNorm(AUTO_LOCKDOWN_KEY,v(AUTO_LOCKDOWN_KEY))==='true';
+  const count=schemaRow('join_alarm_count'),wait=schemaRow('new_member_wait_minutes'),mentions=schemaRow('mention_spam_limit');
   return settingsCard('New members and raids',
     '<h4 class="setting-sub">Lockdown</h4>'
     +'<div class="setting-row"><div class="setting-info"><label class="setting-name" for="lockdownMinutes">Pause new members</label><div class="setting-desc" id="lockdownDesc">Stops sign-ups and invite codes in every sign-up mode without changing it. Members already here are not affected. It ends by itself. Applies as soon as you choose, without Save</div>'
@@ -411,12 +464,12 @@ async function raidCard(v){
     +'<button class="btn btn-ghost" id="lockdownOffBtn" data-action="stopLockdown"'+(ld&&ld.active?'':' hidden')+'>Turn off</button></div></div></div>'
     +'<h4 class="setting-sub">Join alarm</h4>'
     +'<div class="callout-warning" id="raidSettingsError" role="alert" hidden></div>'
-    +raidNumberRow('join_alarm_count','New accounts that raise the alarm','Moderators are told when this many accounts join within the time below. 0 turns the alarm off; otherwise 2 to 1000',v)
-    +raidNumberRow('join_alarm_minutes','Within (minutes)','The window the accounts are counted in, 1 to 60 minutes',v)
+    +raidNumberRow('join_alarm_count','New accounts that raise the alarm','Moderators are told when this many accounts join within the time below. 0 turns the alarm off; otherwise '+count.min+' to '+count.max,v)
+    +raidNumberRow('join_alarm_minutes','Within (minutes)','The window the accounts are counted in, '+intRule(schemaRow('join_alarm_minutes'))+' minutes',v)
     +'<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-'+AUTO_LOCKDOWN_KEY+'-name">Lock down by itself</div><div class="setting-desc" id="s-'+AUTO_LOCKDOWN_KEY+'-desc">When the alarm goes off, also pause new members for one hour. After you turn a lockdown off, the alarm waits one window before it can do this again</div></div><div class="setting-ctrl"><button class="toggle '+(auto?'on':'')+'" id="s-'+AUTO_LOCKDOWN_KEY+'" role="switch" aria-checked="'+auto+'" aria-labelledby="s-'+AUTO_LOCKDOWN_KEY+'-name" aria-describedby="s-'+AUTO_LOCKDOWN_KEY+'-desc" data-action="toggleSetting"></button></div></div>'
     +'<h4 class="setting-sub">New members</h4>'
-    +raidNumberRow('new_member_wait_minutes','New-member wait (minutes)','How long a new account that holds only the default role waits before it can post, react, upload, start a DM or join voice. Empty is automatic: 5 minutes in open sign-up mode, off in the others. 0 turns it off; at most 1440',v)
-    +raidNumberRow('mention_spam_limit','Mentions per minute','How many mentions a member may send in a minute; @everyone and @here count 10. A message over it is not sent, and a second one within 10 minutes times the sender out for 10 minutes. Moderators are exempt. 0 turns it off; at most 1000',v));
+    +raidNumberRow('new_member_wait_minutes','New-member wait (minutes)','How long a new account that holds only the default role waits before it can post, react, upload, start a DM or join voice. Empty is automatic: 5 minutes in open sign-up mode, off in the others. 0 turns it off; at most '+wait.max,v)
+    +raidNumberRow('mention_spam_limit','Mentions per minute','How many mentions a member may send in a minute; @everyone and @here count 10. A message over it is not sent, and a second one within 10 minutes times the sender out for 10 minutes. Moderators are exempt. 0 turns it off; at most '+mentions.max,v));
 }
 async function afkWarningsHtml(ch){
   if(!ch)return'';
@@ -501,6 +554,7 @@ function discardSettings(){renderContent()}
 
 async function saveSettings(){
   const btn=document.getElementById('saveSettingsBtn');
+  if(!state._settingsSchema){showToast('Not saved: the settings\' limits did not load. Reload the page to try again.','error');return}
   if(btn instanceof HTMLButtonElement){if(btn.disabled)return;btn.disabled=true}
   const body=settingsDiff(settingsFormValues(SETTINGS_KEYS));
   if(!Object.keys(body).length){setSettingsChanged(false);showToast('Settings saved');return}

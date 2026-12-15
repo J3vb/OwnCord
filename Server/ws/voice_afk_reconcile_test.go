@@ -7,6 +7,7 @@ import "testing"
 // pushes an UpdateParticipant with no publish rights for each member, and
 // leaves a channel nobody is in alone.
 func TestReconcileChannelVoicePermissions_RevokesPublishForMembersAlreadyThere(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	room, other := h.chanOf("afk-room"), h.chanOf("other-room")

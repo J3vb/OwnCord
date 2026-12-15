@@ -14,6 +14,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -29,20 +30,20 @@ type wsRig struct {
 
 func newWSRig(t *testing.T) *wsRig {
 	t.Helper()
-	return startWSRigFor(t, openServeTestDB(t), auth.NewRateLimiter(), nil, nil)
+	return startWSRigFor(t, testdb.Open(t), auth.NewRateLimiter(), nil, nil)
 }
 
 // newWSRigWithStore attaches store as the hub's cold-tier event store before
 // the hub starts.
 func newWSRigWithStore(t *testing.T, store *db.DB) *wsRig {
 	t.Helper()
-	return startWSRigFor(t, openServeTestDB(t), auth.NewRateLimiter(), nil, func(h *ws.Hub) { h.SetEventStore(store) })
+	return startWSRigFor(t, testdb.Open(t), auth.NewRateLimiter(), nil, func(h *ws.Hub) { h.SetEventStore(store) })
 }
 
 // newWSRigWithServices wires the full service layer so chat handlers work.
 func newWSRigWithServices(t *testing.T) *wsRig {
 	t.Helper()
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	return startWSRigFor(t, database, limiter, service.New(database, limiter), nil)
 }

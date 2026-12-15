@@ -12,125 +12,14 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
 
 // ─── schema for channel tests ─────────────────────────────────────────────────
 
-var channelTestSchema = []byte(schemaAccounts + schemaMessaging + schemaPolls + `
-CREATE TABLE IF NOT EXISTS channels (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    name             TEXT    NOT NULL,
-    type             TEXT    NOT NULL DEFAULT 'text',
-    category_id INTEGER REFERENCES channel_categories(id) ON DELETE SET NULL,
-    permissions_synced INTEGER NOT NULL DEFAULT 0,
-    topic            TEXT,
-    position         INTEGER NOT NULL DEFAULT 0,
-    slow_mode        INTEGER NOT NULL DEFAULT 0,
-    archived         INTEGER NOT NULL DEFAULT 0,
-    created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
-    voice_max_users  INTEGER NOT NULL DEFAULT 0,
-    voice_quality    TEXT,
-    mixing_threshold INTEGER,
-    voice_max_video  INTEGER NOT NULL DEFAULT 0,
-    nsfw             INTEGER NOT NULL DEFAULT 0,
-    afk             INTEGER NOT NULL DEFAULT 0,
-    parent_channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
-    thread_starter_message_id INTEGER,
-    thread_owner_id INTEGER,
-    thread_archived INTEGER NOT NULL DEFAULT 0,
-    thread_locked INTEGER NOT NULL DEFAULT 0,
-    thread_auto_archive_minutes INTEGER NOT NULL DEFAULT 1440,
-    thread_last_activity_at TEXT,
-    forum_require_tag INTEGER NOT NULL DEFAULT 0,
-    forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
-    default_notification_level TEXT,
-    text_chat TEXT,
-    import_pending INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT,
-    password_version INTEGER NOT NULL DEFAULT 0,
-    join_to_create INTEGER NOT NULL DEFAULT 0,
-    temp_room INTEGER NOT NULL DEFAULT 0,
-    temp_owner_id INTEGER,
-    thread_post_message_id INTEGER,
-    is_group         INTEGER NOT NULL DEFAULT 0,
-    dm_owner_id      INTEGER,
-    dm_icon      TEXT
-);
-CREATE TABLE IF NOT EXISTS forum_tags (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    forum_id   INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    name       TEXT NOT NULL,
-    emoji      TEXT,
-    position   INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-);
-CREATE TABLE IF NOT EXISTS thread_tags (
-    thread_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    tag_id    INTEGER NOT NULL REFERENCES forum_tags(id) ON DELETE CASCADE,
-    PRIMARY KEY (thread_id, tag_id)
-);
-CREATE TABLE IF NOT EXISTS thread_members (
-    thread_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    joined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    PRIMARY KEY (thread_id, user_id)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id, id DESC);
-CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
-    content,
-    content='messages',
-    content_rowid='id'
-);
-CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
-    INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
-END;
-CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
-    INSERT INTO messages_fts(messages_fts, rowid, content) VALUES('delete', old.id, old.content);
-END;
-CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
-    INSERT INTO messages_fts(messages_fts, rowid, content) VALUES('delete', old.id, old.content);
-    INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
-END;
-CREATE TABLE IF NOT EXISTS invites (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    code        TEXT    NOT NULL UNIQUE,
-    created_by  INTEGER NOT NULL REFERENCES users(id),
-    redeemed_by INTEGER REFERENCES users(id),
-    max_uses    INTEGER,
-    use_count   INTEGER NOT NULL DEFAULT 0,
-    expires_at  TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-    revoked     INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS settings (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-INSERT OR IGNORE INTO settings (key, value) VALUES
-    ('server_name', 'OwnCord Server'),
-    ('motd', 'Welcome!');
-CREATE INDEX IF NOT EXISTS idx_dm_participants_user ON dm_participants(user_id);
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL DEFAULT 0,
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-`)
-
 // ─── helpers ──────────────────────────────────────────────────────────────────
-
-func newChannelTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, channelTestSchema)
-}
 
 func buildChannelRouter(database *db.DB) http.Handler {
 	r := chi.NewRouter()
@@ -169,7 +58,7 @@ func newChannelEnvOn(t *testing.T, database *db.DB, username string, roleID int,
 // newChannelEnv is newChannelEnvOn over a fresh channel-schema database.
 func newChannelEnv(t *testing.T, username string, roleID int, channelName, chanType string) (*db.DB, http.Handler, string, *db.User, int64) {
 	t.Helper()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, username, roleID, channelName, chanType)
 	return database, router, token, user, chID
 }
@@ -183,14 +72,14 @@ func chGet(t *testing.T, router http.Handler, path, token string) *httptest.Resp
 
 func TestChannelList_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildChannelRouter(newChannelTestDB(t))
+	router := buildChannelRouter(testdb.Open(t))
 	rr := chGet(t, router, "/api/v1/channels", "")
 	expectStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestChannelList_Empty(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "alice", 1)
 
 	rr := chGet(t, router, "/api/v1/channels", token)
@@ -203,7 +92,7 @@ func TestChannelList_Empty(t *testing.T) {
 
 func TestChannelList_WithChannels(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "bob", 1)
 
 	_, _ = database.CreateChannel(context.Background(), "general", "text", "", "", 0)
@@ -215,8 +104,8 @@ func TestChannelList_WithChannels(t *testing.T) {
 	if len(resp) != 2 {
 		t.Errorf("expected 2 channels, got %d", len(resp))
 	}
-	// The test schema keeps the legacy mixing_threshold column; the reply
-	// must stay free of it.
+	// The schema keeps the legacy mixing_threshold column; the reply must
+	// stay free of it.
 	if strings.Contains(rr.Body.String(), "mixing_threshold") {
 		t.Errorf("channel list carries mixing_threshold: %s", rr.Body.String())
 	}
@@ -226,14 +115,14 @@ func TestChannelList_WithChannels(t *testing.T) {
 
 func TestChannelMessages_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildChannelRouter(newChannelTestDB(t))
+	router := buildChannelRouter(testdb.Open(t))
 	rr := chGet(t, router, "/api/v1/channels/1/messages", "")
 	expectStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestChannelMessages_InvalidID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "carol", 1)
 
 	rr := chGet(t, router, "/api/v1/channels/abc/messages", token)
@@ -242,7 +131,7 @@ func TestChannelMessages_InvalidID(t *testing.T) {
 
 func TestChannelMessages_ChannelNotFound(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "dave", 1)
 
 	rr := chGet(t, router, "/api/v1/channels/9999/messages", token)
@@ -251,7 +140,7 @@ func TestChannelMessages_ChannelNotFound(t *testing.T) {
 
 func TestChannelMessages_EmptyChannel(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "eve", 1)
 	chID := mustCreateChannel(t, database, "general", "text")
 
@@ -283,7 +172,7 @@ func TestChannelMessages_ReturnsMessages(t *testing.T) {
 
 func TestChannelMessages_LimitCappedAt100(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "grace", 1)
 	chID := mustCreateChannel(t, database, "ch", "text")
 
@@ -328,14 +217,14 @@ func TestChannelMessages_HasMoreFalse(t *testing.T) {
 
 func TestSearch_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildChannelRouter(newChannelTestDB(t))
+	router := buildChannelRouter(testdb.Open(t))
 	rr := chGet(t, router, "/api/v1/search?q=hello", "")
 	expectStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestSearch_MissingQuery(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "julia", 1)
 
 	rr := chGet(t, router, "/api/v1/search", token)
@@ -358,7 +247,7 @@ func TestSearch_ReturnsResults(t *testing.T) {
 
 func TestSearch_NoResults(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "larry", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=xyzzynotfound", token)
@@ -381,7 +270,7 @@ func TestSearch_WithChannelID(t *testing.T) {
 
 func TestSearch_InvalidChannelID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "badchid", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&channel_id=abc", token)
@@ -390,7 +279,7 @@ func TestSearch_InvalidChannelID(t *testing.T) {
 
 func TestSearch_NegativeChannelID(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "negchid", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&channel_id=-1", token)
@@ -399,7 +288,7 @@ func TestSearch_NegativeChannelID(t *testing.T) {
 
 func TestSearch_WithLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "limituser", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=5", token)
@@ -408,7 +297,7 @@ func TestSearch_WithLimit(t *testing.T) {
 
 func TestSearch_InvalidLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "badlimit", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=abc", token)
@@ -428,7 +317,7 @@ func TestSearch_InvalidFTSQuery(t *testing.T) {
 
 func TestSearch_ZeroLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "zerolimit", 1)
 
 	rr := chGet(t, router, "/api/v1/search?q=test&limit=0", token)
@@ -437,7 +326,7 @@ func TestSearch_ZeroLimit(t *testing.T) {
 
 func TestSearch_LimitCappedAt100(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "highlimit", 1)
 
 	// limit=200 should be silently capped to 100
@@ -497,7 +386,7 @@ func TestSearch_SortRecentPagesWithBefore(t *testing.T) {
 
 func TestSearch_InvalidSortOrCursor(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "badcursor", 1)
 
 	for _, q := range []string{
@@ -524,16 +413,9 @@ func TestSearch_ChannelTypeLookupFailure_FailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rename channels: %v", err)
 	}
-	_, err = database.ExecContext(context.Background(), `CREATE TABLE channels (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		name TEXT NOT NULL
-	)`)
+	_, err = database.ExecContext(context.Background(), `CREATE VIEW channels AS SELECT id, name FROM channels_with_type`)
 	if err != nil {
-		t.Fatalf("recreate channels without type: %v", err)
-	}
-	_, err = database.ExecContext(context.Background(), `INSERT INTO channels (id, name) SELECT id, name FROM channels_with_type`)
-	if err != nil {
-		t.Fatalf("copy channels: %v", err)
+		t.Fatalf("shadow channels with a view lacking type: %v", err)
 	}
 
 	rr := chGet(t, router, "/api/v1/search?q=closedlookupterm", token)
@@ -556,7 +438,7 @@ func TestSearch_ChannelOverrideLookupFailure_ReturnsError(t *testing.T) {
 
 func TestSearch_TrustedProxyRateLimitUsesForwardedIP(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
@@ -597,7 +479,7 @@ func TestChannelMessages_BeforeCursor(t *testing.T) {
 
 func TestChannelMessages_InvalidLimit(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "badlimituser", 1)
 	chID := mustCreateChannel(t, database, "lim", "text")
 
@@ -607,66 +489,16 @@ func TestChannelMessages_InvalidLimit(t *testing.T) {
 
 // ─── GET /api/v1/channels/{id}/pins ─────────────────────────────────────────
 
-// newPinTestDB creates a DB with dm_participants table needed for pin tests.
-func newPinTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	database := newChannelTestDB(t)
-	// Add DM tables required by pin handlers for DM authorization.
-	_, err := database.ExecContext(context.Background(), `
-		CREATE TABLE IF NOT EXISTS dm_participants (
-			channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-			user_id    INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
-			PRIMARY KEY (channel_id, user_id)
-		);
-		CREATE INDEX IF NOT EXISTS idx_dm_participants_user ON dm_participants(user_id);
-		CREATE TABLE IF NOT EXISTS dm_open_state (
-			user_id    INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
-			channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-			opened_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-			PRIMARY KEY (user_id, channel_id)
-		);
-		-- Mirrors migration 012. DM pin authorization consults the block list
-		-- (a blocked user must not mutate the blocker's pins), so this fixture
-		-- needs the table or the lookup fails closed with a 500.
-		-- DM pin authorization also reads the recipient's DM privacy (migration
-		-- 070) and trust rows (migration 046) through the same gate.
-		CREATE TABLE IF NOT EXISTS user_privacy (
-			user_id           INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-			allow_member_dms  INTEGER NOT NULL DEFAULT 1 CHECK (allow_member_dms IN (0, 1)),
-			message_requests  INTEGER NOT NULL DEFAULT 1 CHECK (message_requests IN (0, 1)),
-			updated_at        TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-		);
-		CREATE TABLE IF NOT EXISTS trusted_senders (
-			recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			sender_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			source       TEXT    NOT NULL CHECK (source IN ('accepted', 'sent_first', 'grandfathered')),
-			created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
-			PRIMARY KEY (recipient_id, sender_id)
-		);
-		CREATE TABLE IF NOT EXISTS user_blocks (
-			blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			created_at TEXT    NOT NULL DEFAULT (datetime('now')),
-			PRIMARY KEY (blocker_id, blocked_id),
-			CHECK (blocker_id != blocked_id)
-		);
-	`)
-	if err != nil {
-		t.Fatalf("create dm_participants: %v", err)
-	}
-	return database
-}
-
 func TestGetPins_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildChannelRouter(newPinTestDB(t))
+	router := buildChannelRouter(testdb.Open(t))
 	rr := chGet(t, router, "/api/v1/channels/1/pins", "")
 	expectStatus(t, rr, http.StatusUnauthorized)
 }
 
 func TestGetPins_ChannelNotFound(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinuser1", 1)
 
@@ -676,7 +508,7 @@ func TestGetPins_ChannelNotFound(t *testing.T) {
 
 func TestGetPins_EmptyPins(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinuser2", 1)
 	chID := mustCreateChannel(t, database, "general", "text")
@@ -698,7 +530,7 @@ func TestGetPins_EmptyPins(t *testing.T) {
 
 func TestGetPins_ReturnsPinnedMessages(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "pinuser3", 1, "general", "text")
 
 	msgID := mustCreateMessage(t, database, chID, user.ID, "pinned message")
@@ -723,7 +555,7 @@ func TestGetPins_ReturnsPinnedMessages(t *testing.T) {
 // list (has_more false); one more pin is truncated to the cap (has_more true).
 func TestGetPins_HasMoreOnlyPastCap(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "pincap", 1, "general", "text")
 
 	pin := func() {
@@ -759,7 +591,7 @@ func TestGetPins_HasMoreOnlyPastCap(t *testing.T) {
 
 func TestGetPins_DMChannel_NonParticipantForbidden(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 
 	// Create two users for the DM and a third who should be denied.
@@ -779,7 +611,7 @@ func TestGetPins_DMChannel_NonParticipantForbidden(t *testing.T) {
 
 func TestGetPins_MemberNoReadPermission(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	// Role 4 = Member with permissions 1635 (0x663).
 	// Deny READ_MESSAGES on a specific channel via override.
@@ -810,7 +642,7 @@ func chDelete(t *testing.T, router http.Handler, path, token string) *httptest.R
 
 func TestSetPinned_PinSuccessfully(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "pinner1", 1, "general", "text")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "pin me")
 
@@ -826,7 +658,7 @@ func TestSetPinned_PinSuccessfully(t *testing.T) {
 
 func TestSetPinned_UnpinSuccessfully(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "unpinner1", 1, "general", "text")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "unpin me")
 	if _, err := database.SetMessagePinned(context.Background(), db.SetPinnedParams{MessageID: msgID, Pinned: true, UserID: user.ID}); err != nil {
@@ -844,7 +676,7 @@ func TestSetPinned_UnpinSuccessfully(t *testing.T) {
 
 func TestSetPinned_MessageNotFound(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinner2", 1)
 	chID := mustCreateChannel(t, database, "general", "text")
@@ -855,7 +687,7 @@ func TestSetPinned_MessageNotFound(t *testing.T) {
 
 func TestSetPinned_ChannelNotFound(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	token := chTestCreateToken(t, database, "pinner3", 1)
 
@@ -865,7 +697,7 @@ func TestSetPinned_ChannelNotFound(t *testing.T) {
 
 func TestSetPinned_NoPermission(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database)
 	// Member role (4) has permissions 1635 — does not include MANAGE_MESSAGES (0x2000).
 	token := chTestCreateToken(t, database, "noperm", 4)
@@ -879,7 +711,7 @@ func TestSetPinned_NoPermission(t *testing.T) {
 
 func TestSetPinned_Idempotent(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router, token, user, chID := newChannelEnvOn(t, database, "pinner4", 1, "general", "text")
 	msgID := mustCreateMessage(t, database, chID, user.ID, "already pinned")
 	if _, err := database.SetMessagePinned(context.Background(), db.SetPinnedParams{MessageID: msgID, Pinned: true, UserID: user.ID}); err != nil {
@@ -923,7 +755,7 @@ func (b *recordingPurgeBroadcaster) PinEventRow(_ context.Context, res *service.
 // DB that has the DM and audit tables the purge path touches.
 func buildPurgeRouter(t *testing.T) (http.Handler, *db.DB, *recordingPurgeBroadcaster) {
 	t.Helper()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	broadcaster := &recordingPurgeBroadcaster{}
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
@@ -1125,7 +957,7 @@ func TestPurgeMessages_EmptyChannelDoesNotBroadcast(t *testing.T) {
 
 func TestPurgeMessages_NilBroadcasterStillPurges(t *testing.T) {
 	t.Parallel()
-	database := newPinTestDB(t)
+	database := testdb.Open(t)
 	router := buildChannelRouter(database) // mounted with a nil broadcaster
 	token := chTestCreateToken(t, database, "purgenilbc", 3)
 	chID, ids := seedPurgeChannel(t, database, "purgenilbc", 2)

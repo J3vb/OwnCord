@@ -42,6 +42,8 @@ func errorCodeOf(c *Client) (string, bool) {
 
 // A mark_read behind a stalled mention write must answer REQUEST_TIMEOUT at the
 // frame deadline instead of waiting on the lock the worker holds.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_MarkReadTimesOutBehindStalledMentionWorker(t *testing.T) {
 	st := &mentionStallStore{started: make(chan struct{}), release: make(chan struct{})}
 	f := newActivityFixtureStore(t, func(d *db.DB) service.Store { st.Store = d; return st }, false)
@@ -145,6 +147,8 @@ func (s stallGetChannel) GetChannel(ctx context.Context, _ int64) (*db.Channel, 
 
 // A voice join whose precheck or persist stalls answers REQUEST_TIMEOUT on the
 // frame deadline and leaves no voice state behind.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_VoiceJoinTimesOutBeforeCommit(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -203,6 +207,8 @@ func TestHandleMessage_VoiceJoinTimesOutBeforeCommit(t *testing.T) {
 // A channel switch whose verify read hits the deadline after the old row was
 // deleted keeps the moderator mute: the flags read off the old row are stashed
 // again, so the user's next join is still server-muted.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_SwitchTimeoutKeepsModeratorMute(t *testing.T) {
 	h, database, c, chA := newVoiceTraceHub(t, "dl-switch")
 	chB := mustCreateVoiceChannel(t, database, "dl-switch-b")
@@ -237,6 +243,8 @@ func TestHandleMessage_SwitchTimeoutKeepsModeratorMute(t *testing.T) {
 }
 
 // channel_focus behind a stalled database read answers REQUEST_TIMEOUT.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_ChannelFocusTimesOutOnStalledRead(t *testing.T) {
 	st := &channelStallStore{}
 	f := newActivityFixtureStore(t, func(d *db.DB) service.Store { st.Store = d; return st }, true)

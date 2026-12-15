@@ -35,6 +35,11 @@ linters:
     # silently cover a new finding on the same line later.
     - nolintlint # every //nolint names its linter and still suppresses something
 
+    # ws tests run in parallel; scoped to ws/ in the exclusions below. A test
+    # that touches package-level state stays serial with a //nolint reason.
+    - paralleltest # a test or subtest that does not call t.Parallel
+    - tparallel # a test whose top level and subtests disagree on t.Parallel
+
   settings:
     errcheck:
       # Read-side closes and rollbacks: the error that matters already came back
@@ -71,7 +76,7 @@ linters:
     # Complexity budgets set to a TARGET, not to whatever passes today. An
     # exclusion list goes stale and quietly becomes permanent, whereas a
     # failing check is a backlog you can see. The tree is currently clean at
-    # every threshold below (golangci-lint v2.14.0 reports 0 issues over
+    # every threshold below (the pinned golangci-lint reports 0 issues over
     # Server/), so a new failure is a regression to fix, not accepted backlog.
     #
     # These are not the tool defaults (60/40, 10, 4). The defaults descend from
@@ -113,6 +118,8 @@ linters:
       # a shared helper that hides what each case is doing.
       - linters: [funlen, cyclop, nestif, dupl]
         path: _test\.go
+      - linters: [paralleltest, tparallel]
+        path-except: ^ws/[^/]+_test\.go$
       # cmd/smoke is a CI harness whose entire job is to execute the release
       # binary named on its command line and read the log it wrote inside a
       # directory the harness itself created. gosec's taint analysis flags that

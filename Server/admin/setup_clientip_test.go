@@ -9,6 +9,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestSetup_HonoursTrustedProxies pins OC-0274: first-run setup must resolve
@@ -29,7 +30,7 @@ func TestSetup_HonoursTrustedProxies(t *testing.T) {
 	const trustedProxyAddr = "192.0.2.1"
 	const realClientIP = "203.0.113.9"
 
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{}
 	cfg.Server.TrustedProxies = []string{trustedProxyAddr + "/32"}
 

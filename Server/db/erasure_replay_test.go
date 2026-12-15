@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ReplayEraseAccount is the marker replay's erasure: the same transaction
@@ -16,7 +17,7 @@ import (
 // CountAdminClassAccounts is what the replay reports on afterwards.
 func TestReplayEraseAccount_BypassesTheLastAdminGuard(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "sole-owner")
 	setRole(t, database, owner, 1)

@@ -20,7 +20,7 @@ func saveVoiceTextChat(t *testing.T, h *Hub, database *db.DB, on bool) {
 		t.Errorf("SetSetting: %v", err)
 		return
 	}
-	h.ApplyVoiceTextChat(on)
+	h.ApplySavedSettings(map[string]string{service.VoiceTextChatEnabledKey: strconv.FormatBool(on)})
 }
 
 func voiceTextChatFrames(t *testing.T, c *Client) []bool {
@@ -70,6 +70,7 @@ func authOKVoiceTextChat(t *testing.T, h *Hub, u *db.User, replaySource string) 
 }
 
 func TestVoiceTextChat_FrameUnsequencedToAll(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("vtcframea", true)
 	b := connect("vtcframeb", true)
@@ -97,6 +98,7 @@ func TestVoiceTextChat_FrameUnsequencedToAll(t *testing.T) {
 
 // A client that was away during the save learns the switch from auth_ok on connect and on resume.
 func TestVoiceTextChat_AuthOkCarriesSwitch_ConnectAndResume(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	u := &db.User{ID: 1, Username: "vtcauth"}
 	for _, source := range []string{"none", "buffer", "db"} {
@@ -114,12 +116,13 @@ func TestVoiceTextChat_AuthOkCarriesSwitch_ConnectAndResume(t *testing.T) {
 
 // The stored value wins over the one handed to the hub: a save the database already superseded is not kept.
 func TestVoiceTextChat_ApplyRereadsStoredValue(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	if err := database.SetSetting(context.Background(), service.VoiceTextChatEnabledKey, "false"); err != nil {
 		t.Fatal(err)
 	}
-	h.ApplyVoiceTextChat(true)
-	if h.settings.voiceTextChat.Load() {
+	h.ApplySavedSettings(map[string]string{service.VoiceTextChatEnabledKey: "true"})
+	if settingBool(h.settings.server.get(), service.VoiceTextChatEnabledKey) {
 		t.Fatal("hub kept the handed value over the stored off")
 	}
 }

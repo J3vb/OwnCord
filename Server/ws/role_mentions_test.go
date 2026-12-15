@@ -32,6 +32,7 @@ func (f *activityFixture) mentionableRole(t *testing.T, name string, holders ...
 // mentions_you on the activity entry; a non-holder and a holder who blocked
 // the author do not.
 func TestChannelActivity_RoleMentionsYou(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	holder := f.user(t, "holder", permissions.MemberRoleID)
@@ -63,6 +64,7 @@ func TestChannelActivity_RoleMentionsYou(t *testing.T) {
 // TestChatMessage_CarriesMentionRoles locks the additive wire field on both
 // chat_message and chat_edited, empty (not null) when no role was pinged.
 func TestChatMessage_CarriesMentionRoles(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	holder := f.user(t, "holder", permissions.MemberRoleID)
 	roleID := f.mentionableRole(t, "devs", holder)
@@ -130,6 +132,7 @@ func itoa(n int64) string {
 // TestChannelActivity_RoleMentionSkipsHolderWhoCannotRead: a holder denied
 // READ on the channel gets no hint, though the role was pinged.
 func TestChannelActivity_RoleMentionSkipsHolderWhoCannotRead(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	denied := f.user(t, "denied", permissions.MemberRoleID)
@@ -161,6 +164,7 @@ func TestChannelActivity_RoleMentionSkipsHolderWhoCannotRead(t *testing.T) {
 // follow the thread gets the badge but no channel_activity entry (a role ping
 // never auto-joins a thread; only a direct mention does).
 func TestChannelActivity_RoleMentionInThreadHintsFollowersOnly(t *testing.T) {
+	t.Parallel()
 	f := newFollowFixture(t)
 	ctx := context.Background()
 	follower := f.user(t, "follower", permissions.MemberRoleID)

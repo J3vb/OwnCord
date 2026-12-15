@@ -85,6 +85,7 @@ func checkSharedFrames(t *testing.T, conns []*Client, sent map[*Client][][]byte,
 // Lists that differ in any encoded field, including an author withheld against an
 // author id of 0, get their own frame; equal lists share one.
 func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
+	t.Parallel()
 	zero, five := int64(0), int64(5)
 	ptr := func(v int64) *int64 { return &v }
 	fixed := [][]channelActivityEntry{
@@ -108,6 +109,7 @@ func TestSendChannelActivity_MatchesPerReaderEncoding(t *testing.T) {
 	}
 	for _, seed := range []uint64{1, 2, 3} {
 		t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) {
+			t.Parallel()
 			rng := rand.New(rand.NewPCG(seed, 0))
 			h := &Hub{clients: map[int64][]*Client{}}
 			perUser := make(map[int64][]channelActivityEntry)
@@ -193,6 +195,7 @@ func stringsOf(frames map[*Client][]byte) map[*Client]string {
 // author, a read mark in the window) sends each reader the bytes it would get
 // from its own encoding.
 func TestChannelActivity_FlushMatchesPerReaderEncoding(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	second := mustCreateChannel(t, f.db, "second", "text")
@@ -270,6 +273,7 @@ func TestChannelActivity_FlushMatchesPerReaderEncoding(t *testing.T) {
 }
 
 func TestChannelActivityEntry_FieldsMatchFrameKey(t *testing.T) {
+	t.Parallel()
 	want := []string{"ChannelID", "MessageID", "AuthorID", "MentionsYou", "MentionsEveryone"}
 	typ := reflect.TypeFor[channelActivityEntry]()
 	got := make([]string, 0, typ.NumField())

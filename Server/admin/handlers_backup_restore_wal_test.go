@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
@@ -50,8 +49,8 @@ func newFileRestoreFixture(t *testing.T) fileRestoreFixture {
 			_ = database.Close()
 		}
 	})
-	if err := db.MigrateFS(database, fstest.MapFS{"001_initial_schema.sql": {Data: adminSchema}}); err != nil {
-		t.Fatalf("MigrateFS: %v", err)
+	if err := db.Migrate(database); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
 	}
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database),
@@ -59,11 +58,8 @@ func newFileRestoreFixture(t *testing.T) fileRestoreFixture {
 	token := createAdminUser(t, database)
 
 	ctx := context.Background()
-	if _, err := database.ExecContext(ctx, `CREATE TABLE restore_rows (id INTEGER PRIMARY KEY, v TEXT NOT NULL)`); err != nil {
-		t.Fatalf("create restore_rows: %v", err)
-	}
 	for i := range restoreFixtureRows {
-		if _, err := database.ExecContext(ctx, `INSERT INTO restore_rows (v) VALUES (?)`, fmt.Sprintf("backup-%d", i)); err != nil {
+		if err := insertRestoreRow(ctx, database, fmt.Sprintf("backup-%d", i)); err != nil {
 			t.Fatalf("insert fixture row: %v", err)
 		}
 	}
@@ -132,11 +128,20 @@ func TestHandleRestoreBackup_RefusesWhenTheSeqFloorCannotBeStored(t *testing.T) 
 	}
 }
 
+// restoreRowPrefix marks the settings rows these tests write and count, so the
+// fixture needs no table of its own.
+const restoreRowPrefix = "restore_row."
+
+func insertRestoreRow(ctx context.Context, database *db.DB, name string) error {
+	_, err := database.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, 'x')`, restoreRowPrefix+name)
+	return err
+}
+
 func countRestoreRows(t *testing.T, database *db.DB) int {
 	t.Helper()
 	var n int
-	if err := database.QueryRowContext(context.Background(), `SELECT count(*) FROM restore_rows`).Scan(&n); err != nil {
-		t.Fatalf("count restore_rows: %v", err)
+	if err := database.QueryRowContext(context.Background(), `SELECT count(*) FROM settings WHERE key LIKE ?`, restoreRowPrefix+"%").Scan(&n); err != nil {
+		t.Fatalf("count restore rows: %v", err)
 	}
 	return n
 }
@@ -150,7 +155,7 @@ func TestHandleRestoreBackup_StagesInsteadOfOverwriting(t *testing.T) {
 	f := newFileRestoreFixture(t)
 	ctx := context.Background()
 	for i := range 5 {
-		if _, err := f.database.ExecContext(ctx, `INSERT INTO restore_rows (v) VALUES (?)`, fmt.Sprintf("after-backup-%d", i)); err != nil {
+		if err := insertRestoreRow(ctx, f.database, fmt.Sprintf("after-backup-%d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -165,7 +170,7 @@ func TestHandleRestoreBackup_StagesInsteadOfOverwriting(t *testing.T) {
 		go func(ctx context.Context) {
 			defer writers.Done()
 			for i := 0; ctx.Err() == nil; i++ {
-				if _, err := f.database.ExecContext(ctx, `INSERT INTO restore_rows (v) VALUES (?)`, fmt.Sprintf("w%d-%d", w, i)); err != nil {
+				if err := insertRestoreRow(ctx, f.database, fmt.Sprintf("w%d-%d", w, i)); err != nil {
 					return
 				}
 				time.Sleep(time.Millisecond)

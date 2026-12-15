@@ -24,6 +24,7 @@ func makeTestClient(userID int64) *Client {
 // ─── Subscribe / Unsubscribe ─────────────────────────────────────────────────
 
 func TestPubSub_Subscribe(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(1)
 
@@ -35,6 +36,7 @@ func TestPubSub_Subscribe(t *testing.T) {
 }
 
 func TestPubSub_SubscribeIdempotent(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(1)
 
@@ -47,6 +49,7 @@ func TestPubSub_SubscribeIdempotent(t *testing.T) {
 }
 
 func TestPubSub_Unsubscribe(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(1)
 
@@ -59,6 +62,7 @@ func TestPubSub_Unsubscribe(t *testing.T) {
 }
 
 func TestPubSub_UnsubscribeNonExistent(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(1)
 
@@ -67,6 +71,7 @@ func TestPubSub_UnsubscribeNonExistent(t *testing.T) {
 }
 
 func TestPubSub_UnsubscribeAll(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(1)
 
@@ -91,6 +96,7 @@ func TestPubSub_UnsubscribeAll(t *testing.T) {
 }
 
 func TestPubSub_UnsubscribeAllEmpty(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(99)
 
@@ -104,6 +110,7 @@ func TestPubSub_UnsubscribeAllEmpty(t *testing.T) {
 // h.clients and keeps passing ping/pong, so it never reconnects — it just
 // silently stops receiving every broadcast.
 func TestPubSub_UnsubscribeAllKeepsReplacementClientSubscribed(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	stale := makeTestClient(1)
 	live := makeTestClient(1)
@@ -137,6 +144,7 @@ func TestPubSub_UnsubscribeAllKeepsReplacementClientSubscribed(t *testing.T) {
 // revokeUnreadableChannels sweep both call Unsubscribe with a *Client that may
 // already have been replaced.
 func TestPubSub_UnsubscribeKeepsReplacementClientSubscribed(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	stale := makeTestClient(1)
 	live := makeTestClient(1)
@@ -154,6 +162,7 @@ func TestPubSub_UnsubscribeKeepsReplacementClientSubscribed(t *testing.T) {
 // ─── Publish ─────────────────────────────────────────────────────────────────
 
 func TestPubSub_Publish(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c1 := makeTestClient(1)
 	c2 := makeTestClient(2)
@@ -175,6 +184,7 @@ func TestPubSub_Publish(t *testing.T) {
 }
 
 func TestPubSub_PublishExclude(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c1 := makeTestClient(1)
 	c2 := makeTestClient(2)
@@ -194,6 +204,7 @@ func TestPubSub_PublishExclude(t *testing.T) {
 }
 
 func TestPubSub_PublishEmptyTopic(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 
 	delivered := ps.Publish("channel:999", []byte(`{}`), 0)
@@ -203,6 +214,7 @@ func TestPubSub_PublishEmptyTopic(t *testing.T) {
 }
 
 func TestPubSub_PublishGlobal(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c1 := makeTestClient(1)
 	c2 := makeTestClient(2)
@@ -222,6 +234,7 @@ func TestPubSub_PublishGlobal(t *testing.T) {
 }
 
 func TestPubSub_PublishLow(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c1 := makeTestClient(1)
 	// c2 has a tiny low-priority buffer that we pre-fill.
@@ -249,6 +262,7 @@ func TestPubSub_PublishLow(t *testing.T) {
 // ─── TopicsForClient ─────────────────────────────────────────────────────────
 
 func TestPubSub_TopicsForUser(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	c := makeTestClient(1)
 
@@ -273,18 +287,21 @@ func TestPubSub_TopicsForUser(t *testing.T) {
 // ─── Topic helpers ───────────────────────────────────────────────────────────
 
 func TestChannelTopic(t *testing.T) {
+	t.Parallel()
 	if got := ChannelTopic(42); got != "channel:42" {
 		t.Fatalf("ChannelTopic(42) = %q", got)
 	}
 }
 
 func TestVoiceTopic(t *testing.T) {
+	t.Parallel()
 	if got := VoiceTopic(7); got != "voice:7" {
 		t.Fatalf("VoiceTopic(7) = %q", got)
 	}
 }
 
 func TestUserTopic(t *testing.T) {
+	t.Parallel()
 	if got := UserTopic(123); got != "user:123" {
 		t.Fatalf("UserTopic(123) = %q", got)
 	}
@@ -293,6 +310,7 @@ func TestUserTopic(t *testing.T) {
 // ─── Concurrency safety ─────────────────────────────────────────────────────
 
 func TestPubSub_ConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	ps := newTestPubSub()
 	const N = 50
 

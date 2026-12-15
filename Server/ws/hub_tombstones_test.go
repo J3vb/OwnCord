@@ -20,6 +20,8 @@ func setReplayPurgeBeforeDelete(t *testing.T, hook func()) {
 // delivery carries on while it runs; a cold-tier read during it fails fast,
 // so a resume takes the full ready instead of reading rows the ring has
 // dropped but the database still holds (2A-7).
+//
+//nolint:paralleltest // sets replayPurgeBeforeDelete
 func TestPurgeReplay_DeleteRunsOutsideSeqMuAndFailsColdReads(t *testing.T) {
 	ctx := context.Background()
 	database := newTeardownTestDB(t)
@@ -68,6 +70,8 @@ func TestPurgeReplay_DeleteRunsOutsideSeqMuAndFailsColdReads(t *testing.T) {
 
 // A purge that drops the ring's copies but fails to delete the rows keeps
 // cold-tier reads off until a retry of it succeeds.
+//
+//nolint:paralleltest // sets replayPurgeBeforeDelete
 func TestPurgeReplay_FailedDeleteKeepsColdReadsOffUntilRetried(t *testing.T) {
 	database := newTeardownTestDB(t)
 	h := newTestHubWith(t, HubOptions{DB: database})
@@ -100,6 +104,7 @@ func TestPurgeReplay_FailedDeleteKeepsColdReadsOffUntilRetried(t *testing.T) {
 // A purge waiting behind a cold read returns when its context ends, and
 // turns new cold reads away while it waits.
 func TestPurgeReplay_LockHonorsContext(t *testing.T) {
+	t.Parallel()
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	h.tombstones.mu.RLock()
 	released := false
@@ -162,6 +167,7 @@ func droppedByTombstones(h *Hub, msg []byte) bool {
 // Each retention batch adds to the message tombstones instead of replacing
 // them: a late frame about a message from an earlier batch is still dropped.
 func TestTombstones_MessageBatchesAccumulate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	if err := h.PurgeMessagesFromReplay(ctx, []int64{101}); err != nil {
@@ -183,6 +189,7 @@ func TestTombstones_MessageBatchesAccumulate(t *testing.T) {
 // A tombstone expires only once it is both older than tombstoneMinAge and
 // further behind the current seq than the ring and cold tier can replay.
 func TestTombstones_ExpireOnlyPastAgeAndReplayHorizon(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
@@ -220,6 +227,7 @@ func TestTombstones_ExpireOnlyPastAgeAndReplayHorizon(t *testing.T) {
 
 // Expiring an old batch keeps an id a later batch installed again.
 func TestTombstones_ExpireKeepsReinstalledIDs(t *testing.T) {
+	t.Parallel()
 	var ts replayPurgeState
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 	ts.now = func() time.Time { return now }
@@ -242,6 +250,7 @@ func TestTombstones_ExpireKeepsReinstalledIDs(t *testing.T) {
 
 // A field of an unexpected JSON type does not hide the ids in other fields.
 func TestParseFrameRefs_TolerantOfOddFieldTypes(t *testing.T) {
+	t.Parallel()
 	users := map[int64]uint64{7: 0}
 	for _, tc := range []struct {
 		name  string
@@ -255,6 +264,7 @@ func TestParseFrameRefs_TolerantOfOddFieldTypes(t *testing.T) {
 		{"other user", `{"type":"chat_message","payload":{"id":1,"user":{"id":8}}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			refs, ok := parseFrameRefs([]byte(tc.frame))
 			_, hit := refs.userIn(users)
 			if got := ok && hit; got != tc.want {
@@ -296,6 +306,7 @@ func callFrame(authorID int64, participants ...int64) []byte {
 // A call log row names its participants, so a late frame that lists an erased
 // user is dropped even though they did not author it.
 func TestTombstone_DropsFrameNamingErasedCallParticipant(t *testing.T) {
+	t.Parallel()
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	if err := h.PurgeUserFromReplay(context.Background(), 42); err != nil {
 		t.Fatal(err)
@@ -322,6 +333,7 @@ func groupAddFrame(authorID, targetID int64) []byte {
 // A group add or remove row names its target, so a late frame that names an
 // erased user is dropped even though they did not author it.
 func TestTombstone_DropsFrameNamingErasedGroupTarget(t *testing.T) {
+	t.Parallel()
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	if err := h.PurgeUserFromReplay(context.Background(), 42); err != nil {
 		t.Fatal(err)
@@ -337,6 +349,7 @@ func TestTombstone_DropsFrameNamingErasedGroupTarget(t *testing.T) {
 // An ordinary chat frame is parsed for tombstoned ids before seqMu is taken, so
 // the sequencing lock is held for set lookups only.
 func TestTombstones_OrdinaryFrameIsNotParsedUnderSeqMu(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	h.seqMu.Lock()
 	h.tombstones.add(&h.tombstones.users, 0, 1000)
@@ -361,6 +374,7 @@ func TestTombstones_OrdinaryFrameIsNotParsedUnderSeqMu(t *testing.T) {
 
 // The live count follows add and expire.
 func TestTombstones_LiveCountFollowsBatches(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	now := time.Now()
 	h.tombstones.now = func() time.Time { return now }
@@ -382,6 +396,8 @@ func TestTombstones_LiveCountFollowsBatches(t *testing.T) {
 
 // A tombstone installed after deliverGated's lock-free check and before it takes
 // seqMu still drops the frame: the lock re-checks and parses there.
+//
+//nolint:paralleltest // sets deliverGatedBeforeSeqMuHook
 func TestTombstones_InstalledAfterLockFreeCheckStillDrops(t *testing.T) {
 	h := newEmitTestHub()
 	deliverGatedBeforeSeqMuHook = func() {

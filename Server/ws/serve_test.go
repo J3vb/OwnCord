@@ -9,58 +9,16 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // ─── schema used by serve tests ───────────────────────────────────────────────
 
-// serveTestSchema extends hubTestSchema with voice_states so that
-// readyVoiceStates can be exercised via buildReady.
-var serveTestSchema = append(hubTestSchema, []byte(`
-CREATE TABLE IF NOT EXISTS voice_states (
-    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    channel_id  INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    muted       INTEGER NOT NULL DEFAULT 0,
-    deafened    INTEGER NOT NULL DEFAULT 0,
-    speaking    INTEGER NOT NULL DEFAULT 0,
-    camera      INTEGER NOT NULL DEFAULT 0,
-    screenshare INTEGER NOT NULL DEFAULT 0,
-    server_muted    INTEGER NOT NULL DEFAULT 0,
-    server_muted_by INTEGER,
-    server_deafened INTEGER NOT NULL DEFAULT 0,
-    joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS voice_channel_sessions (
-    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-    started_at TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT '',
-    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    rev        INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_voice_states_channel_serve ON voice_states(channel_id);
-
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-`)...)
-
-func openServeTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, serveTestSchema)
-}
-
 func newServeHub(t *testing.T) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	go hub.Run()
@@ -87,6 +45,7 @@ func ownerRole(t *testing.T, database *db.DB) *db.Role {
 // ─── buildAuthOK ─────────────────────────────────────────────────────────────
 
 func TestBuildAuthOK_Type(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "authok-user1")
 
@@ -101,6 +60,7 @@ func TestBuildAuthOK_Type(t *testing.T) {
 }
 
 func TestBuildAuthOK_UserPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "authok-user2")
 
@@ -129,6 +89,7 @@ func TestBuildAuthOK_UserPayload(t *testing.T) {
 }
 
 func TestBuildAuthOK_ContainsServerName(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "authok-user3")
 
@@ -146,6 +107,7 @@ func TestBuildAuthOK_ContainsServerName(t *testing.T) {
 }
 
 func TestBuildAuthOK_NilAvatar(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "authok-noavatar")
 	// Avatar is nil by default after insert.
@@ -165,6 +127,7 @@ func TestBuildAuthOK_NilAvatar(t *testing.T) {
 }
 
 func TestBuildAuthOK_ValidJSON(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "authok-validjson")
 	msg := hub.BuildAuthOKForTest(user, "member")
@@ -176,7 +139,8 @@ func TestBuildAuthOK_ValidJSON(t *testing.T) {
 // P1-09: auth_ok's upload_policy advertises upload.max_size_mb in bytes so
 // the composer can refuse an oversize file before uploading it.
 func TestBuildAuthOK_UploadPolicy(t *testing.T) {
-	database := openServeTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, UploadPolicy: ws.UploadPolicy{MaxUploadBytes: 150 << 20}})
 	go hub.Run()
 	t.Cleanup(func() { hub.Stop() })
@@ -204,7 +168,8 @@ func (f fixedFileTypes) FileTypePolicy(context.Context) (storage.FileTypePolicy,
 // auth_ok carries the upload file-type policy in force, so the composer can
 // refuse a blocked file before uploading it.
 func TestBuildAuthOK_UploadPolicyFileTypes(t *testing.T) {
-	database := openServeTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	hub := newTestHubWith(t, ws.HubOptions{
 		DB:              database,
 		UploadPolicy:    ws.UploadPolicy{MaxUploadBytes: 10 << 20},
@@ -233,6 +198,7 @@ func TestBuildAuthOK_UploadPolicyFileTypes(t *testing.T) {
 // ─── buildReady ───────────────────────────────────────────────────────────────
 
 func TestBuildReady_Type(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-user1")
 
@@ -247,6 +213,7 @@ func TestBuildReady_Type(t *testing.T) {
 }
 
 func TestBuildReady_ContainsRequiredFields(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-user2")
 
@@ -282,6 +249,7 @@ func TestBuildReady_ContainsRequiredFields(t *testing.T) {
 }
 
 func TestBuildReady_IncludesSeededChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-user3")
 	role := ownerRole(t, database)
@@ -315,6 +283,7 @@ func TestBuildReady_IncludesSeededChannel(t *testing.T) {
 }
 
 func TestBuildReady_TextChannelHasUnreadCount(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-user4")
 	role := ownerRole(t, database)
@@ -343,6 +312,7 @@ func TestBuildReady_TextChannelHasUnreadCount(t *testing.T) {
 }
 
 func TestBuildReady_ChannelsCarryLastReadMessageID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-lastread")
@@ -397,6 +367,7 @@ func TestBuildReady_ChannelsCarryLastReadMessageID(t *testing.T) {
 }
 
 func TestBuildReady_ValidJSON(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-validjson")
 	msg := mustBuildReady(t, hub, database, user.ID)
@@ -408,6 +379,7 @@ func TestBuildReady_ValidJSON(t *testing.T) {
 // ─── readyVoiceStates ────────────────────────────────────────────────────────
 
 func TestReadyVoiceStates_EmptyChannels(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "collect-empty-user")
 
@@ -425,6 +397,7 @@ func TestReadyVoiceStates_EmptyChannels(t *testing.T) {
 }
 
 func TestReadyVoiceStates_SkipsTextChannels(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "collect-text-user")
 
@@ -444,6 +417,7 @@ func TestReadyVoiceStates_SkipsTextChannels(t *testing.T) {
 }
 
 func TestReadyVoiceStates_IncludesVoiceParticipants(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	role := ownerRole(t, database)
 
@@ -480,6 +454,7 @@ func TestReadyVoiceStates_IncludesVoiceParticipants(t *testing.T) {
 // ─── Voice state filtering by channel visibility (BUG-095) ───────────────────
 
 func TestBuildReady_VoiceStatesFilteredByVisibility(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	// Create a member user (role 4, permissions=1635, includes ReadMessages).
@@ -533,6 +508,7 @@ func TestBuildReady_VoiceStatesFilteredByVisibility(t *testing.T) {
 // ─── getCachedSettings ────────────────────────────────────────────────────────
 
 func TestGetCachedSettings_CacheHit(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 
 	// Call twice in quick succession; second call must return the same values
@@ -549,6 +525,7 @@ func TestGetCachedSettings_CacheHit(t *testing.T) {
 }
 
 func TestGetCachedSettings_ReturnsNonEmptyValues(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	name, motd := hub.GetCachedSettingsForTest()
 	if name == "" {
@@ -560,6 +537,7 @@ func TestGetCachedSettings_ReturnsNonEmptyValues(t *testing.T) {
 }
 
 func TestGetCachedSettings_ReflectsDBValues(t *testing.T) {
+	t.Parallel()
 	_, database := newServeHub(t)
 
 	// Verify the default settings were loaded correctly from the seeded DB.
@@ -579,6 +557,7 @@ func TestGetCachedSettings_ReflectsDBValues(t *testing.T) {
 // restart was, so an admin update reached clients as a stop. It now names
 // the reason the caller passes.
 func TestHub_GracefulStopContext_NoticeCarriesTheRestartReason(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	send := make(chan []byte, 8)
 	c := ws.NewTestClient(hub, seedTestUser(t, database, "restart-reason"), send)
@@ -609,6 +588,7 @@ func TestHub_GracefulStopContext_NoticeCarriesTheRestartReason(t *testing.T) {
 }
 
 func TestHub_BroadcastServerRestart_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	u1 := seedTestUser(t, database, "restart-u1")
@@ -650,12 +630,14 @@ func TestHub_BroadcastServerRestart_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastServerRestart_NoClients_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	// Must not panic with no clients connected.
 	hub.BroadcastServerRestart("maintenance", 30)
 }
 
 func TestHub_BroadcastChannelCreate_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	u1 := seedTestUser(t, database, "chcreate-u1")
@@ -703,6 +685,7 @@ func TestHub_BroadcastChannelCreate_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastChannelUpdate_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	u1 := seedTestUser(t, database, "chupdate-u1")
@@ -745,6 +728,7 @@ func TestHub_BroadcastChannelUpdate_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastChannelDelete_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	u1 := seedTestUser(t, database, "chdel-u1")
@@ -777,6 +761,7 @@ func TestHub_BroadcastChannelDelete_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastMemberBan_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	u1 := seedTestUser(t, database, "ban-u1")
@@ -809,6 +794,7 @@ func TestHub_BroadcastMemberBan_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastMemberUpdate_DeliversToAllClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	u1 := seedTestUser(t, database, "memupdate-u1")
@@ -845,26 +831,31 @@ func TestHub_BroadcastMemberUpdate_DeliversToAllClients(t *testing.T) {
 }
 
 func TestHub_BroadcastMemberBan_NoClients_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	hub.BroadcastMemberBan(1)
 }
 
 func TestHub_BroadcastMemberUpdate_NoClients_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	hub.BroadcastMemberUpdate(1, "member")
 }
 
 func TestHub_BroadcastChannelCreate_NoClients_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	hub.BroadcastChannelCreate(&db.Channel{ID: 1, Name: "x", Type: "text"})
 }
 
 func TestHub_BroadcastChannelUpdate_NoClients_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	hub.BroadcastChannelUpdate(&db.Channel{ID: 1, Name: "x", Type: "text"})
 }
 
 func TestHub_BroadcastChannelDelete_NoClients_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newServeHub(t)
 	hub.BroadcastChannelDelete(1)
 }
@@ -872,6 +863,7 @@ func TestHub_BroadcastChannelDelete_NoClients_NoPanic(t *testing.T) {
 // ─── getCachedSettings — cache expiry path ────────────────────────────────────
 
 func TestGetCachedSettings_CacheMiss_RefreshesFromDB(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	// Update the DB settings value so we can detect a refresh.
@@ -888,6 +880,7 @@ func TestGetCachedSettings_CacheMiss_RefreshesFromDB(t *testing.T) {
 }
 
 func TestGetCachedSettings_CacheMiss_DoubleCheck(t *testing.T) {
+	t.Parallel()
 	// Expire the cache and call twice rapidly to exercise the double-check
 	// (write-lock re-check) branch inside getCachedSettings.
 	hub, _ := newServeHub(t)
@@ -904,6 +897,7 @@ func TestGetCachedSettings_CacheMiss_DoubleCheck(t *testing.T) {
 // ─── buildJSON error fallback path ────────────────────────────────────────────
 
 func TestBuildJSON_ValidValue_ReturnsJSON(t *testing.T) {
+	t.Parallel()
 	// Normal path: marshalable value produces valid JSON.
 	out := ws.BuildJSONForTest(map[string]string{"type": "test"})
 	if !json.Valid(out) {
@@ -914,6 +908,7 @@ func TestBuildJSON_ValidValue_ReturnsJSON(t *testing.T) {
 // ─── buildReady error path (nil members fallback) ─────────────────────────────
 
 func TestBuildReady_NoVoiceChannels_EmptyVoiceStates(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	user := seedServeUser(t, database, "ready-novch")
 

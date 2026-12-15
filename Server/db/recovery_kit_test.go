@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestRecoveryKit_UpsertReplacesAndUnspends(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "kitholder", "hash", 4)
 	if kit, err := database.GetRecoveryKit(ctx, uid); err != nil || kit != nil {
@@ -35,7 +36,7 @@ func TestRecoveryKit_UpsertReplacesAndUnspends(t *testing.T) {
 
 func TestRedeemRecoveryKit_IsOneTransaction(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "recovering", "oldhash", 4)
 	if _, err := database.CreateSession(ctx, uid, "tok-a", "laptop", "10.0.0.1"); err != nil {
@@ -76,7 +77,7 @@ func TestRedeemRecoveryKit_IsOneTransaction(t *testing.T) {
 // nothing else of the redeem happens.
 func TestRedeemRecoveryKit_SpendsOnlyTheComparedKit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "rotating", "oldhash", 4)
 	if _, err := database.CreateSession(ctx, uid, "tok-live", "laptop", "10.0.0.1"); err != nil {
@@ -112,7 +113,7 @@ func TestRedeemRecoveryKit_SpendsOnlyTheComparedKit(t *testing.T) {
 // the kit unspent, the password unchanged and the sessions live.
 func TestRedeemRecoveryKit_RollsBackAsAWhole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "unlucky", "oldhash", 4)
 	if _, err := database.CreateSession(ctx, uid, "tok-live", "laptop", "10.0.0.1"); err != nil {
@@ -146,7 +147,7 @@ func TestRedeemRecoveryKit_RollsBackAsAWhole(t *testing.T) {
 
 func TestEraseAccount_PurgesTheRecoveryKit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	mustCreateUser(t, database, "owner", "hash", 1)
 	uid, _ := database.CreateUser(ctx, "leaving", "hash", 4)
@@ -184,7 +185,7 @@ func TestRedeemRecovery_RevokesTheAccountsAPITokens(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			uid, _ := database.CreateUser(ctx, "recovering", "oldhash", 4)
 			other, _ := database.CreateUser(ctx, "bystander", "hash", 4)
 			for _, h := range []string{"api-a", "api-b"} {

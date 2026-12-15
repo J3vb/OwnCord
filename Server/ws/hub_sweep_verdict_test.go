@@ -39,6 +39,7 @@ func (a partialSweepAuthn) RecordSessionIdentityKey(context.Context, string, str
 // SessionVerdict's zero value, so this test is what keeps that zero value
 // fail-closed — reorder the constants and it goes red.
 func TestSweepRevokedSessions_MissingVerdictFailsClosed(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 
 	h := newTestHubWith(t, HubOptions{

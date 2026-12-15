@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/livekitproc"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -15,6 +16,7 @@ import (
 // ─── GracefulStop ─────────────────────────────────────────────────────────────
 
 func TestHub_GracefulStop_StopsHub(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	done := make(chan struct{})
 	go func() {
@@ -34,6 +36,7 @@ func TestHub_GracefulStop_StopsHub(t *testing.T) {
 }
 
 func TestHub_GracefulStop_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	go hub.Run()
 	// Must not panic with no LiveKit process.
@@ -41,6 +44,7 @@ func TestHub_GracefulStop_NoPanic(t *testing.T) {
 }
 
 func TestHub_GracefulStop_Idempotent(t *testing.T) {
+	t.Parallel()
 	// BUG-087: GracefulStop must be safe to call concurrently/twice.
 	// Without sync.Once protection, double lkProcess.Stop() can panic.
 	hub, _ := newTestHub(t)
@@ -70,6 +74,7 @@ func TestHub_GracefulStop_Idempotent(t *testing.T) {
 // ─── CleanupVoiceForChannel ───────────────────────────────────────────────────
 
 func TestHub_CleanupVoiceForChannel_NoVoiceState_NoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	// Must not panic when channel has no voice state in DB.
 	hub.CleanupVoiceForChannel(9999)
@@ -84,6 +89,7 @@ func TestHub_CleanupVoiceForChannel_NoVoiceState_NoPanic(t *testing.T) {
 // ─── sweepStaleClients ──────────────────────────────────────────────────────
 
 func TestHub_SweepStaleClients_RemovesInactiveClients(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -118,11 +124,13 @@ func TestHub_SweepStaleClients_RemovesInactiveClients(t *testing.T) {
 }
 
 func TestHub_SweepStaleClients_NoClientsNoPanic(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	hub.SweepStaleClientsForTest()
 }
 
 func TestHub_SweepStaleClients_AllFresh(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -148,6 +156,7 @@ func TestHub_SweepStaleClients_AllFresh(t *testing.T) {
 // session sweep disconnects clients whose sessions have been deleted from the
 // database (e.g. after logout on another device).
 func TestHub_SweepRevokedSessions_KicksRevokedClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -204,6 +213,7 @@ func TestHub_SweepRevokedSessions_KicksRevokedClient(t *testing.T) {
 // session lookup carries ban status through: a client whose user was banned
 // after connecting is disconnected even though its session row still exists.
 func TestHub_SweepRevokedSessions_KicksBannedClient(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -235,6 +245,7 @@ func TestHub_SweepRevokedSessions_KicksBannedClient(t *testing.T) {
 // TestHub_SweepRevokedSessions_NoDBNoPanic verifies the sweep is a no-op
 // when the hub has no database (nil-safe).
 func TestHub_SweepRevokedSessions_NoDBNoPanic(t *testing.T) {
+	t.Parallel()
 	hub := ws.NewHubForTest()
 	hub.SweepRevokedSessionsForTest() // should not panic
 }
@@ -242,6 +253,7 @@ func TestHub_SweepRevokedSessions_NoDBNoPanic(t *testing.T) {
 // TestHub_SweepRevokedSessions_EmptyTokenHashSkipped verifies that clients
 // without a token hash (e.g. test clients) are not kicked by the sweep.
 func TestHub_SweepRevokedSessions_EmptyTokenHashSkipped(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -262,6 +274,7 @@ func TestHub_SweepRevokedSessions_EmptyTokenHashSkipped(t *testing.T) {
 // ─── LiveKitHealthCheck ─────────────────────────────────────────────────────
 
 func TestHub_LiveKitHealthCheck_NilReturnsError(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	ok, err := hub.LiveKitHealthCheck(context.Background())
 	if ok {
@@ -278,7 +291,8 @@ func TestHub_LiveKitHealthCheck_NilReturnsError(t *testing.T) {
 // supervised process without a client is refused at construction — it used
 // to be a silently accepted setter call on a hub that could sign no tokens.
 func TestHub_LiveKitProcessRequiresClient(t *testing.T) {
-	database := openTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	_, err := ws.NewHub(ws.HubOptions{
 		DB:             database,
 		Limiter:        auth.NewRateLimiter(),
@@ -292,6 +306,7 @@ func TestHub_LiveKitProcessRequiresClient(t *testing.T) {
 // ─── VoiceSessionCount ─────────────────────────────────────────────────────
 
 func TestHub_VoiceSessionCount(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		voiceChs  []int64
@@ -305,6 +320,7 @@ func TestHub_VoiceSessionCount(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newTestHub(t)
 			go hub.Run()
 			defer hub.Stop()

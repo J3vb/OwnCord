@@ -16,7 +16,7 @@ import (
 // channels they can read, so a hidden or empty category's name never reaches
 // them.
 
-const moderatorRoleID = 3 // holds MANAGE_CHANNELS in the test schema
+const moderatorRoleID = 3 // holds MANAGE_CHANNELS in the seeded roles
 
 func noFrame(t *testing.T, ch chan []byte, who string) {
 	t.Helper()
@@ -28,6 +28,7 @@ func noFrame(t *testing.T, ch chan []byte, who string) {
 }
 
 func TestBroadcastChannelCategories_OnlyManagersReceiveIt(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -94,6 +95,7 @@ func buildReadyFor(t *testing.T, hub *ws.Hub, database *db.DB, u *db.User) ([]by
 }
 
 func TestReady_CategoriesOnlyForManagersAndNeverAHiddenName(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	ctx := context.Background()
 
@@ -170,6 +172,7 @@ func TestReady_CategoriesOnlyForManagersAndNeverAHiddenName(t *testing.T) {
 }
 
 func TestReady_ManagerWithNoCategoriesGetsAnEmptyList(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	owner := seedOwnerUser(t, database, "ready-owner-none")
 	_, ready := buildReadyFor(t, hub, database, owner)
@@ -180,6 +183,7 @@ func TestReady_ManagerWithNoCategoriesGetsAnEmptyList(t *testing.T) {
 }
 
 func TestChannelUpdate_CarriesCategoryFields(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)

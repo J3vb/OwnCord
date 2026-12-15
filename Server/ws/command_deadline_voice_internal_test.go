@@ -71,6 +71,8 @@ func drainFrames(c *Client) []map[string]any {
 // A voice flag that commits and then outlives the deadline is acknowledged
 // with the normal voice_state broadcast, never REQUEST_TIMEOUT: the row is
 // committed, so the client must not roll it back.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_VoiceFlagDeadlineAfterCommitStillBroadcasts(t *testing.T) {
 	cases := []struct {
 		name, typ string
@@ -129,6 +131,8 @@ func TestHandleMessage_VoiceFlagDeadlineAfterCommitStillBroadcasts(t *testing.T)
 // A timed-out lookup is not a refusal: the LeaveVoice a handler attaches to a
 // failed voice_token_refresh gate read must not evict the user, who is told to
 // retry instead.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_DeadlineDoesNotEvictFromVoice(t *testing.T) {
 	h, _, c, chID := newVoiceTraceHub(t, "dl-evict")
 	joinVoiceForTrace(t, h, c, chID)
@@ -163,6 +167,8 @@ func TestHandleMessage_DeadlineDoesNotEvictFromVoice(t *testing.T) {
 // A frame whose deadline was spent before dispatch is refused without running
 // its handler, but a client voice_leave still releases the slot, including one
 // the rate limiter refused.
+//
+//nolint:paralleltest // sets wsCommandDeadline
 func TestHandleMessage_SpentDeadlineStillHonoursVoiceLeave(t *testing.T) {
 	h, _, c, chID := newVoiceTraceHub(t, "dl-leave")
 	joinVoiceForTrace(t, h, c, chID)

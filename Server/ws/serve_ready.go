@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // buildAuthOK constructs the auth_ok message. replaySource is the reconnect tier: "none",
@@ -30,6 +31,8 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 		expiresAtVal = expiresAt
 	}
 
+	// One load, so server_settings and the older per-setting fields agree.
+	settings := h.settings.server.get()
 	return buildJSON(map[string]any{
 		"type": MsgTypeAuthOK,
 		"payload": map[string]any{
@@ -54,11 +57,14 @@ func (h *Hub) buildAuthOK(ctx context.Context, user *db.User, roleName string, r
 			"replay_source": replaySource,
 			"upload_policy": h.cachedUploadPolicy(ctx),
 			// A resume gets no ready and game_activity_policy is unsequenced, so every auth_ok restores it.
-			"game_activity_policy": gameActivityPolicyPayload{Enabled: h.settings.gameActivity.on.Load()},
-			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: h.videoBitrateCap()},
-			// Unsequenced like the two above, so every auth_ok (connect and resume) restores it.
-			"notification_default": notificationDefaultPayload{Level: h.settings.notificationDefault.get()},
-			"voice_text_chat":      voiceTextChatPayload{Enabled: h.settings.voiceTextChat.Load()},
+			"game_activity_policy": gameActivityPolicyPayload{Enabled: settingBool(settings, service.GameActivityEnabledKey)},
+			"video_bitrate_cap":    videoBitrateCapPayload{MaxVideoBitrate: videoBitrateCapBits(settings)},
+			// Every client setting, by key: unsequenced like the two above, so every auth_ok (connect and
+			// resume) restores them.
+			"server_settings": settings,
+			// The same values in the shape apps older than server_settings read.
+			"notification_default": notificationDefaultPayload{Level: notificationDefaultLevel(settings)},
+			"voice_text_chat":      voiceTextChatPayload{Enabled: settingBool(settings, service.VoiceTextChatEnabledKey)},
 		},
 	})
 }
@@ -431,7 +437,7 @@ func (h *Hub) readReady(ctx context.Context, database ReadySnapshotReader, userI
 	return &readyFields{
 		head: readyHead{
 			Activities:   readyActivities(live, userID),
-			Capabilities: readyCapabilities(retryFloorMS, h.threadHub.svc != nil, h.settings.gameActivity.on.Load(), h.settings.linkPreviews.Load(), h.sidebarPins != nil),
+			Capabilities: readyCapabilities(retryFloorMS, h.threadHub.svc != nil, h.gameActivityOn(), h.settings.linkPreviews.Load(), h.sidebarPins != nil),
 			Categories:   categories,
 			Channels:     channelPayloads,
 			DMChannels:   dmChannels,

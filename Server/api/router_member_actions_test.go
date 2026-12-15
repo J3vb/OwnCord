@@ -17,6 +17,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 const (
@@ -35,7 +36,7 @@ type memberActionsEnv struct {
 
 func newMemberActionsEnv(t *testing.T) *memberActionsEnv {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{Server: config.ServerConfig{
 		Name: "Test Server", Port: 8443, DataDir: t.TempDir(), AllowedOrigins: []string{"*"},
 	}}

@@ -21,13 +21,14 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
 const authBusyMessage = "too many authentication attempts in progress, try again later"
 
 func TestLogin_RefusedWhenAuthBudgetExhausted(t *testing.T) {
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	seedUser(t, database, "budgeted", "securePass1", 4)
 	limiter := auth.NewRateLimiter()
 	limiter.SetAdmissionBudget(1)
@@ -60,7 +61,7 @@ func TestLogin_RefusedWhenAuthBudgetExhausted(t *testing.T) {
 
 func TestChangePassword_RefusedWhenAuthBudgetExhausted(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	limiter.SetAdmissionBudget(1)
 	router := chi.NewRouter()
@@ -94,7 +95,7 @@ func putPasswordFrom(router http.Handler, token, addr, oldPassword string) *http
 func TestChangePassword_BurstOfWrongPasswordsIsCapped(t *testing.T) {
 	t.Parallel()
 	const attempts = 12
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	limiter.SetAdmissionBudget(attempts)
 	router := chi.NewRouter()
@@ -129,7 +130,7 @@ func TestChangePassword_BurstOfWrongPasswordsIsCapped(t *testing.T) {
 // account's attempts: after many such refusals the right password still goes through.
 func TestChangePassword_BusyRefusalsDoNotCountAsAttempts(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	limiter.SetAdmissionBudget(1)
 	router := chi.NewRouter()

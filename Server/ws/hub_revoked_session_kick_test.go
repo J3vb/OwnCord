@@ -11,6 +11,7 @@ import (
 // sessions. The account's socket goes at once when its own session was among
 // them, and stays when it rode the session that was kept.
 func TestDisconnectIfSessionRevoked_KicksOnlyARevokedSessionsSocket(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 	uid := mustCreateUser(t, database, "changer", 4)

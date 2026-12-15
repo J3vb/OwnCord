@@ -65,6 +65,9 @@ export const settingsVoiceEntries = {
   "voiceAudio.screenBackupLayer": "Send a backup copy for slow connections",
   "voiceAudio.screenBackupLayerDesc":
     "At Medium and High (up to 60 FPS), also send a lighter 720p copy, so viewers on a weak connection get a softer picture instead of stutters. It costs your computer extra encoding work, which can lower your stream's frame rate while gaming. Takes effect when you next start sharing or change its quality.",
+  "voiceAudio.windowsSharePicker": "Use the Windows share picker",
+  "voiceAudio.windowsSharePickerDesc":
+    "Let Windows ask what to share, in a second window after OwnCord's quality step, instead of picking from OwnCord's own list. Turn it on if sharing from OwnCord's list doesn't work on this computer.",
   "voiceAudio.screenFpsWaylandNote": "On a Wayland desktop, screen sharing is limited to 60 FPS.",
   "voiceAudio.fps.30": "30 FPS (default)",
   "voiceAudio.fps.60": "60 FPS",

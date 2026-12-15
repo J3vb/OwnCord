@@ -36,6 +36,7 @@ func newFocusTestDeps(t *testing.T) (PresenceDeps, int64, int64) {
 }
 
 func TestChannelFocusV2_HappyPath_SetsChannelID(t *testing.T) {
+	t.Parallel()
 	deps, userID, chID := newFocusTestDeps(t)
 	cmd := ChannelFocusCmd{userID: userID, ChannelID: chID}
 	info := ClientInfo{UserID: userID, Username: "focuser"}
@@ -54,6 +55,7 @@ func TestChannelFocusV2_HappyPath_SetsChannelID(t *testing.T) {
 }
 
 func TestChannelFocusV2_InvalidChannelID_SilentDrop(t *testing.T) {
+	t.Parallel()
 	deps, userID, _ := newFocusTestDeps(t)
 	cmd := ChannelFocusCmd{userID: userID, ChannelID: 0}
 	info := ClientInfo{UserID: userID}
@@ -70,6 +72,7 @@ func TestChannelFocusV2_InvalidChannelID_SilentDrop(t *testing.T) {
 }
 
 func TestChannelFocusV2_ChannelNotFound_SilentDrop(t *testing.T) {
+	t.Parallel()
 	deps, userID, _ := newFocusTestDeps(t)
 	cmd := ChannelFocusCmd{userID: userID, ChannelID: 99999}
 	info := ClientInfo{UserID: userID}
@@ -85,6 +88,7 @@ func TestChannelFocusV2_ChannelNotFound_SilentDrop(t *testing.T) {
 }
 
 func TestChannelFocusV2_NoPermission_ReturnsForbidden(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
@@ -120,6 +124,7 @@ func TestChannelFocusV2_NoPermission_ReturnsForbidden(t *testing.T) {
 }
 
 func TestChannelFocusV2_RateLimited_Defers(t *testing.T) {
+	t.Parallel()
 	deps, userID, chID := newFocusTestDeps(t)
 	deps.Limiter = auth.NewRateLimiter()
 	cmd := ChannelFocusCmd{userID: userID, ChannelID: chID}
@@ -150,6 +155,7 @@ func TestChannelFocusV2_RateLimited_Defers(t *testing.T) {
 }
 
 func TestMarkReadV2_RateLimited_SkipsReadStateWrite(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
@@ -205,6 +211,7 @@ func TestMarkReadV2_RateLimited_SkipsReadStateWrite(t *testing.T) {
 }
 
 func TestMarkReadV2Burst_DoesNotStarveChannelFocus(t *testing.T) {
+	t.Parallel()
 	deps, userID, chID := newFocusTestDeps(t)
 	deps.Limiter = auth.NewRateLimiter()
 	info := ClientInfo{UserID: userID, Username: "focuser"}
@@ -230,6 +237,7 @@ func TestMarkReadV2Burst_DoesNotStarveChannelFocus(t *testing.T) {
 }
 
 func TestChannelFocusV2_NoEvents(t *testing.T) {
+	t.Parallel()
 	deps, userID, chID := newFocusTestDeps(t)
 	cmd := ChannelFocusCmd{userID: userID, ChannelID: chID}
 	info := ClientInfo{UserID: userID, Username: "focuser"}

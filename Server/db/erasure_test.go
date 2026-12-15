@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // eraseSubject is a member with a row in every class the erasure touches
@@ -142,6 +143,9 @@ func seedEraseSubject(t *testing.T, database *db.DB) eraseSubject {
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (3, 'typing', ?, ?)`, fmt.Sprintf(`{"seq":3,"type":"typing","payload":{"user_id":%d}}`, other), chID)
 	// A channel_update for the subject's room names them only as its temp owner.
 	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (4, 'channel_update', ?, ?)`, fmt.Sprintf(`{"seq":4,"type":"channel_update","payload":{"id":%d,"name":"Subject_User's room","temp_room":true,"temp_owner_id":%d}}`, chID, uid), chID)
+	// A voice_channel_session names the subject only as the status line's setter; another user's survives.
+	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (5, 'voice_channel_session', ?, ?)`, fmt.Sprintf(`{"seq":5,"type":"voice_channel_session","payload":{"channel_id":%d,"started_at_ms":1,"status":"s","status_by":%d,"rev":2}}`, chID, uid), chID)
+	exec(`INSERT INTO events (seq, event_type, payload, channel_id) VALUES (6, 'voice_channel_session', ?, ?)`, fmt.Sprintf(`{"seq":6,"type":"voice_channel_session","payload":{"channel_id":%d,"started_at_ms":1,"status":"s","status_by":%d,"rev":3}}`, chID, other), chID)
 	// B5-8 report classes (migration 048): a report about the subject by
 	// another user (22a), a report by the subject about another user (22b),
 	// evidence and a note authored by the subject (22c/22d), and an
@@ -196,7 +200,7 @@ func TestEraseAccount_EveryInventoryClassIsZero(t *testing.T) {
 }
 
 func eraseEveryInventoryClassIsZero(t *testing.T) {
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	// A report between two OTHER users, naming neither the subject nor
@@ -319,8 +323,8 @@ func eraseEveryInventoryClassIsZero(t *testing.T) {
 	if n := count(`SELECT COUNT(*) FROM rate_lockouts`); n != 1 {
 		t.Errorf("lockout keys left = %d, want 1 (the other user's)", n)
 	}
-	if n := count(`SELECT COUNT(*) FROM events`); n != 1 {
-		t.Errorf("events left = %d, want 1 (the other user's)", n)
+	if n := count(`SELECT COUNT(*) FROM events`); n != 2 {
+		t.Errorf("events left = %d, want 2 (the other user's)", n)
 	}
 	if n := count(`SELECT COUNT(*) FROM invites WHERE code = 'other-invite' AND redeemed_by IS NULL`); n != 1 {
 		t.Errorf("redeemed invite: want the row kept with redeemed_by cleared")
@@ -487,7 +491,7 @@ func eraseEveryInventoryClassIsZero(t *testing.T) {
 // assertion in this file pass — fails exactly this one.
 func TestReport_SubjectErasureKeepsTheOutcomeRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "reporter-only")
 	subject := seedUser(t, database, "subject-only")
@@ -535,7 +539,7 @@ func TestReport_SubjectErasureKeepsTheOutcomeRow(t *testing.T) {
 // is not a principal and has no erasure path; its id simply stays.
 func TestReport_SubjectErasureKeepsExactlyTheOutcomeColumns(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "reporter-kept")
 	subject := seedUser(t, database, "subject-cleared")
@@ -619,7 +623,7 @@ func TestReport_SubjectErasureKeepsExactlyTheOutcomeColumns(t *testing.T) {
 // reporter's own report is not that content.
 func TestReport_ReporterErasureKeepsTheReport(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "reporter-erases")
 	subject := seedUser(t, database, "subject-stays")
@@ -659,7 +663,7 @@ func TestReport_ReporterErasureKeepsTheReport(t *testing.T) {
 // nor the subject columns.
 func TestReport_ModeratorErasureUnlinksNotesAndAssignment(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "reporter-mod-case")
 	subject := seedUser(t, database, "subject-mod-case")
@@ -697,7 +701,7 @@ func TestReport_ModeratorErasureUnlinksNotesAndAssignment(t *testing.T) {
 
 func TestEraseAccount_JobIsListedUntilCompleted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	job, err := database.EraseAccount(ctx, sub.id, "")
@@ -741,7 +745,7 @@ func TestEraseAccount_JobIsListedUntilCompleted(t *testing.T) {
 // its files' journal are exactly as before, and the erasure is retryable.
 func TestEraseAccount_FailingStatementRollsBackEverything(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	before, err := database.TakeInventory(ctx, sub.id, sub.username)
@@ -789,7 +793,7 @@ func TestEraseAccount_FailingStatementRollsBackEverything(t *testing.T) {
 // server whose admin roles hold nobody — the guard skips that case.)
 func TestEraseAccount_SoleAccountAssetsAreDeleted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "lonely")
 	if _, err := database.ExecContext(ctx, `INSERT INTO emoji (shortcode, filename, uploaded_by) VALUES ('solo', 'emoji-solo', ?)`, uid); err != nil {
@@ -814,7 +818,7 @@ func TestEraseAccount_SoleAccountAssetsAreDeleted(t *testing.T) {
 
 func TestEraseAccount_LockoutSuffixIsExact(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "ab")
 	// A key whose value merely ends with the id or the name must survive:
@@ -844,7 +848,7 @@ func TestEraseAccount_LockoutSuffixIsExact(t *testing.T) {
 
 func TestReferencedStoredFiles(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "ref")
 	if _, err := database.ExecContext(ctx, `INSERT INTO attachments (id, filename, stored_as, mime_type, size, uploader_id) VALUES ('a', 'a', 'stored-att', 'image/png', 1, ?)`, uid); err != nil {
@@ -878,7 +882,7 @@ func TestReferencedStoredFiles(t *testing.T) {
 // pass on a shape the store never holds.
 func TestDeleteEventsForUser_MatchesEveryEnvelopeShape(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	const uid, other = 42, 43
 	rows := []struct {
@@ -932,7 +936,7 @@ func TestDeleteEventsForUser_MatchesEveryEnvelopeShape(t *testing.T) {
 // token — while rows about other people keep everything.
 func TestEraseAccount_UnlinksAuditHistory(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	rows := []db.AuditEntry{
@@ -1006,7 +1010,7 @@ func TestEraseAccount_UnlinksAuditHistory(t *testing.T) {
 // of #1520 found the draft's single column kept only the last).
 func TestEraseAccount_TwoErasedPrincipalsKeepBothTokens(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	owner := seedUser(t, database, "principals-owner")
 	setRole(t, database, owner, 1)
@@ -1059,7 +1063,7 @@ func TestEraseAccount_TwoErasedPrincipalsKeepBothTokens(t *testing.T) {
 // once its files are gone; rows from before the column count as purged.
 func TestErasureJob_ListedUntilReplayPurged(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	job, err := database.EraseAccount(ctx, sub.id, "")
@@ -1111,7 +1115,7 @@ func TestEraseAccount_PollVotesBumpVersion(t *testing.T) {
 	}
 	seed := func(t *testing.T) (*db.DB, eraseSubject) {
 		t.Helper()
-		database := openMigratedMemory(t)
+		database := testdb.Open(t)
 		sub := seedEraseSubject(t, database)
 		ctx := context.Background()
 		m := mustCreateMessageWithMentions(t, database, sub.channel, sub.other, "second poll", nil, nil, 0, false, nil)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func storageDeliveryParams(userID, channelID int64) db.MessageDeliveryParams {
@@ -57,7 +58,7 @@ func TestMessageDelivery_ReceiptSurvivesDatabaseReopen(t *testing.T) {
 
 func TestMessageDelivery_ExpiredReceiptsPrunedWithoutRecreatingMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	p := storageDeliveryParams(seedUser(t, database, "alice"), seedChannel(t, database, "general"))
 	if _, err := database.CreateMessageDelivery(ctx, p); err != nil {
@@ -84,7 +85,7 @@ func TestMessageDelivery_ExpiredReceiptsPrunedWithoutRecreatingMessage(t *testin
 
 func TestMessageDelivery_ErasureRemovesOnlySubjectsReceipts(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	subject := seedUser(t, database, "alice")
 	other := seedUser(t, database, "bob")
@@ -110,7 +111,7 @@ func TestMessageDelivery_ErasureRemovesOnlySubjectsReceipts(t *testing.T) {
 
 func TestMessageDelivery_FailedReceiptInsertRollsBackMessageMentionsAndAttachments(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "alice")
 	other := seedUser(t, database, "bob")
@@ -148,7 +149,7 @@ func TestMessageDelivery_FailedReceiptInsertRollsBackMessageMentionsAndAttachmen
 // linked is ErrMessageDeliveryEmpty.
 func TestCreateMessageDelivery_ReportsLinkedAttachmentIDs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userID := seedUser(t, database, "alice")
 	other := seedUser(t, database, "bob")

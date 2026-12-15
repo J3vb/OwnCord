@@ -12,6 +12,7 @@ import (
 var validB64Key = base64.StdEncoding.EncodeToString(make([]byte, 65))
 
 func TestVoiceE2EEAnnounceV2_HappyPath(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key, Signature: validB64Sig}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100}
@@ -44,6 +45,7 @@ func TestVoiceE2EEAnnounceV2_HappyPath(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_NotInVoiceChannel(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 0}
@@ -54,6 +56,7 @@ func TestVoiceE2EEAnnounceV2_NotInVoiceChannel(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_EmptyPublicKey(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: ""}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -64,6 +67,7 @@ func TestVoiceE2EEAnnounceV2_EmptyPublicKey(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_PublicKeyTooLarge(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	largeKey := strings.Repeat("A", 129)
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: largeKey}
@@ -75,6 +79,7 @@ func TestVoiceE2EEAnnounceV2_PublicKeyTooLarge(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_InvalidBase64(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: "not-valid-base64!!!"}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -85,6 +90,7 @@ func TestVoiceE2EEAnnounceV2_InvalidBase64(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_NoReply(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -102,6 +108,7 @@ func TestVoiceE2EEAnnounceV2_NoReply(t *testing.T) {
 var validB64Sig = base64.StdEncoding.EncodeToString(make([]byte, 64))
 
 func TestVoiceE2EEAnnounceV2_SignatureStored(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key, Signature: validB64Sig}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100}
@@ -125,6 +132,7 @@ func TestVoiceE2EEAnnounceV2_SignatureStored(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_NoSignature_Refused(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100}
@@ -147,6 +155,7 @@ func TestVoiceE2EEAnnounceV2_NoSignature_Refused(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_SignatureInvalidBase64(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key, Signature: "!!!not-base64!!!"}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 100}
@@ -160,6 +169,7 @@ func TestVoiceE2EEAnnounceV2_SignatureInvalidBase64(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounceV2_SignatureTooLarge(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{}
 	big := base64.StdEncoding.EncodeToString(make([]byte, 200))
 	cmd := VoiceE2EEAnnounceCmd{userID: 1, PublicKey: validB64Key, Signature: big}

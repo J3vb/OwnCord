@@ -21,6 +21,8 @@ func (r *listCountingReader) ListMembers(ctx context.Context) ([]db.MemberSummar
 // A caller whose lookup missed, and which reaches the flight only after another caller's
 // flight for the same generation stored its list and finished, reuses that list: singleflight
 // joins only calls that overlap, so without the re-check inside the flight it reads again.
+//
+//nolint:paralleltest // sets readyMembersBeforeFlightHook
 func TestReadyMembers_LateCallerReusesAFinishedFlight(t *testing.T) {
 	database := newTeardownTestDB(t)
 	ctx := context.Background()

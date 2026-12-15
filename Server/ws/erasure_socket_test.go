@@ -7,6 +7,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -17,7 +18,8 @@ import (
 // survives — after the transaction the users row is gone and the message
 // insert fails its foreign key; after the broadcast the frame is dropped.
 func TestErasure_MessageOnAuthenticatedSocketDoesNotSurvive(t *testing.T) {
-	database := openMigratedDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, Limiter: limiter, Services: svc})

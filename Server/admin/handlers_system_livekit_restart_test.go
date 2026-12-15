@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type restartableHub struct {
@@ -25,7 +26,7 @@ func (h restartableHub) RestartLiveKit() bool {
 // audits the press; with nothing to restart, or an external LiveKit, it is 409
 // and writes no audit row.
 func TestAdminAPI_RestartLiveKit(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	ownerToken := createAdminUser(t, database)
 	rec := audittest.Install(t, database)
 
@@ -66,7 +67,7 @@ func TestAdminAPI_RestartLiveKit(t *testing.T) {
 		t.Errorf("%d restart audit rows, want 1", audits)
 	}
 
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "lkrestartmod")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "lkrestartmod")
 	if w := doRequest(t, accepted, http.MethodPost, "/system/livekit/restart", modToken, nil); w.Code != http.StatusForbidden {
 		t.Errorf("moderator: %d, want 403", w.Code)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -25,7 +26,7 @@ func privacyBody(t *testing.T, body string) map[string]any {
 
 func TestPrivacy_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildUserNoteRouter(newMigratedAuthTestDB(t))
+	router := buildUserNoteRouter(testdb.Open(t))
 	for _, m := range []string{http.MethodGet, http.MethodPut} {
 		rr := noteDo(t, router, m, privacyPath, "", `{"allow_member_dms":true,"message_requests":true}`)
 		if rr.Code != http.StatusUnauthorized {
@@ -36,7 +37,7 @@ func TestPrivacy_Unauthenticated(t *testing.T) {
 
 func TestPrivacy_DefaultsRoundTripAndReplace(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildUserNoteRouter(database)
 	token := profileCreateToken(t, database, "privacy-user", 4)
 
@@ -66,7 +67,7 @@ func TestPrivacy_DefaultsRoundTripAndReplace(t *testing.T) {
 
 func TestPrivacy_OwnerOnly(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildUserNoteRouter(database)
 	a := profileCreateToken(t, database, "privacy-a", 4)
 	b := profileCreateToken(t, database, "privacy-b", 4)
@@ -80,7 +81,7 @@ func TestPrivacy_OwnerOnly(t *testing.T) {
 
 func TestPrivacy_RejectsBadBodies(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildUserNoteRouter(database)
 	token := profileCreateToken(t, database, "privacy-bad", 4)
 
@@ -110,7 +111,7 @@ func TestPrivacy_RejectsBadBodies(t *testing.T) {
 
 func TestPrivacy_RateLimited(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	api.MountProfileRoutes(r, service.New(database, limiter), nil, limiter, nil, nil, nil)
@@ -127,7 +128,7 @@ func TestPrivacy_RateLimited(t *testing.T) {
 
 func TestPrivacy_NotInProfileResponse(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "privacy-profile", 4)
 	noteDo(t, router, http.MethodPut, privacyPath, token, `{"allow_member_dms":false,"message_requests":false}`)
