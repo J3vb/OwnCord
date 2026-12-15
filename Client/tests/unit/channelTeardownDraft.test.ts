@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hasDraftContent } from "../../src/features/messaging/channelTeardown";
+import { hasDraftContent } from "../../src/features/messaging/draftStash";
 
 describe("hasDraftContent", () => {
   const empty = { content: "", replyTo: null, attachments: [] };

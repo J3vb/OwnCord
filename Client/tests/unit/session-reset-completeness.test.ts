@@ -19,6 +19,8 @@ import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims"
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
+import { stashDraft, takeDraft } from "../../src/features/messaging/draftStash";
+import { claimListSurface, isListSurfaceHeld } from "../../src/features/messaging/listSurfaces";
 import { createMockWsClient } from "../helpers/mock-ws";
 import type { ApiClient } from "../../src/lib/api";
 import { withThreadsStore } from "../../src/stores/threadsLoader";
@@ -834,6 +836,16 @@ const PROBES: readonly Probe[] = [
       setConnectionStatus(priorStatus);
     },
     isInitial: () => !holdsThreadDrafts(9_002),
+  },
+  {
+    name: "messaging:draftStash",
+    mutate: () => stashDraft(9_003, { content: "probe", replyTo: null, attachments: [] }),
+    isInitial: () => takeDraft(9_003) === undefined,
+  },
+  {
+    name: "messaging:listSurfaces",
+    mutate: () => void claimListSurface(9_004),
+    isInitial: () => !isListSurfaceHeld(9_004),
   },
   {
     name: "share-inbox",

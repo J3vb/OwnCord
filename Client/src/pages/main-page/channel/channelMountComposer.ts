@@ -10,6 +10,7 @@ import {
 } from "../../../features/messaging/MessageInput";
 import { onSendAcknowledged } from "../../../features/messaging/sendAcknowledged";
 import { createTypingIndicator } from "../../../features/messaging/TypingIndicator";
+import { takeDraft } from "../../../features/messaging/draftStash";
 import { getChannelMessages } from "@stores/messages.store";
 import { lastOwnEditable } from "../../../features/messaging/lastOwnEditable";
 import { watchReplyTarget } from "../../../features/messaging/composer/replyTargetWatch";
@@ -122,7 +123,7 @@ export function mountComposer(st: ChannelState, cc: ChannelApi, ms: MountScope):
   // target and staged upload ids — so a switch away and back is lossless.
   // A reply whose target is gone (deleted while away) is dropped, not
   // restored onto a message the server would refuse the reply to.
-  ms.stashedDraft = st.draftByChannel.get(ms.channelId);
+  ms.stashedDraft = takeDraft(ms.channelId);
 
   if (ms.stashedDraft !== undefined) {
     const replyTo =
@@ -133,7 +134,6 @@ export function mountComposer(st: ChannelState, cc: ChannelApi, ms: MountScope):
         ? null
         : ms.stashedDraft.replyTo;
     st.messageInput.restoreDraft({ ...ms.stashedDraft, replyTo });
-    st.draftByChannel.delete(ms.channelId);
   } else {
     cc.restoreSavedDraft(ms.channelId, st.messageInput);
   }

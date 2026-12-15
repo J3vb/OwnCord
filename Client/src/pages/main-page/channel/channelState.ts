@@ -57,12 +57,6 @@ export interface ChannelState {
   nsfwConsentUiGen: number;
   // Store/ws subscriptions that keep the composer's disabled state in sync.
   composerGatingUnsubs: (() => void)[];
-  // Unsent composer state per channel, so switching away and back keeps
-  // the text, the reply target, the staged upload ids and any upload still in
-  // flight (it keeps running in the draft until restored). Controller-scoped
-  // (not per-mount) because the whole point is to outlive a channel switch.
-  // Entries are dropped once a send consumes them or the user clears them.
-  readonly draftByChannel: Map<number, ComposerDraft>;
   // 3A-3: the mounted composer's text and reply also go to storage, so they
   // survive a restart. Saved a moment after typing stops, and at once when the
   // draft empties or the channel switches.
