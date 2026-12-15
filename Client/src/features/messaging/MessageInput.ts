@@ -5,6 +5,7 @@
 
 import { Disposable } from "@lib/disposable";
 import { isPhoneLayout, onPhoneLayoutChange } from "@lib/ui/bottomSheet";
+import { isDisplayed } from "@lib/ui/dialogOpen";
 import { createElement, appendChildren } from "@lib/dom";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { claimComposer, focusComposer } from "./activeComposer";
@@ -397,7 +398,10 @@ export function createMessageInput(options: MessageInputOptions): MessageInputCo
   /** Makes this the composer a Mention goes to, and accepts shares for its chat. */
   function claimForMentions(): void {
     st.releaseComposer?.();
-    const mentionTarget = { insertMention: api.insertMentionAtCaret, canMention: api.canTakeText };
+    const mentionTarget = {
+      insertMention: api.insertMentionAtCaret,
+      canMention: () => st.root !== null && isDisplayed(st.root) && api.canTakeText(),
+    };
     st.releaseComposer = claimComposer(mentionTarget);
     // A share from another app picked for this chat (features/share).
     const releaseShares = acceptSharesFor(options.channelId, (share) => {

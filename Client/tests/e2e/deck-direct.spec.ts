@@ -7,7 +7,8 @@
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { joinVoiceChannelByName } from "./helpers";
+import { emitWsMessage, joinVoiceChannelByName } from "./helpers";
+import { sentFrames } from "./support/invokeLog";
 import {
   CREW,
   MIRA,
@@ -222,6 +223,43 @@ test.describe("Command Deck Direct dock and folder", () => {
     await page.getByTestId("deck-dm-popup-close").click();
     await expect(tab).toHaveCount(0);
     await expect(dmPopup(page)).toHaveCount(0);
+  });
+
+  test("a live message read in the expanded popup chat sends one mark_read, and none once minimised", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    await openPopupFromPanel(page, MIRA);
+    const marks = async (): Promise<unknown[]> =>
+      (await sentFrames(page))
+        .filter((f) => f.type === "mark_read" && f.payload?.channel_id === MIRA)
+        .map((f) => f.payload?.message_id);
+    const before = await marks();
+    const arrive = (id: number, content: string) =>
+      emitWsMessage(page, {
+        type: "chat_message",
+        payload: {
+          id,
+          channel_id: MIRA,
+          user: { id: 11, username: "Mira", avatar: "" },
+          content,
+          timestamp: new Date().toISOString(),
+          attachments: [],
+          reply_to: null,
+        },
+      });
+    await arrive(601, "are you there?");
+    await expect(dmPopup(page).getByText("are you there?")).toBeVisible();
+    await expect.poll(marks, { timeout: 5_000 }).toEqual([...before, 601]);
+    // Trailing, not one per arrival: still one a second later.
+    await page.waitForTimeout(1_500);
+    expect(await marks()).toEqual([...before, 601]);
+    // Minimised, it shows nothing, so a new message stays unread.
+    await page.getByTestId("deck-dm-popup-minimise").click();
+    await arrive(602, "hello?");
+    await expect(page.getByTestId("deck-dm-tab").first()).toContainText("1");
+    await page.waitForTimeout(1_500);
+    expect(await marks()).toEqual([...before, 601]);
   });
 
   test("open in main chat hands the draft to the main chat, and its tab then focuses the main chat", async ({

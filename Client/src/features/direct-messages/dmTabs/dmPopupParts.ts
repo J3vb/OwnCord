@@ -15,7 +15,7 @@ import { requestsText } from "../../../i18n/requests";
 import { shellText } from "../../../i18n/shell";
 import { isBlankDraft } from "../../messaging/channelTeardown";
 import type { ComposerDraft, MessageInputComponent } from "../../messaging/MessageInput";
-import { postingLock } from "../../safety/postingGate";
+import { canSendLock, restrictionLock } from "../../safety/postingGate";
 import { currentUserId } from "../../threads/threadSender";
 import type { DmPopupHeader } from "./dmPopupHeader";
 
@@ -48,11 +48,15 @@ export function popupComposerReason(channelId: number): string | null {
   const status = uiStore.getState().connectionStatus;
   if (status === "reconnecting") return shellText("channel.reconnecting");
   if (status === "disconnected") return shellText("channel.notConnected");
-  const held = postingLock(channelId);
+  // The main chat's order: a restriction, then a block, then the channel's own can_send.
+  const held = restrictionLock(channelId);
   if (held !== null) return held;
   const dm = liveDm(channelId);
-  if (dm === undefined || dm.isGroup) return null;
-  return dmComposerBlockReason(blocksStore.getState(), dm.recipient.id);
+  const blocked =
+    dm === undefined || dm.isGroup
+      ? null
+      : dmComposerBlockReason(blocksStore.getState(), dm.recipient.id);
+  return blocked ?? canSendLock(channelId);
 }
 
 export interface ChatSlots {

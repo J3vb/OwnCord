@@ -208,7 +208,7 @@ export function noteLiveMessageSeen(channelId: number, signal: AbortSignal): voi
     signal.removeEventListener("abort", release);
     if (pendingLiveSeen.get(channelId) === timer) pendingLiveSeen.delete(channelId);
     // Settings or a dialog may have opened since the arrival that armed this.
-    if (isChannelCovered()) return;
+    if (isChannelCovered(channelId)) return;
     // Only what was seen is sent, and the badge stays: a live-seen arrival is
     // never counted, so a badge here belongs to a message that came in unseen
     // or to a channel just released from Mark Unread.
@@ -226,10 +226,9 @@ export function noteLiveMessageSeen(channelId: number, signal: AbortSignal): voi
  * from it and nothing covering the chat.
  */
 export function markActiveChannelReadOnUnload(): void {
-  if (isChannelCovered()) return;
   // The active channel and the expanded popup chat's DM: both are on screen.
   const shown = [channelsStore.getState().activeChannelId, popupSurfaceId()].filter(
-    (id): id is number => id !== null && !isChannelAway(id),
+    (id): id is number => id !== null && !isChannelAway(id) && !isChannelCovered(id),
   );
   if (shown.length === 0) return;
   // The pointer only moves to what was seen, so no unread-badge gate: a

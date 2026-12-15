@@ -425,6 +425,25 @@ describe("noteLiveMessageSeen", () => {
     }
   });
 
+  it("a content view covers the main chat but not the popup chat above it", () => {
+    setChannels([channel(1, 0), channel(3, 0)]);
+    setActiveChannel(1);
+    noteMessageSeen(1, 5);
+    noteMessageSeen(3, 5);
+    setActiveView("people");
+    setPopupSurface(3);
+    try {
+      noteLiveMessageSeen(1, controller.signal);
+      noteLiveMessageSeen(3, controller.signal);
+      vi.advanceTimersByTime(1000);
+
+      expect(sent).toEqual([3]);
+    } finally {
+      setPopupSurface(null);
+      setActiveView(null);
+    }
+  });
+
   it("keeps sends for one channel at least a second apart and channels independent", () => {
     setChannels([channel(1, 0), channel(2, 0)]);
     setActiveChannel(2);
@@ -531,6 +550,23 @@ describe("markActiveChannelReadOnUnload", () => {
     }
 
     expect(sent).toEqual([1, 3]);
+  });
+
+  it("with a content view open, marks the popup DM and not the covered main chat", () => {
+    setChannels([channel(1, 0), channel(3, 0)]);
+    noteMessageSeen(1, 5);
+    noteMessageSeen(3, 5);
+    setActiveChannel(1);
+    setActiveView("people");
+    setPopupSurface(3);
+    try {
+      markActiveChannelReadOnUnload();
+    } finally {
+      setPopupSurface(null);
+      setActiveView(null);
+    }
+
+    expect(sent).toEqual([3]);
   });
 
   it("marks a popup DM that is the active channel once", () => {

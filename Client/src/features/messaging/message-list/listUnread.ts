@@ -175,7 +175,7 @@ export function createListUnread(st: ListState, api: ListApi) {
     // The mark is what was seen, and what gates it is the pointer (nothing is
     // sent unless the newest seen id is above it).
     const newest = newestLoadedId();
-    if (wouldRaiseSeen(st.options.channelId, newest) && !isChannelCovered()) {
+    if (wouldRaiseSeen(st.options.channelId, newest) && !isChannelCovered(st.options.channelId)) {
       noteMessageSeen(st.options.channelId, newest);
     }
     // Every append auto-scrolls and lands here: send on reaching the bottom
@@ -212,7 +212,7 @@ export function createListUnread(st: ListState, api: ListApi) {
 
   /** The cover check searches the page, so it runs only when the marker would move. */
   function noteNewestVisible(id: number): void {
-    if (!wouldRaiseSeen(st.options.channelId, id) || isChannelCovered()) return;
+    if (!wouldRaiseSeen(st.options.channelId, id) || isChannelCovered(st.options.channelId)) return;
     noteVisibleMessageSeen(st.options.channelId, id);
   }
 
@@ -290,7 +290,7 @@ export function createListUnread(st: ListState, api: ListApi) {
   function markLiveArrivalSeen(): void {
     if (st.root === null) return;
     if (!isReadSurface(st.options.channelId, channelsStore.getState().activeChannelId)) return;
-    if (isChannelAway(st.options.channelId) || isChannelCovered()) return;
+    if (isChannelAway(st.options.channelId) || isChannelCovered(st.options.channelId)) return;
     if (st.newDividerDeferred) return;
     noteMessageSeen(st.options.channelId, newestLoadedId(), true);
     noteLiveMessageSeen(st.options.channelId, st.disposable.signal);

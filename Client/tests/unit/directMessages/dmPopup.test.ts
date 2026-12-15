@@ -17,6 +17,9 @@ import { createDirectDock } from "../../../src/features/direct-messages/directDo
 import type { DmFolderOptions } from "../../../src/features/direct-messages/dmFolder";
 import { createMessageList } from "../../../src/features/messaging/MessageList";
 import { takeDraft } from "../../../src/features/messaging/draftStash";
+import { canMention, mentionInComposer } from "../../../src/features/messaging/activeComposer";
+import { setActiveTimeout } from "../../../src/features/safety/store";
+import { setConnectionStatus } from "../../../src/stores/ui.store";
 import { Disposable } from "../../../src/lib/disposable";
 import type { ApiClient } from "../../../src/lib/api";
 import { setChannelMutesHost } from "../../../src/lib/prefs/channelMutes";
@@ -126,6 +129,7 @@ beforeEach(() => {
 
 afterEach(() => {
   owner.destroy();
+  setConnectionStatus("disconnected");
   page.remove();
   setMarkReadSender(null);
   takeDraft(MIRA);
@@ -210,6 +214,51 @@ describe("the popup chat", () => {
     expect(listMounted()).toBe(false);
     popup.minimise();
     expect(marks).toEqual([[MIRA, 99]]);
+  });
+
+  it("minimised, its hidden composer takes no Mention; expanded again, it does", () => {
+    setConnectionStatus("connected");
+    open(mira);
+    type("hi ");
+    popup.minimise();
+    expect(canMention()).toBe(false);
+    expect(mentionInComposer("bob", 10)).toBe(false);
+    expect(textarea()?.value).toBe("hi ");
+
+    open(mira);
+    expect(mentionInComposer("bob", 10)).toBe(true);
+    expect(textarea()?.value).toContain("@bob");
+  });
+
+  it("locks and unlocks its composer as a timeout starts and ends", async () => {
+    setConnectionStatus("connected");
+    open(mira);
+    expect(textarea()?.readOnly).toBe(false);
+    setActiveTimeout(new Date(Date.now() + 3_600_000).toISOString());
+    try {
+      await Promise.resolve();
+      expect(textarea()?.readOnly).toBe(true);
+    } finally {
+      setActiveTimeout(null);
+    }
+    await Promise.resolve();
+    expect(textarea()?.readOnly).toBe(false);
+  });
+
+  it("a replaced popup leaves no cleanup behind on the dock's owner", () => {
+    const cleanups = vi.spyOn(owner, "addCleanup");
+    const next = createDmPopup({
+      deps: deps(),
+      host,
+      owner,
+      anchor: () => null,
+      base: () => statusBar,
+      tabs: () => null,
+      onOpenInMain,
+      onCall: undefined,
+    });
+    next.destroy();
+    expect(cleanups).not.toHaveBeenCalled();
   });
 
   it("x closes the tab and the chat, and the draft goes to the stash", () => {

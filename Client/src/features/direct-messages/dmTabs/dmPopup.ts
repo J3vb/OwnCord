@@ -45,6 +45,8 @@ import { holdDraft, stashDraft, takeDraft } from "../../messaging/draftStash";
 import type { MessageController } from "../../messaging/MessageController";
 import { createReactionController } from "../../messaging/ReactionController";
 import { createTypingIndicator } from "../../messaging/TypingIndicator";
+import { safetyStore } from "../../safety/store";
+import { newMemberWaitStore } from "../../safety/newMemberWait";
 import { currentUserId } from "../../threads/threadSender";
 import { createThreadJump } from "../../threads/threadJump";
 import type { DmPopupDeps } from "./dmPopupDeps";
@@ -124,7 +126,11 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
   const { deps } = input;
   const owner = new Disposable();
   // The dock's owner ends with the page: a stash written now would outlive the session.
-  input.owner.addCleanup(() => destroy(false));
+  // Tied to this popup's own lifetime too, so a replaced popup leaves nothing on the dock's owner.
+  input.owner.signal.addEventListener("abort", () => destroy(false), {
+    once: true,
+    signal: owner.signal,
+  });
   let chat: Chat | null = null;
 
   const drafts = createPopupDrafts(deps.api);
@@ -335,6 +341,17 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
     scope.onStoreChange(
       blocksStore,
       (s) => s,
+      () => paint(c),
+    );
+    // A timeout or a new-member wait starting, ticking or ending changes the composer's lock.
+    scope.onStoreChange(
+      safetyStore,
+      (s) => s.timeout,
+      () => paint(c),
+    );
+    scope.onStoreChange(
+      newMemberWaitStore,
+      (s) => s?.secondsLeft,
       () => paint(c),
     );
     scope.onStoreChange(
