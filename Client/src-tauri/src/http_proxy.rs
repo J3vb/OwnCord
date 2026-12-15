@@ -376,10 +376,7 @@ async fn connect_verified<R: Runtime>(
     store_key: &str,
 ) -> Result<Fresh<TlsConn>, BoxError> {
     let (verifier, captured_fp) = tofu::CaptureVerifier::new();
-    let tls_config = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
+    let tls_config = tofu::client_config_with_verifier(Arc::new(verifier))?;
     let connector = tokio_rustls::TlsConnector::from(Arc::new(tls_config));
 
     let (server_name, dial_target) = resolve_remote_target(remote_host)?;
