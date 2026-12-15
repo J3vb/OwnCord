@@ -312,6 +312,8 @@ export function createConversationPane(options: ConversationPaneOptions): Conver
   }
 
   function mount(view: ConversationPaneMount): void {
+    // A second mount would orphan the first list's claim and subscriptions.
+    if (messageList !== null || messageInput !== null) return;
     mountList(view);
     const input = createInput(view);
     messageInput = input;
@@ -325,7 +327,7 @@ export function createConversationPane(options: ConversationPaneOptions): Conver
         const own = lastOwnEditable(getChannelMessages(channelId), currentUserId());
         if (own !== undefined) void messageList?.startEdit(own.id);
       },
-      { signal },
+      { signal: view.owner.signal },
     );
   }
 

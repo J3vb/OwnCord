@@ -115,6 +115,10 @@ describe("MessageList: one list per channel", () => {
     expect(isChannelAway(CHANNEL_ID)).toBe(false);
     scrollMain(0);
     expect(isChannelAway(CHANNEL_ID)).toBe(true);
+    // The displaced popup list is already torn down: a late destroy writes nothing.
+    popup?.destroy?.();
+    popup = null;
+    expect(isChannelAway(CHANNEL_ID)).toBe(true);
   });
 
   it("releases the channel when the main list is destroyed", () => {

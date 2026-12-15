@@ -39,7 +39,12 @@ export function claimListSurface(
     }
     // Out first, so the holder's own release inside the callback is a no-op.
     holders.delete(channelId);
-    held.onDisplaced();
+    try {
+      held.onDisplaced();
+    } catch (err: unknown) {
+      // The new list still claims and mounts; a broken holder must not take it down too.
+      log.error("A displaced message list failed to tear down", { channelId, err });
+    }
   }
   const holder: Holder = { onDisplaced };
   holders.set(channelId, holder);

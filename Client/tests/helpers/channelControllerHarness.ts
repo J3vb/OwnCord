@@ -1,4 +1,5 @@
-import { vi, beforeEach } from "vitest";
+import { vi, beforeEach, afterEach } from "vitest";
+import { clearDraftStash } from "../../src/features/messaging/draftStash";
 import { deactivatePendingMessages } from "../../src/features/messaging/pendingMessages";
 import { createChannelController } from "../../src/pages/main-page/ChannelController";
 import type {
@@ -66,6 +67,8 @@ export function makeOpts(
 
 /** Registers the shared beforeEach for the "createChannelController" describe. */
 export function useChannelControllerHarness(): void {
+  // The draft stash is module state now: a test that ends with destroyChannel leaves entries.
+  afterEach(clearDraftStash);
   beforeEach(() => {
     deactivatePendingMessages();
     vi.clearAllMocks();
