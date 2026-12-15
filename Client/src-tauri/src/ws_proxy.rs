@@ -202,16 +202,13 @@ pub async fn ws_connect<R: Runtime>(
         return Err("Only wss:// connections are permitted".into());
     }
 
-    emit_ws_state(&app, "connecting");
-
     // Capture the cert fingerprint during the handshake; the TOFU decision runs
     // afterward, before the socket is used.
     let (verifier, captured_fp) = tofu::CaptureVerifier::new();
+    let tls_config = tofu::client_config_with_verifier(Arc::new(verifier))
+        .map_err(|e| format!("failed to build TLS config: {e}"))?;
 
-    let tls_config = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
+    emit_ws_state(&app, "connecting");
 
     let connector = tokio_tungstenite::Connector::Rustls(Arc::new(tls_config));
 
@@ -927,10 +924,7 @@ mod tests {
             record
         });
         let (verifier, _captured) = tofu::CaptureVerifier::new();
-        let config = rustls::ClientConfig::builder()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(verifier))
-            .with_no_client_auth();
+        let config = tofu::client_config_with_verifier(Arc::new(verifier)).expect("tls config");
 
         let outcome = tokio::time::timeout(
             Duration::from_secs(5),

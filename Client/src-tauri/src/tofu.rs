@@ -65,6 +65,20 @@ fn ring_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
+/// A client config that trusts exactly `verifier`, on the ring provider with
+/// rustls' default protocol versions. Every proxy builds its TLS config here.
+pub(crate) fn client_config_with_verifier(
+    verifier: Arc<dyn rustls::client::danger::ServerCertVerifier>,
+) -> Result<rustls::ClientConfig, rustls::Error> {
+    Ok(
+        rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
+            .with_safe_default_protocol_versions()?
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth(),
+    )
+}
+
 pub(crate) fn verify_tls12(
     message: &[u8],
     cert: &rustls::pki_types::CertificateDer<'_>,
@@ -472,6 +486,24 @@ mod tests {
             fingerprint: fingerprint.into(),
             web_pki_valid,
         }
+    }
+
+    #[test]
+    fn client_config_offers_tls12_and_tls13_on_ring() {
+        let config = client_config_with_verifier(Arc::new(PinnedVerifier::new("aa:bb".into())))
+            .expect("tls config");
+        let suites = &config.crypto_provider().cipher_suites;
+        assert!(suites
+            .iter()
+            .any(|s| s.version() == &rustls::version::TLS13));
+        assert!(suites
+            .iter()
+            .any(|s| s.version() == &rustls::version::TLS12));
+        assert_eq!(
+            suites.len(),
+            ring_provider().cipher_suites.len(),
+            "the helper must use the ring provider's full suite list"
+        );
     }
 
     #[test]
