@@ -117,6 +117,8 @@ func seedRevocableSession(t *testing.T, database *db.DB, uid int64) (token, toke
 // nothing to kick. Before the fix, nothing downstream ever re-checks the
 // session and the handshake completes normally (auth_ok + ready), leaving a
 // fully authorized socket on a session row that no longer exists.
+//
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook
 func TestFreshConnect_SessionRevokedDuringHandshake_DisconnectsSocket(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
@@ -183,6 +185,8 @@ func TestFreshConnect_SessionRevokedDuringHandshake_DisconnectsSocket(t *testing
 // immediately before registerNow (after the mustFullResync re-check passes),
 // mirroring freshConnectPreRegisterRaceHook's role for the fresh-connect
 // path above.
+//
+//nolint:paralleltest // sets handleReconnectPostCheckPreRegisterRaceHook
 func TestReconnect_SessionRevokedDuringHandshake_DisconnectsSocket(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()

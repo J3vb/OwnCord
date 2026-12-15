@@ -194,6 +194,7 @@ func (h *Hub) RefreshUserChannels(userID int64) {
 		if err != nil {
 			continue
 		}
+		h.scheduleNewMemberWaitRefresh(userID, sub.NewMemberUntil)
 		sub.Channel = channelRef(ch)
 		if permissions.CanViewChannel(sub) != nil {
 			continue

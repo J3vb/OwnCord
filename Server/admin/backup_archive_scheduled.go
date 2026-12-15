@@ -265,7 +265,7 @@ func checkStoredArchive(path, dbEntry string) error {
 // syncDir flushes a directory's new entry to disk after a rename. Best effort: the file is already in place,
 // and some systems (Windows) cannot sync a directory.
 func syncDir(dir string) {
-	d, err := os.Open(dir) //nolint:gosec // G304: the backup directory itself
+	d, err := os.Open(dir)
 	if err != nil {
 		return
 	}

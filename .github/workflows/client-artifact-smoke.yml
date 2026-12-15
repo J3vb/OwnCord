@@ -17,8 +17,13 @@
 #     install, boot, connect, media and recovery, so the harness and the
 #     shared staging script do not rot between releases.
 #
-# The schedule only fires from the default branch (main); until this file is
-# carried there it runs only when dispatched.
+# The schedule builds and smokes dev, pinned to one revision for both jobs of
+# every target, so packaging, the Linux and ARM64 builds and the packaged
+# app's voice path are exercised before a release PR rather than at it. A
+# dispatch tests the ref it was dispatched on; release.yml tests its tag.
+#
+# The schedule only fires from the default branch (main) and runs main's copy
+# of this file, so a change here reaches the schedule with the next release.
 #
 # No job here is a required status context, for the reason
 # nightly-docker-smoke.yml's header gives: a scheduled run lands its check on
@@ -45,11 +50,42 @@ on:
 permissions: {}
 
 jobs:
+  # On the schedule, one dev revision for every target's build and smoke: dev
+  # can move while the builds run, and a smoke must drive the harness the
+  # bundle was built with.
+  pin:
+    name: Pin revision
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pin.outputs.sha }}
+    steps:
+      - id: pin
+        env:
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = schedule ]; then
+            sha=$(git ls-remote "https://github.com/${REPO}" refs/heads/dev | cut -f1)
+            if ! [[ $sha =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::could not resolve dev"
+              exit 1
+            fi
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "Smoking dev \`$sha\` with the workflow file from \`$WORKFLOW_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Smoking \`$SHA\` ($EVENT)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # One call per target, each building (nightly) and smoking its own bundle:
   # a matrix leg's jobs need only each other, so one target's failed build
   # skips that target's smoke and no other.
   target:
     name: ${{ matrix.label }} # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+    needs: pin
     strategy:
       fail-fast: false
       matrix:
@@ -90,6 +126,8 @@ jobs:
       bundles: ${{ matrix.bundles }}
       artifact: ${{ matrix.artifact }}
       previous: ${{ matrix.previous }}
+      # Empty outside the schedule: dispatch and release test their own commit.
+      dev-revision: ${{ needs.pin.outputs.sha }}
       # Unset on schedule and workflow_dispatch; `== true` makes that false.
       release-artifacts: ${{ inputs.release-artifacts == true }}
     permissions:

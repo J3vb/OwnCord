@@ -38,7 +38,9 @@ func voiceJoinFrame(t *testing.T, reqID string, channelID int64) []byte {
 }
 
 func TestVoiceJoinRefusal_EchoesRequestID(t *testing.T) {
+	t.Parallel()
 	t.Run("not_found_precheck", func(t *testing.T) {
+		t.Parallel()
 		hub, database := newCoverageHub(t)
 		user := seedCoverageOwner(t, database, "vjid-nf")
 		c, send := connectClient(t, hub, user, 0, 64)
@@ -52,6 +54,7 @@ func TestVoiceJoinRefusal_EchoesRequestID(t *testing.T) {
 	})
 
 	t.Run("join_gate_text_channel", func(t *testing.T) {
+		t.Parallel()
 		hub, database := newCoverageHub(t)
 		textID := mustCreateChannel(t, database, "vjid-text", "text")
 		user := seedCoverageOwner(t, database, "vjid-gate")
@@ -66,6 +69,7 @@ func TestVoiceJoinRefusal_EchoesRequestID(t *testing.T) {
 	})
 
 	t.Run("channel_full_persist", func(t *testing.T) {
+		t.Parallel()
 		hub, database := newCoverageHub(t)
 		vcID := mustCreateChannel(t, database, "vjid-full", "voice")
 		mustExec(t, database, "UPDATE channels SET voice_max_users = 1 WHERE id = ?", vcID)
@@ -86,6 +90,7 @@ func TestVoiceJoinRefusal_EchoesRequestID(t *testing.T) {
 	})
 
 	t.Run("rate_limited", func(t *testing.T) {
+		t.Parallel()
 		hub, database := newCoverageHub(t)
 		user := seedCoverageOwner(t, database, "vjid-rl")
 		c, send := connectClient(t, hub, user, 0, 64)
@@ -105,6 +110,7 @@ func TestVoiceJoinRefusal_EchoesRequestID(t *testing.T) {
 }
 
 func TestVoiceJoinRefusal_NoRequestID_StaysIDLess(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "vjid-none")
 	c, send := connectClient(t, hub, user, 0, 64)

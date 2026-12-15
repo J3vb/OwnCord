@@ -71,6 +71,7 @@ describe("VoiceAudioTab on the Linux native audio engine", () => {
     vi.doMock("@lib/logger", () => appLogger);
     vi.doMock("../../../src/lib/hostOs", () => ({
       isLinuxDesktop: () => true,
+      isWindowsDesktop: () => false,
       isAndroidApp: () => false,
     }));
     vi.doMock("../../../src/features/voice/native/devices", () => ({

@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -17,7 +18,7 @@ import (
 
 func membersTestAPI(t *testing.T) (http.Handler, func(string, int) (int64, string)) {
 	t.Helper()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -91,7 +92,7 @@ func TestAdminAPI_ListUsers_SearchFilterAndBanned(t *testing.T) {
 // unset), and the search matches it as well as the username.
 func membersNicknameAPI(t *testing.T) (http.Handler, string) {
 	t.Helper()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -156,7 +157,7 @@ func TestListUsers_SearchMatchesDisplayName(t *testing.T) {
 // the actor's rank, whatever the panel renders.
 func TestAdminAPI_MembersSelfAndRankGuard(t *testing.T) {
 	ctx := context.Background()
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)

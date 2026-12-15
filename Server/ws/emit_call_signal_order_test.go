@@ -19,6 +19,7 @@ import (
 // fix: ring and decline frames share the normal FIFO with voice_leave, never
 // the high-priority queue that overtakes it.
 func TestEmitEvents_CallSignalEvent_UsesNormalQueue(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	// Distinct channels (not the shared-channel helpers) so a queue split is
@@ -51,6 +52,7 @@ func TestEmitEvents_CallSignalEvent_UsesNormalQueue(t *testing.T) {
 // emitted afterwards from the handler goroutine must wait for that leave to be
 // delivered, or it reaches the callee's queue first.
 func TestEmitEvents_CallIncoming_FollowsEarlierVoiceLeave(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	obs := registerEmitTestClient(h, 2, 0) // one channel for every priority: arrival order is observable
 	go h.Run()

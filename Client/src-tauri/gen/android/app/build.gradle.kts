@@ -1,5 +1,8 @@
 import java.io.FileInputStream
+import java.time.Duration
 import java.util.Properties
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -90,6 +93,39 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    // CI runs :app:lintArm64Debug. Any error fails it, and a call to an API
+    // above minSdk without an SDK_INT check is an error: the Robolectric run at
+    // minSdk only catches one on a path some test executes.
+    // checkReleaseBuilds stays at its default, so release builds still run
+    // lintVital's fatal checks. Library modules Tauri includes are not ours to
+    // fix, so only this module is checked. lint-baseline.xml lists accepted
+    // errors (none today); it may only shrink.
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = false
+        error += listOf("NewApi", "InlinedApi")
+        textReport = true
+        htmlReport = true
+        xmlReport = true
+        sarifReport = true
+    }
+}
+
+// A test that blocks forever fails the task after 10 minutes (the suite takes
+// 1-2) instead of running into the CI job's limit. In CI each test also logs
+// as it starts, so the last start with no result names a hang, and a failure
+// prints its whole stack trace.
+val onCi = providers.environmentVariable("CI").orNull == "true"
+tasks.withType<Test>().configureEach {
+    timeout.set(Duration.ofMinutes(10))
+    if (onCi) {
+        testLogging {
+            events(TestLogEvent.STARTED, TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+        }
+    }
 }
 
 kotlin {
@@ -103,6 +139,15 @@ rust {
 }
 
 dependencies {
+    // tauri-android parses every plugin call's arguments with Jackson and still
+    // asks for 2.15. These lift the two modules it names; Jackson's own Gradle
+    // metadata then aligns core and annotations, so the app ships one
+    // maintained 2.x line and the unit tests run the same one. Drop them once
+    // tauri-android asks for this version or newer.
+    constraints {
+        implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
+        implementation("com.fasterxml.jackson.datatype:jackson-datatype-json-org:2.23.0")
+    }
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.activity:activity-ktx:1.10.1")

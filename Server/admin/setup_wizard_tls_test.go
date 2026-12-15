@@ -11,6 +11,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // wizardTLSHandler is wizardHandler with the running config's certificate
@@ -19,7 +20,7 @@ func wizardTLSHandler(t *testing.T, certFile, keyFile string) (http.Handler, fun
 	t.Helper()
 	t.Cleanup(admin.ResetRestartState)
 	t.Setenv("OWNCORD_CONTAINER", "0")
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	running := wizardRunningCfg()
 	running.TLS = config.TLSConfig{Mode: "off", CertFile: certFile, KeyFile: keyFile}
@@ -84,7 +85,7 @@ func TestSetupWizard_ManualTLSWithAValidPairIsSaved(t *testing.T) {
 	if n := users(); n != 1 {
 		t.Errorf("user count = %d, want 1", n)
 	}
-	raw, err := os.ReadFile(cfgPath) //nolint:gosec // G304: the test's own temp file
+	raw, err := os.ReadFile(cfgPath)
 	if err != nil || !strings.Contains(string(raw), "manual") {
 		t.Errorf("config.yaml = %q (%v), want tls mode manual", raw, err)
 	}

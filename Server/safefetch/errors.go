@@ -13,9 +13,6 @@ var (
 	ErrBlockedPort = errors.New("safefetch: port not allowed")
 	// ErrCredentialsInURL — the URL carried userinfo, which no caller needs.
 	ErrCredentialsInURL = errors.New("safefetch: URL carries embedded credentials")
-	// ErrHostNotAllowed — the caller's Request.AllowHost rule refused this hop's
-	// host; distinct from ErrBlockedAddress, the address may be routable.
-	ErrHostNotAllowed = errors.New("safefetch: host not allowed by the caller's rule")
 	// ErrBlockedAddress — a resolved address is not globally routable.
 	ErrBlockedAddress = errors.New("safefetch: destination address is not globally routable")
 	// ErrResolve — the hostname did not resolve.

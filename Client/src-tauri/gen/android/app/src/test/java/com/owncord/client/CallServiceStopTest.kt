@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +17,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 // Leave pressed right after Join: the stop must wait for the start Android
 // has already been asked for, or Android ends the app.
@@ -79,7 +81,8 @@ class CallServiceStopTest {
   }
 
   // Mic denied, camera on: the held stop still reaches the foreground, as a
-  // camera service.
+  // camera service from Android 10 on; Android 9 has no service types
+  // (CallService.startForegroundWith's SDK_INT < Q branch).
   @Test
   fun aHeldStopOnACameraOnlyCallReachesTheForegroundAsACameraService() {
     shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
@@ -90,7 +93,9 @@ class CallServiceStopTest {
     val controller = deliver(1, camera = true)
     val service = shadowOf(controller.get())
     assertEquals(CALL_NOTIFICATION, service.lastForegroundNotificationId)
-    assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA, controller.get().foregroundServiceType)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA, controller.get().foregroundServiceType)
+    }
     assertTrue(service.isForegroundStopped)
     assertTrue(service.isStoppedBySelf)
     controller.destroy()
@@ -133,8 +138,11 @@ class CallServiceStopTest {
 
   // A refused start (no permission yet) stops only for itself: a later start
   // on its way still arrives, and the count of starts on their way ends at
-  // zero, so the next Leave stops the service.
+  // zero, so the next Leave stops the service. Android 10 on: Android 9 has
+  // no service types, so it never refuses this start (covered by
+  // CallServicePluginTest.onAndroid9AServiceStartedWithoutPermissionStillReachesTheForeground).
   @Test
+  @Config(sdk = [TestSdks.ANDROID_14, TestSdks.TARGET])
   fun aRefusedStartLeavesALaterStartToArrive() {
     shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
     CallService.start(app, camera = false)

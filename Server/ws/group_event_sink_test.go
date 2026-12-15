@@ -26,6 +26,7 @@ func iconRemovedRow(f *callSinkFixture, id int64) service.GroupEventRow {
 }
 
 func TestGroupEventSink_SequencedAndReplayedToAudience(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	name := "Raid night"
 	rows := []service.GroupEventRow{
@@ -107,6 +108,7 @@ func TestGroupEventSink_SequencedAndReplayedToAudience(t *testing.T) {
 }
 
 func TestGroupEventSink_EmptyAudienceOrRowsSendsNothing(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	f.hub.GroupEventRows(context.Background(), f.dm, nil, []service.GroupEventRow{groupRow(f, 90, "group_leave", 0, nil)})
 	f.hub.GroupEventRows(context.Background(), f.dm, []int64{f.alice.ID}, nil)

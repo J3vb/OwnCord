@@ -215,6 +215,7 @@ func TestChatForward_ChannelAndDMFanout(t *testing.T) {
 }
 
 func TestChatForward_RefusalsAnswerErrorFrames(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.send(forwardCMID(), "req-missing", h.dstChan, 999999)
 	f := collectForwardFrames(h.aliceFrames, 200*time.Millisecond)

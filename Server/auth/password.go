@@ -174,7 +174,6 @@ func parseArgon2Settings(field string) (p argon2Params, ok bool) {
 		m < 8*th || m > maxStoredArgon2MemoryKiB {
 		return argon2Params{}, false
 	}
-	//nolint:gosec // G115: each value is bounded just above
 	return argon2Params{memoryKiB: uint32(m), time: uint32(t), threads: uint8(th)}, true
 }
 

@@ -18,6 +18,7 @@ import (
 // The V2 handler is a thin gate: the constructor validates channel_id and the
 // handler hands off to the hub's handleVoiceJoin routine via Result.JoinVoice.
 func TestHandleVoiceJoinV2_SignalsJoin(t *testing.T) {
+	t.Parallel()
 	result := handleVoiceJoinV2(context.Background(), VoiceJoinCmd{userID: 1, ChannelID: 7}, ClientInfo{UserID: 1}, VoiceDeps{})
 	if result.Error != nil {
 		t.Fatalf("unexpected error: %v", result.Error)
@@ -32,6 +33,7 @@ func TestHandleVoiceJoinV2_SignalsJoin(t *testing.T) {
 
 // voice_join parse errors are surfaced by the constructor (before dispatch).
 func TestVoiceJoinConstructor_Errors(t *testing.T) {
+	t.Parallel()
 	ctor, ok := getCommandConstructor(MsgTypeVoiceJoin)
 	if !ok {
 		t.Fatal("no constructor for voice_join")
@@ -53,6 +55,7 @@ func TestVoiceJoinConstructor_Errors(t *testing.T) {
 // ── voice_leave V2 ───────────────────────────────────────────────────────────
 
 func TestHandleVoiceLeaveV2_SignalsLeave(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 	result := handleVoiceLeaveV2(context.Background(), VoiceLeaveCmd{userID: 1}, ClientInfo{UserID: 1}, deps)
 	if result.Error != nil {
@@ -69,6 +72,7 @@ func TestHandleVoiceLeaveV2_SignalsLeave(t *testing.T) {
 // The rate-limit that used to live in the V1 dispatch wrapper now lives in the
 // V2 handler; disconnect/switch callers of handleVoiceLeave bypass it entirely.
 func TestHandleVoiceLeaveV2_RateLimited(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 	cmd := VoiceLeaveCmd{userID: 1}
 	info := ClientInfo{UserID: 1}
@@ -101,6 +105,7 @@ func TestHandleVoiceLeaveV2_RateLimited(t *testing.T) {
 // client is not in voice, so this is safe even when the throttled attempt
 // was spurious.
 func TestHandleVoiceLeaveV2_RateLimited_StillSignalsLeave(t *testing.T) {
+	t.Parallel()
 	deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 	cmd := VoiceLeaveCmd{userID: 1}
 	info := ClientInfo{UserID: 1}
@@ -129,6 +134,7 @@ func TestHandleVoiceLeaveV2_RateLimited_StillSignalsLeave(t *testing.T) {
 // ── chat_command V2 ──────────────────────────────────────────────────────────
 
 func TestChatCommandConstructor_Errors(t *testing.T) {
+	t.Parallel()
 	ctor, ok := getCommandConstructor(MsgTypeChatCommand)
 	if !ok {
 		t.Fatal("no constructor for chat_command")
@@ -158,6 +164,7 @@ func TestChatCommandConstructor_Errors(t *testing.T) {
 }
 
 func TestHandleChatCommandV2_NoRegistry(t *testing.T) {
+	t.Parallel()
 	deps := PluginDeps{Registry: nil, MessageSvc: nil}
 	cmd := ChatCommandCmd{userID: 1, ChannelID: 1, Command: "/hi"}
 
@@ -178,6 +185,7 @@ func TestHandleChatCommandV2_NoRegistry(t *testing.T) {
 
 // canPluginBroadcast fails closed when the posting-gate service is absent.
 func TestCanPluginBroadcast_NilServiceFailsClosed(t *testing.T) {
+	t.Parallel()
 	gate := canPluginBroadcast(context.Background(), nil, 1, 2)
 	if gate == nil {
 		t.Fatal("expected a forbidden Result when MessageSvc is nil")

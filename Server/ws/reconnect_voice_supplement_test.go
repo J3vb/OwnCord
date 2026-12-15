@@ -25,6 +25,7 @@ import (
 )
 
 func TestReconnect_ReplaysOwnVoiceRoomOutsideReadableChannels(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 

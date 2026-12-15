@@ -3,6 +3,7 @@
 // about), and the receiver stats of each.
 import type { StreamSample, VideoView } from "./remoteTracks";
 import { RemoteTracks } from "./remoteTracks";
+import { onVideoFec } from "./videoFec";
 import { voiceStore } from "@stores/voice.store";
 import { setListeningTo } from "@stores/voiceListening";
 import { noteWatchSent } from "@lib/voice/watchRequest";
@@ -45,6 +46,8 @@ export abstract class SessionRemote extends SessionCore {
       // Others show who listens: a change is sent like a watch change.
       if (!this._leavingVoice) this.sendWatching();
     };
+    // The session lives as long as the app, so the listener is never removed.
+    onVideoFec(() => tracks.applyVideoFec());
     return tracks;
   }
 

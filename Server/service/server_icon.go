@@ -195,7 +195,7 @@ func (s *SettingsService) readServerIcon(wantBytes bool) ([]byte, string, error)
 	if snap := s.iconSnap; snap != nil && !wantBytes && snap.size == info.Size() && snap.mtime.Equal(info.ModTime()) {
 		return nil, snap.hash, nil
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // G304: the path is <data_dir>/server-icon.png, not input
+	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, "", ErrNoServerIcon

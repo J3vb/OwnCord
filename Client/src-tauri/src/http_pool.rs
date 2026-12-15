@@ -1,7 +1,7 @@
 // Keep-alive reuse of the REST tunnel's upstream TLS connections (http_proxy).
 //
 // Before this, every tunneled request paid a fresh TCP + TLS handshake (two
-// RTTs, docs/plans/http-tofu-proxy.md "Measured per-request TLS cost"). Now a
+// RTTs, docs/architecture/http-tofu-proxy.md "Measured per-request TLS cost"). Now a
 // bodyless GET/HEAD/OPTIONS, or a read batch, may ride an idle upstream
 // connection an earlier request left behind. The loopback side is unchanged:
 // the webview still sends one request per loopback connection and is told

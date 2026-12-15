@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -13,7 +14,7 @@ import (
 // some other permission, are refused before anything is written, while a
 // caller holding exactly MANAGE_SERVER may set the flag.
 func TestAdminAFKRoute_RequiresManageServer(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	chID, err := database.AdminCreateChannel(context.Background(), "lounge", "voice", "", "", 0)

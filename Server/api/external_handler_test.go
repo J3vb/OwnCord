@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/externalcontent"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/safefetch"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -77,7 +78,7 @@ func externalStub(t *testing.T) *httptest.Server {
 func TestExternalContent_RequiresASession(t *testing.T) {
 	t.Parallel()
 	srv := externalStub(t)
-	router := externalRouter(t, newAuthTestDB(t), srv)
+	router := externalRouter(t, testdb.Open(t), srv)
 	for _, p := range []string{"/api/v1/external/preview?url=x", "/api/v1/external/image?url=x"} {
 		if rr := externalGET(t, router, p, ""); rr.Code != http.StatusUnauthorized {
 			t.Errorf("%s without a token = %d, want 401", p, rr.Code)
@@ -87,7 +88,7 @@ func TestExternalContent_RequiresASession(t *testing.T) {
 
 func TestExternalContent_PreviewThenImageByHandle(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "viewer", 4)
 	srv := externalStub(t)
 	router := externalRouter(t, database, srv)
@@ -125,7 +126,7 @@ func TestExternalContent_PreviewThenImageByHandle(t *testing.T) {
 
 func TestExternalContent_RefusalsAreTypedAnswers(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	token := profileCreateToken(t, database, "viewer", 4)
 	srv := externalStub(t)
 	router := externalRouter(t, database, srv)

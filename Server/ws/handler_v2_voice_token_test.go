@@ -16,7 +16,6 @@ import (
 type mockTokenGen struct {
 	token string
 	err   error
-	url   string
 }
 
 func (m *mockTokenGen) GenerateToken(
@@ -25,8 +24,6 @@ func (m *mockTokenGen) GenerateToken(
 ) (string, error) {
 	return m.token, m.err
 }
-
-func (m *mockTokenGen) URL() string { return m.url }
 
 type mockKeyHolder struct {
 	isHolder bool
@@ -66,7 +63,7 @@ func tokenRefreshDeps(t *testing.T) (VoiceDeps, *db.DB) {
 		Reader:      database,
 		Permissions: permissions.NewChecker(database),
 		Limiter:     auth.NewRateLimiter(),
-		TokenGen:    &mockTokenGen{token: "jwt-test-token", url: "ws://lk:7880"},
+		TokenGen:    &mockTokenGen{token: "jwt-test-token"},
 		KeyHolder:   &mockKeyHolder{isHolder: true},
 	}, database
 }
@@ -101,6 +98,7 @@ func seedTokenRefreshUser(t *testing.T, database *db.DB, userID, roleID int64) {
 }
 
 func TestVoiceTokenRefreshV2_HappyPath(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{
@@ -129,6 +127,7 @@ func TestVoiceTokenRefreshV2_HappyPath(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_NotInVoice(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, VoiceChannelID: 0}
@@ -139,6 +138,7 @@ func TestVoiceTokenRefreshV2_NotInVoice(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_RateLimited(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}
@@ -152,6 +152,7 @@ func TestVoiceTokenRefreshV2_RateLimited(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_TokenGenNil(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	deps.TokenGen = nil
 	cmd := VoiceTokenRefreshCmd{userID: 1}
@@ -163,8 +164,9 @@ func TestVoiceTokenRefreshV2_TokenGenNil(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_GenerateTokenError(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
-	deps.TokenGen = &mockTokenGen{err: context.DeadlineExceeded, url: "ws://lk:7880"}
+	deps.TokenGen = &mockTokenGen{err: context.DeadlineExceeded}
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}
 
@@ -174,6 +176,7 @@ func TestVoiceTokenRefreshV2_GenerateTokenError(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_IsKeyHolderReflectedInReply(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	deps.KeyHolder = &mockKeyHolder{isHolder: false}
 	cmd := VoiceTokenRefreshCmd{userID: 1}
@@ -198,6 +201,7 @@ func TestVoiceTokenRefreshV2_IsKeyHolderReflectedInReply(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_NoEvents(t *testing.T) {
+	t.Parallel()
 	deps, _ := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}
@@ -210,11 +214,12 @@ func TestVoiceTokenRefreshV2_NoEvents(t *testing.T) {
 }
 
 func TestVoiceTokenRefreshV2_PermissionsPassedToTokenGen(t *testing.T) {
+	t.Parallel()
 	// Use a capturing mock to verify permissions are forwarded. The fixture role
 	// holds CONNECT_VOICE (so the token is minted at all) but none of
 	// SPEAK_VOICE / USE_VIDEO / SHARE_SCREEN, so each publish grant must be
 	// false while subscribe stays unconditionally true.
-	captureMock := &capturingTokenGen{token: "jwt", url: "ws://lk"}
+	captureMock := &capturingTokenGen{token: "jwt"}
 	deps, _ := tokenRefreshDeps(t)
 	deps.TokenGen = captureMock
 
@@ -250,6 +255,7 @@ func TestVoiceTokenRefreshV2_PermissionsPassedToTokenGen(t *testing.T) {
 // longer allowed in. The refusal must also evict, or the live SFU session
 // simply outlives the permission.
 func TestVoiceTokenRefreshV2_RevokedConnectVoiceRefusedAndEvicts(t *testing.T) {
+	t.Parallel()
 	deps, database := tokenRefreshDeps(t)
 	cmd := VoiceTokenRefreshCmd{userID: 1}
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 100, VoiceJoinToken: "t"}
@@ -276,7 +282,6 @@ func TestVoiceTokenRefreshV2_RevokedConnectVoiceRefusedAndEvicts(t *testing.T) {
 // capturingTokenGen records the arguments passed to GenerateToken.
 type capturingTokenGen struct {
 	token          string
-	url            string
 	canPublish     bool
 	canVideo       bool
 	canScreenShare bool
@@ -291,5 +296,3 @@ func (m *capturingTokenGen) GenerateToken(
 	m.canScreenShare = canScreenShare
 	return m.token, nil
 }
-
-func (m *capturingTokenGen) URL() string { return m.url }

@@ -155,4 +155,17 @@ describe("admin default notification levels through the dispatcher", () => {
     expect(getServerNotificationDefault()).toBeNull();
     expect(getChannelNotificationDefault(1)).toBeNull();
   });
+
+  it("follows server_settings in auth_ok and the frame, over the old field", () => {
+    authOk({
+      server_settings: { default_notification_level: "mentions" },
+      notification_default: { level: "all" },
+    });
+    expect(getServerNotificationDefault()).toBe("mentions");
+    mock.dispatch("server_settings", { settings: { default_notification_level: "all" } });
+    expect(getServerNotificationDefault()).toBe("all");
+    // A server_settings without the key (a server older than this setting) means none.
+    authOk({ server_settings: {} });
+    expect(getServerNotificationDefault()).toBeNull();
+  });
 });

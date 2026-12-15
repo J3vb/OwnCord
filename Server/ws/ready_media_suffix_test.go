@@ -9,6 +9,7 @@ import (
 
 // media_suffix was retired in epoch 2: every server it admits strips the suffix.
 func TestReady_MediaSuffixCapabilityRetired(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	u := f.user(t, "suffix-cap", permissions.MemberRoleID)
 	raw, err := f.hub.readyBytes(f.db, u.ID, nil)

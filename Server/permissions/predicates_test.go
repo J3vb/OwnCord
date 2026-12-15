@@ -3,6 +3,7 @@ package permissions
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 // Each predicate is one security property. The tables below are the property
@@ -576,6 +577,26 @@ func TestAdministratorTierPredicates(t *testing.T) {
 	}
 }
 
+// TestCanReceiveVoiceRoomWarnings: only Administrator (which the owner holds) is told a voice room
+// nears its limit; MANAGE_SERVER or MOVE_MEMBERS alone does not see every channel the notice names.
+func TestCanReceiveVoiceRoomWarnings(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		perms int64
+		want  bool
+	}{
+		{"administrator", Administrator, true},
+		{"owner mask", AllPerms, true},
+		{"manage server alone", ManageServer, false},
+		{"move and mute members", MoveMembers | MuteMembers, false},
+		{"zero perms", 0, false},
+	} {
+		if got := CanReceiveVoiceRoomWarnings(c.perms); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestCanChangeOwnerOnlyGrant: only the owner changes an owner-tier bit; an
 // Administrator, a MANAGE_ROLES holder and a holder of the bit do not.
 func TestCanChangeOwnerOnlyGrant(t *testing.T) {
@@ -645,5 +666,16 @@ func TestCanPublishVideo(t *testing.T) {
 			{"timed out without the bit is still a timeout", Subject{RolePerms: memberBits &^ source, Channel: voice(false), TimedOut: true}, ErrTimedOut},
 			{"admin publishes", Subject{RolePerms: Administrator, Override: deny(source), Channel: voice(false)}, nil},
 		})
+	}
+}
+
+func TestTimeoutErr_NamesTheNewMemberWait(t *testing.T) {
+	t.Parallel()
+	if err := (Subject{TimedOut: true}).TimeoutErr(); !errors.Is(err, ErrTimedOut) || errors.Is(err, ErrNewMemberWait) {
+		t.Fatalf("plain timeout err = %v, want ErrTimedOut only", err)
+	}
+	wait := Subject{TimedOut: true, NewMemberUntil: time.Now().Add(time.Minute)}
+	if err := wait.TimeoutErr(); !errors.Is(err, ErrNewMemberWait) || !errors.Is(err, ErrTimedOut) {
+		t.Fatalf("wait err = %v, want ErrNewMemberWait (also ErrTimedOut)", err)
 	}
 }

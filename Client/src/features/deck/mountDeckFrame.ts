@@ -9,6 +9,7 @@
  */
 import { Disposable } from "@lib/disposable";
 import { runningScreenLayout } from "@lib/prefs/screenLayout";
+import { DECK_SLOT_MOVED } from "@lib/ui/deckPlacement";
 import { PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
 import { createLogger } from "@lib/logger";
 import { buddiesText } from "../../i18n/buddies";
@@ -19,6 +20,7 @@ import type { ServerSwitcherDeps } from "../server-rail/switcherOptions";
 import { createDeckPing } from "./deckPing";
 import { createDeckStatusBar } from "./deckStatusBar";
 import { createDeckTopBar } from "./deckTopBar";
+import { attachTitleBar } from "../window-frame/titleBar";
 
 const log = createLogger("deck");
 
@@ -34,6 +36,8 @@ export interface DeckFrameInput {
   readonly serverTabs?: ServerSwitcherDeps | null;
   /** The chat header's member toggle, moved to the end of the top bar's connection cell. */
   readonly memberToggle?: HTMLButtonElement;
+  /** `api.getConfig().host`: the server whose icon the merged title bar shows. */
+  readonly serverHost?: string;
 }
 
 /** Writes each bar's measured height on `root`, where the overlays read it. */
@@ -90,6 +94,30 @@ function mountDirectButton(topBar: HTMLElement, input: DeckFrameInput, owner: Di
   };
   place();
   folded?.addEventListener("change", place, { signal: child.signal });
+}
+
+/** Keeps the voice widget's slot in the sidebar, under the tree, while the
+ *  sidebar is on screen, and in the status bar while the sidebar is folded
+ *  into the drawer or the phone layout runs, so the call controls never hide
+ *  in a closed drawer. The sidebar spot is the slot's own place, the end of
+ *  its parent; the teardown moves nothing back, as for the user bar. */
+function placeVoiceSlot(slot: HTMLElement, statusBar: HTMLElement, owner: Disposable): void {
+  const home = slot.parentElement;
+  const folded = typeof window.matchMedia === "function" ? window.matchMedia(DRAWER_QUERY) : null;
+  const place = (): void => {
+    const inBar = home === null || folded === null || folded.matches;
+    const target = inBar ? statusBar : home;
+    slot.classList.toggle("deck-slot", inBar);
+    if (slot.parentElement === target) return;
+    // A move detaches the slot, which drops the focus of a control inside it.
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && slot.contains(active) ? active : null;
+    target.appendChild(slot);
+    focused?.focus();
+    window.dispatchEvent(new Event(DECK_SLOT_MOVED));
+  };
+  place();
+  folded?.addEventListener("change", place, { signal: owner.signal });
 }
 
 /** Puts the ping, the connection state and the member toggle in one group, in the
@@ -150,10 +178,9 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
   const { root, slots } = input;
   root.prepend(topBar);
   root.appendChild(statusBar);
-  for (const slot of [slots.userBar, slots.voiceWidget]) {
-    slot.classList.add("deck-slot");
-    statusBar.appendChild(slot);
-  }
+  slots.userBar.classList.add("deck-slot");
+  statusBar.appendChild(slots.userBar);
+  placeVoiceSlot(slots.voiceWidget, statusBar, owner);
   try {
     observeBars(
       root,
@@ -171,6 +198,8 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
   if (input.serverTabs !== undefined && input.serverTabs !== null) {
     mountServerTabs(input.serverTabs, topBar, owner);
   }
+  // Where the window has no system frame, the top bar becomes the title bar.
+  owner.addCleanup(attachTitleBar({ serverHost: input.serverHost ?? "", bar: topBar }));
   owner.addCleanup(() => {
     root.style.removeProperty("--deck-top-measured");
     root.style.removeProperty("--deck-status-measured");

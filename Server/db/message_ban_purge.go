@@ -79,12 +79,12 @@ func (d *DB) PurgeUserChannelMessagesSince(ctx context.Context, channelID, userI
 	for rows.Next() {
 		var id int64
 		if scanErr := rows.Scan(&id); scanErr != nil {
-			rows.Close() //nolint:errcheck
+			rows.Close()
 			return nil, fmt.Errorf("PurgeUserChannelMessagesSince scan: %w", scanErr)
 		}
 		selected = append(selected, id)
 	}
-	rows.Close() //nolint:errcheck
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("PurgeUserChannelMessagesSince rows: %w", err)
 	}
@@ -94,7 +94,7 @@ func (d *DB) PurgeUserChannelMessagesSince(ctx context.Context, channelID, userI
 
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(selected)), ",")
 	moved, err := tx.QueryContext(ctx,
-		fmt.Sprintf(`UPDATE messages SET deleted = 1 WHERE id IN (%s) AND deleted = 0 AND kind IN (0, 7, 8) RETURNING id`, //nolint:gosec // G201: placeholder interpolation, not user input
+		fmt.Sprintf(`UPDATE messages SET deleted = 1 WHERE id IN (%s) AND deleted = 0 AND kind IN (0, 7, 8) RETURNING id`,
 			placeholders),
 		selected...,
 	)
@@ -105,12 +105,12 @@ func (d *DB) PurgeUserChannelMessagesSince(ctx context.Context, channelID, userI
 	for moved.Next() {
 		var id int64
 		if scanErr := moved.Scan(&id); scanErr != nil {
-			moved.Close() //nolint:errcheck
+			moved.Close()
 			return nil, fmt.Errorf("PurgeUserChannelMessagesSince returning scan: %w", scanErr)
 		}
 		ids = append(ids, id)
 	}
-	moved.Close() //nolint:errcheck
+	moved.Close()
 	if err := moved.Err(); err != nil {
 		return nil, fmt.Errorf("PurgeUserChannelMessagesSince returning rows: %w", err)
 	}

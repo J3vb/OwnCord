@@ -13,6 +13,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -53,7 +54,7 @@ type roleMutation struct {
 
 func roleMutations(t *testing.T, database *db.DB) []roleMutation {
 	t.Helper()
-	uid := mustCreateUser(t, database, "fanout-target", "$2a$12$placeholder", 3)
+	uid := mustCreateUser(t, database, "fanout-target", "$2a$12$placeholder", 4)
 	// A role with one holder, for the delete row.
 	if _, err := database.ExecContext(context.Background(),
 		`INSERT INTO roles (id, name, permissions, position, is_default) VALUES (9, 'fanout-del', 0, 10, 0)`); err != nil {
@@ -62,14 +63,14 @@ func roleMutations(t *testing.T, database *db.DB) []roleMutation {
 	if _, err := database.CreateUser(context.Background(), "fanout-deleted", "$2a$12$placeholder", 9); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	// A holder that stays in role 3, so the role edit has someone to invalidate.
-	if _, err := database.CreateUser(context.Background(), "fanout-holder", "$2a$12$placeholder", 3); err != nil {
+	// A holder that stays in role 4, so the role edit has someone to invalidate.
+	if _, err := database.CreateUser(context.Background(), "fanout-holder", "$2a$12$placeholder", 4); err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
 	return []roleMutation{
 		{"user role change", http.MethodPatch, "/users/" + itoa(uid), map[string]any{"role_id": 2}, http.StatusOK, true, 1},
-		{"role permission edit", http.MethodPatch, "/roles/3", map[string]any{"permissions": permissions.ReadMessages}, http.StatusOK, true, 0},
-		{"role reorder", http.MethodPatch, "/roles/reorder", map[string]any{"role_ids": []int64{2, 3, 9}}, http.StatusOK, true, 0},
+		{"role permission edit", http.MethodPatch, "/roles/4", map[string]any{"permissions": permissions.ReadMessages}, http.StatusOK, true, 0},
+		{"role reorder", http.MethodPatch, "/roles/reorder", map[string]any{"role_ids": []int64{2, 3, 4, 9}}, http.StatusOK, true, 0},
 		{"role create", http.MethodPost, "/roles", map[string]any{"name": "Fanout-New", "position": 30}, http.StatusCreated, false, 0},
 		{"role delete", http.MethodDelete, "/roles/9", nil, http.StatusNoContent, true, 1},
 	}
@@ -78,7 +79,7 @@ func roleMutations(t *testing.T, database *db.DB) []roleMutation {
 // The permission cache is invalidated before the single enqueue, on every route
 // that changes a role.
 func TestAdminAPI_RoleChange_InvalidatesBeforeEnqueue(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 	for _, m := range roleMutations(t, database) {
 		t.Run(m.name, func(t *testing.T) {
@@ -112,7 +113,7 @@ func TestAdminAPI_RoleChange_InvalidatesBeforeEnqueue(t *testing.T) {
 // enqueues the whole fan-out (OC-0170's intent, now that the worker re-reads
 // the role list).
 func TestAdminAPI_RoleRoutes_FanOutSurvivesRequestCancel(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	token := createAdminUser(t, database)
 	for _, m := range roleMutations(t, database) {
 		if !m.invalidates {
@@ -156,8 +157,8 @@ func (erroringMembersStore) ListUserIDsByRole(context.Context, int64) ([]int64, 
 // all-connected refresh (and the cache is dropped wholesale); nothing names
 // holders it does not know.
 func TestAdminAPI_PatchRole_UnreadableHoldersRefreshesAllConnected(t *testing.T) {
-	database := openAdminTestDB(t)
-	createUserWithRole(t, database, "holder", 3)
+	database := testdb.Open(t)
+	createUserWithRole(t, database, "holder", 4)
 	hub := &mockHub{}
 	inv := &mockPermInvalidator{}
 	roles := service.NewRoleService(erroringMembersStore{Store: database},
@@ -166,7 +167,7 @@ func TestAdminAPI_PatchRole_UnreadableHoldersRefreshesAllConnected(t *testing.T)
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, svcWithRoles(database, roles))
 	token := createAdminUser(t, database)
 
-	w := doRequest(t, handler, http.MethodPatch, "/roles/3", token, map[string]any{
+	w := doRequest(t, handler, http.MethodPatch, "/roles/4", token, map[string]any{
 		"permissions": permissions.ReadMessages, "name": "Renamed",
 	})
 	requireStatus(t, w, http.StatusOK)
@@ -186,7 +187,7 @@ func TestAdminAPI_PatchRole_UnreadableHoldersRefreshesAllConnected(t *testing.T)
 // finished (here: is held at the start of its round); the round runs once it is
 // released, and Stop joins it.
 func TestAdminAPI_PatchUserRole_HandlerReturnsBeforeFanOut(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub, err := ws.NewHub(ws.HubOptions{
 		DB: database, Limiter: auth.NewRateLimiter(),
 		Settings:       service.NewSettingsService(database),
@@ -218,7 +219,7 @@ func TestAdminAPI_PatchUserRole_HandlerReturnsBeforeFanOut(t *testing.T) {
 	})
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServicesFor(database, hub, nil))
 	token := createAdminUser(t, database)
-	uid := mustCreateUser(t, database, "gated-target", "$2a$12$placeholder", 3)
+	uid := mustCreateUser(t, database, "gated-target", "$2a$12$placeholder", 4)
 
 	w := doRequest(t, handler, http.MethodPatch, "/users/"+itoa(uid), token, map[string]any{"role_id": 2})
 	requireStatus(t, w, http.StatusOK)
@@ -252,7 +253,7 @@ func TestAdminAPI_PatchUserRole_HandlerReturnsBeforeFanOut(t *testing.T) {
 // A role delete with many holders releases the first 32 directly and enqueues
 // every holder for the worker.
 func TestAdminAPI_DeleteRole_ManyHoldersReleasesFirst32(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, err := database.ExecContext(ctx,
 		`INSERT INTO roles (id, name, permissions, position, is_default) VALUES (9, 'many-holders', 0, 10, 0)`); err != nil {

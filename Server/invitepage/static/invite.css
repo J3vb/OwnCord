@@ -1,0 +1,115 @@
+:root {
+  --bg: #0b0c0e;
+  --card: #17181b;
+  --input: #222328;
+  --text: #e6e7ea;
+  --muted: #a3a6ad;
+  --accent: #00c8ff;
+  --on-accent: #000;
+  --focus: #2fd0ff;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+.card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 28px;
+}
+.brand {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.sub {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+.step {
+  margin: 0 0 20px;
+}
+.btn {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--input);
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+}
+.btn + .btn,
+.hint + .btn {
+  margin-top: 10px;
+}
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.manual summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.manual dl {
+  margin: 12px 0 0;
+}
+.manual dl div {
+  margin: 0 0 10px;
+}
+dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+dd {
+  margin: 2px 0 0;
+}
+code {
+  display: block;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--input);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

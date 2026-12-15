@@ -62,6 +62,7 @@ func dmChannelStatusFor(t *testing.T, raw []byte, otherID int64) (recipientStatu
 // livePresences() only reflects live hub registrations, so an
 // unregistered user is indistinguishable from "signed out").
 func TestBuildReady_DMChannelsHidesDisconnectedRecipientStatus(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	ctx := context.Background()
 
@@ -102,6 +103,7 @@ func TestBuildReady_DMChannelsHidesDisconnectedRecipientStatus(t *testing.T) {
 // boot reset's "offline" while members already shows the user online. An
 // invisible connected recipient still reads offline to the viewer.
 func TestBuildReady_DMChannelsShowConnectedRecipientLiveStatus(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 	ctx := context.Background()
 

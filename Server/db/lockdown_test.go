@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -35,7 +36,7 @@ func TestLockdownAt(t *testing.T) {
 func TestLockdownGate_RefusesEveryAccountInsert(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "owner")
 	code, err := database.CreateInvite(ctx, owner, 1, nil)
 	if err != nil {
@@ -76,7 +77,7 @@ func TestLockdownGate_RefusesEveryAccountInsert(t *testing.T) {
 func TestListModeratorIDs_MatchesTheCoverageCount(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "owner")
 	setRole(t, database, owner, permissions.OwnerRoleID)
 	mod := seedUser(t, database, "mod")

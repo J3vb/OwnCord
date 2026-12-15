@@ -11,6 +11,7 @@ import type {
   ChannelUpdatePayload,
   ChannelType,
   ForumSettings,
+  TextChatWire,
 } from "@lib/types";
 
 export interface Channel {
@@ -119,6 +120,18 @@ export interface Channel {
   readonly tempOwnerId?: number | undefined;
   /** A forum's tags and settings; absent on every other type. */
   readonly forum?: ForumSettings | undefined;
+  /** A voice channel's own text chat choice; undefined follows the server switch. */
+  readonly textChat?: TextChatWire | undefined;
+}
+
+/**
+ * Whether a channel's text chat is open: every channel's is, except a voice
+ * channel set "off", or one following a server switch that is off.
+ */
+export function textChatOpen(ch: Pick<Channel, "type" | "textChat">, serverOn: boolean): boolean {
+  if (ch.type !== "voice") return true;
+  if (ch.textChat !== undefined) return ch.textChat === "on";
+  return serverOn;
 }
 
 /** The ready payload's per-viewer verdicts; absent optional ones stay unknown. */
@@ -196,6 +209,7 @@ function readyChannel(ch: ReadyChannel): Channel {
     mentionCount: ch.mention_count ?? 0,
     lastMessageId: ch.last_message_id ?? null,
     lastReadMessageId: ch.last_read_message_id,
+    textChat: ch.text_chat,
     ...readyPermissions(ch),
     ...readyLimits(ch),
   };
@@ -319,6 +333,8 @@ export function channelFromCreate(
     categoryPosition: channel.category_position ?? existing?.categoryPosition ?? 0,
     topic: channel.topic ?? "",
     position: channel.position,
+    // channel_create is always the whole channel: absent means it follows the server.
+    textChat: channel.text_chat,
     ...carriedReadState(existing),
     ...mergedPermissions(channel, existing),
     ...mergedLimits(channel, existing),

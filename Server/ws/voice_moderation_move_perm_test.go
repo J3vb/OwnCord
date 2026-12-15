@@ -15,9 +15,9 @@ import (
 // WP 8.4a: voice_mod_move is gated on MOVE_MEMBERS alone (neither
 // MUTE_MEMBERS nor ADMINISTRATOR opens it) and has no rank rule;
 // mute, deafen and disconnect keep MUTE_MEMBERS and the rank rule. Roles come
-// from the test schema: 1 Owner (100), 2 Admin (80), 3 Moderator (60),
-// 4 Member (40). Admin and Moderator carry bit 13 there; only Admin and
-// Owner carry MUTE_MEMBERS until a test adds it.
+// from the migrations: 1 Owner (100), 2 Admin (80), 3 Moderator (60),
+// 4 Member (40). newVoiceModHub grants bit 13 to Admin and Moderator; only
+// Admin and Owner carry MUTE_MEMBERS until a test adds it.
 
 // moveActor registers a connected client for actor in chanID.
 func moveActor(t *testing.T, hub *ws.Hub, actor *db.User, chanID int64) (*ws.Client, chan []byte) {
@@ -53,6 +53,7 @@ func assertStillIn(t *testing.T, database *db.DB, target *db.User, chanID int64)
 }
 
 func TestVoiceMod_Move_HigherRankedTargetWithMoveMembers_Succeeds(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-hi-from")
 	toID := seedVoiceChan(t, database, "vc-mv-hi-to")
@@ -70,6 +71,7 @@ func TestVoiceMod_Move_HigherRankedTargetWithMoveMembers_Succeeds(t *testing.T) 
 }
 
 func TestVoiceMod_Move_OwnerTarget_SwitchOnByDefault_Succeeds(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-own-from")
 	toID := seedVoiceChan(t, database, "vc-mv-own-to")
@@ -84,6 +86,7 @@ func TestVoiceMod_Move_OwnerTarget_SwitchOnByDefault_Succeeds(t *testing.T) {
 }
 
 func TestVoiceMod_Move_OwnerTarget_SwitchTrueRow_Succeeds(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	if err := database.SetSetting(context.Background(), "voice_owner_movable", "true"); err != nil {
 		t.Fatalf("SetSetting: %v", err)
@@ -101,6 +104,7 @@ func TestVoiceMod_Move_OwnerTarget_SwitchTrueRow_Succeeds(t *testing.T) {
 }
 
 func TestVoiceMod_Move_OwnerTarget_SwitchOff_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	if err := database.SetSetting(context.Background(), "voice_owner_movable", "false"); err != nil {
 		t.Fatalf("SetSetting: %v", err)
@@ -131,6 +135,7 @@ func TestVoiceMod_Move_OwnerTarget_SwitchOff_Refused(t *testing.T) {
 }
 
 func TestVoiceMod_Move_OwnerTarget_SwitchUnreadable_FailsClosed(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	if err := database.SetSetting(context.Background(), "voice_owner_movable", "not-a-bool"); err != nil {
 		t.Fatalf("SetSetting: %v", err)
@@ -154,6 +159,7 @@ func TestVoiceMod_Move_OwnerTarget_SwitchUnreadable_FailsClosed(t *testing.T) {
 // Mute, deafen and disconnect keep the rank rule even for an actor who holds
 // both MOVE_MEMBERS and MUTE_MEMBERS.
 func TestVoiceMod_MuteDeafenKick_HigherRankedTargetStillRefusedWithMoveMembers(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	chanID := seedVoiceChan(t, database, "vc-mv-rank-keep")
 	// Moderator (60) gets MUTE_MEMBERS on top of its bit-13 MOVE_MEMBERS.
@@ -212,6 +218,7 @@ func assertMoveRefused(t *testing.T, database *db.DB, send, targetSend chan []by
 // MUTE_MEMBERS no longer opens a move, not even of a member the actor
 // outranks: only MOVE_MEMBERS does.
 func TestVoiceMod_Move_MuteMembersOnly_CannotMoveLowerRank(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-muteonly-from")
 	toID := seedVoiceChan(t, database, "vc-mv-muteonly-to")
@@ -229,6 +236,7 @@ func TestVoiceMod_Move_MuteMembersOnly_CannotMoveLowerRank(t *testing.T) {
 // The reported case: the owner takes MOVE_MEMBERS off the Admin role, which
 // keeps MUTE_MEMBERS, and an admin can no longer move a member.
 func TestVoiceMod_Move_AdminRoleWithoutMoveMembers_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-admin-off-from")
 	toID := seedVoiceChan(t, database, "vc-mv-admin-off-to")
@@ -250,6 +258,7 @@ func TestVoiceMod_Move_AdminRoleWithoutMoveMembers_Refused(t *testing.T) {
 // ADMINISTRATOR does not stand in for MOVE_MEMBERS: a role carrying it but
 // not the move bit cannot move anyone, while it still mutes.
 func TestVoiceMod_Move_AdministratorWithoutMoveMembers_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-administrator-from")
 	toID := seedVoiceChan(t, database, "vc-mv-administrator-to")
@@ -270,6 +279,7 @@ func TestVoiceMod_Move_AdministratorWithoutMoveMembers_Refused(t *testing.T) {
 // MOVE_MEMBERS granted only by a secondary role still moves a higher-ranked
 // target: the mask is the OR of every held role.
 func TestVoiceMod_Move_MoveMembersFromSecondaryRole_MovesHigherRank(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-multi-from")
 	toID := seedVoiceChan(t, database, "vc-mv-multi-to")
@@ -305,6 +315,7 @@ func TestVoiceMod_Move_MoveMembersFromSecondaryRole_MovesHigherRank(t *testing.T
 // from one who is: the same refusal either way, for a role with no bit, one
 // with only MUTE_MEMBERS and one with only ADMINISTRATOR.
 func TestVoiceMod_Move_WithoutMoveMembers_CannotProbeVoicePresence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		perms int64
@@ -314,6 +325,7 @@ func TestVoiceMod_Move_WithoutMoveMembers_CannotProbeVoicePresence(t *testing.T)
 		{"administrator only", permissions.Administrator},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, database := newVoiceModHub(t)
 			fromID := seedVoiceChan(t, database, "vc-mv-probe-from")
 			toID := seedVoiceChan(t, database, "vc-mv-probe-to")
@@ -345,6 +357,7 @@ func TestVoiceMod_Move_WithoutMoveMembers_CannotProbeVoicePresence(t *testing.T)
 // The owner keeps moving members, even out of a channel whose user override
 // denies them MOVE_MEMBERS: the owner's Administrator bit ignores overrides.
 func TestVoiceMod_Move_OwnerMovesDespiteChannelDeny(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-owner-from")
 	toID := seedVoiceChan(t, database, "vc-mv-owner-to")
@@ -363,7 +376,42 @@ func TestVoiceMod_Move_OwnerMovesDespiteChannelDeny(t *testing.T) {
 	assertMoved(t, database, targetSend, toID)
 }
 
+// A non-admin mover whose role grants MOVE_MEMBERS server-wide is still
+// refused in a target's channel where an override takes that bit away, or
+// where the mover cannot read the channel at all.
+func TestVoiceMod_Move_ChannelOverrideInTargetChannel_Refused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		deny int64
+	}{
+		{"move members denied", permissions.MoveMembers},
+		{"read messages denied", permissions.ReadMessages},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			hub, database := newVoiceModHub(t)
+			fromID := seedVoiceChan(t, database, "vc-mv-deny-from")
+			toID := seedVoiceChan(t, database, "vc-mv-deny-to")
+			actor := seedVoiceUserWithRole(t, database, "mover-denied", 3) // Moderator, holds MOVE_MEMBERS
+			target := seedVoiceUserWithRole(t, database, "member-denied", 4)
+			if _, err := database.ExecContext(context.Background(),
+				`INSERT INTO channel_user_overrides (channel_id, user_id, allow, deny) VALUES (?, ?, 0, ?)`,
+				fromID, actor.ID, tc.deny); err != nil {
+				t.Fatalf("insert user override: %v", err)
+			}
+
+			_, targetSend := joinVoice(t, hub, target, fromID)
+			c, send := moveActor(t, hub, actor, toID)
+			hub.HandleMessageForTest(c, voiceModMoveMsg(target.ID, toID))
+
+			assertMoveRefused(t, database, send, targetSend, target, fromID)
+		})
+	}
+}
+
 func TestVoiceMod_Move_MoverCannotSeeDestination_NotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-hidden-from")
 	toID := seedVoiceChan(t, database, "vc-mv-hidden-to")
@@ -398,6 +446,7 @@ func TestVoiceMod_Move_MoverCannotSeeDestination_NotFound(t *testing.T) {
 // The extra per-target limit (3 per 30 s) applies only to a move that uses
 // the rank bypass.
 func TestVoiceMod_Move_PerTargetLimit_OnlyForRankBypass(t *testing.T) {
+	t.Parallel()
 	limiter := auth.NewRateLimiter()
 	hub, database := newVoiceModHubWithLimiter(t, limiter)
 	fromID := seedVoiceChan(t, database, "vc-mv-lim-from")
@@ -432,6 +481,7 @@ func TestVoiceMod_Move_PerTargetLimit_OnlyForRankBypass(t *testing.T) {
 // A target of EQUAL rank is also a bypass: the actor does not strictly outrank
 // them, so the per-target limit applies.
 func TestVoiceMod_Move_PerTargetLimit_AppliesToEqualRank(t *testing.T) {
+	t.Parallel()
 	limiter := auth.NewRateLimiter()
 	hub, database := newVoiceModHubWithLimiter(t, limiter)
 	fromID := seedVoiceChan(t, database, "vc-mv-eq-from")
@@ -460,6 +510,7 @@ func TestVoiceMod_Move_PerTargetLimit_AppliesToEqualRank(t *testing.T) {
 // target: the base check looks at the MOVE_MEMBERS bit alone and the channel
 // verdict comes from the resolved subject.
 func TestVoiceMod_Move_ReadFromChannelAllow_MovesHigherRank(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-ovr-from")
 	toID := seedVoiceChan(t, database, "vc-mv-ovr-to")
@@ -482,6 +533,7 @@ func TestVoiceMod_Move_ReadFromChannelAllow_MovesHigherRank(t *testing.T) {
 // WP 8.4b: a moderator move names the mover so the moved client can say who
 // moved it; the AFK sweep's voice_moved (voice_afk_sweep_test.go) names nobody.
 func TestVoiceMod_Move_VoiceMovedCarriesMoverID(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceModHub(t)
 	fromID := seedVoiceChan(t, database, "vc-mv-by-from")
 	toID := seedVoiceChan(t, database, "vc-mv-by-to")

@@ -39,31 +39,54 @@ export const REQUIRED_FIELDS = {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * RegExp matching every quarantined test, by `file` then `title`. Playwright
- * greps the spec path relative to the config's own folder, so the same spec
- * reads `tests/e2e/native/x.spec.ts` under the root config and
- * `../native/x.spec.ts` under one in `tests/e2e/config/`. The pattern matches
- * the part below `tests/e2e/`, which both spellings share.
+ * The furthest `expires` may lie ahead of the day the guard runs. An entry is
+ * looked at again at least this often: renewing it is a new PR with a new
+ * date, which the guard checks the same way.
  */
-export function quarantinePattern(entries) {
+export const MAX_QUARANTINE_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** True when the spec spells `title` as a whole string literal. */
+function namesTitle(src, title) {
+  return ['"', "'", "`"].some((q) => src.includes(`${q}${title}${q}`));
+}
+
+/**
+ * RegExp matching every quarantined test, by `file` then `title`. Playwright
+ * greps the spec path relative to the config's rootDir: its own folder, or its
+ * top-level `testDir` when it sets one. A config in `tests/e2e/config/` with
+ * per-project test folders reads `../native/x.spec.ts`, which the
+ * `(?:^|/)<path below tests/e2e/>` form matches.
+ *
+ * A config whose rootDir is a test folder (`tests/e2e` for the root config,
+ * `tests/e2e/fullstack` and the like) reads the path below that folder, after
+ * the project name and a space. It passes `rootDir` (relative to Client/), and
+ * only an entry under that folder also gets the exact remainder of its path,
+ * so a spec of the same name in another folder is never matched.
+ */
+export function quarantinePattern(entries, { rootDir } = {}) {
   if (!entries || entries.length === 0) return undefined;
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const below = (file) => file.replace(/^tests\/e2e\//, "");
-  return new RegExp(
-    entries.map((e) => `(?:^|/)${escape(below(e.file))}.*${escape(e.title)}`).join("|"),
-  );
+  const root = rootDir ? `${rootDir.replace(/\/+$/, "")}/` : undefined;
+  const path = (file) =>
+    root && file.startsWith(root)
+      ? `(?:(?:^|/)${escape(below(file))}|(?:^|\\s)${escape(file.slice(root.length))})`
+      : `(?:^|/)${escape(below(file))}`;
+  return new RegExp(entries.map((e) => `${path(e.file)}.*${escape(e.title)}`).join("|"));
 }
 
 /**
  * Value for a Playwright config's `grepInvert`: the quarantined tests, or
  * undefined when `OWNCORD_FLAKES=1` asks to run everything (confirming a fix,
- * or watching a recovery).
+ * or watching a recovery). `rootDir` is the config's top-level `testDir`,
+ * relative to Client/, when it sets one (see quarantinePattern).
  */
-export function quarantineGrepInvert(env = process.env) {
+export function quarantineGrepInvert({ rootDir, env = process.env } = {}) {
   if (env.OWNCORD_FLAKES === "1") return undefined;
   try {
     const { quarantine } = JSON.parse(readFileSync(QUARANTINE_PATH, "utf8"));
-    return quarantinePattern(quarantine ?? []);
+    return quarantinePattern(quarantine ?? [], { rootDir });
   } catch {
     // A missing or malformed manifest must not hide tests: returning undefined
     // here runs everything, and scripts/check-quarantine.mjs — which fails CI on
@@ -104,10 +127,11 @@ export function auditQuarantine({ entries, today = new Date(), readFile }) {
       const src = readFile(entry.file);
       if (src === undefined) {
         failures.push(`${at}: ${entry.file} does not exist — remove the entry or fix the path`);
-      } else if (!src.includes(entry.title)) {
+      } else if (!namesTitle(src, entry.title)) {
         failures.push(
           `${at}: ${entry.file} does not contain a test titled ${JSON.stringify(entry.title)} — ` +
-            "the test was renamed or removed, so remove the entry",
+            "the test was renamed or removed, so remove the entry (the title is the whole " +
+            "string the spec passes to test(), not a part of it)",
         );
       }
     }
@@ -117,6 +141,11 @@ export function auditQuarantine({ entries, today = new Date(), readFile }) {
       if (expires < today)
         failures.push(
           `${at}: expired on ${entry.expires} — fix the flake and remove the entry, or renew it with a new reason`,
+        );
+      else if (expires.getTime() - today.getTime() > (MAX_QUARANTINE_DAYS + 1) * DAY_MS)
+        failures.push(
+          `${at}: expires on ${entry.expires}, more than ${MAX_QUARANTINE_DAYS} days ahead — ` +
+            "pick an earlier date; an entry is renewed, with a new reason, when it runs out",
         );
     }
   });

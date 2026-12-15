@@ -27,19 +27,6 @@ func openMemory(t *testing.T) *db.DB {
 	return database
 }
 
-// newSchemaTestDB opens an in-memory database migrated from one inline schema
-// blob via fstest.MapFS, the hand-maintained-subset counterpart to
-// openMigratedMemory's real embedded migration chain.
-func newSchemaTestDB(t *testing.T, schema []byte) *db.DB {
-	t.Helper()
-	database := openMemory(t)
-	migrFS := fstest.MapFS{
-		"001_schema.sql": {Data: schema},
-	}
-	mustDo(t, "MigrateFS", db.MigrateFS(database, migrFS))
-	return database
-}
-
 func TestOpenInMemory(t *testing.T) {
 	t.Parallel()
 	database := openMemory(t)
@@ -55,7 +42,7 @@ func TestOpenCreatesFile(t *testing.T) {
 
 	database, err := db.Open(dbPath)
 	mustDo(t, "Open() error", err)
-	defer database.Close() //nolint:errcheck
+	defer database.Close()
 
 	if _, statErr := os.Stat(dbPath); os.IsNotExist(statErr) {
 		t.Error("Open() did not create the database file")
@@ -93,12 +80,28 @@ func TestWALModeEnabledOnFile(t *testing.T) {
 
 	database, err := db.Open(dbPath)
 	mustDo(t, "Open() error", err)
-	defer database.Close() //nolint:errcheck
+	defer database.Close()
 
 	var journalMode string
 	mustDo(t, "PRAGMA journal_mode query error", database.QueryRowContext(context.Background(), "PRAGMA journal_mode;").Scan(&journalMode))
 	if journalMode != "wal" {
 		t.Errorf("journal_mode = %q, want 'wal'", journalMode)
+	}
+}
+
+// Both pools of a file database wait 5s for the write lock rather than failing with SQLITE_BUSY at once.
+func TestOpenFile_BothPoolsWaitForTheWriteLock(t *testing.T) {
+	t.Parallel()
+	database, err := db.Open(filepath.Join(t.TempDir(), "busy.db"))
+	mustDo(t, "Open() error", err)
+	defer database.Close()
+
+	for name, pool := range map[string]*sql.DB{"writer": database.SQLDb(), "reader": database.SQLReaderDB()} {
+		var ms int
+		mustDo(t, name+" PRAGMA busy_timeout", pool.QueryRowContext(context.Background(), "PRAGMA busy_timeout").Scan(&ms))
+		if ms != 5000 {
+			t.Errorf("%s busy_timeout = %d ms, want 5000", name, ms)
+		}
 	}
 }
 
@@ -347,7 +350,7 @@ func TestQuery(t *testing.T) {
 
 	rows, err := database.QueryContext(context.Background(), "SELECT key FROM settings")
 	mustDo(t, "Query() error", err)
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 
 	var count int
 	for rows.Next() {
@@ -513,7 +516,7 @@ func TestMigrateWALAndFKOnFile(t *testing.T) {
 
 	database, err := db.Open(dbPath)
 	mustDo(t, "Open() error", err)
-	defer database.Close() //nolint:errcheck
+	defer database.Close()
 
 	mustDo(t, "Migrate() error", db.Migrate(database))
 
@@ -540,7 +543,7 @@ func captureSlog(t *testing.T, fn func()) string {
 func TestMigrate_LogsAnalyzeThenOptimize(t *testing.T) {
 	database, err := db.Open(filepath.Join(t.TempDir(), "boot.db"))
 	mustDo(t, "Open() error", err)
-	defer database.Close() //nolint:errcheck
+	defer database.Close()
 	for i, want := range []string{"db: analyze done", "db: optimize done"} {
 		out := captureSlog(t, func() {
 			if err := db.Migrate(database); err != nil {

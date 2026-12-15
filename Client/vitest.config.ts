@@ -1,19 +1,16 @@
 import { configDefaults, defineConfig } from "vitest/config";
-import { readFileSync } from "node:fs";
 import { resolve } from "path";
 import { changelogModule, thirdPartyNotices } from "./vite.config.ts";
 import { browserPlatform } from "./vite.config.web.ts";
+import { loadCoverageThresholds } from "./scripts/coverage-floors.mjs";
 
-// D7 of the check-reliability pain-points report: the aggregate statements floor
-// lived in two places, and they disagreed — `coverage-floor.json` said 93.0 for
-// CI's `scripts/coverage-floor.sh`, while the vitest threshold below said 90.
-// A local run at 91% therefore passed `npm run test:coverage` and then went red
-// in CI. The JSON file is the single source of truth (the server's floor script
-// reads the same shape); the statements threshold is derived from it here so the
-// two can no longer drift.
-const AGGREGATE_FLOOR: number = JSON.parse(
-  readFileSync(new URL("./coverage-floor.json", import.meta.url), "utf8"),
-).aggregate;
+// coverage-floor.json is the single source of every coverage floor:
+// scripts/coverage-floor.sh reads its statements floor in CI and this reads all
+// of it, so the two cannot drift. The loader throws on a missing floor or a
+// glob that matches no file instead of letting vitest skip it.
+const COVERAGE_THRESHOLDS = loadCoverageThresholds(
+  new URL("./coverage-floor.json", import.meta.url),
+);
 
 // Node >= 22.4 ships its own Web Storage, and vitest's jsdom environment makes
 // `window === globalThis` — so Node's `localStorage` AND its `Storage` class
@@ -177,12 +174,7 @@ export default defineConfig({
         // that jsdom cannot provide. Exercised by tests/browser and e2e.
         "src/lib/voice/noiseSuppression.ts",
       ],
-      thresholds: {
-        statements: AGGREGATE_FLOOR,
-        branches: 70,
-        functions: 70,
-        lines: 70,
-      },
+      thresholds: COVERAGE_THRESHOLDS,
     },
   },
 });

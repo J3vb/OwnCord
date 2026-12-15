@@ -1,6 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
-import { clearNativeProfiles, waitForWebViewRelease } from "../e2e/support/native-app";
+import {
+  clearNativeProfiles,
+  settleNativeProfiles,
+  waitForWebViewRelease,
+} from "../e2e/support/native-app";
 
 const profiles = ["C:\\Roaming\\com.owncord.e2e", "C:\\Local\\com.owncord.e2e"];
 
@@ -84,5 +88,34 @@ describe("native restart on a kept profile", () => {
     expect(failure).toMatch(
       /^Error: could not list WebView2 processes after \d+ms: Error: Command failed: powershell$/,
     );
+  });
+});
+
+/** The steps a close took with these options, in order. */
+async function settle(options: Parameters<typeof settleNativeProfiles>[0]) {
+  const done: string[] = [];
+  await settleNativeProfiles(options, {
+    awaitRelease: async () => done.push("wait"),
+    clear: async () => done.push("clear"),
+  });
+  return done;
+}
+
+describe("native close", () => {
+  it("clears the profile unless it is kept", async () => {
+    expect(await settle({})).toEqual(["clear"]);
+  });
+
+  it("waits for WebView2 to let go of a kept profile by default", async () => {
+    expect(await settle({ preserveProfile: true })).toEqual(["wait"]);
+    expect(await settle({ preserveProfile: true, awaitRelease: true })).toEqual(["wait"]);
+  });
+
+  it("keeps the profile without waiting when no relaunch follows", async () => {
+    expect(await settle({ preserveProfile: true, awaitRelease: false })).toEqual([]);
+  });
+
+  it("still clears when asked not to wait but not to keep", async () => {
+    expect(await settle({ awaitRelease: false })).toEqual(["clear"]);
   });
 });

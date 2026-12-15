@@ -42,7 +42,7 @@ func Save(path string, p Patch) error {
 	saveMu.Lock()
 	defer saveMu.Unlock()
 
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: path comes from trusted wiring, not request input
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		// File deleted since startup: start from the shipped template so the documentation comments survive.
 		raw = []byte(defaultYAML)
@@ -201,15 +201,15 @@ func atomicWrite(path string, data []byte) error {
 	defer os.Remove(tmpName) //nolint:errcheck // no-op after successful rename
 
 	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close() //nolint:errcheck,gosec // best-effort cleanup on error path
+		tmp.Close() //nolint:errcheck // best-effort cleanup on error path
 		return fmt.Errorf("setting temp config permissions: %w", err)
 	}
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close() //nolint:errcheck,gosec // best-effort cleanup on error path
+		tmp.Close() //nolint:errcheck // best-effort cleanup on error path
 		return fmt.Errorf("writing temp config: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close() //nolint:errcheck,gosec // best-effort cleanup on error path
+		tmp.Close() //nolint:errcheck // best-effort cleanup on error path
 		return fmt.Errorf("syncing temp config: %w", err)
 	}
 	if err := tmp.Close(); err != nil {

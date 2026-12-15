@@ -372,6 +372,22 @@ disagreement is a bug in this page.
   - One exception: a routine renewal where the old and new certificates are
     both publicly valid for the server's domain. That is re-pinned without a
     prompt ([docs/trust-model.md](trust-model.md)).
+  - A clicked invite link can stand in for the comparison. A link copied
+    from **Invite people** carries the server's fingerprint (`fp=`). When the
+    operating system hands the app such a link, the first connection to that
+    host is pinned without a prompt if its certificate matches
+    (`Client/src-tauri/src/invite_vouch.rs`). Links come only from sources
+    the renderer cannot reach: the start-up link, the arguments of a second
+    launch, and on a phone the app's current link. Never from the event bus
+    the renderer can emit on, and the main window refuses to navigate to an
+    `owncord://` link itself, nor does a pop-out window. A link never
+    replaces an existing pin and is used once. It expires 30 minutes after
+    the app first sees it: on a computer that is when it arrives; on a phone
+    it is when the app next comes to the front or connects, and a phone that
+    reopens the app from its recent apps list hands the link over again. A link an app restart
+    copied is skipped at start-up. A web page that redirects to an
+    `owncord://` link reaches the app only after the browser asks the user,
+    and pins only a host with no pin yet.
 - **All three native tunnels** (WebSocket, HTTP REST and LiveKit) check the
   same pin store (`certs.json`) through `Client/src-tauri/src/tofu.rs`.
   - The WebSocket and HTTP proxies read the certificate fingerprint and decide
@@ -467,7 +483,7 @@ disagreement is a bug in this page.
 - [docs/architecture/voice-e2ee.md](architecture/voice-e2ee.md), [docs/architecture/system-overview.md](architecture/system-overview.md)
 - [Server/invariants/authz_chokepoint.go](../Server/invariants/authz_chokepoint.go), [Server/invariants/egress_sites.go](../Server/invariants/egress_sites.go), [Server/api/absence_contract_test.go](../Server/api/absence_contract_test.go), [Server/auth/totp_encrypt.go](../Server/auth/totp_encrypt.go), [Server/auth/totp.go](../Server/auth/totp.go)
 - [Server/db/logvalue.go](../Server/db/logvalue.go), [Server/config/logvalue.go](../Server/config/logvalue.go), [Server/db/audittest/audittest.go](../Server/db/audittest/audittest.go), [Server/db/models.go](../Server/db/models.go), [Server/service/recovery.go](../Server/service/recovery.go), [Server/storage/storage.go](../Server/storage/storage.go)
-- [Client/src-tauri/src/tofu.rs](../Client/src-tauri/src/tofu.rs), [Client/src-tauri/src/credentials.rs](../Client/src-tauri/src/credentials.rs), [Client/src-tauri/src/credentials/session_resume.rs](../Client/src-tauri/src/credentials/session_resume.rs), [Client/src-tauri/src/external_content.rs](../Client/src-tauri/src/external_content.rs), [Client/src/lib/net/identity.ts](../Client/src/lib/net/identity.ts), [Client/src/platform/desktop/nativeProxies.ts](../Client/src/platform/desktop/nativeProxies.ts)
+- [Client/src-tauri/src/tofu.rs](../Client/src-tauri/src/tofu.rs), [Client/src-tauri/src/credentials.rs](../Client/src-tauri/src/credentials.rs), [Client/src-tauri/src/credentials/session_resume.rs](../Client/src-tauri/src/credentials/session_resume.rs), [Client/src-tauri/src/external_content.rs](../Client/src-tauri/src/external_content.rs), [Client/src/features/connection/identity.ts](../Client/src/features/connection/identity.ts), [Client/src/platform/desktop/nativeProxies.ts](../Client/src/platform/desktop/nativeProxies.ts)
 - [CLAUDE.md](../CLAUDE.md), [Server/CLAUDE.md](../Server/CLAUDE.md), [Client/CLAUDE.md](../Client/CLAUDE.md)
 
 ## Accounts and sign-in in detail
@@ -808,16 +824,16 @@ The Tauri desktop client uses the following security measures.
   cannot reach a remote host.
   - REST and the chat socket go through IPC. LiveKit goes through the loopback
     TOFU tunnel.
-  - A local server's LiveKit `direct_url` is used as-is only when it is a
-    loopback `ws:` or `http:` address. This rule is the same on every platform,
-    Linux native voice included.
+  - Current servers send an empty LiveKit `direct_url`; a pre-3.1 local server's
+    one is used as-is only when it is a loopback `ws:` or `http:` address. This
+    rule is the same on every platform, Linux native voice included.
   - Anything else is tunnelled like a remote server's
     (`src/platform/desktop/nativeProxies.ts`). That covers LiveKit Cloud, a TLS
     LiveKit elsewhere, or a compose-internal name like `ws://livekit:7880` that
     does not resolve on the host.
 - **Regression tests guard all of this:** `tests/unit/capabilities-scope.test.ts`
   and `tests/unit/tauri-conf-csp.test.ts`. The original reasoning is in
-  [docs/plans/tauri-capability-narrowing.md](plans/tauri-capability-narrowing.md).
+  [docs/architecture/tauri-capability-narrowing.md](architecture/tauri-capability-narrowing.md).
 
 ### TLS and Certificate Pinning (TOFU)
 

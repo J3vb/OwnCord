@@ -26,7 +26,7 @@ import type { MountableComponent } from "@lib/text/safeRender";
 import type { WsClient } from "@lib/ws";
 import type { ApiClient } from "@lib/api";
 import type { VoiceUploadMeta } from "@lib/types";
-import { channelsStore } from "@stores/channels.store";
+import { channelsStore, isTextChatOpen } from "@stores/channels.store";
 import { uiStore } from "@stores/ui.store";
 import {
   getChannelMessages,
@@ -37,8 +37,8 @@ import {
 import { getThread, threadsStore } from "@stores/threads.store";
 import { createConfirmModal } from "../dialogs/confirmModal";
 import { safetyStore } from "../safety/store";
-import { safetyText } from "../../i18n/safety";
-import { formatUntil } from "../safety/timeText";
+import { newMemberWaitStore } from "../safety/newMemberWait";
+import { postingLock } from "../safety/postingGate";
 import { threadComposerReason } from "./threadCommands";
 import { createMessageList, type MessageListComponent } from "../messaging/MessageList";
 import { createMessageInput, type MessageInputComponent } from "../messaging/MessageInput";
@@ -168,14 +168,11 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
     const status = uiStore.getState().connectionStatus;
     if (status === "reconnecting") return shellText("channel.reconnecting");
     if (status === "disconnected") return shellText("channel.notConnected");
-    const timeout = safetyStore.getState().timeout;
-    if (timeout !== null) {
-      return safetyText("timeout.composer", { time: formatUntil(timeout.expiresAt) });
-    }
     const t = thread();
+    // A timeout, the new-member wait, a closed voice chat or the parent's can_send.
+    const held = postingLock(t?.parent_id ?? 0);
+    if (held !== null) return held;
     if (t === undefined) return null;
-    const parent = channelsStore.getState().channels.get(t.parent_id);
-    if (parent !== undefined && !parent.canSend) return messagingText("composer.noPermission");
     return threadComposerReason(t);
   }
 
@@ -454,8 +451,10 @@ export function createThreadPanel(options: ThreadPanelOptions): ThreadPanelCompo
         paintComposer();
       },
     );
+    disposable.onStoreChange(channelsStore, () => isTextChatOpen(parentId()), paintComposer);
     disposable.onStoreChange(uiStore, (s) => s.connectionStatus, paintComposer);
     disposable.onStoreChange(safetyStore, (s) => s.timeout, paintComposer);
+    disposable.onStoreChange(newMemberWaitStore, (s) => s?.secondsLeft, paintComposer);
   }
 
   function destroy(): void {

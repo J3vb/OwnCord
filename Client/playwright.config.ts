@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: "./tests/e2e",
   testIgnore: [
     "**/native/**",
+    // Its own config runs it, against a real LiveKit and a native peer.
+    "**/native-voice/**",
     "**/admin/**",
     "**/fullstack/**",
     "**/web/**",
@@ -15,7 +17,7 @@ export default defineConfig({
   // Known flakes tracked in tests/e2e/quarantine.json are excluded from the
   // required run; `OWNCORD_FLAKES=1` runs them again. Policy and guard:
   // docs/testing-behavior.md, scripts/check-quarantine.mjs.
-  grepInvert: quarantineGrepInvert(),
+  grepInvert: quarantineGrepInvert({ rootDir: "tests/e2e" }),
   timeout: 30_000,
   expect: {
     timeout: 5_000,

@@ -63,6 +63,7 @@ func renameFrame() []byte {
 }
 
 func TestRecipientsFrame_ReachesAResumeRegisteredAfterItsAudience(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub
@@ -95,6 +96,7 @@ func TestRecipientsFrame_ReachesAResumeRegisteredAfterItsAudience(t *testing.T) 
 }
 
 func TestRecipientsFrame_SyncSendReachesALateResume(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub
@@ -112,6 +114,7 @@ func TestRecipientsFrame_SyncSendReachesALateResume(t *testing.T) {
 }
 
 func TestRecipientsFrame_LateResumeOutsideTheChannelGetsNothing(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub
@@ -130,6 +133,7 @@ func TestRecipientsFrame_LateResumeOutsideTheChannelGetsNothing(t *testing.T) {
 }
 
 func TestRecipientsFrame_OtherLateConnectionsAreNotSentTwice(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub
@@ -155,6 +159,7 @@ func TestRecipientsFrame_OtherLateConnectionsAreNotSentTwice(t *testing.T) {
 }
 
 func TestRecipientsLoss_MarksALateResume(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub
@@ -177,6 +182,7 @@ func TestRecipientsLoss_MarksALateResume(t *testing.T) {
 // channel, and a resume inherits its call. That reach is for voice frames
 // only: a rename of the same channel stays with the channel's readers.
 func TestRecipientsFrame_InheritedCallOutsideTheSetGetsOnlyVoiceFrames(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub
@@ -202,6 +208,7 @@ func TestRecipientsFrame_InheritedCallOutsideTheSetGetsOnlyVoiceFrames(t *testin
 // Every producer of a recipients frame reads the mark for it: one that stopped
 // would silently lose the late resume again.
 func TestRecipientsFrame_ProducersCarryAMark(t *testing.T) {
+	t.Parallel()
 	f := newLateResumeFixture(t)
 	ctx := context.Background()
 	h := f.hub

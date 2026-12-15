@@ -1,0 +1,52 @@
+name: Baseline raises
+
+# A pull request into dev that loosens a baseline (a size budget or cap up, a
+# coverage or mutation floor down, an allow or ignore list longer) fails here
+# unless it carries the label raise-baseline. With the label it passes and
+# lists every raise in its summary. The baselines are listed in
+# scripts/checks/baseline-inventory.mjs; docs/contributing.md says when to use
+# the label.
+#
+# Separate from ci.yml so that adding or removing the label re-runs this one
+# cheap job and nothing else. The labels come from the event payload, so no
+# token is needed: fork and Dependabot pull requests are judged the same way
+# (only someone with triage rights can label a fork's PR). The default checkout
+# is GitHub's merge of the PR into dev, so HEAD^1 is dev as the PR would land.
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-label-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  baseline-label:
+    name: Baseline Raise Label
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Compare the baselines with dev
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD^2)" != "$PR_HEAD_SHA" ]; then
+            echo "::error::The checkout is not the merge of this PR's head into dev; re-run the job."
+            exit 2
+          fi
+          node scripts/checks/check-baseline-raises.mjs --pr --base HEAD^1

@@ -13,6 +13,7 @@ import (
 )
 
 func TestSeedSeqMonotonic(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	h.SeedSeq(100)
 	if got := atomic.LoadUint64(&h.seq); got != 100 {
@@ -31,6 +32,7 @@ func TestSeedSeqMonotonic(t *testing.T) {
 }
 
 func TestSeedSeqThenNextSeq(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	h.SeedSeq(1000)
 	got := h.nextSeq()
@@ -40,6 +42,7 @@ func TestSeedSeqThenNextSeq(t *testing.T) {
 }
 
 func TestSeedSeqConcurrent(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	const n = 100
 	var wg sync.WaitGroup

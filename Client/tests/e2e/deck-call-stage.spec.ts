@@ -8,6 +8,7 @@ import { test, expect } from "./fixtures";
 import { mockTauriFullSessionWithVoice, navigateToMainPageReady } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import { CALL_GRID_HOST, mountCallGrid } from "./support/callGrid";
+import { requireDevGraph } from "./support/devGraph";
 
 const VIEWPORT = { width: 1333, height: 934 };
 const SHARE = 7;
@@ -34,13 +35,13 @@ async function openStage(page: Page): Promise<void> {
     { id: SHARE, name: "Otto", screenshare: true },
     ...CAMERAS.map((id) => ({ id, name: `Cam ${id}` })),
   ]);
-  test.skip(!mounted, "needs the dev server's modules");
+  await requireDevGraph(page, mounted);
   await expect(tile(page, CAMERAS[1]!).locator("video")).toBeVisible();
   await layout(page, "Stage").click();
   await expect(grid(page)).toHaveClass(/video-grid--stage/);
 }
 
-test.describe("Command Deck call view Stage", () => {
+test.describe("Command Deck call view Stage", { tag: "@dev-graph" }, () => {
   test("the stage sits under the status strip, over one row of equal tiles, clear of the dock", async ({
     page,
   }) => {
@@ -151,7 +152,7 @@ test.describe("Command Deck call view Stage", () => {
   });
 });
 
-test.describe("Command Deck call view Grid", () => {
+test.describe("Command Deck call view Grid", { tag: "@dev-graph" }, () => {
   const PEOPLE = [21, 22, 23];
 
   async function openGrid(page: Page): Promise<void> {
@@ -162,7 +163,7 @@ test.describe("Command Deck call view Grid", () => {
       ...CAMERAS.map((id) => ({ id, name: `Cam ${id}` })),
       ...PEOPLE.map((id) => ({ id, name: `Person ${id}`, person: true })),
     ]);
-    test.skip(!mounted, "needs the dev server's modules");
+    await requireDevGraph(page, mounted);
     await expect(tile(page, CAMERAS[1]!).locator("video")).toBeVisible();
     await expect(layout(page, "Grid")).toHaveAttribute("aria-checked", "true");
   }

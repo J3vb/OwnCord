@@ -63,6 +63,7 @@ pub fn on_new_window<R: Runtime>(
         .inner_size(960.0, 540.0)
         .min_inner_size(320.0, 180.0)
         .window_features(features)
+        .on_navigation(|url| url.scheme() != "owncord")
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
         })

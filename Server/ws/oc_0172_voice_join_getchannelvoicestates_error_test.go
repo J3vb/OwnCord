@@ -39,6 +39,8 @@ import (
 // already committed and tell the client the join failed, the same way every
 // other post-commit failure in this handler already does (BUG-088's
 // rollbackVoiceJoin, OC-0008's token-supersession guard).
+//
+//nolint:paralleltest // sets voiceJoinPostTokenRaceHook
 func TestVoiceJoin_GetChannelVoiceStatesError_RollsBackAndNotifiesClient(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "join-0172-victim")

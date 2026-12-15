@@ -155,6 +155,22 @@ The full run and the method are in
 [Voice scale](architecture/capacity-measurements.md#voice-scale) on the
 measurements page.
 
+### The room limit
+
+These numbers set the default: **one voice room holds at most 200 people**.
+The owner changes it in the admin panel under Settings, Voice, "Largest voice
+room": 0 is no limit, and up to 1,000 can be set. The panel shows the
+measured sizes beside the field and warns when the value goes past 200. A
+channel's own user limit can only make a room smaller, and voice moderators
+can still join a full room.
+
+When a room reaches 80% of the limit (160 people by default), everyone with
+the Administrator permission who is online gets a warning in the app, at most
+once per room every 30 minutes. The server log records it as
+`voice_room_nearing_limit`. On 2 vCPU, keep it at 200 or lower. A bigger
+server can raise it, but rooms past 200 have not been measured on more than
+2 vCPU yet.
+
 ## Limits you can set
 
 The settings that cap connections, uploads and disk use, and what happens

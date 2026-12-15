@@ -201,8 +201,8 @@ env:
   # The livekit-server release OwnCord itself downloads
   # (livekitproc.DefaultVersion). Measuring a different SFU release than the
   # product ships would measure something no owner ever runs.
-  LIVEKIT_VERSION: "1.13.11"
-  LK_CLI_VERSION: "2.18.6"
+  LIVEKIT_VERSION: "1.14.0"
+  LK_CLI_VERSION: "2.20.2"
 
 jobs:
   # The run's profile and scale size, in one place. A dispatch passes its
@@ -760,6 +760,17 @@ jobs:
           fi
           echo "CHANNEL_ID=$CHANNEL_ID" >>"$GITHUB_ENV"
           echo "VOICE_ID=$VOICE_ID" >>"$GITHUB_ENV"
+          # voice-scale measures rooms past the default room limit (200), so it
+          # lifts the limit; every other profile keeps the shipped default.
+          if [ "$PROFILE" = "voice-scale" ]; then
+            code=$(curl -sk -o /dev/null -w '%{http_code}' -X PATCH "$BASE/admin/api/settings" \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              -d '{"voice_room_max_users":"0"}')
+            if [ "$code" != 200 ]; then
+              echo "::error::lifting the voice room limit failed with $code"
+              exit 1
+            fi
+          fi
 
           # The ceiling search's and the scale profile's cohorts are spread
           # over TEXT_CHANNELS text channels (OC-0447); the one above is the

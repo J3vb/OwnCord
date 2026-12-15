@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 type webhookFixture struct {
@@ -18,7 +19,7 @@ type webhookFixture struct {
 
 func seedWebhookFixture(t *testing.T) webhookFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	admin := seedUser(t, database, "admin")
 	ch := seedChannel(t, database, "general")
 	w, err := database.CreateWebhook(context.Background(), db.NewWebhook{ChannelID: ch, Name: "Deploys", TokenHash: []byte("h1"), CreatedBy: admin})
@@ -148,7 +149,7 @@ func TestCreateWebhook_LimitAndAccountNameTaken(t *testing.T) {
 	}
 
 	// An ordinary account holding the reserved name blocks the hidden account, and the insert rolls back.
-	clash := openMigratedMemory(t)
+	clash := testdb.Open(t)
 	ch := seedChannel(t, clash, "general")
 	admin := seedUser(t, clash, "admin")
 	seedUser(t, clash, db.WebhookAccountName)
@@ -287,6 +288,33 @@ func TestIsWebhookAvatarFile(t *testing.T) {
 	}
 	if ok, err := f.database.IsWebhookAvatarFile(ctx, loose); err != nil || ok {
 		t.Errorf("unrelated upload = %v, %v; want false", ok, err)
+	}
+}
+
+// Withdrawing an unsent upload keeps it while a webhook shows it or a message the webhook posted
+// carries it as its picture.
+func TestDiscardUnlinked_KeepsWebhookPictures(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := seedWebhookFixture(t)
+	pic := seedUnlinked(t, f.database, f.admin, "image/png")
+	_, err := f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{AvatarID: &pic, ActorID: f.admin})
+	mustDo(t, "UpdateWebhook", err)
+	if _, found, err := f.database.DiscardUnlinkedAttachment(ctx, pic, f.admin); err != nil || found {
+		t.Fatalf("discard of a webhook's picture = found %v, %v; want kept", found, err)
+	}
+
+	post, err := f.database.CreateWebhookMessage(ctx, db.WebhookPostParams{WebhookID: f.webhook.ID, TokenHash: []byte("h1"), ChannelID: f.channel, Content: "deployed"})
+	mustDo(t, "CreateWebhookMessage", err)
+	_, err = f.database.UpdateWebhook(ctx, f.webhook.ID, db.WebhookPatch{ClearAvatar: true, ActorID: f.admin})
+	mustDo(t, "UpdateWebhook clear", err)
+	if _, found, err := f.database.DiscardUnlinkedAttachment(ctx, pic, f.admin); err != nil || found {
+		t.Fatalf("discard of a past post's picture = found %v, %v; want kept", found, err)
+	}
+
+	mustDo(t, "clear post picture", execOne(ctx, f.database, `UPDATE message_webhook_authors SET avatar_id = NULL WHERE message_id = ?`, post.Message.ID))
+	if _, found, err := f.database.DiscardUnlinkedAttachment(ctx, pic, f.admin); err != nil || !found {
+		t.Errorf("discard of a picture nothing shows = found %v, %v; want discarded", found, err)
 	}
 }
 

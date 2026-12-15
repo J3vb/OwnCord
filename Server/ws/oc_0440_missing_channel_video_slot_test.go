@@ -35,6 +35,7 @@ func (nilChannelReader) GetChannel(context.Context, int64) (*db.Channel, error) 
 // contract directly: a channel that GetChannel cannot resolve must refuse the
 // enable exactly like a GetChannel error does, never reach the write.
 func TestEnableVideoSlot_MissingChannelFailsClosed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	d := VoiceDeps{Reader: nilChannelReader{DispatchReader: database}}
@@ -65,6 +66,7 @@ func TestEnableVideoSlot_MissingChannelFailsClosed(t *testing.T) {
 // admin removed it while the user's voice connection was still open), and
 // then sends voice_camera{enabled:true}.
 func TestHandleVoiceCameraV2_DeletedChannel_RefusesEnable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	chID := mustCreateVideoCappedChannel(t, database, "soon-deleted", 2)

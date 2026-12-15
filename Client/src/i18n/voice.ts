@@ -123,6 +123,12 @@ export const voiceText = defineCatalog("voice", {
     "While a route you picked is on, Android shows the mic as in use, even when you are muted. Nothing is sent while you are muted.",
   "route.lost": "Couldn't keep that sound route. Back to automatic.",
 
+  "roomWarning.nearLimit":
+    "{name} has {users} people in voice. Its limit is {limit}; you can change it in the admin panel.",
+  "roomWarning.noLimit":
+    "{name} has {users} people in voice. Rooms above {measured} were not tested on a small server.",
+  "roomWarning.unknownRoom": "A voice room",
+
   "joinSheet.label": "Join {name}",
   "joinSheet.inHere": { one: "{count} person in here", other: "{count} people in here" },
   "joinSheet.empty": "No one is here yet",
@@ -147,6 +153,8 @@ export const voiceText = defineCatalog("voice", {
   "grid.showMyCamera": "Show my camera",
   "grid.peopleStrip": "People without video",
   "grid.showStrip": "Show participant strip",
+  "grid.hidePeople": "Hide people",
+  "grid.showPeople": "Show people",
   "grid.popOutCall": "Pop out call",
   "grid.popInCall": "Bring the call back",
   "grid.popoutTitle": "Call — OwnCord",
@@ -330,6 +338,9 @@ export const voiceText = defineCatalog("voice", {
   "share.changeFailed": "Couldn't change what you're sharing",
   "share.qualityFailed": "Couldn't change the stream quality",
   "share.appAudioFailed": "Couldn't share this app's sound. The picture is still shared.",
+  "share.screenAudioFailed": "Couldn't share your computer's sound. The picture is still shared.",
+  "share.hostCaptureFallback":
+    "OwnCord couldn't capture that directly, so Windows will ask what to share.",
   "music.share": "Share music",
   "music.stop": "Stop music",
   "music.lost": "Music sharing stopped when the connection dropped",

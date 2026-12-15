@@ -15,6 +15,7 @@ import (
 // histogram and no other. The Prometheus exposition looks the counts up by
 // those names, so a renamed key would silently drop a family.
 func TestHub_LatencyCountsNamesMatchJSON(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	counts := hub.LatencyCounts()
 

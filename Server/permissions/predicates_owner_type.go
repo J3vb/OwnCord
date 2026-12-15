@@ -63,3 +63,10 @@ func CanViewDiagnostics(rolePerms int64) bool {
 func CanEraseAccounts(rolePerms int64) bool {
 	return HasServerPerm(rolePerms, EraseAccounts)
 }
+
+// CanReceiveVoiceRoomWarnings reports whether a principal is told when a voice room nears its size limit:
+// Administrator only (the owner holds it), because the notice names a channel and Administrator is the one
+// bit that sees every channel, private ones included.
+func CanReceiveVoiceRoomWarnings(rolePerms int64) bool {
+	return HasAdmin(rolePerms)
+}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -35,7 +36,7 @@ func heldRoleIDs(t *testing.T, database *db.DB, userID int64) []int64 {
 // users.role_id equal to the top held role.
 func TestUpdateUserRole_ReplacesEveryRoleAndMirrors(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := mustCreateUser(t, database, "multi", "hash", int(permissions.MemberRoleID))
 	mustDo(t, "AddUserRole", database.AddUserRole(ctx, uid, 3))
@@ -62,7 +63,7 @@ func TestUpdateUserRole_ReplacesEveryRoleAndMirrors(t *testing.T) {
 // only to members left with none; the mirror is re-synced for every holder.
 func TestDeleteRoleReassigning_KeepsOtherRolesAndMirrors(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	custom := mustCreateRole(t, database, "Custom", nil, permissions.ReadMessages, 70, false, false)
@@ -98,7 +99,7 @@ func TestDeleteRoleReassigning_KeepsOtherRolesAndMirrors(t *testing.T) {
 // masks; a single-role member carries no layers.
 func TestGetMemberGrants_TwoRolesCarryLayersOnlyWhereARoleHasAnOverride(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	private, _ := database.CreateChannel(ctx, "private", "text", "", "", 0)
 	plain, _ := database.CreateChannel(ctx, "plain", "text", "", "", 1)
@@ -156,7 +157,7 @@ func TestGetMemberGrants_TwoRolesCarryLayersOnlyWhereARoleHasAnOverride(t *testi
 // top role.
 func TestLastAdminGuard_AdminInLowerRole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	// A high-ranked role with no administrator bit; the Admin role (80) sits
 	// below it, so the account's mirror names the non-admin role.
@@ -209,7 +210,7 @@ func TestDeciderAuthority_ORsHeldMasks(t *testing.T) {
 // Rank is the position of the TOP held role, for every actor-outranks check.
 func TestRolePosition_UsesTopRole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	actor, _ := database.CreateUser(ctx, "actor", "hash", int(permissions.MemberRoleID))
 	target, _ := database.CreateUser(ctx, "target", "hash", 3) // Moderator, position 60
@@ -231,7 +232,7 @@ func TestRolePosition_UsesTopRole(t *testing.T) {
 // the last-admin guard cannot be skipped by a drifted database.
 func TestLastAdminGuard_ZeroRoleRowsFallsBackToMirror(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := mustCreateUser(t, database, "rowless-admin", "hash", int(permissions.AdminRoleID))
 	execAll(t, database, `DELETE FROM user_roles WHERE user_id = `+strconv.FormatInt(uid, 10))
@@ -247,7 +248,7 @@ func TestLastAdminGuard_ZeroRoleRowsFallsBackToMirror(t *testing.T) {
 // counted for any role they hold, with every held role reported.
 func TestListMentionTargetsByRoles_TwoRoleHolderListedOnce(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "two", "hash", int(permissions.MemberRoleID))
 	mustDo(t, "AddUserRole", database.AddUserRole(ctx, uid, 3))
@@ -272,7 +273,7 @@ func TestListMentionTargetsByRoles_TwoRoleHolderListedOnce(t *testing.T) {
 // ListUserIDsByRole (behind RoleService.AffectedUserIDs) reads user_roles.
 func TestListUserIDsByRole_ReadsEveryHolder(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "holder", "hash", int(permissions.MemberRoleID))
 	mustDo(t, "AddUserRole", database.AddUserRole(ctx, uid, 3))
@@ -319,7 +320,7 @@ func TestMemberRoles_EffectiveTopIdentityORMask(t *testing.T) {
 // before the transaction starts.
 func TestRoleWriters_CancelledContextChangesNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := mustCreateUser(t, database, "cancelled", "hash", int(permissions.MemberRoleID))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

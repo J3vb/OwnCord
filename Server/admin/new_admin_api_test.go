@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestNewAdminAPI_IndependentInstances: backup paths and the owner-only route
@@ -16,7 +17,7 @@ import (
 // registered, not the sum of every API built so far.
 func TestNewAdminAPI_IndependentInstances(t *testing.T) {
 	dirA, dirB := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
-	dbA, dbB := openAdminTestDB(t), openAdminTestDB(t)
+	dbA, dbB := testdb.Open(t), testdb.Open(t)
 	apiA := admin.NewAdminAPI(dbA, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(dbA),
 		admin.SetupOptions{BackupDir: dirA})
 	apiB := admin.NewAdminAPI(dbB, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(dbB),

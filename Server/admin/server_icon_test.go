@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -43,7 +44,7 @@ func putIcon(t *testing.T, handler http.Handler, method, token string, body []by
 }
 
 func TestServerIcon_PutAndDelete(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	dir := t.TempDir()
 	svc.Settings.SetServerIconDir(dir)
@@ -80,7 +81,7 @@ func TestServerIcon_PutAndDelete(t *testing.T) {
 }
 
 func TestServerIcon_PutRefusesBadUploads(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	svc.Settings.SetServerIconDir(t.TempDir())
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)
@@ -102,7 +103,7 @@ func TestServerIcon_PutRefusesBadUploads(t *testing.T) {
 }
 
 func TestServerIcon_RequiresManageServer(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	svc := newTestServices(database)
 	svc.Settings.SetServerIconDir(t.TempDir())
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc)

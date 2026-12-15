@@ -12,6 +12,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/dbtime"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 var pollSeq atomic.Int64
@@ -25,7 +26,7 @@ type pollFixture struct {
 
 func newPollFixture(t *testing.T) pollFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	return pollFixture{
 		database: database,
 		author:   seedUser(t, database, "poll-author"),

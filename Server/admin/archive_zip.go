@@ -19,7 +19,7 @@ func addDir(zw *zip.Writer, name string, info os.FileInfo) error {
 
 // addFile copies src into the zip carrying info's mode and mtime so an extracted key file keeps its 0600.
 func addFile(zw *zip.Writer, name, src string, info os.FileInfo, method uint16) error {
-	in, err := os.Open(src) //nolint:gosec // G304: path from our own walk
+	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}

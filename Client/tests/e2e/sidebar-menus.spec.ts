@@ -66,9 +66,15 @@ async function mockDmSession(page: Page): Promise<void> {
       httpRoutes: [
         ...BASE_SESSION_ROUTES,
         { pattern: "/pins", status: 200, body: MOCK_PINNED_MESSAGES },
-        // Group rename: PATCH /api/v1/dms/900. Longer, method-qualified
-        // patterns outrank the bare DELETE route in the mock's longest-match sort.
-        { pattern: `/api/v1/dms/${GROUP_DM_ID}`, method: "PATCH", status: 200, body: {} },
+        // Group rename: PATCH /api/v1/dms/900 answers with the renamed group's
+        // summary. Longer, method-qualified patterns outrank the bare DELETE
+        // route in the mock's longest-match sort.
+        {
+          pattern: `/api/v1/dms/${GROUP_DM_ID}`,
+          method: "PATCH",
+          status: 200,
+          body: groupDmChannel(GROUP_DM_ID, { name: "Book Club" }),
+        },
         // Close / leave: DELETE /api/v1/dms/{id}.
         { pattern: "/api/v1/dms/", method: "DELETE", status: 200, body: { success: true } },
         // The banned-list walk on mount and on every roster change.

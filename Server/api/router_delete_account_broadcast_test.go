@@ -23,6 +23,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
@@ -46,7 +47,7 @@ func dialAndAuthWS(t *testing.T, srv *httptest.Server, token string) *websocket.
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/ws"
 	conn, dialResp, dialErr := websocket.Dial(dialCtx, wsURL, nil)
 	if dialResp != nil && dialResp.Body != nil {
-		defer dialResp.Body.Close() //nolint:errcheck // test cleanup
+		defer dialResp.Body.Close()
 	}
 	if dialErr != nil {
 		t.Fatalf("websocket.Dial: %v", dialErr)
@@ -78,7 +79,7 @@ func dialAndAuthWS(t *testing.T, srv *httptest.Server, token string) *websocket.
 
 func TestNewRouter_DeleteAccount_BroadcastsMemberBanOverWS(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{

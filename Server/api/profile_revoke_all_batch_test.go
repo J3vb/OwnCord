@@ -15,6 +15,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -25,7 +26,7 @@ import (
 func TestSignOutEverywhere_BeatsAQueuedSessionTouch(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	batch := svc.BatchConnWrites()

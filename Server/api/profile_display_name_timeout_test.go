@@ -5,11 +5,13 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func TestUpdateProfile_DisplayNameWhileTimedOutIs403(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildProfileRouter(database)
 	token := profileCreateToken(t, database, "timedout", 4)
 	u, err := database.GetUserByUsername(context.Background(), "timedout")

@@ -297,7 +297,7 @@ func classify(err error) Failure {
 		return WrongType
 	case errors.Is(err, safefetch.ErrInvalidURL), errors.Is(err, safefetch.ErrBlockedScheme),
 		errors.Is(err, safefetch.ErrBlockedPort), errors.Is(err, safefetch.ErrCredentialsInURL),
-		errors.Is(err, safefetch.ErrSchemeDowngrade), errors.Is(err, safefetch.ErrHostNotAllowed):
+		errors.Is(err, safefetch.ErrSchemeDowngrade):
 		return BlockedDestination
 	case errors.Is(err, safefetch.ErrBlockedAddress):
 		// Answered like an unresolvable name: a different answer for "resolves to a private address" would

@@ -85,8 +85,8 @@ func (h *Hub) voiceJoinRestoreModFlags(ctx context.Context, c *Client, channelID
 	return state
 }
 
-// voiceJoinPublishPerms derives the SFU publish permissions from role, so a client using
-// direct_url cannot bypass them. Both branches fail closed: an unresolved role or override
+// voiceJoinPublishPerms derives the SFU publish permissions from role, so the credential a
+// client holds cannot grant more than the role does. Both branches fail closed: an unresolved role or override
 // map yields no grants (admins bypass overrides, so a fetch error cannot demote them). The
 // bare-hub fallback uses one HasChannelPermBatch fetch. afk: the AFK channel is listen-only
 // whatever the role allows; token refresh and the SFU reconcile
@@ -154,7 +154,7 @@ func (h *Hub) voiceJoinGrantToken(ctx context.Context, txn *voiceTxn, c *Client,
 		// WebView fetch). is_key_holder tells the client whether to start key distribution (keys
 		// are exchanged client-side via ECDH).
 		isKeyHolder := h.computeIsKeyHolder(channelID, c.userID)
-		c.sendMsg(buildVoiceToken(channelID, token, "/livekit", h.livekit.URL(), isKeyHolder))
+		c.sendMsg(buildVoiceToken(channelID, token, "/livekit", isKeyHolder))
 	}
 
 	return true, false
@@ -206,9 +206,11 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 
 	// voice.quality config is the only source; there is no per-channel override.
 	quality := h.voiceHub.defaultQuality
-	maxUsers := ch.VoiceMaxUsers
+	maxUsers, roomMax := h.voiceChannelLimit(ctx, ch.Type, ch.VoiceMaxUsers)
 	bitrate := qualityBitrate(quality)
-	c.sendMsg(buildVoiceConfig(channelID, quality, bitrate, maxUsers))
+	// voice_config keeps the channel's own limit: the v3.0.0 client's wire contract pins it, and no client
+	// reads it to refuse a join.
+	c.sendMsg(buildVoiceConfig(channelID, quality, bitrate, ch.VoiceMaxUsers))
 
 	lkURL := ""
 	if h.livekit != nil {
@@ -225,6 +227,15 @@ func (h *Hub) voiceJoinComplete(ctx context.Context, txn *voiceTxn, c *Client, c
 		"channel_users", len(existing),
 		"channel_max", maxUsers,
 	)
+	if ch.Type == "voice" {
+		users := len(existing)
+		txn.afterEnd = append(txn.afterEnd, func() {
+			// Post-commit and best effort: the joiner leaving must not cut the administrators' role lookups short.
+			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), voiceRoomWarnTimeout)
+			defer cancel()
+			h.maybeWarnVoiceRoom(wctx, channelID, users, maxUsers, roomMax)
+		})
+	}
 	return true, false
 }
 

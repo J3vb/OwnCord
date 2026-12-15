@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 
@@ -27,6 +28,7 @@ func fullV2Registry() *HandlerRegistry {
 }
 
 func TestRegisterV2AndDispatchV2(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 
 	handler := func(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
@@ -47,6 +49,7 @@ func TestRegisterV2AndDispatchV2(t *testing.T) {
 }
 
 func TestDispatchV2_UnknownType_ReturnsFalse(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 
 	cmd := &PingCmd{}
@@ -57,6 +60,7 @@ func TestDispatchV2_UnknownType_ReturnsFalse(t *testing.T) {
 }
 
 func TestDispatchV2_PanicIsRecovered(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 	r.RegisterV2("ping", func(_ context.Context, _ Command, _ ClientInfo, _ any) Result {
 		panic("simulated internal panic")
@@ -77,6 +81,7 @@ func TestDispatchV2_PanicIsRecovered(t *testing.T) {
 }
 
 func TestRegisterV2_DuplicateGuard_Panics(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 	handler := func(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
 		return Result{}
@@ -92,6 +97,7 @@ func TestRegisterV2_DuplicateGuard_Panics(t *testing.T) {
 }
 
 func TestRegisteredV2Types(t *testing.T) {
+	t.Parallel()
 	r := NewHandlerRegistry()
 	handler := func(ctx context.Context, cmd Command, info ClientInfo, deps any) Result {
 		return Result{}
@@ -107,54 +113,21 @@ func TestRegisteredV2Types(t *testing.T) {
 }
 
 // TestHandlerRegistry_AllExpectedTypesRegistered pins the full set of
-// dispatchable types. After the V1→V2 migration completed, every type — voice
+// dispatchable types to the commands protocol/schema.json declares (every one
+// but the auth handshake). After the V1→V2 migration completed, every type — voice
 // join/leave and plugin commands included — is a typed V2 handler.
 func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
+	t.Parallel()
 	r := fullV2Registry()
 
-	expected := []string{
-		"ping",
-		"typing_start",
-		"presence_update",
-		"activity_update",
-		"listening_update",
-		"channel_focus",
-		"mark_read",
-		"mark_unread",
-		"reaction_add",
-		"reaction_remove",
-		"chat_send",
-		"chat_forward",
-		"poll_create",
-		"poll_vote",
-		"poll_end",
-		"chat_edit",
-		"chat_delete",
-		"chat_command",
-		"voice_join",
-		"voice_leave",
-		"voice_mute",
-		"voice_deafen",
-		"voice_camera",
-		"voice_screenshare",
-		"voice_mod_mute",
-		"voice_mod_deafen",
-		"voice_mod_move",
-		"voice_mod_kick",
-		"voice_status_set",
-		"voice_e2ee_announce",
-		"voice_e2ee_offer",
-		"voice_watch",
-		"voice_speak",
-		"voice_token_refresh",
-		"call_ring",
-		"call_decline",
-		"thread_create",
-		"thread_update",
-		"thread_delete",
-		"thread_focus",
-		"forum_post_create",
-		"thread_follow", "sidebar_pin",
+	var expected []string
+	for typ, fact := range CommandFacts {
+		if fact.Deadline != CommandDeadlineHandshake {
+			expected = append(expected, typ)
+		}
+	}
+	if len(expected) == 0 {
+		t.Fatal("CommandFacts declares no dispatchable command")
 	}
 
 	registered := r.RegisteredV2Types()
@@ -177,6 +150,7 @@ func TestHandlerRegistry_AllExpectedTypesRegistered(t *testing.T) {
 // so a V1-style handler (a constructor with no V2 handler, or a handler with no
 // strict parser) can never creep back in.
 func TestMigrationComplete_ConstructorHandlerParity(t *testing.T) {
+	t.Parallel()
 	r := fullV2Registry()
 
 	v2 := make(map[string]bool)
@@ -202,6 +176,7 @@ func TestMigrationComplete_ConstructorHandlerParity(t *testing.T) {
 // dereference is a hardware exception whose frame can land below a small
 // goroutine stack and corrupt the heap (golang/go#81238).
 func TestAllV2Types_SmokeDispatch(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	limiter := auth.NewRateLimiter()
 	r := newTestHub(t, database, limiter, service.New(database, limiter)).seams.registry
@@ -253,7 +228,16 @@ func TestAllV2Types_SmokeDispatch(t *testing.T) {
 		MsgTypeSidebarPin:        SidebarPinCmd{userID: 1, ChannelID: 1, Pinned: true},
 	}
 
-	for _, typ := range r.RegisteredV2Types() {
+	// Every command the schema declares as dispatched needs a smoke row too, so a
+	// type no handler registers cannot slip past by being absent from both sides.
+	dispatched := r.RegisteredV2Types()
+	for typ, fact := range CommandFacts {
+		if fact.Deadline != CommandDeadlineHandshake && !slices.Contains(dispatched, typ) {
+			t.Errorf("schema command %q has no registered V2 handler", typ)
+		}
+	}
+
+	for _, typ := range dispatched {
 		cmd, exists := cmds[typ]
 		if !exists {
 			t.Errorf("no smoke command defined for V2 type %q", typ)

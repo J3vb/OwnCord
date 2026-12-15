@@ -3,6 +3,7 @@ package livekitproc
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -30,6 +31,10 @@ type liveKitTestListeners struct {
 // the listener owner on Windows as well as Unix.
 func init() {
 	mode := os.Getenv("OWNCORD_LIVEKIT_TEST_PROCESS")
+	if mode != "" && len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("livekit-server version 1.14.0")
+		os.Exit(0)
+	}
 	if mode == "" || len(os.Args) != 3 || os.Args[1] != "--config" {
 		return
 	}

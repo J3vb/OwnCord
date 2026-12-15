@@ -91,6 +91,7 @@ func expectMuteNotLost(t *testing.T, f *mdFix, s *muteDuringLeaveVoice, ch int64
 // A moderator mute that lands while the member switches channel is either
 // carried to the new channel or refused: it is never reported applied and lost.
 func TestVoiceJoin_MuteRacingAChannelSwitchIsNotLost(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	f.join(a, f.voiceA)
@@ -104,6 +105,7 @@ func TestVoiceJoin_MuteRacingAChannelSwitchIsNotLost(t *testing.T) {
 
 // The same holds when the call moves to another of the member's devices.
 func TestMultiDevice_MuteRacingACallMoveIsNotLost(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	b := f.dev("session-b", f.text)
@@ -118,6 +120,7 @@ func TestMultiDevice_MuteRacingACallMoveIsNotLost(t *testing.T) {
 
 // And when a moderator moves the member: the eviction holds the same lock.
 func TestModeratorMove_MuteRacingTheEvictionIsNotLost(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	f.join(a, f.voiceA)
@@ -135,6 +138,7 @@ func TestModeratorMove_MuteRacingTheEvictionIsNotLost(t *testing.T) {
 // ones the mover's earlier check read: a mute that landed in between follows
 // the member, and one that was lifted in between does not come back.
 func TestModeratorMove_CarriesTheFlagsTheRowHoldsAtEviction(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name               string
 		checkedMuted, want bool
@@ -143,6 +147,7 @@ func TestModeratorMove_CarriesTheFlagsTheRowHoldsAtEviction(t *testing.T) {
 		{name: "unmuted after the check", checkedMuted: true, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newMDFix(t)
 			a := f.dev("session-a", f.text)
 			f.join(a, f.voiceA)
@@ -173,6 +178,8 @@ func TestModeratorMove_CarriesTheFlagsTheRowHoldsAtEviction(t *testing.T) {
 // A moderator unmute that lands while a muted member's join is putting the mute
 // back on the new row is not overwritten by it: an unmute reported as applied
 // leaves the member unmuted.
+//
+//nolint:paralleltest // sets voiceJoinPostCommitRaceHook
 func TestVoiceJoin_UnmuteRacingTheFlagRestoreIsNotOverwritten(t *testing.T) {
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
@@ -236,6 +243,7 @@ func (s *failFlagReadVoice) State(ctx context.Context, userID int64) (*db.VoiceS
 // the member stays where they are, still muted, and the next attempt carries
 // the mute.
 func TestVoiceLeaveForMove_UnreadableFlagsRefuseTheMove(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		// move tries to take the member from voiceA to voiceB and reports
@@ -272,6 +280,7 @@ func TestVoiceLeaveForMove_UnreadableFlagsRefuseTheMove(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newMDFix(t)
 			a := f.dev("session-a", f.text)
 			b := f.dev("session-b", f.text)
@@ -304,6 +313,7 @@ func TestVoiceLeaveForMove_UnreadableFlagsRefuseTheMove(t *testing.T) {
 // A mute owned by a timeout keeps its owner in the stash a moderator move
 // leaves, so the timeout's end can still lift it after the re-join.
 func TestModeratorMove_StashKeepsTheMuteOwner(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	a := f.dev("session-a", f.text)
 	token := f.join(a, f.voiceA)

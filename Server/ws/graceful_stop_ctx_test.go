@@ -13,6 +13,7 @@ import (
 // nobody connected there is no one to hear the restart notice, so shutdown
 // must not sleep the 5s countdown.
 func TestGracefulStopContext_IdleSkipsNoticeWait(t *testing.T) {
+	t.Parallel()
 	h := &Hub{stop: make(chan struct{})}
 	start := time.Now()
 	h.GracefulStopContext(context.Background(), RestartReasonShutdown)
@@ -25,6 +26,7 @@ func TestGracefulStopContext_IdleSkipsNoticeWait(t *testing.T) {
 // contract: with clients connected, the notice wait ends when the caller's
 // context expires instead of always burning the full 5 seconds.
 func TestGracefulStopContext_BudgetBoundsNoticeWait(t *testing.T) {
+	t.Parallel()
 	send := make(chan []byte, 8)
 	h := &Hub{stop: make(chan struct{})}
 	c := &Client{hub: h, send: send, sendHigh: send, sendLow: send}
@@ -50,6 +52,7 @@ func TestGracefulStopContext_BudgetBoundsNoticeWait(t *testing.T) {
 // still up, so it leaves voice on the drop instead of reconnecting to a room
 // whose server has already gone.
 func TestGracefulStopContext_StopsLiveKitAfterSocketsClose(t *testing.T) {
+	t.Parallel()
 	send := make(chan []byte, 8)
 	h := &Hub{stop: make(chan struct{}), broadcast: make(chan broadcastMsg, 8)}
 	c := &Client{hub: h, send: send, sendHigh: send, sendLow: send}
@@ -84,6 +87,7 @@ func TestGracefulStopContext_StopsLiveKitAfterSocketsClose(t *testing.T) {
 // step: the stop's user set is taken when the stop begins, so the user ends
 // offline with last_seen at stop time (P5-S07).
 func TestGracefulStopContext_StoppedUsersSurviveTeardownUnregister(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 	uid := mustCreateUser(t, database, "voice", 4)

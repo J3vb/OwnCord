@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 const banPurgeTSLayout = "2006-01-02 15:04:05"
@@ -19,7 +20,7 @@ func banPurgeStamp(d time.Duration) string {
 func TestPurgeUserChannelMessagesSince_OnlyAuthorAndWindow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	target, other := seedUser(t, database, "bp-target"), seedUser(t, database, "bp-other")
 	ch, otherCh := seedChannel(t, database, "bp-one"), seedChannel(t, database, "bp-two")
 
@@ -44,7 +45,7 @@ func TestPurgeUserChannelMessagesSince_OnlyAuthorAndWindow(t *testing.T) {
 func TestPurgeUserChannelMessagesSince_SkipsAlreadyDeleted(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	target := seedUser(t, database, "bp-target")
 	ch := seedChannel(t, database, "bp-one")
 
@@ -68,7 +69,7 @@ func TestPurgeUserChannelMessagesSince_SkipsAlreadyDeleted(t *testing.T) {
 func TestPurgeUserChannelMessagesSince_LimitBatches(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	target := seedUser(t, database, "bp-target")
 	ch := seedChannel(t, database, "bp-one")
 	for range 250 {
@@ -97,7 +98,7 @@ func TestPurgeUserChannelMessagesSince_LimitBatches(t *testing.T) {
 func TestListUserMessageChannelsSince_ExcludesDMGroupDMArchived(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	target := seedUser(t, database, "bp-target")
 	text := seedChannel(t, database, "bp-text")
 	archived := seedChannel(t, database, "bp-archived")
@@ -129,7 +130,7 @@ func TestListUserMessageChannelsSince_ExcludesDMGroupDMArchived(t *testing.T) {
 func TestBanPurge_HiddenFromSearchPinsAndUnread(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	target, reader := seedUser(t, database, "bp-target"), seedUser(t, database, "bp-reader")
 	ch := seedChannel(t, database, "bp-one")
 

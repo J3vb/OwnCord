@@ -3,6 +3,10 @@
  * above its button, kept inside the window, with its arrow over the button.
  */
 
+/** Fired on `window` after the Deck frame moves a sidebar slot between the
+ *  sidebar and the status bar, so an open popover anchored inside re-places. */
+export const DECK_SLOT_MOVED = "deck-slot-moved";
+
 /** Space kept between the panel and the window's edges. */
 export const EDGE = 8;
 /** Space between the panel's arrow tip and its button. */

@@ -13,6 +13,7 @@ import (
 // The ring-buffer twins of the persisted predicates must also name a reply
 // frame by the parent embedded in it.
 func TestEventNames_ReferencedParent(t *testing.T) {
+	t.Parallel()
 	frame := []byte(`{"seq":1,"type":"chat_message","payload":{"id":300,"user":{"id":2},` +
 		`"referenced_message":{"id":100,"user":{"id":42},"content":"old"}}}`)
 	if !ws.EventNamesMessageForTest(frame, map[int64]struct{}{100: {}}) {
@@ -32,6 +33,7 @@ func TestEventNames_ReferencedParent(t *testing.T) {
 // The live frame carries the parent snippet, but the copy kept for replay
 // must not: replay after the parent is deleted would otherwise serve its text.
 func TestChatSend_ReplayCopyOmitsReferencedSnippet(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "replay-refmsg1")
 	chID := seedTestChannel(t, database, "replay-refmsg-chan")
@@ -74,6 +76,7 @@ func TestChatSend_ReplayCopyOmitsReferencedSnippet(t *testing.T) {
 // A reply to an imported message carries the parent's imported author in the
 // live frame, so the reply preview can show the Discord name.
 func TestChatSend_BroadcastCarriesImportedAuthorOfParent(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "send-impref1")
 	chID := seedTestChannel(t, database, "send-impref-chan")

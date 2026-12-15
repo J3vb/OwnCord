@@ -103,7 +103,7 @@ describe("Edit Room", () => {
     const opened = { name: "Ann's room", maxUsers: 0 };
     expect(roomChanges(opened, " Ann's room ", "0")).toEqual({});
     expect(roomChanges(opened, "den", "")).toEqual({ name: "den" });
-    expect(roomChanges(opened, "Ann's room", "500")).toEqual({ voice_max_users: 99 });
+    expect(roomChanges(opened, "Ann's room", "5000")).toEqual({ voice_max_users: 1000 });
   });
 
   it("refuses an empty name and shows a refused save without closing", async () => {

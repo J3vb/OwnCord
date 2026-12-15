@@ -102,7 +102,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("encode: %w", err)
 	}
-	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil { //nolint:gosec // G306: a public notice file
+	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", *out, err)
 	}
 	fmt.Fprintf(os.Stderr, "notices: %d Go modules, %d licence texts -> %s\n", len(n.Groups[0].Packages), len(n.Texts), *out)
@@ -257,7 +257,7 @@ func (t *textTable) addDir(dir string) (ids []int, license string) {
 	slices.Sort(names)
 	var found []string
 	for _, name := range names {
-		raw, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // G304: a licence file inside a module directory go list named
+		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}

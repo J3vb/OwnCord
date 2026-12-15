@@ -170,12 +170,12 @@ func (d *DB) SweepRetentionJournaled(ctx context.Context, runID, channelID int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			rows.Close() //nolint:errcheck
+			rows.Close()
 			return runID, nil, nil, fmt.Errorf("SweepRetentionJournaled scan: %w", err)
 		}
 		ids = append(ids, id)
 	}
-	rows.Close() //nolint:errcheck
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return runID, nil, nil, fmt.Errorf("SweepRetentionJournaled rows: %w", err)
 	}

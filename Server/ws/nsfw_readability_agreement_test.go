@@ -15,11 +15,13 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
 func TestChannelReadability_RESTWSReplayAgreement(t *testing.T) {
-	database := openServeTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubDeps(t, database, limiter, nil)
 	svc := service.New(database, limiter)

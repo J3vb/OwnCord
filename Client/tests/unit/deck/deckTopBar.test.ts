@@ -62,7 +62,10 @@ describe("createDeckTopBar", () => {
     authStore.setState((s) => ({ ...s, serverName: "<img src=x onerror=1>" }));
     authStore.flush();
     expect(name.textContent).toBe("<img src=x onerror=1>");
-    expect(name.children).toHaveLength(0);
+    // The one child is the text's own span (the title bar may put an icon before it).
+    expect(Array.from(name.children).map((c) => c.className)).toEqual(["deck-top-name-text"]);
+    expect(name.querySelector("img")).toBeNull();
+    expect(name.firstElementChild!.children).toHaveLength(0);
     authStore.setState((s) => ({ ...s, serverName: null }));
     authStore.flush();
     expect(name.textContent).toBe("");

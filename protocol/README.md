@@ -40,6 +40,45 @@ To change the protocol:
    `go run ./cmd/genprotocol` from `Server/`. The generator is a Go program, so
    it lives where the Go toolchain already runs.
 
+### Declaring a client → server command
+
+Every `client_to_server` entry declares the facts the server and its tests read,
+and the generator emits them as `CommandFacts` in `Server/ws/message_types.go`
+(the TypeScript output does not carry them). It fails on a missing or unknown
+fact.
+
+| Key               | Required                  | Meaning                                                                                                                                                                                             |
+| ----------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deadline`        | yes                       | `bound`: the handler runs under the 10 s per-frame deadline. `exempt`: it runs on the connection context. `handshake`: the auth handshake reads the frame and it never reaches the handler registry |
+| `deadline_reason` | when `deadline` is exempt | Why the handler must not be cut short, for example a write paired with a LiveKit call                                                                                                               |
+| `capability`      | no                        | The `ready.capabilities` key that gates the command (a boolean field of `readyCapabilitiesPayload`); omit it when every server supports the command                                                 |
+
+Tests read this table, so there is no hand list to update for a deadline or for
+the registered handler types: a command with no registered handler, or a
+handler with no schema entry, fails `TestCommandDeadline_EveryTypeClassified`
+and `TestHandlerRegistry_AllExpectedTypesRegistered`. A new command still needs
+its row in the smoke-dispatch table (`ws/registry_test.go`) and the fuzz seeds.
+
+### Declaring a server → client frame
+
+Every `server_to_client` entry declares the facts the server and its tests read,
+and the generator emits them as `FrameFacts` in `Server/ws/message_types.go`
+(the TypeScript output does not carry them). It fails on a missing or unknown
+fact, and on a command fact (`deadline`, `capability`) here or a frame fact on a
+command.
+
+| Key              | Required               | Meaning                                                                                                                                                                                                                                         |
+| ---------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content`        | yes                    | `true`: the frame carries a message body or discloses one, so the NSFW content gate narrows it to readers who acknowledged the channel (live fan-out, replay and reconnect). `false`: metadata, sent to everyone who may view the channel       |
+| `content_reason` | when `content` is true | Why the frame is content. Optional on a metadata frame; use it when the reason is not obvious, for example a frame sent only to its own subject                                                                                                 |
+| `message_family` | no (default `false`)   | `true`: the frame carries or names a message's content, so a retention purge removes it from the replay tier and a tombstone drops it. A new one needs the frame type in `db.EventNamesMessagePredicate` and `db.EventNamesOwnMessagePredicate` |
+
+Production reads `FrameFacts[type].Content` for the gate and
+`FrameFacts[type].MessageFamily` for tombstones, so there is no hand map to
+update. `TestNSFW_EveryServerFrameKindIsClassified` checks the generated table
+against the schema and `TestMessageFamily_CoveredByPersistedCleanup` checks the
+persisted clean-up covers every message-family frame.
+
 Four checks catch a mistake, so there is nothing extra to run:
 
 - `.githooks/pre-commit`, `make protocol-verify` in CI, and

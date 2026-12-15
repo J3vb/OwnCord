@@ -17,6 +17,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/updater"
 )
 
@@ -67,7 +68,7 @@ func TestAdminAPI_CheckUpdate_UpToDate(t *testing.T) {
 }
 
 func TestAdminAPI_CheckUpdate_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodGet, "/updates", "", nil)
@@ -75,7 +76,7 @@ func TestAdminAPI_CheckUpdate_Unauthenticated(t *testing.T) {
 }
 
 func TestAdminAPI_ApplyUpdate_RequiresOwner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	// Create admin user (not owner - role 2)
@@ -92,7 +93,7 @@ func TestAdminAPI_ApplyUpdate_RequiresOwner(t *testing.T) {
 // TestAdminAPI_ApplyUpdate_NilUpdater verifies that POST /updates/apply returns
 // 503 when no updater is configured.
 func TestAdminAPI_ApplyUpdate_NilUpdater(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	// nil updater — the endpoint should return 503
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
@@ -161,7 +162,7 @@ func TestAdminAPI_ApplyUpdate_MissingAssets(t *testing.T) {
 // TestAdminAPI_ApplyUpdate_Unauthenticated verifies that 401 is returned for
 // unauthenticated requests to POST /updates/apply.
 func TestAdminAPI_ApplyUpdate_Unauthenticated(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, nil, nil, nil, newTestServices(database))
 
 	w := doRequest(t, handler, http.MethodPost, "/updates/apply", "", nil)
@@ -226,7 +227,7 @@ func TestAdminAPI_ApplyUpdate_DownloadFails(t *testing.T) {
 	// We accept either 502 (download failed) or 200 (unexpectedly succeeded) —
 	// the important thing is that the code path is executed.
 
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 
@@ -387,7 +388,7 @@ func checkUpdateBody(t *testing.T) map[string]any {
 	mockGH := releaseServer(t, &hits)
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 
@@ -449,7 +450,7 @@ func TestApplyUpdate_ReadOnlyInstallRefusedBeforeDownload(t *testing.T) {
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
 	hub := &mockHub{}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, u, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 
@@ -485,7 +486,7 @@ func newApplyTestServer(t *testing.T, writeTimeout, delay time.Duration) (*httpt
 
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 
@@ -529,7 +530,7 @@ func postApplyProto(t *testing.T, srv *httptest.Server, token string) (int, int,
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	defer resp.Body.Close()
 	var body map[string]string
 	_ = json.NewDecoder(resp.Body).Decode(&body)
 	_, _ = io.Copy(io.Discard, resp.Body) // drain so the stream ends cleanly
@@ -621,7 +622,7 @@ func TestAdminAPI_ApplyUpdate_ShutdownDuringDownloadCleansUp(t *testing.T) {
 
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, u, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)

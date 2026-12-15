@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Copy-pasted code is held as a shrink-only share of duplicated lines per
-// target. The percentage jscpd reports for a target may not rise above the one
-// stored in its baseline file. A change that removes duplication lowers the
-// stored number with --update, which refuses to raise it. --target <name>
-// limits a run to one target.
+// Copy-pasted code is held shrink-only per target, on two numbers from its
+// baseline file: the share of duplicated lines jscpd reports may not rise, and
+// neither may the count of duplicated lines. The share alone lets copies grow
+// as long as the rest of the code grows faster. A change that removes
+// duplication lowers the stored numbers with --update, which refuses to raise
+// either. --target <name> limits a run to one target.
 //
 //   target            scan root              files counted   left out
 //   client            Client/tests           every format    nothing
@@ -113,6 +114,9 @@ export function measure(report) {
   if (!total || typeof total.percentage !== "number") {
     throw new Error("the jscpd report has no statistics.total.percentage");
   }
+  if (typeof total.duplicatedLines !== "number") {
+    throw new Error("the jscpd report has no statistics.total.duplicatedLines");
+  }
   return {
     percentage: total.percentage,
     duplicatedLines: total.duplicatedLines,
@@ -120,20 +124,41 @@ export function measure(report) {
   };
 }
 
+/** Names the held numbers a baseline file lacks; a gap would switch a rule off. */
+export function missingFields(baseline) {
+  return ["percentage", "duplicatedLines"].filter((k) => typeof baseline[k] !== "number");
+}
+
+/** The held numbers that rose above the baseline, as readable phrases. */
+export function rises(current, baseline) {
+  const out = [];
+  if (current.percentage > baseline.percentage) {
+    out.push(`the share rose to ${current.percentage}% (baseline ${baseline.percentage}%)`);
+  }
+  if (current.duplicatedLines > baseline.duplicatedLines) {
+    out.push(
+      `duplicated lines rose to ${current.duplicatedLines} (baseline ${baseline.duplicatedLines})`,
+    );
+  }
+  return out;
+}
+
 /** "ok", "lower" (the baseline can drop) or "higher" (the ratchet is broken). */
 export function compare(current, baseline) {
-  if (current.percentage > baseline.percentage) return "higher";
-  if (current.percentage < baseline.percentage) return "lower";
+  if (rises(current, baseline).length > 0) return "higher";
+  if (
+    current.percentage < baseline.percentage ||
+    current.duplicatedLines < baseline.duplicatedLines
+  ) {
+    return "lower";
+  }
   return "ok";
 }
 
-/** The baseline to store after a change; it never rises. */
+/** The baseline to store after a change; neither held number ever rises. */
 export function nextBaseline(current, baseline) {
-  if (baseline && current.percentage > baseline.percentage) {
-    throw new Error(
-      `refusing to raise the baseline from ${baseline.percentage}% to ${current.percentage}%`,
-    );
-  }
+  const up = baseline ? rises(current, baseline) : [];
+  if (up.length > 0) throw new Error(`refusing to raise the baseline: ${up.join("; ")}`);
   return current;
 }
 
@@ -179,24 +204,26 @@ function runTarget(name, target, { update, reportAt }) {
     console.error(`${target.label}: no baseline yet; measured ${current.percentage}%. Run: ${fix}`);
     return 1;
   }
+  const missing = missingFields(baseline);
+  if (missing.length > 0) {
+    console.error(`${target.label}: the baseline has no ${missing.join(" or ")}. Run: ${fix}`);
+    return 1;
+  }
   const verdict = compare(current, baseline);
+  const now =
+    `${current.percentage}% / ${current.duplicatedLines} lines ` +
+    `(baseline ${baseline.percentage}% / ${baseline.duplicatedLines} lines)`;
   if (verdict === "higher") {
-    console.error(
-      `${target.label} duplication rose to ${current.percentage}% (baseline ${baseline.percentage}%). ` +
-        target.hint,
-    );
+    console.error(`${target.label}: ${rises(current, baseline).join("; ")}. ${target.hint}`);
     return 1;
   }
   if (verdict === "lower") {
     console.log(
-      `${target.label} duplication is ${current.percentage}%, below the baseline ${baseline.percentage}%. ` +
-        `Lower the baseline in this PR: ${fix}`,
+      `${target.label} duplication is ${now}, below the baseline. Lower the baseline in this PR: ${fix}`,
     );
     return 0;
   }
-  console.log(
-    `${target.label} duplication is ${current.percentage}% (baseline ${baseline.percentage}%).`,
-  );
+  console.log(`${target.label} duplication is ${now}.`);
   return 0;
 }
 

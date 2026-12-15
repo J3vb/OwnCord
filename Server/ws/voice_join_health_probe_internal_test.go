@@ -17,6 +17,7 @@ import (
 // cmd/smoke's stepSExternalAbsent records exactly this; the managed case is
 // covered by voiceJoinPrecheck's IsRunning guard.
 func TestHandleVoiceJoin_ExternalLiveKitUnreachable_RefusedNoToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "lk-down")

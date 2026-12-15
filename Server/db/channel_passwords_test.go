@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func setChannelPassword(t *testing.T, d *db.DB, ch *db.Channel, change *db.ChannelPasswordChange) {
@@ -37,7 +38,7 @@ func newPasswordChannel(t *testing.T, d *db.DB, name, chType string) *db.Channel
 func TestGrantChannelPassword_OnlyWhileVersionIsCurrent(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	ch := newPasswordChannel(t, d, "pw-grant", "voice")
 	uid := seedThreadUser(t, d, "pw-grant-user")
 
@@ -91,7 +92,7 @@ func TestGrantChannelPassword_OnlyWhileVersionIsCurrent(t *testing.T) {
 func TestChannelPassword_VoiceOnlyAndNeverInTheChannelRow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	text := newPasswordChannel(t, d, "pw-text", "text")
 	voice := newPasswordChannel(t, d, "pw-voice", "voice")
 
@@ -122,7 +123,7 @@ func TestChannelPassword_VoiceOnlyAndNeverInTheChannelRow(t *testing.T) {
 func TestChannelPasswordGrants_CascadeOnDelete(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	ch := newPasswordChannel(t, d, "pw-cascade", "voice")
 	uid := seedThreadUser(t, d, "pw-cascade-user")
 	setChannelPassword(t, d, ch, &db.ChannelPasswordChange{Hash: "h"})

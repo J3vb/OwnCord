@@ -39,6 +39,7 @@ func decodeErrorFrame(t *testing.T, frame []byte) string {
 // payload that could never join therefore still burns a token, and once the
 // budget is gone the refusal is RATE_LIMITED rather than the parse error.
 func TestVoiceJoinPrecheck_RateLimited(t *testing.T) {
+	t.Parallel()
 	h := &Hub{limiter: auth.NewRateLimiter()}
 	send := make(chan []byte, voiceJoinRateLimit+2)
 	c := &Client{userID: 1, send: send, sendHigh: send, sendLow: send}
@@ -68,6 +69,7 @@ func TestVoiceJoinPrecheck_RateLimited(t *testing.T) {
 // next gate (VOICE_ERROR) instead of reaching the DB — which also pins the
 // ordering: the limiter runs before the in-voice check.
 func TestVoiceHandlersV2_RateLimited(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	info := ClientInfo{UserID: 1, Username: "alice", VoiceChannelID: 0}
 
@@ -105,6 +107,7 @@ func TestVoiceHandlersV2_RateLimited(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			deps := VoiceDeps{Limiter: auth.NewRateLimiter()}
 
 			for i := range tt.limit {

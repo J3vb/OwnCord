@@ -56,6 +56,7 @@ func dialNoAuth(t *testing.T, srvURL string) *websocket.Conn {
 // auth attempt, even when it carries a valid token; after auth the full
 // message size applies again.
 func TestServeWS_OversizedFirstFrameRejectedBeforeAuth(t *testing.T) {
+	t.Parallel()
 	_, url, token := newPreauthTestServer(t, 0)
 	ctx := context.Background()
 	pad := strings.Repeat("x", 64<<10)
@@ -95,6 +96,7 @@ func TestServeWS_OversizedFirstFrameRejectedBeforeAuth(t *testing.T) {
 
 // Sockets still in their auth window count toward max_ws_connections.
 func TestServeWS_PendingHandshakesCountTowardCap(t *testing.T) {
+	t.Parallel()
 	_, url, _ := newPreauthTestServer(t, 1)
 	_ = dialNoAuth(t, url) // upgraded, never authenticates
 
@@ -119,6 +121,8 @@ func TestServeWS_PendingHandshakesCountTowardCap(t *testing.T) {
 // once rather than relying on lucky timing. Against the pre-fix check followed
 // by a separate increment every parked attempt is admitted, so this test fails
 // there (admitted 8 at cap 1) and passes only once the reservation is atomic.
+//
+//nolint:paralleltest // sets serveWSAdmissionRaceHook
 func TestServeWS_ConcurrentUpgradesAdmitOnlyToCap(t *testing.T) {
 	_, url, _ := newPreauthTestServer(t, 1)
 
@@ -180,6 +184,7 @@ func TestServeWS_ConcurrentUpgradesAdmitOnlyToCap(t *testing.T) {
 // A handshake that fails after admission must return its slot, so a later
 // upgrade is admitted rather than being refused forever.
 func TestServeWS_FailedHandshakeReleasesCapacitySlot(t *testing.T) {
+	t.Parallel()
 	_, url, _ := newPreauthTestServer(t, 1)
 	conn := dialNoAuth(t, url) // occupies the only slot, never authenticates
 	_ = conn.CloseNow()        // fails the handshake and releases the slot

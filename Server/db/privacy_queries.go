@@ -85,7 +85,7 @@ ORDER BY c.id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("UntrustedDMCallers: %w", err)
 	}
-	defer func() { _ = rows.Close() }() //nolint:errcheck // read-only cursor
+	defer func() { _ = rows.Close() }()
 	var out []DMCaller
 	for rows.Next() {
 		var c DMCaller

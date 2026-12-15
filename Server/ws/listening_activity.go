@@ -178,7 +178,7 @@ func handleListeningUpdateV2(ctx context.Context, cmd Command, info ClientInfo, 
 func (h *Hub) applyListening(c *Client, next *listeningActivity) {
 	h.presenceFeed.mu.Lock()
 	defer h.presenceFeed.mu.Unlock()
-	if next != nil && !h.settings.gameActivity.on.Load() {
+	if next != nil && !h.gameActivityOn() {
 		return
 	}
 	h.applyListeningLocked(c, next)

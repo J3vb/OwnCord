@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/api"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/storage"
 	"github.com/gen2brain/h265/heic"
 	"golang.org/x/image/tiff"
@@ -124,7 +125,7 @@ func uploadFull(t *testing.T, router http.Handler, token, name string, content [
 
 func TestUpload_HEICStoresMimeAndUprightDimensions(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "heicdims", 4)
 
@@ -141,7 +142,7 @@ func TestUpload_HEICStoresMimeAndUprightDimensions(t *testing.T) {
 
 func TestUpload_TIFFStoresMimeAndDimensions(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "tiffdims", 4)
 	mime, w, h := uploadMeta(t, router, token, "scan.tiff", testTIFF(t, 40, 20))
@@ -167,7 +168,7 @@ func assertPreviewJPEG(t *testing.T, rr *httptest.ResponseRecorder, wantW, wantH
 }
 
 func TestServeThumb_HEICIsAJPEGEvenInsideTheBox(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbheic", 4)
@@ -182,7 +183,7 @@ func TestServeThumb_HEICIsAJPEGEvenInsideTheBox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the preview was not kept: %v", err)
 	}
-	defer kept.Close() //nolint:errcheck
+	defer kept.Close()
 	if info, err := kept.Stat(); err != nil || info.Size() == 0 {
 		t.Fatalf("kept preview: %v, %v", info, err)
 	}
@@ -203,7 +204,7 @@ func TestServeThumb_HEICIsAJPEGEvenInsideTheBox(t *testing.T) {
 }
 
 func TestServeThumb_PortraitHEICPreviewIsUpright(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbirot", 4)
 	id := uploadForThumb(t, router, token, "p.heic", withIrot(t, testHEIC(t, 64, 32)))
@@ -212,7 +213,7 @@ func TestServeThumb_PortraitHEICPreviewIsUpright(t *testing.T) {
 }
 
 func TestServeThumb_LargeHEICIsScaledIntoTheBox(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbbigheic", 4)
 	id := uploadForThumb(t, router, token, "big.heic", testHEIC(t, 1600, 800))
@@ -221,7 +222,7 @@ func TestServeThumb_LargeHEICIsScaledIntoTheBox(t *testing.T) {
 }
 
 func TestServeThumb_TIFFIsAJPEG(t *testing.T) {
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "thumbtiff", 4)
@@ -265,7 +266,7 @@ func TestServeThumb_UnconvertibleImageIs404OnceAndNeverRetried(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			database := newUploadTestDB(t)
+			database := testdb.Open(t)
 			dir := t.TempDir()
 			store, err := storage.New(dir, 10)
 			if err != nil {
@@ -396,7 +397,7 @@ func multiPictureHEIC(t *testing.T, n int) []byte {
 
 func TestServeThumb_ThePlainStillStillConverts(t *testing.T) {
 	// The fixtures above are variations of this file: it must pass the check.
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "thumbplain", 4)
 	id := uploadForThumb(t, router, token, "ok.heic", testHEIC(t, 16, 16))
@@ -409,7 +410,7 @@ func TestServeThumb_ThePlainStillStillConverts(t *testing.T) {
 func TestUpload_HEICWithAHEVCCompatibleBrand(t *testing.T) {
 	data := testHEIC(t, 64, 32)
 	copy(data[8:12], "miaf") // major brand; the compatible brands keep heic
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 	token := uploadCreateToken(t, database, "heicmiaf", 4)
 	mime, w, h := uploadMeta(t, router, token, "m.heic", data)
@@ -457,7 +458,7 @@ func TestUpload_CameraRAWStaysAFile(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			database := newUploadTestDB(t)
+			database := testdb.Open(t)
 			router := buildUploadRouter(database, newUploadTestStorage(t), nil)
 			token := uploadCreateToken(t, database, "rawfile", 4)
 			if mime, _, _ := uploadMeta(t, router, token, tc.file, tc.content); mime != tc.want {

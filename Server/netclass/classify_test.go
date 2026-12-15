@@ -89,3 +89,21 @@ func TestRank_OrdersByUsefulnessForReaching(t *testing.T) {
 		}
 	}
 }
+
+func TestBestLAN(t *testing.T) {
+	addr := netip.MustParseAddr
+	cases := []struct {
+		in   []netip.Addr
+		want string
+	}{
+		{[]netip.Addr{addr("127.0.0.1"), addr("203.0.113.9")}, ""},
+		{[]netip.Addr{addr("fd00::5"), addr("192.168.1.20")}, "192.168.1.20"},
+		{[]netip.Addr{addr("fd00::5")}, "fd00::5"},
+		{[]netip.Addr{addr("::ffff:10.0.0.4")}, "10.0.0.4"},
+	}
+	for _, c := range cases {
+		if got := BestLAN(c.in); got != c.want {
+			t.Errorf("BestLAN(%v) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

@@ -221,6 +221,7 @@ func roleName(t *testing.T, database *db.DB, id int64) string {
 // round that was running finishes its sends from the state it read, and the
 // next round converges on the second edit.
 func TestRoleRefresh_EditDuringRoundIsRefreshedAgain(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	u := f.addUser("rr-edit", rrMemberRole, f.chA)
 	entered, release := gateOnce(f.hub)
@@ -275,6 +276,7 @@ func TestRoleRefresh_EditDuringRoundIsRefreshedAgain(t *testing.T) {
 // Revocation comes first: when the first sidebar frame is queued the demoted
 // user's topic is gone and its focus cleared, and a held DM topic stays.
 func TestRoleRefresh_RevokesHeldTopicsBeforeSending(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	u := f.addUser("rr-revoke", rrMemberRole, f.chA)
@@ -322,6 +324,7 @@ func TestRoleRefresh_RevokesHeldTopicsBeforeSending(t *testing.T) {
 // Only the affected users get frames, and an affected user gets exactly what
 // the synchronous RefreshAllChannelVisibility would send them.
 func TestRefreshUsersVisibility_OnlyAffectedUsersGetFrames(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	// A channel the Moderator role is denied, so the promoted user gets a mix.
@@ -367,6 +370,7 @@ func TestRefreshUsersVisibility_OnlyAffectedUsersGetFrames(t *testing.T) {
 // 100 enqueues for one user while the worker is not running give one refresh,
 // and the user stops being covered once it has run.
 func TestRoleRefresh_CoalescesRepeatedEnqueues(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	u := f.addUser("rr-coalesce", rrModRole, 0)
 	var runs int
@@ -391,6 +395,7 @@ func TestRoleRefresh_CoalescesRepeatedEnqueues(t *testing.T) {
 // AllConnected counts every connected user as affected, for pending/in-flight
 // coverage and for the round itself.
 func TestRoleRefresh_AllConnectedCoversEveryUser(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	a := f.addUser("rr-all-a", rrModRole, 0)
 	b := f.addUser("rr-all-b", rrModRole, 0)
@@ -412,6 +417,7 @@ func TestRoleRefresh_AllConnectedCoversEveryUser(t *testing.T) {
 // Unaffected moderators keep the list they hold; a promoted user gets the full
 // list and a demoted one the own-only list.
 func TestRoleRefresh_TimeoutViewsOnlyForAffected(t *testing.T) {
+	t.Parallel()
 	f := roleChangeFixture(t)
 	ctx := context.Background()
 	f.hub.ClientForTest(f.modID).timeouts.full.Store(true) // as its ready set it

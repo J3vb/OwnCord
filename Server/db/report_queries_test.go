@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // These exercise the db package's own report wrappers directly (migration
@@ -36,7 +37,7 @@ func fileReport(t *testing.T, database *db.DB, reporterID, subjectID int64, targ
 
 func TestReportQueries_InsertGetAndDedupe(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-reporter")
 	subject := seedUser(t, database, "rq-subject")
@@ -89,7 +90,7 @@ func TestReportQueries_InsertGetAndDedupe(t *testing.T) {
 // db.ErrConflict, not a raw driver error.
 func TestReportQueries_FileReportUniqueConstraintIsConflict(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-race-reporter")
 	subject := seedUser(t, database, "rq-race-subject")
@@ -107,7 +108,7 @@ func TestReportQueries_FileReportUniqueConstraintIsConflict(t *testing.T) {
 // the report row and every evidence row land together, or none do.
 func TestReportQueries_FileReportWritesEvidenceInTheSameTransaction(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-tx-reporter")
 	subject := seedUser(t, database, "rq-tx-subject")
@@ -135,7 +136,7 @@ func TestReportQueries_FileReportWritesEvidenceInTheSameTransaction(t *testing.T
 // if FileReport were split back into separate statements.
 func TestReportQueries_FileReportRollsBackOnEvidenceFailure(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-tx-fail-reporter")
 	subject := seedUser(t, database, "rq-tx-fail-subject")
@@ -164,7 +165,7 @@ func TestReportQueries_FileReportRollsBackOnEvidenceFailure(t *testing.T) {
 // must surface the marker token through the same wrapper Queue/Mine use.
 func TestReportQueries_GetReportCarriesTokens(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-token-reporter")
 	subject := seedUser(t, database, "rq-token-subject")
@@ -188,7 +189,7 @@ func TestReportQueries_GetReportCarriesTokens(t *testing.T) {
 
 func TestReportQueries_QueueFilters(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-queue-reporter")
 	subject := seedUser(t, database, "rq-queue-subject")
@@ -262,7 +263,7 @@ func TestReportQueries_QueueFilters(t *testing.T) {
 
 func TestReportQueries_AssignAndCloseAreGuarded(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-guard-reporter")
 	subject := seedUser(t, database, "rq-guard-subject")
@@ -291,7 +292,7 @@ func TestReportQueries_AssignAndCloseAreGuarded(t *testing.T) {
 // not match, exactly as if a concurrent reassignment had raced in first.
 func TestReportQueries_AssignReportObservedMismatch(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-observed-reporter")
 	subject := seedUser(t, database, "rq-observed-subject")
@@ -318,7 +319,7 @@ func TestReportQueries_AssignReportObservedMismatch(t *testing.T) {
 // otherwise pass.
 func TestReportQueries_AssignReportRefusesAnErasedModerator(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-ghost-reporter")
 	subject := seedUser(t, database, "rq-ghost-subject")
@@ -334,7 +335,7 @@ func TestReportQueries_AssignReportRefusesAnErasedModerator(t *testing.T) {
 // AssignReport's sibling for notes.
 func TestReportQueries_InsertReportNoteRefusesAnErasedModerator(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-note-ghost-reporter")
 	subject := seedUser(t, database, "rq-note-ghost-subject")
@@ -361,7 +362,7 @@ func TestReportQueries_InsertReportNoteRefusesAnErasedModerator(t *testing.T) {
 // a zero-row RETURNING, mapped to db.ErrNotFound, and no report is created.
 func TestReportQueries_FileReportRefusesAGoneReporterOrSubject(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	const noSuchUser = int64(999999)
 	realUser := seedUser(t, database, "rq-revalidate-real")
@@ -385,7 +386,7 @@ func TestReportQueries_FileReportRefusesAGoneReporterOrSubject(t *testing.T) {
 // the snapshot is simply short one context row.
 func TestReportQueries_FileReportDropsEvidenceFromAGoneAuthor(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-drop-reporter")
 	subject := seedUser(t, database, "rq-drop-subject")
@@ -415,7 +416,7 @@ func TestReportQueries_FileReportDropsEvidenceFromAGoneAuthor(t *testing.T) {
 // concurrent Close could slip between.
 func TestReportQueries_InsertReportNoteRefusesOnClosedReport(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-note-closed-reporter")
 	subject := seedUser(t, database, "rq-note-closed-subject")
@@ -443,7 +444,7 @@ func TestReportQueries_InsertReportNoteRefusesOnClosedReport(t *testing.T) {
 // ErrForbidden when they do not.
 func TestReportQueries_AssignReportForced(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-forced-reporter")
 	subject := seedUser(t, database, "rq-forced-subject")
@@ -496,7 +497,7 @@ func TestReportQueries_AssignReportForced(t *testing.T) {
 // call refuses rather than erroring.
 func TestReportQueries_AssignReportForcedRefusesAnErasedCurrentAssignee(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-forced-ghost-reporter")
 	subject := seedUser(t, database, "rq-forced-ghost-subject")
@@ -514,7 +515,7 @@ func TestReportQueries_AssignReportForcedRefusesAnErasedCurrentAssignee(t *testi
 // open/assigned by the time the guarded UPDATE runs.
 func TestReportQueries_AssignReportForcedZeroRowsWhenReportClosed(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-forced-closed-reporter")
 	subject := seedUser(t, database, "rq-forced-closed-subject")
@@ -547,7 +548,7 @@ func TestReportQueries_AssignReportForcedZeroRowsWhenReportClosed(t *testing.T) 
 // per-package coverage only counts a package's own tests.
 func TestReportQueries_InsertAndListReportEvents(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-events-reporter")
 	subject := seedUser(t, database, "rq-events-subject")
@@ -582,7 +583,7 @@ func TestReportQueries_InsertAndListReportEvents(t *testing.T) {
 
 func TestReportQueries_EvidenceAndNotes(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-ev-reporter")
 	subject := seedUser(t, database, "rq-ev-subject")
@@ -626,7 +627,7 @@ func TestReportQueries_EvidenceAndNotes(t *testing.T) {
 // the evidence FK error and the note author-existence guard together).
 func TestReportQueries_EvidenceAndNoteErrorsPropagate(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	const noSuchReport = int64(999999)
 
@@ -646,7 +647,7 @@ func TestReportQueries_EvidenceAndNoteErrorsPropagate(t *testing.T) {
 // closed connection is the simplest way to make that a real error.
 func TestReportQueries_ErrorsPropagateOnClosedDB(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-closed-reporter")
 	subject := seedUser(t, database, "rq-closed-subject")
@@ -697,7 +698,7 @@ func TestReportQueries_ErrorsPropagateOnClosedDB(t *testing.T) {
 
 func TestReportQueries_PruneContentOlderThan(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-prune-reporter")
 	subject := seedUser(t, database, "rq-prune-subject")
@@ -753,7 +754,7 @@ func TestReportQueries_PruneContentOlderThan(t *testing.T) {
 // mutation itself, so a caller can no longer lose or reorder the history.
 func TestReportQueries_MutationsRecordTheirEventInTheSameTransaction(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-evtx-reporter")
 	subject := seedUser(t, database, "rq-evtx-subject")
@@ -786,7 +787,7 @@ func TestReportQueries_MutationsRecordTheirEventInTheSameTransaction(t *testing.
 // sibling for closing, and pins the "closed" event rides the same write.
 func TestReportQueries_CloseReportRefusesAnErasedModerator(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rq-close-ghost-reporter")
 	subject := seedUser(t, database, "rq-close-ghost-subject")
@@ -811,7 +812,7 @@ func TestReportQueries_CloseReportRefusesAnErasedModerator(t *testing.T) {
 // id with no row is absent and an empty list reads nothing.
 func TestListReportLinks_ResolvesManyInOneRead(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	reporter := seedUser(t, database, "rl-reporter")
 	subjectA := seedUser(t, database, "rl-subject-a")

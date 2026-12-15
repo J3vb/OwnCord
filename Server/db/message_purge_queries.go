@@ -62,12 +62,12 @@ func purgeChannelMessagesTx(ctx context.Context, tx *sql.Tx, channelID, before i
 	for rows.Next() {
 		var id int64
 		if scanErr := rows.Scan(&id); scanErr != nil {
-			rows.Close() //nolint:errcheck
+			rows.Close()
 			return nil, fmt.Errorf("PurgeChannelMessages scan: %w", scanErr)
 		}
 		ids = append(ids, id)
 	}
-	rows.Close() //nolint:errcheck
+	rows.Close()
 	if rows.Err() != nil {
 		return nil, fmt.Errorf("PurgeChannelMessages rows: %w", rows.Err())
 	}
@@ -82,7 +82,7 @@ func purgeChannelMessagesTx(ctx context.Context, tx *sql.Tx, channelID, before i
 		updateArgs = append(updateArgs, id)
 	}
 	if _, err := tx.ExecContext(ctx,
-		fmt.Sprintf(`UPDATE messages SET deleted = 1 WHERE id IN (%s)`, //nolint:gosec // G201: placeholder interpolation, not user input
+		fmt.Sprintf(`UPDATE messages SET deleted = 1 WHERE id IN (%s)`,
 			strings.Join(placeholders, ",")),
 		updateArgs...,
 	); err != nil {

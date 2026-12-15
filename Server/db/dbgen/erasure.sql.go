@@ -109,30 +109,6 @@ func (q *Queries) GetQueuedErasureJobForUser(ctx context.Context, userID int64) 
 	return i, err
 }
 
-const insertErasureJob = `-- name: InsertErasureJob :one
-
-INSERT INTO erasure_jobs (user_id, state, files, replay_purged)
-VALUES (?, 'db_done', ?, 0)
-RETURNING id
-`
-
-type InsertErasureJobParams struct {
-	UserID int64  `json:"userId"`
-	Files  string `json:"files"`
-}
-
-// Erasure jobs (migration 037, B4-9): the durable file half of an account
-// erasure. The row is written inside the erasure transaction with the
-// stored_as names of every file the subject owned; the runner removes them
-// after commit and marks the job done, retrying from startup and the
-// maintenance tick until it is.
-func (q *Queries) InsertErasureJob(ctx context.Context, arg InsertErasureJobParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertErasureJob, arg.UserID, arg.Files)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
-}
-
 const insertQueuedErasureJob = `-- name: InsertQueuedErasureJob :one
 INSERT INTO erasure_jobs (user_id, state, files, replay_purged)
 VALUES (?, 'queued', '[]', 0)
@@ -147,6 +123,7 @@ func (q *Queries) InsertQueuedErasureJob(ctx context.Context, userID int64) (int
 }
 
 const listUnfinishedErasureJobs = `-- name: ListUnfinishedErasureJobs :many
+
 SELECT id, user_id, state, files, files_removed, attempts, last_error, replay_purged
 FROM erasure_jobs
 WHERE state <> 'done' OR replay_purged = 0
@@ -164,6 +141,11 @@ type ListUnfinishedErasureJobsRow struct {
 	ReplayPurged int64   `json:"replayPurged"`
 }
 
+// Erasure jobs (migration 037, B4-9): the durable file half of an account
+// erasure. The row is written inside the erasure transaction with the
+// stored_as names of every file the subject owned; the runner removes them
+// after commit and marks the job done, retrying from startup and the
+// maintenance tick until it is.
 func (q *Queries) ListUnfinishedErasureJobs(ctx context.Context) ([]ListUnfinishedErasureJobsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listUnfinishedErasureJobs)
 	if err != nil {

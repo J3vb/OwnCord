@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
@@ -37,7 +38,7 @@ func newMediaRouter(t *testing.T) (*db.DB, http.Handler) {
 
 func newMediaRouterWithServices(t *testing.T) (*db.DB, http.Handler, *service.Services) {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	r := chi.NewRouter()
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)

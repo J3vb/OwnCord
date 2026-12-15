@@ -167,6 +167,11 @@ pub const UPDATE_PACKAGE_CHECK_FAILED: &str = "download/install failed: package 
 #[cfg(target_os = "linux")]
 pub const UPDATE_PACKAGE_MANAGER_FAILED: &str = "download/install failed: package manager failed";
 
+// --- Screen share picker (Windows) -----------------------------------------
+
+/// A monitor in OwnCord's own share picker: "Screen 1 (2560x1440)".
+pub const CAPTURE_SCREEN: &str = "Screen";
+
 #[cfg(test)]
 mod tests {
     use super::*;

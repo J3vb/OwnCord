@@ -30,6 +30,7 @@ import (
 // emit.go and was sent via h.SendToUserHigh, so this test observes the frame
 // on c.sendHigh instead of c.sendLow, and fails.
 func TestEmitEvents_TypingDMEvent_UsesLowPriorityQueue(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	// Built directly (not via the emit_test.go helpers) so send, sendHigh, and
@@ -74,6 +75,7 @@ func TestEmitEvents_TypingDMEvent_UsesLowPriorityQueue(t *testing.T) {
 // disconnecting) and confirm a TypingDMEvent on top does not close the
 // client's send side.
 func TestEmitEvents_TypingDMEvent_DropsRatherThanDisconnectsOnOverflow(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	target := &Client{

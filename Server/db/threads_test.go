@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // threadFixture is a text parent with one message and a thread started from
@@ -20,7 +21,7 @@ type threadFixture struct {
 func newThreadFixture(t *testing.T) threadFixture {
 	t.Helper()
 	ctx := context.Background()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	u, err := d.CreateUser(ctx, "threader", "hash", 4)
 	mustDo(t, "CreateUser", err)
 	parent, err := d.CreateChannel(ctx, "general", "text", "", "", 0)

@@ -30,8 +30,6 @@ export const pollComposerText = defineCatalog("pollComposer", {
   "createError.BAD_REQUEST": "The server refused this poll. Check the question and answers.",
   "createError.FORBIDDEN": "You can't post a poll here",
   "createError.RATE_LIMITED": "You've posted too many polls. Try again in a few minutes.",
-  "createError.SLOW_MODE": "Slow mode is on in this channel",
-  "createError.TIMED_OUT": "You're timed out",
   "createError.OFFLINE": "Not connected",
   "createError.NETWORK": "Connection problem",
   "createError.UNCONFIRMED": "Posting wasn't confirmed. Retrying is safe.",

@@ -28,6 +28,7 @@ import (
 )
 
 func TestLiveVoiceEventsSince_ColdTierCapHit_DegradesToNil(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 
@@ -65,6 +66,7 @@ func TestLiveVoiceEventsSince_ColdTierCapHit_DegradesToNil(t *testing.T) {
 // was returned. The query fetches coldCap+1 rows so truncation is decided by
 // the presence of the extra row, and a cap-sized complete window replays.
 func TestLiveVoiceEventsSince_ColdTierExactCap_ReturnsCompleteWindow(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 

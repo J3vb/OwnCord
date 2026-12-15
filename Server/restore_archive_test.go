@@ -108,7 +108,7 @@ func (s *archiveServer) addUser(t *testing.T, name string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer live.Close() //nolint:errcheck
+	defer live.Close()
 	id, err := live.CreateUser(context.Background(), name, "hash", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func (s *archiveServer) userID(t *testing.T, name string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer database.Close() //nolint:errcheck
+	defer database.Close()
 	u, err := database.GetUserByUsername(context.Background(), name)
 	if err != nil || u == nil {
 		t.Fatalf("user %q: %v", name, err)
@@ -184,7 +184,7 @@ func tree(t *testing.T, root string) map[string]string {
 			out[rel] = "dir"
 			return nil
 		}
-		data, err := os.ReadFile(p) //nolint:gosec // G304: a test temp file
+		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
@@ -331,9 +331,9 @@ func TestArchiveRestore_KeepsLaterErasuresInForce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer restored.Close() //nolint:errcheck
+	defer restored.Close()
 	merged := s.markers(t)
-	defer merged.Close() //nolint:errcheck
+	defer merged.Close()
 	runner := service.NewErasureService(restored)
 	runner.SetMarkers(merged)
 	report, err := runner.ReplayMarkers(ctx)
@@ -409,7 +409,7 @@ func TestArchiveRestore_ReplacesAnEmptyMarkerFileUnderAnotherKey(t *testing.T) {
 	}
 	fresh.key = testKey(6)
 	m := fresh.markers(t)
-	defer m.Close() //nolint:errcheck
+	defer m.Close()
 	if marked, err := m.HasAccountMarkers(ctx); err != nil || !marked {
 		t.Errorf("the archive's markers were lost (marked=%v, err=%v)", marked, err)
 	}
@@ -424,7 +424,7 @@ type zipEntry struct {
 func writeZip(t *testing.T, entries ...zipEntry) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "archive.zip")
-	f, err := os.Create(out) //nolint:gosec // G304: a test temp file
+	f, err := os.Create(out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,7 +466,7 @@ func validDatabaseBytes(t *testing.T, future bool) []byte {
 			t.Fatal(err)
 		}
 	}
-	data, err := os.ReadFile(backup) //nolint:gosec // G304: a test temp file
+	data, err := os.ReadFile(backup)
 	if err != nil {
 		t.Fatal(err)
 	}

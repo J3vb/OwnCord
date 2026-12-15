@@ -18,6 +18,7 @@
 // enforce it).
 import type {
   AppAudio,
+  HostCapture,
   MusicAudio,
   AppMetadata,
   AppProcess,
@@ -49,6 +50,7 @@ import type {
   TrayStatus,
   WindowControl,
   WindowPrefs,
+  WindowFrame,
   GpuAdapter,
 } from "../contracts";
 import type { SocketConnection } from "../contracts/socket";
@@ -77,6 +79,14 @@ const musicAudio: MusicAudio = {
 
 const appAudio: AppAudio = {
   available: async () => false,
+  start: async () => ({ ok: false, code: "unavailable" }),
+  stop: async () => undefined,
+};
+
+// A browser tab shares through the browser's own picker.
+const hostCapture: HostCapture = {
+  available: async () => false,
+  sources: async () => null,
   start: async () => ({ ok: false, code: "unavailable" }),
   stop: async () => undefined,
 };
@@ -354,6 +364,17 @@ const windowControl: WindowControl = {
   setZoom: async () => false,
 };
 
+const windowFrame: WindowFrame = {
+  info: async () => ({ frameless: false, tiling: false }),
+  minimize: async () => undefined,
+  toggleMaximize: async () => undefined,
+  close: async () => undefined,
+  state: async () => ({ maximized: false, fullscreen: false }),
+  watch: () => undefined,
+  setSnapTarget: async () => undefined,
+  onSnapPointer: () => undefined,
+};
+
 const windowPrefs: WindowPrefs = {
   load: async () => null,
   set: async () => false,
@@ -368,6 +389,7 @@ const gpuAdapter: GpuAdapter = {
 export const browser: Platform = {
   ...secureMembers,
   appAudio,
+  hostCapture,
   appMetadata,
   appProcess,
   autostart,
@@ -398,6 +420,7 @@ export const browser: Platform = {
   urlOpener,
   window: windowControl,
   windowPrefs,
+  windowFrame,
   gpuAdapter,
 };
 

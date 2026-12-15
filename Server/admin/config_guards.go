@@ -159,7 +159,7 @@ func guardAcmeTLS(w http.ResponseWriter, g guardContext) bool {
 	if g.opts.RunningCfg.TLS.Mode == "acme" {
 		return true
 	}
-	ln, err := net.Listen("tcp", g.next.Server.ListenAddr(80)) //nolint:gosec // G102: probes whether the ACME challenge port is free on the bind address; the listener is closed immediately
+	ln, err := net.Listen("tcp", g.next.Server.ListenAddr(80))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, httperr.CodeBadRequest, "tls.mode acme needs port 80 free for the ACME challenge")
 		return false
@@ -437,7 +437,7 @@ func dirEmpty(path string) bool {
 // fileWritable reports whether the server's user can open path for writing (what a truncate-in-place
 // regeneration needs).
 func fileWritable(path string) bool {
-	f, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // G304: a config path the guard is judging
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		return false
 	}

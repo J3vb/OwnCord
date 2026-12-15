@@ -5,8 +5,10 @@ import {
   parseChannelLink,
   formatMessageLink,
   formatChannelLink,
+  formatInviteLink,
   normaliseInviteCode,
 } from "@lib/nav/deepLink";
+import { INVITE_LINK_REGEX } from "../../src/features/messaging/content/contentRegex";
 
 describe("normaliseInviteCode", () => {
   it("trims and lower-cases a typed code", () => {
@@ -221,5 +223,25 @@ describe("formatChannelLink", () => {
       host: "evil.example&x=1#y",
     });
     expect(formatChannelLink(3, "  ")).toBe("owncord://channel/3");
+  });
+});
+
+describe("formatInviteLink", () => {
+  const FP = "ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01";
+
+  it("carries the host and the certificate it vouches for", () => {
+    const link = formatInviteLink("c0de", "chat.example.com:8443", FP.toUpperCase());
+    expect(link).toBe(`owncord://invite/c0de?host=chat.example.com%3A8443&fp=${FP}`);
+    expect(parseInviteLink(link)).toEqual({ code: "c0de", host: "chat.example.com:8443" });
+  });
+
+  it("leaves out a fingerprint that is not 64 hex digits, or with no host to name", () => {
+    expect(formatInviteLink("c0de", "h.test", "ab:cd")).toBe("owncord://invite/c0de?host=h.test");
+    expect(formatInviteLink("c0de", undefined, FP)).toBe("owncord://invite/c0de");
+  });
+
+  it("a pasted link with a fingerprint is matched whole in chat", () => {
+    const link = formatInviteLink("c0de", "h.test:8443", FP);
+    expect(`see ${link}.`.match(INVITE_LINK_REGEX)).toEqual([link]);
   });
 });

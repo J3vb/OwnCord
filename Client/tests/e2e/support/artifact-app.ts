@@ -51,7 +51,9 @@ export interface ArtifactDriver {
   /** A key press on the focused element. */
   press(key: "Escape" | "Enter"): Promise<void>;
   screenshot(): Promise<Buffer>;
-  close(): Promise<void>;
+  /** `awaitRelease: false` skips the Windows wait for WebView2 to let go of
+   *  the kept profile, for a close that no relaunch on it follows. */
+  close(options?: { awaitRelease?: boolean }): Promise<void>;
   log(): string;
 }
 
@@ -188,7 +190,8 @@ export async function launchArtifact(
       fill: (css, value) => first(css).fill(value),
       press: (key) => page.keyboard.press(key),
       screenshot: () => page.screenshot(),
-      close: () => app.close({ preserveProfile: true }),
+      close: (closeOptions = {}) =>
+        app.close({ preserveProfile: true, awaitRelease: closeOptions.awaitRelease }),
       log: app.log,
     };
   }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // eraseAccount runs EraseAccount for the rows that only care about the
@@ -19,7 +20,7 @@ func eraseAccount(ctx context.Context, database *db.DB, userID int64) error {
 
 func TestEraseAccount_LastOwnerBlocked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	// Create a single owner (role_id=1). No other admins exist.
 	ownerID := seedUser(t, database, "owner")
 	setRole(t, database, ownerID, 1) // Owner
@@ -32,7 +33,7 @@ func TestEraseAccount_LastOwnerBlocked(t *testing.T) {
 
 func TestEraseAccount_LastAdminBlocked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	adminID := seedUser(t, database, "admin")
 	setRole(t, database, adminID, 2) // Admin
 
@@ -44,7 +45,7 @@ func TestEraseAccount_LastAdminBlocked(t *testing.T) {
 
 func TestEraseAccount_AllowedWhenOtherAdminExists(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	admin1 := seedUser(t, database, "admin1")
 	admin2 := seedUser(t, database, "admin2")
 	setRole(t, database, admin1, 2) // Admin
@@ -62,7 +63,7 @@ func TestEraseAccount_AllowedWhenOtherAdminExists(t *testing.T) {
 // must not make the guard blind to them.
 func TestEraseAccount_AllowedWhenOtherAdminHasLapsedTempBan(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	admin1 := seedUser(t, database, "admin1")
 	admin2 := seedUser(t, database, "admin2")
 	setRole(t, database, admin1, 2) // Admin
@@ -82,7 +83,7 @@ func TestEraseAccount_AllowedWhenOtherAdminHasLapsedTempBan(t *testing.T) {
 
 func TestEraseAccount_AdminAllowedWhenOwnerExists(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ownerID := seedUser(t, database, "owner")
 	adminID := seedUser(t, database, "admin")
 	setRole(t, database, ownerID, 1) // Owner
@@ -97,7 +98,7 @@ func TestEraseAccount_AdminAllowedWhenOwnerExists(t *testing.T) {
 
 func TestEraseAccount_MemberSucceeds(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "alice") // default role_id=4
 
 	err := eraseAccount(context.Background(), database, userID)
@@ -108,9 +109,9 @@ func TestEraseAccount_MemberSucceeds(t *testing.T) {
 
 func TestEraseAccount_RemovesTheUserRow(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "alice")
-	database.ExecContext(context.Background(), "UPDATE users SET avatar = 'pic.png', totp_secret = 'SECRET', display_name = 'A', about = 'bio', custom_status = 'busy', identity_public_key = 'key' WHERE id = ?", userID) //nolint:errcheck
+	database.ExecContext(context.Background(), "UPDATE users SET avatar = 'pic.png', totp_secret = 'SECRET', display_name = 'A', about = 'bio', custom_status = 'busy', identity_public_key = 'key' WHERE id = ?", userID)
 
 	job, err := database.EraseAccount(context.Background(), userID, "")
 	mustDo(t, "EraseAccount", err)
@@ -132,19 +133,19 @@ func TestEraseAccount_RemovesTheUserRow(t *testing.T) {
 
 func TestEraseAccount_DeletesSessions(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "eve")
 
 	// Insert a session directly.
 	database.ExecContext(context.Background(),
 		"INSERT INTO sessions (user_id, token, expires_at) VALUES (?, 'tok123', datetime('now', '+1 day'))",
 		userID,
-	) //nolint:errcheck
+	)
 
-	eraseAccount(context.Background(), database, userID) //nolint:errcheck
+	eraseAccount(context.Background(), database, userID)
 
 	var count int
-	database.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM sessions WHERE user_id = ?", userID).Scan(&count) //nolint:errcheck
+	database.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM sessions WHERE user_id = ?", userID).Scan(&count)
 	if count != 0 {
 		t.Errorf("sessions count = %d, want 0", count)
 	}
@@ -152,7 +153,7 @@ func TestEraseAccount_DeletesSessions(t *testing.T) {
 
 func TestEraseAccount_HardDeletesMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "frank")
 	chID := seedChannel(t, database, "general")
 
@@ -190,7 +191,7 @@ func countFTS(t *testing.T, database *db.DB, term string) int {
 // forever on a channel with nothing unread.
 func TestEraseAccount_ReversesMentionCounts(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice-mention")
 	bob := seedUser(t, database, "bob-mention")
@@ -216,7 +217,7 @@ func TestEraseAccount_ReversesMentionCounts(t *testing.T) {
 // carol's genuine, unrelated badge standing.
 func TestEraseAccount_MentionCounts_PreservesOthersContribution(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice-mention2")
 	carol := seedUser(t, database, "carol-mention2")
@@ -242,7 +243,7 @@ func TestEraseAccount_MentionCounts_PreservesOthersContribution(t *testing.T) {
 
 func TestEraseAccount_NonexistentUser(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	_, err := database.EraseAccount(context.Background(), 999999, "")
 	if !errors.Is(err, db.ErrNotFound) {
@@ -254,7 +255,7 @@ func TestEraseAccount_NonexistentUser(t *testing.T) {
 
 func TestEraseAccount_LastAdminGuard_SurvivesRoleRename(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	// The Owner can rename the seeded Admin role (id=2); the guard must key
 	// on the canonical role IDs, not the display name.
 	if _, err := database.ExecContext(context.Background(),
@@ -272,7 +273,7 @@ func TestEraseAccount_LastAdminGuard_SurvivesRoleRename(t *testing.T) {
 
 func TestEraseAccount_DeletesAPITokenRows(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "tokenuser")
 
 	tokenHash := "testhash-tokenuser"
@@ -296,7 +297,7 @@ func TestEraseAccount_DeletesAPITokenRows(t *testing.T) {
 
 func TestEraseAccount_LastGroupDMParticipant_RemovesChannel(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userA := seedUser(t, database, "dmlast-a")
 	userB := seedUser(t, database, "dmlast-b")
 	userC := seedUser(t, database, "dmlast-c")
@@ -334,7 +335,7 @@ func TestEraseAccount_LastGroupDMParticipant_RemovesChannel(t *testing.T) {
 // sidebar, same as the survivor closing it themselves.
 func TestEraseAccount_OneOnOneDM_ClosesForSurvivor(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice-dm")
 	bob := seedUser(t, database, "bob-dm")
 
@@ -373,7 +374,7 @@ func TestEraseAccount_OneOnOneDM_ClosesForSurvivor(t *testing.T) {
 // an hour later. The EXISTS guard on the UPDATE is what prevents that.
 func TestEraseAccount_SurvivingDM_KeepsAttachmentsLinked(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice := seedUser(t, database, "alice-att")
 	bob := seedUser(t, database, "bob-att")
@@ -419,7 +420,7 @@ func TestEraseAccount_SurvivingDM_KeepsAttachmentsLinked(t *testing.T) {
 // (and the sweep's ability to reclaim the file) survives.
 func TestEraseAccount_EmptiedDMChannel_PreservesOthersAttachmentsForReclaim(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	userA := seedUser(t, database, "dmatt-a")
 	userB := seedUser(t, database, "dmatt-b")

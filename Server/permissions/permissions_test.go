@@ -402,7 +402,7 @@ func TestRoleHierarchy_MemberLacksModPerms(t *testing.T) {
 }
 
 func TestRoleHierarchy_MemberHasBasicPerms(t *testing.T) {
-	memberPerms := int64(1635) //nolint:gocritic // documenting the bitmask composition, not commented-out code
+	memberPerms := int64(1635)
 
 	basicPerms := []struct {
 		name string

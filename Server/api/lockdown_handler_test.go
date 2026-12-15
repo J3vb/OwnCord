@@ -7,6 +7,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -22,7 +23,7 @@ func buildLockdownRouter(database *db.DB) http.Handler {
 
 func TestLockdownRoutes_OnOffAndSignUpRefusal(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildLockdownRouter(database)
 	setSetting(t, database, "registration_mode", "open")
 	// Admin role (id=2) holds MANAGE_SERVER.
@@ -54,7 +55,7 @@ func TestLockdownRoutes_OnOffAndSignUpRefusal(t *testing.T) {
 
 func TestLockdownRoutes_BadLengthIsRefused(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildLockdownRouter(database)
 	token := loginAndGetToken(t, router, database, "serveradmin", 2)
 	rr := putJSON(t, router, "/api/v1/server/lockdown", token, map[string]any{"minutes": 7})
@@ -70,7 +71,7 @@ func TestLockdownRoutes_BadLengthIsRefused(t *testing.T) {
 
 func TestLockdownRoutes_MemberIsForbidden(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildLockdownRouter(database)
 	// Member role (id=4) lacks MANAGE_SERVER.
 	token := loginAndGetToken(t, router, database, "member", 4)

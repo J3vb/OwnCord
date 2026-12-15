@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // TestMentionQueries_ReportClosedDatabaseErrors proves every mention query
@@ -11,7 +13,7 @@ import (
 // than panicking or returning an empty result as if nothing matched.
 func TestMentionQueries_ReportClosedDatabaseErrors(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	mustDo(t, "Close", database.Close())
 	ctx := context.Background()
 

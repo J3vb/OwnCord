@@ -15,6 +15,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // wizardRunningCfg mimics the config a fresh server boots with: file defaults
@@ -65,7 +66,7 @@ func getSetting(t *testing.T, database *db.DB, key string) string {
 }
 
 func TestSetupWizard_FullFlow(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)
@@ -165,7 +166,7 @@ func TestSetupWizard_FullFlow(t *testing.T) {
 }
 
 func TestSetupWizard_NoRestartWhenValuesMatchRunning(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)
@@ -222,7 +223,7 @@ func TestSetupWizard_NoRestartWhenValuesMatchRunning(t *testing.T) {
 // doc comment, which the setup_handler.go username path already follows for
 // exactly this reason.
 func TestSetupWizard_IdentityFieldsStoredRawNotEscaped(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)
@@ -263,7 +264,7 @@ func TestSetupWizard_InvalidValuesRejectBeforeAccountCreation(t *testing.T) {
 
 	for name, wizard := range cases {
 		t.Run(name, func(t *testing.T) {
-			database := openAdminTestDB(t)
+			database := testdb.Open(t)
 			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 			restarted := make(chan string, 1)
 			handler := wizardHandler(t, database, cfgPath, restarted)
@@ -289,7 +290,7 @@ func TestSetupWizard_InvalidValuesRejectBeforeAccountCreation(t *testing.T) {
 }
 
 func TestSetupWizard_ConfigWriteFailureWarnsButCreatesAccount(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	// Point at a directory that does not exist so the atomic write fails.
 	cfgPath := filepath.Join(t.TempDir(), "missing-dir", "config.yaml")
 	restarted := make(chan string, 1)
@@ -332,7 +333,7 @@ func TestSetupWizard_ConfigWriteFailureWarnsButCreatesAccount(t *testing.T) {
 }
 
 func TestSetupWizard_LegacyPayloadUnchangedBehaviour(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)
@@ -361,10 +362,12 @@ func TestSetupWizard_LegacyPayloadUnchangedBehaviour(t *testing.T) {
 }
 
 func TestSetupStatus_DefaultsOnlyPreSetupAndSecretFree(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)
+	mustSetSetting(t, database, "server_name", "Test Server")
+	mustSetSetting(t, database, "motd", "Hello")
 
 	rr := doRequest(t, handler, "GET", "/setup/status", "", nil)
 	requireStatus(t, rr, http.StatusOK)
@@ -382,7 +385,7 @@ func TestSetupStatus_DefaultsOnlyPreSetupAndSecretFree(t *testing.T) {
 	if !resp.NeedsSetup || resp.Defaults == nil {
 		t.Fatalf("pre-setup status should carry defaults; body=%s", rr.Body.String())
 	}
-	// server_name/motd come from the seeded settings table, the rest from the
+	// server_name/motd come from the settings table, the rest from the
 	// running config.
 	if resp.Defaults.ServerName != "Test Server" {
 		t.Errorf("defaults.server_name = %q, want Test Server (DB value)", resp.Defaults.ServerName)
@@ -417,7 +420,7 @@ func TestSetupStatus_DefaultsOnlyPreSetupAndSecretFree(t *testing.T) {
 }
 
 func TestSetupWizard_ForeignOriginBlocked(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	restarted := make(chan string, 1)
 	handler := wizardHandler(t, database, cfgPath, restarted)
@@ -455,7 +458,7 @@ func TestSetupWizard_RecoveryKit(t *testing.T) {
 	}
 	for name, wizard := range cases {
 		t.Run(name, func(t *testing.T) {
-			database := openAdminTestDB(t)
+			database := testdb.Open(t)
 			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 			handler := wizardHandler(t, database, cfgPath, make(chan string, 1))
 
@@ -486,7 +489,7 @@ func TestSetupWizard_RecoveryKit(t *testing.T) {
 // TestSetupWizard_RecoveryKitTurnedOff: an explicit recovery_kit:false stores
 // no kit and returns no secret.
 func TestSetupWizard_RecoveryKitTurnedOff(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	handler := wizardHandler(t, database, cfgPath, make(chan string, 1))
 

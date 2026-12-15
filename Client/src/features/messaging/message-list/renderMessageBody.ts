@@ -35,40 +35,32 @@ import { WsErrorCode } from "@lib/protocolTypes";
 import { fullDateTimeTitle, messageHeaderTime } from "./messageTimes";
 import type { MessageRenderOptions } from "./messageRenderOptions";
 
+/** Each send-failure error code's short, user-facing reason, read when the row renders. */
+const SEND_ERROR_REASONS: Readonly<Record<string, () => string>> = {
+  [WsErrorCode.SLOW_MODE]: () => messagingText("send.slowMode"),
+  [WsErrorCode.RATE_LIMITED]: () => messagingText("send.rateLimited"),
+  [WsErrorCode.FORBIDDEN]: () => messagingText("send.forbidden"),
+  [WsErrorCode.REQUEST_TIMEOUT]: () => messageStatusText("send.requestTimeout"),
+  // The draft stays on the failed row, with Retry.
+  [WsErrorCode.NEW_MEMBER_WAIT]: () => connectText("error.newMemberWait"),
+  [WsErrorCode.MENTION_LIMIT]: () => connectText("error.mentionLimit"),
+  OFFLINE: () => messagingText("send.disconnected"),
+  OFFLINE_NO_RECOVERY: () => messagingText("send.offlineNoRecovery"),
+  NETWORK: () => messagingText("send.network"),
+  UNCONFIRMED: () => messagingText("send.unconfirmed"),
+  RECOVERED: () => messagingText("send.recovered"),
+  [WsErrorCode.BAD_REQUEST]: () => messagingText("send.rejected"),
+  [WsErrorCode.STICKER_NOT_FOUND]: () => stickersText("send.notFound"),
+  UPLOAD_FAILED: () => messagingText("send.uploadFailed"),
+  UPLOAD_CANCELLED: () => messagingText("send.uploadCancelled"),
+  BEFORE_RESTORE: () => connectText("app.sendBeforeRestore"),
+};
+
 /** Map a send-failure error code to a short, user-facing reason. */
 function sendErrorReason(code: string | null): string {
-  switch (code) {
-    case WsErrorCode.SLOW_MODE:
-      return messagingText("send.slowMode");
-    case WsErrorCode.RATE_LIMITED:
-      return messagingText("send.rateLimited");
-    case WsErrorCode.FORBIDDEN:
-      return messagingText("send.forbidden");
-    case WsErrorCode.REQUEST_TIMEOUT:
-      return messageStatusText("send.requestTimeout");
-    case "OFFLINE":
-      return messagingText("send.disconnected");
-    case "OFFLINE_NO_RECOVERY":
-      return messagingText("send.offlineNoRecovery");
-    case "NETWORK":
-      return messagingText("send.network");
-    case "UNCONFIRMED":
-      return messagingText("send.unconfirmed");
-    case "RECOVERED":
-      return messagingText("send.recovered");
-    case WsErrorCode.BAD_REQUEST:
-      return messagingText("send.rejected");
-    case WsErrorCode.STICKER_NOT_FOUND:
-      return stickersText("send.notFound");
-    case "UPLOAD_FAILED":
-      return messagingText("send.uploadFailed");
-    case "UPLOAD_CANCELLED":
-      return messagingText("send.uploadCancelled");
-    case "BEFORE_RESTORE":
-      return connectText("app.sendBeforeRestore");
-    default:
-      return messagingText("send.failed");
-  }
+  return code !== null && Object.hasOwn(SEND_ERROR_REASONS, code)
+    ? SEND_ERROR_REASONS[code]!()
+    : messagingText("send.failed");
 }
 
 /** Why a failed row failed. A refusal of a send that carried files is about the files: the same

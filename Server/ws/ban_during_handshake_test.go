@@ -96,6 +96,7 @@ func newBanHandshakeSession(t *testing.T, database *db.DB, uid int64) string {
 	return token
 }
 
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook
 func TestFreshConnect_BannedDuringHandshake_DisconnectsSocket(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
@@ -135,6 +136,7 @@ func TestFreshConnect_BannedDuringHandshake_DisconnectsSocket(t *testing.T) {
 	assertNotLiveClient(t, hub, uid)
 }
 
+//nolint:paralleltest // sets handleReconnectPostCheckPreRegisterRaceHook
 func TestReconnect_BannedDuringHandshake_DisconnectsSocket(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()

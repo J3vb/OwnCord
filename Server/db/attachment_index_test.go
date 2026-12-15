@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // namedQuery returns the text of the sqlc query called name in a query file,
@@ -58,7 +59,7 @@ func planHas(plan []string, want string) bool {
 // server a scan per lookup cost seconds per tick.
 func TestStoredNameLookups_PlanUsesStoredAsIndex(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	names := []any{"a.png", "b.png", "c.png"}
 	args := append(append(append([]any{}, names...), names...), names...)
 	plan := queryPlan(t, database, db.ReferencedStoredFilesSQLForTest(len(names)), args...)
@@ -78,7 +79,7 @@ func TestStoredNameLookups_PlanUsesStoredAsIndex(t *testing.T) {
 // rows by message_id instead of reading every attachment.
 func TestOrphanSweep_PlansSeekByMessage(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	const file = "queries/sqlite/attachments.sql"
 	for name, want := range map[string][]string{
 		"DeleteUnlinkedOrphanedAttachments": {"SEARCH attachments USING INDEX idx_attachments_message (message_id=?)"},
@@ -101,7 +102,7 @@ func TestOrphanSweep_PlansSeekByMessage(t *testing.T) {
 // idx_attachments_uploaded_at instead of sorting every row.
 func TestUploadListNewestFirst_PlanUsesUploadedAtIndex(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	plan := queryPlan(t, database, `SELECT a.id FROM attachments a
 		LEFT JOIN messages m ON m.id = a.message_id
 		ORDER BY a.uploaded_at DESC, a.id DESC LIMIT ?`, 50)

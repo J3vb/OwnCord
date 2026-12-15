@@ -37,6 +37,7 @@ func denyReadOnChannel(t *testing.T, database *db.DB, channelID, roleID int64) {
 // TestChannelFocus_AllowedByDefault verifies that a member can focus a channel
 // when no override denies READ_MESSAGES (members have it by default).
 func TestChannelFocus_AllowedByDefault(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-allowed")
 	chID := seedTestChannel(t, database, "focus-pub")
@@ -54,6 +55,7 @@ func TestChannelFocus_AllowedByDefault(t *testing.T) {
 // TestChannelFocus_DeniedByOverride verifies that channel_focus is rejected
 // when READ_MESSAGES is denied via a channel override.
 func TestChannelFocus_DeniedByOverride(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-denied")
 	chID := seedTestChannel(t, database, "focus-priv")
@@ -74,6 +76,7 @@ func TestChannelFocus_DeniedByOverride(t *testing.T) {
 // TestChannelFocus_AdminBypassesDeny verifies that an Owner/Admin can focus
 // any channel regardless of deny overrides.
 func TestChannelFocus_AdminBypassesDeny(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "focus-owner")
 	chID := seedTestChannel(t, database, "focus-priv2")
@@ -94,6 +97,7 @@ func TestChannelFocus_AdminBypassesDeny(t *testing.T) {
 // TestChatSend_DeniedWithoutSendMessages verifies that chat_send is rejected
 // when READ_MESSAGES or SEND_MESSAGES is denied via a channel override.
 func TestChatSend_DeniedWithoutSendMessages(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "send-denied")
 	chID := seedTestChannel(t, database, "send-priv")

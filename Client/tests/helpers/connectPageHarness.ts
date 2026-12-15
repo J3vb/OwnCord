@@ -80,13 +80,6 @@ export function setField(container: ParentNode, selector: string, value: string)
   qs(container, selector).value = value;
 }
 
-/** Sets a field's value and fires `input` on it, as typing or a paste would. */
-export function inputField(container: ParentNode, selector: string, value: string): void {
-  const el = qs(container, selector);
-  el.value = value;
-  el.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
-}
-
 export function fillLogin(
   container: ParentNode,
   host: string,

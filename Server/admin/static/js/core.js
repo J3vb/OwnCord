@@ -51,7 +51,7 @@ const I={
 const PAGE_SIZE=50;
 const state={section:'dashboard',token:localStorage.getItem('admin_token')||'',
   me:null,partialToken:'',
-  usersPage:1,auditPage:1,auditSearch:'',auditActionFilter:'all',auditShowSignins:false,auditCache:[],settingsChanged:false,configChanged:false,backupRunning:false,archiveRunning:false,updateApplying:false,
+  usersPage:1,auditPage:1,auditSearch:'',auditActionFilter:'all',auditShowSignins:false,auditCache:[],settingsChanged:false,_settingsSchema:null,configChanged:false,backupRunning:false,archiveRunning:false,updateApplying:false,
   modalDirty:false,
   supportPreview:null,supportBusy:false,badges:{pending:0,warnings:0,update:false},
   cachedStats:null,cachedUpdate:null,channelCache:{},roleList:[],pluginRuntime:'unknown',pluginBusy:false,

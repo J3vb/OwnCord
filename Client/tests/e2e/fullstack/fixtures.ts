@@ -1,4 +1,4 @@
-import { installMediaProbe } from "../support/media";
+import { installMediaProbe, seedPrefs } from "../support/media";
 import { test as base, expect, type Page } from "@playwright/test";
 import { startTestServer, TEST_PASSWORD, type TestServer } from "../support/server";
 import { installRealTransport } from "../support/real-transport";
@@ -12,6 +12,7 @@ type Fixtures = {
   aliceTransport: Transport;
   bobTransport: Transport;
   media: boolean;
+  pushToTalk: boolean;
   screenLayout: ScreenLayoutOption;
 };
 export async function login(page: Page, server: TestServer, username: string) {
@@ -36,6 +37,9 @@ export const test = base.extend<Fixtures>({
     await use(context);
   },
   media: [false, { option: true }],
+  // Alice's client is in Push to Talk mode with a key bound, on a host whose
+  // key poller is live; her transport's `pressPttKey` holds and lets go of it.
+  pushToTalk: [false, { option: true }],
   screenLayout: ["classic", { option: true }],
   server: async ({ media }, use, info) => {
     const server = await startTestServer({ livekit: media });
@@ -46,9 +50,10 @@ export const test = base.extend<Fixtures>({
       await server.close();
     }
   },
-  aliceTransport: async ({ page, server, media }, use) => {
+  aliceTransport: async ({ page, server, media, pushToTalk }, use) => {
     if (media) await installMediaProbe(page);
-    const transport = await installRealTransport(page, server);
+    if (pushToTalk) await seedPrefs(page, { inputMode: "ptt", pttVk: 0x75 });
+    const transport = await installRealTransport(page, server, { pttKeyPolling: pushToTalk });
     try {
       await use(transport);
     } finally {

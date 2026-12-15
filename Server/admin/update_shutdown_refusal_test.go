@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 	"github.com/J3vb/OwnCord/Server/updater"
 )
@@ -32,7 +33,7 @@ func applyRefusalFixture(t *testing.T, opts admin.SetupOptions) (http.Handler, s
 	t.Cleanup(mockGH.Close)
 	u := updater.NewUpdater("1.0.0", "", "J3vb", "OwnCord")
 	u.SetBaseURL(mockGH.URL)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	h := admin.NewAdminAPI(database, "1.0.0", nil, u, nil, nil, newTestServices(database), opts)
 	return h, createAdminUser(t, database)
 }

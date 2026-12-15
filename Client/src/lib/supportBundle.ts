@@ -175,6 +175,7 @@ const SETTINGS_ALLOWLIST = [
   "screenShareBackupLayer",
   "screenShareFps",
   "screenShareQuality",
+  "screenShareWindowsPicker",
   "streamQuality",
   "shareDiagnosticsV2",
   "shareMotionPolicy",

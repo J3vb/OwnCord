@@ -42,6 +42,7 @@ func (r *countingVisibilityReader) ChannelContentGate(ctx context.Context, userI
 // channel row, and one acknowledgement read for the whole handshake. The
 // unacknowledged labelled channel's frames stay out of the replay.
 func TestReconnectReplay_ReadsPerHandshake(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 

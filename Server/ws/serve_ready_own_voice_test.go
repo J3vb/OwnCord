@@ -25,6 +25,7 @@ import (
 // for the channel and the user's own voice_state was silently filtered out
 // of their own ready payload.
 func TestBuildReady_IncludesOwnVoiceStateAfterDMClosed(t *testing.T) {
+	t.Parallel()
 	hub, database := newServeHub(t)
 
 	viewer := seedServeUser(t, database, "own-voice-viewer")

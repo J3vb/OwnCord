@@ -1,0 +1,208 @@
+diff --git a/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs b/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs
+index 0f1f0c2..4823928 100644
+--- a/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs
++++ b/node_modules/@tauri-apps/plugin-http/dist-js/index.cjs
+@@ -29,9 +29,21 @@ var core = require('@tauri-apps/api/core');
+  * @module
+  */
+ const ERROR_REQUEST_CANCELLED = 'Request cancelled';
++// OwnCord patch: a failed native cleanup is reported, never swallowed. Rust
++// closes a resource itself when its send fails, its body ends or fails, or the
++// page navigates, so "invalid" for the resource's own id means it is already
++// released: there is nothing left to free.
++const reportCleanupError = (error) => {
++    console.error('Failed to release Tauri HTTP resource', error);
++};
++const alreadyReleased = (rid) => (error) => {
++    if (error === `The resource id ${rid} is invalid.`)
++        return;
++    throw error;
++};
+ const bodyFinalizer = typeof FinalizationRegistry !== 'undefined' && typeof WeakRef !== 'undefined'
+     ? new FinalizationRegistry((dropBody) => {
+-        void dropBody();
++        void dropBody().catch(reportCleanupError);
+     })
+     : undefined;
+ /**
+@@ -186,7 +198,9 @@ async function fetch(input, init) {
+         if (requestCancelled)
+             return;
+         requestCancelled = true;
+-        void core.invoke('plugin:http|fetch_cancel', { rid }).catch(() => { });
++        void core.invoke('plugin:http|fetch_cancel', { rid })
++            .catch(alreadyReleased(rid))
++            .catch(reportCleanupError);
+     };
+     if (signal.aborted) {
+         abortRequest();
+@@ -199,12 +213,6 @@ async function fetch(input, init) {
+             rid
+         });
+     }
+-    catch (error) {
+-        if (signal.aborted) {
+-            throw Object.assign(new Error(ERROR_REQUEST_CANCELLED), { cause: error });
+-        }
+-        throw error;
+-    }
+     finally {
+         signal.removeEventListener('abort', abortRequest);
+     }
+@@ -219,23 +227,29 @@ async function fetch(input, init) {
+     let bodyController;
+     const finalizerToken = {};
+     let bodyClosed = false;
++    let bodyCancellation;
+     const finishBody = () => {
+         bodyClosed = true;
+         bodyFinalizer?.unregister(finalizerToken);
+         signal.removeEventListener('abort', abortBody);
+         bodyController = undefined;
+     };
++    // OwnCord patch: one cancellation per body, whose failure reaches its
++    // caller.
+     const dropBody = () => {
++        if (bodyCancellation)
++            return bodyCancellation;
+         if (bodyClosed)
+             return Promise.resolve();
+         finishBody();
+-        return core.invoke('plugin:http|fetch_cancel_body', {
++        bodyCancellation = core.invoke('plugin:http|fetch_cancel_body', {
+             rid: responseRid
+-        }).catch(() => { });
++        }).catch(alreadyReleased(responseRid));
++        return bodyCancellation;
+     };
+     const abortBody = () => {
+         bodyController?.deref()?.error(ERROR_REQUEST_CANCELLED);
+-        void dropBody();
++        void dropBody().catch(reportCleanupError);
+     };
+     const readChunk = async (controller) => {
+         try {
+@@ -259,7 +273,9 @@ async function fetch(input, init) {
+             if (bodyClosed)
+                 return;
+             controller.error(error);
+-            void dropBody();
++            // OwnCord patch: Rust already closed the resource on a failed read,
++            // so releasing it again would only report a false cleanup error.
++            finishBody();
+         }
+     };
+     const source = {
+@@ -285,7 +301,7 @@ async function fetch(input, init) {
+         return patchResponse(new Response(body, { status, statusText }), url, responseHeaders);
+     }
+     catch (error) {
+-        void dropBody();
++        void dropBody().catch(reportCleanupError);
+         throw error;
+     }
+ }
+diff --git a/node_modules/@tauri-apps/plugin-http/dist-js/index.js b/node_modules/@tauri-apps/plugin-http/dist-js/index.js
+index 1d37164..1fe0ff7 100644
+--- a/node_modules/@tauri-apps/plugin-http/dist-js/index.js
++++ b/node_modules/@tauri-apps/plugin-http/dist-js/index.js
+@@ -27,9 +27,21 @@ import { invoke } from '@tauri-apps/api/core';
+  * @module
+  */
+ const ERROR_REQUEST_CANCELLED = 'Request cancelled';
++// OwnCord patch: a failed native cleanup is reported, never swallowed. Rust
++// closes a resource itself when its send fails, its body ends or fails, or the
++// page navigates, so "invalid" for the resource's own id means it is already
++// released: there is nothing left to free.
++const reportCleanupError = (error) => {
++    console.error('Failed to release Tauri HTTP resource', error);
++};
++const alreadyReleased = (rid) => (error) => {
++    if (error === `The resource id ${rid} is invalid.`)
++        return;
++    throw error;
++};
+ const bodyFinalizer = typeof FinalizationRegistry !== 'undefined' && typeof WeakRef !== 'undefined'
+     ? new FinalizationRegistry((dropBody) => {
+-        void dropBody();
++        void dropBody().catch(reportCleanupError);
+     })
+     : undefined;
+ /**
+@@ -184,7 +196,9 @@ async function fetch(input, init) {
+         if (requestCancelled)
+             return;
+         requestCancelled = true;
+-        void invoke('plugin:http|fetch_cancel', { rid }).catch(() => { });
++        void invoke('plugin:http|fetch_cancel', { rid })
++            .catch(alreadyReleased(rid))
++            .catch(reportCleanupError);
+     };
+     if (signal.aborted) {
+         abortRequest();
+@@ -197,12 +211,6 @@ async function fetch(input, init) {
+             rid
+         });
+     }
+-    catch (error) {
+-        if (signal.aborted) {
+-            throw Object.assign(new Error(ERROR_REQUEST_CANCELLED), { cause: error });
+-        }
+-        throw error;
+-    }
+     finally {
+         signal.removeEventListener('abort', abortRequest);
+     }
+@@ -217,23 +225,29 @@ async function fetch(input, init) {
+     let bodyController;
+     const finalizerToken = {};
+     let bodyClosed = false;
++    let bodyCancellation;
+     const finishBody = () => {
+         bodyClosed = true;
+         bodyFinalizer?.unregister(finalizerToken);
+         signal.removeEventListener('abort', abortBody);
+         bodyController = undefined;
+     };
++    // OwnCord patch: one cancellation per body, whose failure reaches its
++    // caller.
+     const dropBody = () => {
++        if (bodyCancellation)
++            return bodyCancellation;
+         if (bodyClosed)
+             return Promise.resolve();
+         finishBody();
+-        return invoke('plugin:http|fetch_cancel_body', {
++        bodyCancellation = invoke('plugin:http|fetch_cancel_body', {
+             rid: responseRid
+-        }).catch(() => { });
++        }).catch(alreadyReleased(responseRid));
++        return bodyCancellation;
+     };
+     const abortBody = () => {
+         bodyController?.deref()?.error(ERROR_REQUEST_CANCELLED);
+-        void dropBody();
++        void dropBody().catch(reportCleanupError);
+     };
+     const readChunk = async (controller) => {
+         try {
+@@ -257,7 +271,9 @@ async function fetch(input, init) {
+             if (bodyClosed)
+                 return;
+             controller.error(error);
+-            void dropBody();
++            // OwnCord patch: Rust already closed the resource on a failed read,
++            // so releasing it again would only report a false cleanup error.
++            finishBody();
+         }
+     };
+     const source = {
+@@ -283,7 +299,7 @@ async function fetch(input, init) {
+         return patchResponse(new Response(body, { status, statusText }), url, responseHeaders);
+     }
+     catch (error) {
+-        void dropBody();
++        void dropBody().catch(reportCleanupError);
+         throw error;
+     }
+ }

@@ -140,6 +140,19 @@ func buildNotificationDefault(level string) []byte {
 	})
 }
 
+// voiceTextChatPayload is voice_text_chat's payload and auth_ok's key: the server switch for the chat of every
+// voice channel that follows it (a channel's own text_chat overrides it).
+type voiceTextChatPayload struct {
+	Enabled bool `json:"enabled"`
+}
+
+func buildVoiceTextChat(enabled bool) []byte {
+	return buildJSON(wsMsg{
+		Type:    MsgTypeVoiceTextChat,
+		Payload: voiceTextChatPayload{Enabled: enabled},
+	})
+}
+
 // videoBitrateCapPayload is video_bitrate_cap's payload and auth_ok's key: per-person video
 // upload cap in bits per second (camera and screen together); 0 means no cap.
 type videoBitrateCapPayload struct {

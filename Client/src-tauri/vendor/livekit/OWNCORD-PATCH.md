@@ -390,6 +390,19 @@ below must stay in this form, one per tag.
     workspace.
   - Drop when: the vendored crate leaves the workspace.
 
+## Upstream check
+
+`scripts/checks/check-vendor-upstream.mjs` downloads the package named at the
+top, verifies its checksum, and compares it with this directory. Every `.rs`
+file that differs must carry an `OWNCORD-PATCH` marker, and the digest below
+must equal a sha256 over every file that differs (this doc excluded). Any edit
+to the vendored crate, marked or not, fails the check until the same change
+records it here: document the change, then set the digest to the value the
+check prints (`--print-digest`). CI runs it in the Rust Unit Tests job with the
+patch tests below.
+
+Patched files digest: `9dc6fee3222324a21419536764af7a7ec870c940182a58397b1bbada2820ee67`
+
 ## Dropping it
 
 Remove `vendor/livekit` and the `[patch.crates-io]` table once a livekit
@@ -404,9 +417,9 @@ markers (`grep -rn 'signal input' src`), the two `OWNCORD-PATCH (video bitrate)`
 The patched crate is a member of the root workspace, so its tests build against the root `Cargo.lock` and the pinned libwebrtc. From `Client/src-tauri/` (after the Linux toolchain step in `CLAUDE.md`):
 
 ```
-cargo test -p livekit --lib -- signal_input stereo rtc_session
+cargo test -p livekit --lib
 ```
 
-This runs the signal input helpers (`signal_input_tests`), the `rtc_session` tests and `stereo_is_signalled_for_audio_only`. CI runs it in the Rust Unit Tests job when anything under `vendor/livekit/` or `Cargo.lock` changes (the `livekitvendor` selection in `scripts/ci-select.mjs`), and every night in `nightly-test-depth.yml`. Run it after re-applying the patch to a new upstream version. CI also covers the behaviour through `session.rs`'s publish-options tests and the native-voice interop case "a native share's audio reaches the browser as stereo with the channels apart".
+This runs all of the crate's unit tests, including the signal input helpers (`signal_input_tests`), the `rtc_session` tests and `stereo_is_signalled_for_audio_only`. CI runs it in the Rust Unit Tests job when anything under `vendor/livekit/` or `Cargo.lock` changes (the `livekitvendor` selection in `scripts/ci-select.mjs`), and every night in `nightly-test-depth.yml`. Run it after re-applying the patch to a new upstream version. CI also covers the behaviour through `session.rs`'s publish-options tests and the native-voice interop case "a native share's audio reaches the browser as stereo with the channels apart".
 
 The crate's own `Cargo.lock` is upstream's, kept verbatim; nothing builds from it. The workspace membership, the crate-level lint allow and the three formatting-only edits that keep `cargo fmt --all -- --check` clean (`sanitize_audio_level`, `parse_remote_description`, the subscriber answer in `rtc_session.rs`) are part of the patch.

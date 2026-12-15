@@ -145,7 +145,11 @@ async function withArtifact(app: ArtifactDriver, info: TestInfo, body: () => Pro
     const log = info.outputPath("artifact-driver.log");
     await writeFile(log, app.log());
     await info.attach("artifact-driver", { path: log, contentType: "text/plain" });
-    await app.close();
+    // Nothing relaunches on this profile (an update run that follows starts
+    // by clearing it, which waits out WebView2's locks), so the close skips
+    // the WebView2 exit wait, whose PowerShell listing can stall on a cold
+    // Windows runner.
+    await app.close({ awaitRelease: false });
   }
 }
 
@@ -297,7 +301,7 @@ test("the .deb package installs through apt and boots", async ({}, info) => {
  * loopback, which is the path RT-1 broke — the Rust LiveKit SDK sends its
  * join token only as an `Authorization: Bearer` header, and the client
  * tunnels a remote server's LiveKit through the server's `/livekit` proxy.
- * On loopback the client takes the `direct_url` shortcut and never exercises
+ * On loopback a server before 3.1 offered the `direct_url` shortcut and never exercises
  * the tunnel (proxy start, TLS pin, WS proxy, the server's `/livekit` reverse
  * proxy), so a regression there is invisible. The journey dials the server by
  * the runner's own non-loopback IPv4 and asserts the native voice join

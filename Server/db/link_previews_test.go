@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func lpImage(hash string, size int64, stamp string) db.LinkPreviewImage {
@@ -14,7 +15,7 @@ func lpImage(hash string, size int64, stamp string) db.LinkPreviewImage {
 func TestLinkPreviewCardAndImageRows(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	if _, err := database.GetLinkPreview(ctx, "nope"); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("GetLinkPreview(missing) err = %v, want ErrNotFound", err)
@@ -67,7 +68,7 @@ func TestLinkPreviewCardAndImageRows(t *testing.T) {
 func TestLinkPreviewImageListsAndDelete(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	if total, err := database.SumLinkPreviewImageBytes(ctx); err != nil || total != 0 {
 		t.Fatalf("empty sum = %d, %v", total, err)
@@ -117,7 +118,7 @@ func TestLinkPreviewImageListsAndDelete(t *testing.T) {
 func TestLinkPreviewMessageLinks(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "lp-user")
 	cid := seedChannel(t, database, "lp-chan")
 	mid, err := database.CreateMessage(ctx, cid, uid, "hello", nil)
@@ -170,7 +171,7 @@ func TestLinkPreviewMessageLinks(t *testing.T) {
 func TestLinkPreviewQueriesFailOnClosedDB(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	mustDo(t, "close", database.Close())
 	checks := map[string]error{}
 	_, checks["GetLinkPreview"] = database.GetLinkPreview(ctx, "h")
@@ -198,7 +199,7 @@ func TestLinkPreviewQueriesFailOnClosedDB(t *testing.T) {
 func TestLinkPreviewTouchAndPrune(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "lp-prune")
 	cid := seedChannel(t, database, "lp-prune-chan")
 	mid, err := database.CreateMessage(ctx, cid, uid, "hi", nil)

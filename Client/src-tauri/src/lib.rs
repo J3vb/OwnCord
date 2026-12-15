@@ -28,7 +28,9 @@ mod deb_install;
 mod diagnostics;
 #[cfg(windows)]
 mod dpapi;
-#[cfg(any(windows, test))]
+// Its tests run on Linux too; crash_line, which it uses, exists only on Linux
+// and Windows.
+#[cfg(any(windows, all(test, target_os = "linux")))]
 mod exception_log;
 #[cfg(target_os = "android")]
 mod exit_info;
@@ -52,6 +54,7 @@ mod idle;
 mod idle_android;
 #[cfg(target_os = "linux")]
 mod idle_wayland;
+mod invite_vouch;
 mod json_store;
 #[cfg(target_os = "linux")]
 mod launch_env;
@@ -88,7 +91,8 @@ mod ptt;
 mod realtime_limits;
 mod region;
 mod secret_store;
-#[cfg(any(target_os = "android", test))]
+// Its tests run on Linux, where file_transfer (StagedFile) also exists.
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 mod share_in;
 mod shortcuts;
 #[cfg(target_os = "linux")]
@@ -106,10 +110,15 @@ mod update_commands;
 #[cfg(target_os = "linux")]
 mod window_activation;
 #[cfg(desktop)]
+mod window_frame;
+#[cfg(desktop)]
 mod window_prefs;
 // Command set exists on every target (unavailable off Windows); only the
 // Win32 capture inside is `cfg(windows)`.
 mod windows_app_audio;
+// OwnCord's own share picker and capture: the commands exist on every target
+// (unavailable off Windows); only the capture inside is `cfg(windows)`.
+mod windows_capture;
 #[cfg(windows)]
 mod windows_media;
 #[cfg(windows)]
@@ -213,6 +222,7 @@ pub fn keep_loopback_off_proxies() {
 pub fn run() {
     // First, so a panic anywhere after the log plugin starts reaches the log.
     diagnostics::install_panic_hook();
+    tofu::install_default_crypto_provider();
     #[cfg(target_os = "linux")]
     window_activation::stash_launch_token();
     let builder = tauri::Builder::default();
@@ -222,7 +232,10 @@ pub fn run() {
     // duplicate window with a second WS connection / tray icon. With its
     // "deep-link" feature this also routes an owncord:// link to the running app.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // An invite link in a second launch's arguments vouches for its
+        // server's certificate from now (invite_vouch.rs).
+        invite_vouch::record_delivered(app, &args);
         let launching = update_commands::installer_launching();
         log::info!(
             "[update] second-instance launch forwarded (update in progress: {}, installer launching: {launching})",
@@ -317,15 +330,21 @@ pub fn run() {
         .manage(ws_proxy::WsState::new())
         .manage(livekit_proxy::LiveKitProxyState::new())
         .manage(http_proxy::HttpProxyState::new())
+        .manage(invite_vouch::InviteVouches::default())
         .manage(external_content::ExternalContentState::new())
         .manage(native_voice_state())
         .manage(app_sounds_state())
         .manage(windows_app_audio::AppAudioState::new())
         .manage(windows_app_audio::MusicAudioState::new())
+        .manage(windows_capture::HostCaptureState::new())
         .invoke_handler(tauri::generate_handler![
             diagnostics::frontend_ready,
             #[cfg(desktop)]
             autostart_entry::autostart_fix_entry,
+            #[cfg(desktop)]
+            window_frame::window_frame_info,
+            #[cfg(desktop)]
+            window_frame::window_frame_snap_target,
             #[cfg(desktop)]
             window_prefs::get_window_prefs,
             #[cfg(desktop)]
@@ -449,6 +468,10 @@ pub fn run() {
             windows_app_audio::music::list_audio_apps,
             windows_app_audio::music::start_music_audio,
             windows_app_audio::music::stop_music_audio,
+            windows_capture::host_capture_available,
+            windows_capture::list_capture_sources,
+            windows_capture::start_host_capture,
+            windows_capture::stop_host_capture,
             #[cfg(desktop)]
             tray::open_log_folder,
             external_open::open_external_url,
@@ -565,7 +588,11 @@ pub fn run() {
         .build(tauri::generate_context!())
     {
         Ok(app) => {
-            app.run(|_app, event| {
+            app.run(|app_handle, event| {
+                #[cfg(mobile)]
+                if let tauri::RunEvent::Resumed = event {
+                    invite_vouch::observe_on_resume(app_handle);
+                }
                 if let tauri::RunEvent::ExitRequested { code, .. } = &event {
                     match *code {
                         Some(tauri::RESTART_EXIT_CODE) => {
@@ -586,6 +613,10 @@ pub fn run() {
                     ptt::ptt_stop_internal();
                     // Same for the global voice-shortcut poller.
                     shortcuts::voice_shortcuts_stop_internal();
+                    // And the screen captures, which write into WebView2 memory.
+                    windows_capture::shutdown(&tauri::Manager::state::<
+                        windows_capture::HostCaptureState,
+                    >(app_handle));
                     // And the Wayland portal thread: closes its session and
                     // joins.
                     #[cfg(target_os = "linux")]
@@ -660,6 +691,10 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         window_prefs::warm_tray_probe(prefs.minimize_to_tray());
         hidden
     };
+    // The link this launch started from, once a restart's copied link is
+    // known: a clicked invite link vouches for its server's certificate
+    // (invite_vouch.rs).
+    invite_vouch::install(app.handle());
     // Graphics card for video (gpu_adapter.rs): decided before the window
     // exists, because WebView2 picks its card when it starts.
     #[cfg(desktop)]
@@ -693,7 +728,12 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             let handle = app.handle().clone();
             builder
                 .visible(!start_hidden)
+                // The page draws the title bar (window_frame.rs).
+                .decorations(!window_frame::FRAMELESS)
                 .on_new_window(move |url, features| popout::on_new_window(&handle, url, features))
+                // The page never navigates to its own owncord:// links; those
+                // come from the OS (invite_vouch.rs), not from the webview.
+                .on_navigation(|url| url.scheme() != "owncord")
         };
         let window = builder.build()?;
         // WebView2 hides device names until mic/camera are allowed.

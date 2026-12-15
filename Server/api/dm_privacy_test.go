@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 6.8c over REST: POST /dms refuses a recipient who has DMs off with the
@@ -35,7 +36,7 @@ func TestDMPrivacy_RefusalMatchesBlock_CreateDM(t *testing.T) {
 	var wantCode int
 	var wantBody string
 	for i, sc := range scenarios {
-		database := newDMTestDB(t)
+		database := testdb.Open(t)
 		router := buildDMRouter(database, &mockBroadcaster{})
 		tokenAlice := dmCreateToken(t, database, "alice", 4)
 		dmCreateToken(t, database, "bob", 4)
@@ -56,7 +57,7 @@ func TestDMPrivacy_RefusalMatchesBlock_CreateDM(t *testing.T) {
 	}
 
 	// A recipient who does not exist is still a 404, never the refusal.
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	router := buildDMRouter(database, &mockBroadcaster{})
 	token := dmCreateToken(t, database, "alice", 4)
 	if rr := dmPost(t, router, "/api/v1/dms", token, map[string]int64{"recipient_id": 9999}); rr.Code != http.StatusNotFound {

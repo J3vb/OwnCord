@@ -130,6 +130,7 @@ func isNSFWForbidden(err error) bool {
 // reaches nobody without a row; reconnect replay delivers nothing with
 // content. The same member WITH a row gets everything.
 func TestNSFW_UnacknowledgedGetsNoContentOnAnyPath(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	ctx := context.Background()
 
@@ -272,7 +273,7 @@ func TestNSFW_UnacknowledgedGetsNoContentOnAnyPath(t *testing.T) {
 	}
 	replayed := f.hub.ReplayBuffer().EventsSinceFilteredContent(beforeSeq, allowedBob, readableBob)
 	for _, m := range replayed {
-		if channelIDOf(m) == f.labelledID && contentBearingKinds[extractEventType(m)] {
+		if channelIDOf(m) == f.labelledID && FrameFacts[extractEventType(m)].Content {
 			t.Errorf("replay handed bob content from the labelled channel: %s", m)
 		}
 	}
@@ -381,6 +382,7 @@ func TestReconnect_ReplaySkipsUnacknowledgedLabelledContent(t *testing.T) {
 	}
 
 	t.Run("unacknowledged member sees nothing replayed", func(t *testing.T) {
+		t.Parallel()
 		hub, token, _ := setup(t, false)
 		for _, evt := range dialAndResume(t, hub, token, 99) {
 			if strings.Contains(string(evt), "THE-SECRET-CONTENT") {
@@ -390,6 +392,7 @@ func TestReconnect_ReplaySkipsUnacknowledgedLabelledContent(t *testing.T) {
 	})
 
 	t.Run("control: acknowledged member's resume replays it", func(t *testing.T) {
+		t.Parallel()
 		hub, token, _ := setup(t, true)
 		var sawSecret bool
 		for _, evt := range dialAndResume(t, hub, token, 99) {
@@ -412,6 +415,8 @@ func TestReconnect_ReplaySkipsUnacknowledgedLabelledContent(t *testing.T) {
 // already written before the revoke stays delivered — proving the check is
 // live per frame, not a batch-wide recheck with a wider window than before.
 // reconnectFrameReadableRaceHook pins the interleaving deterministically.
+//
+//nolint:paralleltest // sets reconnectFrameReadableRaceHook
 func TestReconnect_RevokeBetweenTwoFramesOfTheSameReplayDropsOnlyTheLaterOnes(t *testing.T) {
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
@@ -536,6 +541,7 @@ func (r *erroringGetChannelReader) GetChannel(context.Context, int64) (*db.Chann
 // decision 13 exists to prevent. This proves the socket path fails closed
 // (deny-all).
 func TestNSFW_ChannelLookupFailureDeniesEverySocketRecipient(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 
@@ -588,6 +594,7 @@ func TestNSFW_ChannelLookupFailureDeniesEverySocketRecipient(t *testing.T) {
 // (never a panic, and never a resume that silently treats the failure as
 // "everything is readable").
 func TestReconnectPrecheck_ComputeReadableChannelsErrorFallsBackToFullReady(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 
@@ -674,6 +681,7 @@ func itoaTest(n int64) string {
 // administrator without a row is refused exactly like a member; with a row,
 // admitted.
 func TestNSFW_AdministratorAcknowledgesLikeAnyoneElse(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	ctx := context.Background()
 
@@ -714,6 +722,7 @@ func TestNSFW_AdministratorAcknowledgesLikeAnyoneElse(t *testing.T) {
 // TestNSFW_UnlabellingDeletesAcknowledgementsAndRelabellingReprompts proves
 // the label-lifecycle rule end to end through the service layer.
 func TestNSFW_UnlabellingDeletesAcknowledgementsAndRelabellingReprompts(t *testing.T) {
+	t.Parallel()
 	f := newNSFWGateFixture(t)
 	ctx := context.Background()
 

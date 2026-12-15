@@ -130,6 +130,7 @@ func wantOneEntry(t *testing.T, who string, frames [][]activityWireEntry) activi
 }
 
 func TestChannelActivity_ReachesUnfocusedReadersOnly(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	reader := f.user(t, "reader", permissions.MemberRoleID)
@@ -189,6 +190,7 @@ func TestChannelActivity_ReachesUnfocusedReadersOnly(t *testing.T) {
 }
 
 func TestChannelActivity_CoalescesBurst(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	reader := f.user(t, "reader", permissions.MemberRoleID)
 	readerSend := f.connect(reader, 0)
@@ -222,6 +224,7 @@ func TestChannelActivity_CoalescesBurst(t *testing.T) {
 }
 
 func TestChannelActivity_MentionEntryKeptInBurst(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	mentioned := f.user(t, "mentioned", permissions.MemberRoleID)
 	other := f.user(t, "other", permissions.MemberRoleID)
@@ -253,6 +256,7 @@ func TestChannelActivity_MentionEntryKeptInBurst(t *testing.T) {
 }
 
 func TestChannelActivity_EveryoneHereDirectBlocked(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	online := f.user(t, "online", permissions.MemberRoleID)
@@ -303,6 +307,7 @@ func TestChannelActivity_EveryoneHereDirectBlocked(t *testing.T) {
 }
 
 func TestChannelActivity_NSFWUnackedOmitsAuthor(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	acked := f.user(t, "acked", permissions.MemberRoleID)
@@ -353,6 +358,7 @@ func TestChannelActivity_NSFWUnackedOmitsAuthor(t *testing.T) {
 }
 
 func TestChannelActivity_UnsequencedNoLossMark(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	reader := f.user(t, "reader", permissions.MemberRoleID)
 	full := make(chan []byte, 1)
@@ -402,6 +408,7 @@ func TestChannelActivity_UnsequencedNoLossMark(t *testing.T) {
 }
 
 func TestChannelActivity_ReconnectInWindow(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	reader := f.user(t, "reader", permissions.MemberRoleID)
 	oldSend := make(chan []byte, 8)
@@ -596,6 +603,7 @@ func TestChannelActivity_FlushOffDispatch(t *testing.T) {
 }
 
 func TestChannelActivity_WindowThrottle(t *testing.T) {
+	t.Parallel()
 	var a activityState
 	t0 := time.Unix(1000, 0)
 	if _, pending := a.due(t0); pending {
@@ -631,6 +639,7 @@ func TestChannelActivity_WindowThrottle(t *testing.T) {
 }
 
 func TestChannelActivity_MentionCapEvictsOldestByID(t *testing.T) {
+	t.Parallel()
 	var a activityState
 	a.note(activityNote{channelID: 1, msgID: 50, authorID: 9, mentions: []int64{2}})
 	for id := int64(1); id < 20; id++ {
@@ -651,6 +660,7 @@ func TestChannelActivity_MentionCapEvictsOldestByID(t *testing.T) {
 }
 
 func TestChannelActivity_ForgetDropsErasedUserAndSweptMessages(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	ctx := context.Background()
 	a := f.user(t, "erased", permissions.MemberRoleID)
@@ -704,6 +714,7 @@ func (f *activityFixture) markReadVia(t *testing.T, u *db.User, chID int64) {
 }
 
 func TestChannelActivity_MarkReadInWindowSuppresses(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	c := f.user(t, "c", permissions.MemberRoleID)
@@ -729,6 +740,7 @@ func TestChannelActivity_MarkReadInWindowSuppresses(t *testing.T) {
 }
 
 func TestChannelActivity_FocusInWindowSuppresses(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	b := f.user(t, "b", permissions.MemberRoleID)
 	bSend := f.connect(b, 0)
@@ -747,6 +759,7 @@ func TestChannelActivity_FocusInWindowSuppresses(t *testing.T) {
 }
 
 func TestChatSend_ReplyPingReachesMentionsAndActivity(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	parentAuthor := f.user(t, "parent", permissions.MemberRoleID)
 	parentID, err := f.db.CreateMessage(context.Background(), f.textID, parentAuthor.ID, "the parent", nil)
@@ -795,6 +808,7 @@ func TestChatSend_ReplyPingReachesMentionsAndActivity(t *testing.T) {
 // TestChannelActivity_SecondDeviceUnfocusedGetsHint: one user, two connections. Only the one
 // focused on the channel is spared the hint; the other device still learns of the message.
 func TestChannelActivity_SecondDeviceUnfocusedGetsHint(t *testing.T) {
+	t.Parallel()
 	f := newActivityFixture(t)
 	reader := f.user(t, "two-devices", permissions.MemberRoleID)
 	focusedSend := f.connect(reader, f.textID)

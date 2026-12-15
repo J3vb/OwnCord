@@ -82,6 +82,7 @@ func fullStateVoiceRig(t *testing.T, name string) (rig *serveRig, uid, vcID int6
 }
 
 func TestAuthFullState_ResumeSendsFullReadyAndKeepsVoice(t *testing.T) {
+	t.Parallel()
 	rig, uid, vcID, token := fullStateVoiceRig(t, "full-state")
 	ctx := context.Background()
 
@@ -112,6 +113,7 @@ func TestAuthFullState_ResumeSendsFullReadyAndKeepsVoice(t *testing.T) {
 
 // Without the flag the same resume replays from the buffer, so the test above proves the flag.
 func TestAuthFullState_AbsentFlagReplays(t *testing.T) {
+	t.Parallel()
 	rig, _, _, token := fullStateVoiceRig(t, "no-full-state")
 	ctx := context.Background()
 

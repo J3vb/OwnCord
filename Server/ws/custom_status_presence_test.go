@@ -14,6 +14,7 @@ import (
 )
 
 func TestPresenceUpdate_ExpiresInParse(t *testing.T) {
+	t.Parallel()
 	ctor, ok := getCommandConstructor(MsgTypePresenceUpdate)
 	if !ok {
 		t.Fatal("no presence_update constructor")
@@ -82,6 +83,7 @@ func presenceFrameOf(t *testing.T, res Result) expiryFrame {
 }
 
 func TestHandlePresenceUpdate_StoresExpiryAndTagsLivePresence(t *testing.T) {
+	t.Parallel()
 	svc, _, user, _ := newPresenceFixture(t)
 	text := "in a meeting"
 	in := int64(3600)
@@ -108,6 +110,7 @@ func TestHandlePresenceUpdate_StoresExpiryAndTagsLivePresence(t *testing.T) {
 }
 
 func TestHandlePresenceUpdate_GuardDropsExpiredText(t *testing.T) {
+	t.Parallel()
 	svc, _, user, database := newPresenceFixture(t)
 	ctx := context.Background()
 	text := "stale"
@@ -130,6 +133,7 @@ func TestHandlePresenceUpdate_GuardDropsExpiredText(t *testing.T) {
 }
 
 func TestAuthOK_CustomStatusExpiresAt(t *testing.T) {
+	t.Parallel()
 	_, hub, user, _ := newPresenceFixture(t)
 	text := "heads down"
 	future := time.Now().UTC().Add(time.Hour).Format(dbtime.ISOLayout)

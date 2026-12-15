@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // sseProbe is an httptest ResponseWriter for the log-stream handler that lets a
@@ -55,7 +56,7 @@ func (w *sseProbe) Flush() {}
 func newLogStreamTestDB(t *testing.T) *db.DB {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	return database
 }

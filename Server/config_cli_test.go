@@ -264,7 +264,7 @@ func TestConfigCLI_ResetAllRemovesFile(t *testing.T) {
 func TestConfigCLI_ResetAllMovesUnparseableFileAside(t *testing.T) {
 	f := newConfigFixture(t)
 	body := []byte("{\"voice.livekit_api_secret\": \"" + strings.Repeat("z", 40) + "\", ")
-	if err := os.WriteFile(f.overridesPath, body, 0o644); err != nil { //nolint:gosec // widened on purpose: the command must tighten it
+	if err := os.WriteFile(f.overridesPath, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 

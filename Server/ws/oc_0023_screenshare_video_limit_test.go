@@ -68,6 +68,7 @@ func mustCreateVideoCappedChannel(t *testing.T, database *db.DB, name string, ma
 // Today handleVoiceScreenshareV2 performs no cap check at all, so this
 // currently enables the screenshare and returns no error.
 func TestHandleVoiceScreenshareV2_RefusedWhenCameraSlotFull(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	chID := mustCreateVideoCappedChannel(t, database, "capped-room", 1)
@@ -108,6 +109,7 @@ func TestHandleVoiceScreenshareV2_RefusedWhenCameraSlotFull(t *testing.T) {
 // rows, so a screensharing user is invisible to it and the camera enable
 // wrongly succeeds.
 func TestHandleVoiceCameraV2_RefusedWhenScreenshareSlotFull(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	chID := mustCreateVideoCappedChannel(t, database, "capped-room-2", 1)

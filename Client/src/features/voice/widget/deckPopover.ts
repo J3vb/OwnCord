@@ -13,7 +13,7 @@
 import { Disposable } from "@lib/disposable";
 import { isImeCommit } from "@lib/text/ime";
 import { isDeckDesktop } from "@lib/ui/deckMode";
-import { placePopover } from "@lib/ui/deckPlacement";
+import { DECK_SLOT_MOVED, placePopover } from "@lib/ui/deckPlacement";
 import { PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
 
 /** Popovers apply under Deck on a desktop; the phone layout keeps its rows. */
@@ -32,8 +32,9 @@ export interface DeckPopoverOptions {
    *  the share button stops the share there), so it reports aria-expanded
    *  in both modes. */
   readonly inlineToggle: boolean;
-  /** The element whose top the panel sits above (the status bar), so it
-   *  covers none of the bar's rows; the button when left out. The arrow stays
+  /** The element whose top the panel sits above (the status bar, or the
+   *  voice widget in the sidebar), so it covers none of its rows; the button
+   *  when left out. The arrow stays
    *  over the button. */
   readonly base?: () => Element | null;
   /** Told after each open or close. */
@@ -203,6 +204,15 @@ export function createDeckPopover(options: DeckPopoverOptions): DeckPopover {
       { signal },
     );
   }
+  // The Deck frame moved the widget between the sidebar and the status bar:
+  // an open panel follows its button.
+  window.addEventListener(
+    DECK_SLOT_MOVED,
+    () => {
+      if (isOpen()) place();
+    },
+    { signal },
+  );
   // The button outlives a share's card: it stops offering a popup with it.
   signal.addEventListener(
     "abort",

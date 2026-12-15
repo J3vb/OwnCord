@@ -34,6 +34,7 @@ import {
 } from "./pollModel";
 import { createPoll, type PollWs } from "./pollSend";
 import { pollComposerText } from "../../i18n/pollComposer";
+import { refusalText } from "../safety/postingGate";
 import { shellText } from "../../i18n/shell";
 import { WsErrorCode } from "@lib/protocolTypes";
 
@@ -57,30 +58,7 @@ function durationLabel(hours: number): string {
   return pollComposerText("duration.hours", { count: hours });
 }
 
-function createErrorText(code: string): string {
-  switch (code) {
-    case WsErrorCode.BAD_REQUEST:
-      return pollComposerText("createError.BAD_REQUEST");
-    case WsErrorCode.FORBIDDEN:
-      return pollComposerText("createError.FORBIDDEN");
-    case WsErrorCode.RATE_LIMITED:
-      return pollComposerText("createError.RATE_LIMITED");
-    case WsErrorCode.SLOW_MODE:
-      return pollComposerText("createError.SLOW_MODE");
-    case WsErrorCode.TIMED_OUT:
-      return pollComposerText("createError.TIMED_OUT");
-    case "OFFLINE":
-      return pollComposerText("createError.OFFLINE");
-    case "NETWORK":
-      return pollComposerText("createError.NETWORK");
-    case "UNCONFIRMED":
-      return pollComposerText("createError.UNCONFIRMED");
-    case WsErrorCode.REQUEST_TIMEOUT:
-      return pollComposerText("createError.REQUEST_TIMEOUT");
-    default:
-      return pollComposerText("createError.other");
-  }
-}
+const createErrorText = (code: string): string => refusalText(code, "pollCreate");
 
 function problemText(problem: DraftProblem): string {
   switch (problem.kind) {

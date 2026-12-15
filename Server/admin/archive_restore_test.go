@@ -21,7 +21,7 @@ func readZip(t *testing.T, path string) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer zr.Close() //nolint:errcheck
+	defer zr.Close()
 	out := map[string]string{}
 	for _, f := range zr.File {
 		rc, err := f.Open()

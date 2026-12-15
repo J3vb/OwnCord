@@ -170,6 +170,10 @@ Each toggle is a saved preference (`callShowNonVideo`, `callShowSelfCamera`,
 drawn while a video tile is up, in the strip or as tiles; with no video up it
 waits (the cards always show) and the row keeps its state. **Show
 participant strip** hides or shows the strip itself while a video tile is up.
+The control bar also has a **Hide people** / **Show people** button
+(`data-call-control="people"`, off a phone) that flips the same toggle in one
+click; it shows only while the strip is in use and carries `aria-expanded`
+and `aria-controls` for the strip.
 The View button sits beside the bar, or above it with room kept below the
 tiles when the call view is narrower than 680 px. On a phone the View button
 gives way to one round **View options** control in the bar, which opens the
@@ -311,11 +315,11 @@ on the first share): LIVE and what is going out, a muted live preview (its
 segments (a radio group the arrow keys move), **Change source** and **Stop
 sharing**. Classic and the phone layout show it inline above the call
 controls, where the share button stops the share. Under Command Deck on a
-desktop it is a popover above the share button in the status bar
+desktop it is a popover above the share button
 (`features/voice/widget/deckPopover.ts`): while you share that button opens
 and closes the card, and Esc or a click outside closes it; a share that ends
 elsewhere takes an open card down with it. The popover sits above the whole
-status bar, centred on its button, and only one is open at a time; opened from
+voice widget, centred on its button, and only one is open at a time; opened from
 the keyboard it takes the focus (the checked Quality segment first), and it
 gives the focus back to its button when it closes from inside. The share
 button stays live while the chat connection is down, since the card's
@@ -550,7 +554,7 @@ others in the room (never you) replaces "Secured", with its count:
 
 `verified`, and a peer with no entry yet, count nowhere. The spoken text names
 the word and then one sentence per notice type ("Blocked. 1 participant: key
-does not match. 2 participants with a new key."). The status bar's Secured chip
+does not match. 2 participants with a new key."). The voice widget's Secured chip
 is unchanged: it reports encryption only, and Info adds the key notices.
 
 The mismatch modal (`createIdentityMismatchModal()`, `features/voice/IdentityMismatchModal.ts`;

@@ -93,3 +93,23 @@ export function createOcLogo(opts: OcLogoOptions): HTMLSpanElement {
   stack.append(buildGlowSvg(opts), sharp);
   return stack;
 }
+
+/** The app icon (the monogram on its dark tile), for the title bar. */
+export function createAppIcon(size: number, idSuffix: string): SVGSVGElement {
+  const gradId = `oc-grad-icon${idSuffix}`;
+  const svg = svgEl("svg", {
+    width: String(size),
+    height: String(size),
+    viewBox: "0 0 120 120",
+    class: "oc-app-icon",
+    "aria-hidden": "true",
+  });
+  const defs = svgEl("defs", {});
+  defs.appendChild(buildGradient(gradId));
+  svg.appendChild(defs);
+  svg.appendChild(svgEl("rect", { width: "120", height: "120", rx: "24", fill: "#1a1a2e" }));
+  const monogram = buildMonogram(gradId, {});
+  monogram.setAttribute("y", "82");
+  svg.appendChild(monogram);
+  return svg;
+}

@@ -41,11 +41,11 @@ func TestCopyIsByteIdenticalAndLeavesSourceAlone(t *testing.T) {
 		t.Fatalf("copy landed in %s, want %s", filepath.Dir(got), dir)
 	}
 
-	want, err := os.ReadFile(src) //nolint:gosec // G304: the tracked snapshot, resolved by Path
+	want, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatalf("read source: %v", err)
 	}
-	have, err := os.ReadFile(got) //nolint:gosec // G304: the copy this test just made
+	have, err := os.ReadFile(got)
 	if err != nil {
 		t.Fatalf("read copy: %v", err)
 	}

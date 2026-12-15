@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       allow_red_nightly:
-        description: "Go ahead although the latest nightly upgrade rehearsal is red (emergency only; prints a warning)"
+        description: "Go ahead although a nightly is red or the dependency scan reports advisories (emergency only; prints a warning)"
         required: false
         type: boolean
         default: false
@@ -94,10 +94,14 @@ jobs:
   # failed every night while two betas shipped, because nothing here read it.
   # Nightly Test Depth (long soak, fuzzing, mutation baseline) runs only at
   # night too. The latest run of each must be green; for Nightly Test Depth a
-  # manual run dispatched on dev counts as well. The override is the dry run's
+  # manual run dispatched on dev counts as well, and the newest run that ran
+  # its full-surface mutation score must have passed it and started after the
+  # dev commit being released. The override is the dry run's
   # allow_red_nightly input or, for a tag push (which has no inputs), the
   # RELEASE_ALLOW_RED_NIGHTLY repository variable; both print a warning. The
-  # decision logic is a script ci.yml self-tests on every PR.
+  # same override also carries a release past the dependency-scan job's
+  # advisories: fixing or ignoring one needs a commit on dev, and that needs a
+  # fresh nightly. The decision logic is a script ci.yml self-tests on every PR.
   nightly-drills:
     name: Latest nightlies must be green
     runs-on: ubuntu-latest
@@ -117,7 +121,68 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           ALLOW_RED_NIGHTLY: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
+          # Nightly Test Depth must have started after the dev commit this one releases.
+          RELEASE_SHA: ${{ github.sha }}
         run: node scripts/release/verify-nightly-drills.mjs
+
+  # The dependency scan, again at tag time. ci.yml's full verdict runs when a
+  # merge reaches main, and an advisory published between that push and the
+  # tag would otherwise reach the release unscanned. The same pinned scanner,
+  # the same lockfile list and the same full verdict (not the pull-request
+  # diff mode) as ci.yml's supply-chain job and weekly-supply-chain.yml;
+  # scripts/checks/check-supply-chain-sync.test.mjs keeps the three in step.
+  # The nightly override (see nightly-drills) turns reported advisories into a
+  # warning; a scanner that cannot be installed or cannot run still fails.
+  dependency-scan:
+    name: Dependencies carry no known advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner
+        env:
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # Exit 1 is osv-scanner's "vulnerabilities found"; any other non-zero
+      # exit is the scanner failing to scan, which the override does not cover.
+      # The exit code is caught here rather than with continue-on-error, so an
+      # overridden run still shows its warning on the job.
+      - name: Scan the dependency manifests (osv-scanner)
+        env:
+          ALLOW_RED_NIGHTLY: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
+        run: |
+          set +e
+          osv-scanner scan source --config osv-scanner.toml \
+            -L Server/go.mod \
+            -L Client/package-lock.json \
+            -L Client/src-tauri/Cargo.lock \
+            -L Client/src-tauri/crates/owncord-parse/fuzz/Cargo.lock \
+            -L tools/mcp-introspect/package-lock.json \
+            -L package-lock.json
+          status=$?
+          set -e
+          if [ "$status" -eq 1 ] && [ "$ALLOW_RED_NIGHTLY" = true ]; then
+            echo "::warning::releasing with known dependency advisories (allow_red_nightly input or RELEASE_ALLOW_RED_NIGHTLY repository variable; remove the variable after this release); the findings are listed above"
+            echo "Released with dependency advisories overridden: osv-scanner reported vulnerabilities and the release override was on." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$status" -eq 1 ]; then
+            echo "::error::osv-scanner reported vulnerabilities (listed above). Bump or baseline them on dev, or for an emergency release set allow_red_nightly (dry run) or the RELEASE_ALLOW_RED_NIGHTLY repository variable (tag push)."
+          fi
+          exit "$status"
 
   # Five betas shipped while the plan index still said the beta launch was next:
   # nothing tied a tag to a status record. docs/STATUS.md is that record, and
@@ -151,7 +216,7 @@ jobs:
     # Every build job needs verify-versions, and both publishers need those, so
     # one edge here gates the whole graph — nothing builds, pushes to GHCR, or
     # creates a Release on a commit that did not pass.
-    needs: [gate-evidence, nightly-drills, release-status]
+    needs: [gate-evidence, nightly-drills, release-status, dependency-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -229,17 +294,44 @@ jobs:
         working-directory: Client
         run: npm ci
 
+      # The updater signing key stays out of the build, which runs every
+      # build script, proc macro and bundler step: `--no-sign` skips only the
+      # updater signature (no Windows code-signing certificate is configured,
+      # so there is nothing else to skip) and the NSIS updater zip is still
+      # built. The next step signs it.
       - name: Build Tauri app
         working-directory: Client
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
           # The third-party notices must carry this target's Rust crates.
           OWNCORD_NATIVE_NOTICES: "1"
-        run: npm run tauri build
+        run: npm run tauri build -- --no-sign
+
+      # The same signer `tauri build` calls, so the .sig and its trusted
+      # comment (file name and version) are what the build used to write.
+      # --app-version binds the signature to this release: clients set
+      # `requireSignedVersion` and refuse an updater artifact signed without it.
+      - name: Sign the NSIS updater artifact
+        working-directory: Client
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(src-tauri/target/release/bundle/nsis/*_"$ARCH"-setup.nsis.zip)
+          if [ "${#zips[@]}" -ne 1 ]; then
+            echo "::error::expected one *_${ARCH}-setup.nsis.zip in src-tauri/target/release/bundle/nsis, found ${#zips[@]}"
+            exit 1
+          fi
+          ZIP="${zips[0]}"
+          rm -f "$ZIP.sig"
+          npx tauri signer sign -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${RELEASE_TAG#v}" "$ZIP"
+          test -s "$ZIP.sig"
 
       # Shared with client-artifact-smoke.yml's nightly build, so this
       # staging runs every night rather than first executing at tag time.
@@ -332,17 +424,17 @@ jobs:
         working-directory: Client
         run: npm ci
 
+      # Unsigned, as on Windows: the key stays out of the build. The re-sign
+      # and .deb steps below sign every updater artifact this job ships.
       - name: Build Tauri app (AppImage + deb)
         working-directory: Client
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
           # The third-party notices must carry this target's Rust crates.
           OWNCORD_NATIVE_NOTICES: "1"
-        run: npm run tauri build -- --bundles appimage,deb
+        run: npm run tauri build -- --bundles appimage,deb --no-sign
 
       # Fail closed on the shipped binary's glibc floor: the prebuilt libwebrtc
       # this now links could raise it and nothing in the bundle declares one.
@@ -360,7 +452,7 @@ jobs:
       # linuxdeploy bundles the runner's libwayland-* into the AppImage, which
       # breaks Mesa EGL init on newer hosts (white window on Arch/Fedora —
       # EGL_BAD_PARAMETER). Strip them and regenerate the updater artifact +
-      # signatures for the patched image.
+      # signatures for the patched image (the build itself signs nothing).
       - name: Strip host-incompatible libs from AppImage
         working-directory: Client
         shell: bash
@@ -393,9 +485,8 @@ jobs:
           npx tauri signer sign -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${RELEASE_TAG#v}" "$APPIMAGE"
           npx tauri signer sign -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version "${RELEASE_TAG#v}" "$TARBALL"
 
-      # Sign the .deb as an updater artifact (WP LP-14). Tauri does not
-      # produce a version-bound .deb.sig, so sign explicitly; rm -f makes it
-      # irrelevant whether createUpdaterArtifacts already wrote one.
+      # Sign the .deb as an updater artifact (WP LP-14). The build runs with
+      # --no-sign, so sign explicitly; rm -f keeps the step correct either way.
       # --app-version binds the signature to this release: clients set
       # `requireSignedVersion` and refuse a signature without it. The server
       # (Server/updater/assets.go) offers the package only to clients that
@@ -720,14 +811,12 @@ jobs:
       - name: Build Tauri app (AppImage + deb)
         working-directory: Client
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Same release-profile overrides as client-artifact-smoke-target.yml.
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
           # The third-party notices must carry this target's Rust crates.
           OWNCORD_NATIVE_NOTICES: "1"
-        run: npm run tauri build -- --bundles appimage,deb
+        run: npm run tauri build -- --bundles appimage,deb --no-sign
 
       # Same floor check as the x86_64 job — the arm64 libwebrtc artifact
       # differs, so a floor it raises would not show up on x64.
@@ -827,6 +916,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # Same check as ci.yml's android-build: gradlew runs the committed
+      # gradle-wrapper.jar, checked here against Gradle's published checksums.
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -887,10 +981,42 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/owncord-release.jks" src-tauri/gen/android/keystore.properties
 
+      # The APK's Gradle dependencies as this build resolved them, scanned the
+      # way ci.yml's android-build scans them but with dependency-scan's full
+      # verdict and nightly override (scripts/checks/osv-shipped.mjs).
+      - name: Install osv-scanner
+        working-directory: .
+        env:
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Resolve the shipped Gradle dependencies
+        working-directory: Client/src-tauri/gen/android
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-configuration-cache -q \
+            -I "$GITHUB_WORKSPACE/scripts/ci/gradle-resolved-lock.gradle" \
+            :app:dependencies --configuration arm64ReleaseRuntimeClasspath --write-locks > /dev/null
+          mkdir -p "$RUNNER_TEMP/gradle-deps"
+          mv app/gradle.lockfile "$RUNNER_TEMP/gradle-deps/gradle.lockfile"
+
+      - name: Scan the shipped Gradle dependencies (osv-scanner)
+        working-directory: .
+        env:
+          OSV_ALLOW_ADVISORIES: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
+        run: node scripts/checks/osv-shipped.mjs gradle "$RUNNER_TEMP/gradle-deps/gradle.lockfile"
+
       # versionCode is what Android compares, not the version name: one that
       # does not rise makes Android refuse the update. Tauri derives it as
       # major*1000000 + minor*1000 + patch, which rises with every release.
-      - name: Check signature, page alignment and versionCode
+      - name: Check signature, signer certificate, page alignment and versionCode
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -906,6 +1032,17 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           "$tools/zipalign" -c -P 16 4 "$APK"
           "$tools/apksigner" verify "$APK"
+          # Android installs an update only over an APK signed by the same
+          # certificate, so the signer must be the one releases ship with
+          # (the same comparison as ci.yml's android-build).
+          want=$(tr -d ' \r\n' < src-tauri/gen/android/signing-cert.sha256)
+          got=$("$tools/apksigner" verify --print-certs "$APK" \
+            | sed -n '/source stamp/Id; s/.*certificate SHA-256 digest: *//Ip' \
+            | tr -d ': \r' | tr '[:upper:]' '[:lower:]' | sort -u)
+          if [ "$got" != "$want" ]; then
+            echo "::error::the APK is signed by certificate ${got:-<none found>}, not by the release certificate $want in src-tauri/gen/android/signing-cert.sha256; check ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_ALIAS"
+            exit 1
+          fi
           IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
           WANT=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
           GOT=$("$tools/aapt2" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
@@ -1021,6 +1158,31 @@ jobs:
       - name: Lifecycle-smoke Docker image
         run: bash Server/scripts/docker-smoke.sh --browser-client owncord-smoke:candidate
 
+      # Advisory scan of the image that just booted: the server binary, the
+      # bundled LiveKit binary and the distroless base's packages, with
+      # dependency-scan's verdict and nightly override
+      # (scripts/checks/osv-shipped.mjs). The amd64 leg only: both legs build
+      # from the same pins (LIVEKIT_VERSION, the base's index digest, go.mod),
+      # and the scanner is pinned as a linux_amd64 binary.
+      - name: Install osv-scanner
+        if: matrix.arch == 'amd64'
+        env:
+          OSV_VERSION: 2.7.1
+          OSV_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "$OSV_SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Scan the image contents (osv-scanner)
+        if: matrix.arch == 'amd64'
+        env:
+          OSV_ALLOW_ADVISORIES: ${{ inputs.allow_red_nightly == true || vars.RELEASE_ALLOW_RED_NIGHTLY == 'true' }}
+        run: node scripts/checks/osv-shipped.mjs image owncord-smoke:candidate
+
       # The config digest of the image this leg just smoked, read only after the
       # smoke passed. release-server-docker compares it against the digest it
       # pushed, so "the image the owner pulls" is provably the one that booted
@@ -1086,6 +1248,22 @@ jobs:
     uses: ./.github/workflows/client-artifact-smoke.yml
     with:
       release-artifacts: true
+    permissions:
+      contents: read
+
+  # Build the release APK for x86_64 from this commit and start it on an
+  # emulator: the main activity and its WebView must come up and stay up with
+  # no crash. `publish` needs this job, so no release ships an Android build
+  # that did not start. It builds from source rather than the signed arm64 APK
+  # above (an x86_64 runner cannot run arm64 at speed), signs with a key it
+  # throws away, and uploads nothing on success. Like the calls above it takes
+  # no `revision`, so it builds the commit this run was started on, the tag's
+  # commit or the dispatched one. Same self-repository note as
+  # upgrade-rehearsal above.
+  android-emulator-smoke:
+    name: Smoke Android on an Emulator # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
+    needs: verify-versions
+    uses: ./.github/workflows/android-emulator-smoke.yml
     permissions:
       contents: read
 
@@ -1335,6 +1513,7 @@ jobs:
         release-client-linux-arm64,
         release-client-android,
         client-artifact-smoke,
+        android-emulator-smoke,
         release-server,
         release-server-docker,
       ]
@@ -1463,6 +1642,12 @@ jobs:
           jq -n -c --arg v "v$VERSION" --arg h "$WIN_HASH"             --argjson assets "$ASSETS" --argjson epoch "$EPOCH"             '{version: $v, asset: "chatserver.exe", sha256: $h, assets: $assets, protocol_epoch: $epoch}'             > windows/server-update-manifest.json
           echo "manifest covers $(jq '.assets | length' windows/server-update-manifest.json) assets"
 
+      # Its own step, without the key in its environment. The signer needs no
+      # install scripts, so none run.
+      - name: Install the signer
+        working-directory: Client
+        run: npm ci --ignore-scripts
+
       - name: Sign server update assets
         working-directory: Client
         shell: bash
@@ -1473,7 +1658,6 @@ jobs:
           KEY_PATH=$(mktemp)
           printf '%s' "$SERVER_UPDATE_SIGNING_PRIVATE_KEY" > "$KEY_PATH"
           trap 'rm -f "$KEY_PATH"' EXIT
-          npm ci
           # Every Windows binary needs its own detached signature: the updater
           # pairs the signature with the asset it downloaded, so an arm64 host
           # offered the amd64 .sig would fail verification on every update
@@ -1496,29 +1680,30 @@ jobs:
             minisign -Vm "$f" -x "$RUNNER_TEMP/asset.minisig" -p "$RUNNER_TEMP/server_update.pub"
           done
 
-      # The .deb updater artifacts (WP LP-14): each linux/*.deb must carry a
-      # detached signature that verifies against the client updater public key
-      # shipped in tauri.conf.json. The server hands that signature to the
-      # client, which checks it with the same key.
-      - name: Verify client deb signatures
+      # Every client updater artifact (one per target in Server/updater/assets.go:
+      # NSIS zip, AppImage tarball, .deb, APK) must be here exactly once and
+      # carry a .sig that verifies against the client updater public key in
+      # tauri.conf.json, naming this file and this version in its trusted
+      # comment. The server hands that signature to the client, which checks
+      # the same things with the same key. The script holds the logic and ci.yml
+      # self-tests it; minisign then verifies the same files independently.
+      - name: Verify client updater signatures
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          debs=(linux/*.deb)
-          if [ "${#debs[@]}" -ne 2 ]; then
-            echo "::error::expected two .deb files (amd64, arm64) in linux/, found ${#debs[@]}"
+          list="$RUNNER_TEMP/client-updater-artifacts.txt"
+          node scripts/release/verify-client-updater-signatures.mjs "$VERSION" windows linux android --verified-list "$list"
+          jq -r .plugins.updater.pubkey Client/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/client_update.pub"
+          checked=0
+          while IFS= read -r f; do
+            base64 -d "$f.sig" > "$RUNNER_TEMP/client.minisig"
+            minisign -Vm "$f" -x "$RUNNER_TEMP/client.minisig" -p "$RUNNER_TEMP/client_update.pub"
+            checked=$((checked + 1))
+          done < "$list"
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::no client updater artifact was verified"
             exit 1
           fi
-          jq -r .plugins.updater.pubkey Client/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/client_update.pub"
-          for f in "${debs[@]}"; do
-            if [ ! -s "$f.sig" ]; then
-              echo "::error::$(basename "$f") has no .sig"
-              exit 1
-            fi
-            base64 -d "$f.sig" > "$RUNNER_TEMP/deb.minisig"
-            minisign -Vm "$f" -x "$RUNNER_TEMP/deb.minisig" -p "$RUNNER_TEMP/client_update.pub"
-          done
 
       # B6-1's contract with the updater, asserted rather than read off a
       # listing: each of the four assets serverDownloadAssetName resolves

@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
@@ -136,7 +137,7 @@ func TestUpload_SavedPolicyReplacesConfig(t *testing.T) {
 // its settings cache while StartRuntime builds it, before NewRouter runs.
 func TestNewRouter_FirstAuthOKCarriesConfigFileTypes(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{
 		Server: config.ServerConfig{Name: "Test Server", Port: 8443, DataDir: t.TempDir(), AllowedOrigins: []string{"*"}},
 		Upload: config.UploadConfig{MaxSizeMB: 10, StorageDir: t.TempDir(), BlockedExtensions: []string{"bat", "ps1"}, AllowedExtensions: []string{"txt"}},

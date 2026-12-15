@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +63,7 @@ func readUntil(t *testing.T, conn *websocket.Conn, frameType string, want any, d
 
 func TestNewRouter_DMRequestTransition_ReachesLiveConnection(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{
@@ -155,7 +156,7 @@ func readSeqFrame(t *testing.T, conn *websocket.Conn) (frameType string, seq uin
 // already carries independently of replay.
 func TestNewRouter_MessageRequest_CreationAndSendDoNotLeakToReplay(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
 	cfg := &config.Config{
 		Server: config.ServerConfig{
@@ -242,7 +243,7 @@ func TestNewRouter_MessageRequest_CreationAndSendDoNotLeakToReplay(t *testing.T)
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/ws"
 	bobResume, resumeResp, dialErr := websocket.Dial(bobResumeCtx, wsURL, nil)
 	if resumeResp != nil && resumeResp.Body != nil {
-		defer resumeResp.Body.Close() //nolint:errcheck // test cleanup
+		defer resumeResp.Body.Close()
 	}
 	if dialErr != nil {
 		t.Fatalf("websocket.Dial (resume): %v", dialErr)

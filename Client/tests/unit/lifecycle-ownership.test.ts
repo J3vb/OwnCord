@@ -222,12 +222,6 @@ const R4_ALLOWLIST: readonly R4Entry[] = [
     reason: "owner: the SessionScope that aborts the transport (api.ts owner.addCleanup)",
   },
   {
-    file: "lib/presence/profiles.ts",
-    fn: "pingHost",
-    category: "cancellation-token",
-    reason: "owner: the per-attempt HEALTH_TIMEOUT_MS timer that aborts it",
-  },
-  {
     file: "features/voice/roomEventHandlers.ts",
     fn: "abandonRoomAndReconnect",
     category: "cancellation-token",
@@ -512,7 +506,7 @@ describe("lifecycle ownership inventory (R1-R4)", () => {
   it("the allowlist categories are at their 11b floors (16 app-lifetime, 1 per-mount)", () => {
     expect(R1_ALLOWLIST.filter((e) => e.category === "app-lifetime")).toHaveLength(16);
     expect(R1_ALLOWLIST.filter((e) => e.category === "per-mount")).toHaveLength(1);
-    expect(R4_ALLOWLIST.filter((e) => e.category === "cancellation-token")).toHaveLength(8);
+    expect(R4_ALLOWLIST.filter((e) => e.category === "cancellation-token")).toHaveLength(7);
   });
 
   it("prints the informational counts", () => {

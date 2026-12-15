@@ -33,6 +33,8 @@ import (
 // OC-0219: rollbackVoiceJoin must drop the client's VoiceTopic subscription,
 // not just its in-memory voiceChID, so a socket that failed mid-join stops
 // receiving that room's E2EE relays.
+//
+//nolint:paralleltest // sets voiceJoinPostTokenRaceHook
 func TestVoiceJoin_GetChannelVoiceStatesError_UnsubscribesVoiceTopic(t *testing.T) {
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "join-0219-victim")

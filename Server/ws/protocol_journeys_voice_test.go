@@ -101,26 +101,7 @@ func journeyVoiceWatch(t *testing.T, r *epochRig) {
 
 	a, b := r.recordedPair(t, aliceTok, bobTok)
 
-	a.send(map[string]any{
-		"type":    "voice_join",
-		"payload": map[string]any{"channel_id": voiceChannelID},
-	})
-	a.expect("voice_token")
-	a.expect("voice_state")
-	a.expect("voice_channel_session") // the room was empty: this join starts its session
-	a.expect("voice_config")
-	b.expect("voice_state")
-	b.expect("voice_channel_session")
-
-	b.send(map[string]any{
-		"type":    "voice_join",
-		"payload": map[string]any{"channel_id": voiceChannelID},
-	})
-	b.expect("voice_token")
-	b.expect("voice_state")
-	b.expect("voice_state")
-	b.expect("voice_config")
-	a.expect("voice_state")
+	voiceJoinPair(a, b, voiceChannelID)
 
 	// Duplicates and alice's own id (1) are dropped; the relay is sorted.
 	a.send(map[string]any{
@@ -152,26 +133,7 @@ func journeyVoiceSpeak(t *testing.T, r *epochRig) {
 
 	a, b := r.recordedPair(t, aliceTok, bobTok)
 
-	a.send(map[string]any{
-		"type":    "voice_join",
-		"payload": map[string]any{"channel_id": voiceChannelID},
-	})
-	a.expect("voice_token")
-	a.expect("voice_state")
-	a.expect("voice_channel_session") // the room was empty: this join starts its session
-	a.expect("voice_config")
-	b.expect("voice_state")
-	b.expect("voice_channel_session")
-
-	b.send(map[string]any{
-		"type":    "voice_join",
-		"payload": map[string]any{"channel_id": voiceChannelID},
-	})
-	b.expect("voice_token")
-	b.expect("voice_state")
-	b.expect("voice_state")
-	b.expect("voice_config")
-	a.expect("voice_state")
+	voiceJoinPair(a, b, voiceChannelID)
 
 	for _, speaking := range []any{true, false, nil} {
 		a.send(map[string]any{
@@ -195,12 +157,27 @@ func journeyVoiceSpeak(t *testing.T, r *epochRig) {
 // ─── voice and call slice (WP 7.3a) ──────────────────────────────────────────
 
 // voiceJoinPair joins alice ("a") then bob ("b") to channel id, recording both
-// join bursts exactly as journeyVoiceWatch does: alice's own token, state and
+// join bursts: alice's own token, state and
 // room config plus bob's broadcast on her side, then bob's token, own state,
 // the relayed state of alice and config, with alice's copy of bob's state. Each
 // read is per connection, so the interleaving between the two sockets is never
 // part of the contract.
 func voiceJoinPair(a, b *wsConn, channelID int64) {
+	voiceJoinFirst(a, b, channelID)
+	b.send(map[string]any{
+		"type":    "voice_join",
+		"payload": map[string]any{"channel_id": channelID},
+	})
+	b.expect("voice_token")
+	b.expect("voice_state")
+	b.expect("voice_state")
+	b.expect("voice_config")
+	a.expect("voice_state")
+}
+
+// voiceJoinFirst joins alice ("a") to an empty channel id and reads bob's ("b")
+// copy of her state and the session it starts.
+func voiceJoinFirst(a, b *wsConn, channelID int64) {
 	a.send(map[string]any{
 		"type":    "voice_join",
 		"payload": map[string]any{"channel_id": channelID},
@@ -211,16 +188,6 @@ func voiceJoinPair(a, b *wsConn, channelID int64) {
 	a.expect("voice_config")
 	b.expect("voice_state")
 	b.expect("voice_channel_session")
-
-	b.send(map[string]any{
-		"type":    "voice_join",
-		"payload": map[string]any{"channel_id": channelID},
-	})
-	b.expect("voice_token")
-	b.expect("voice_state")
-	b.expect("voice_state")
-	b.expect("voice_config")
-	a.expect("voice_state")
 }
 
 // journeyVoiceSelfState records the four self-service state toggles, each on
@@ -390,16 +357,7 @@ func journeyVoiceTokenRefresh(t *testing.T, r *epochRig) {
 	_, _, aliceTok, bobTok := r.seedBaseline(t)
 
 	a, b := r.recordedPair(t, aliceTok, bobTok)
-	a.send(map[string]any{
-		"type":    "voice_join",
-		"payload": map[string]any{"channel_id": voiceChannelID},
-	})
-	a.expect("voice_token")
-	a.expect("voice_state")
-	a.expect("voice_channel_session") // the room was empty: this join starts its session
-	a.expect("voice_config")
-	b.expect("voice_state")
-	b.expect("voice_channel_session")
+	voiceJoinFirst(a, b, voiceChannelID)
 
 	a.send(map[string]any{"type": "voice_token_refresh", "payload": map[string]any{}})
 	a.expect("voice_token")

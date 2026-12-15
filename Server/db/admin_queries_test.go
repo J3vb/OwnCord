@@ -11,182 +11,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
-
-// adminTestSchema extends testSchema with tables needed for admin queries.
-var adminTestSchema = append(testSchema, []byte(`
-CREATE TABLE IF NOT EXISTS channel_categories (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT    NOT NULL,
-    position   INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_categories_name ON channel_categories(name COLLATE NOCASE);
-CREATE TABLE IF NOT EXISTS channel_overrides (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    role_id    INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
-    allow      INTEGER NOT NULL DEFAULT 0,
-    deny       INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(channel_id, role_id)
-);
-CREATE TABLE IF NOT EXISTS channel_user_overrides (
-    channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    allow      INTEGER NOT NULL DEFAULT 0,
-    deny       INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (channel_id, user_id)
-);
-CREATE TABLE IF NOT EXISTS category_overrides (
-    category_id INTEGER NOT NULL REFERENCES channel_categories(id) ON DELETE CASCADE,
-    role_id     INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
-    allow       INTEGER NOT NULL DEFAULT 0,
-    deny        INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(category_id, role_id)
-);
-CREATE TABLE IF NOT EXISTS category_user_overrides (
-    category_id INTEGER NOT NULL REFERENCES channel_categories(id) ON DELETE CASCADE,
-    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    allow       INTEGER NOT NULL DEFAULT 0,
-    deny        INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(category_id, user_id)
-);
-CREATE TABLE IF NOT EXISTS nsfw_acknowledgements (
-    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    channel_id      INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    acknowledged_at TEXT    NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (user_id, channel_id)
-);
-
-CREATE TABLE IF NOT EXISTS channels (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    name             TEXT    NOT NULL,
-    type             TEXT    NOT NULL DEFAULT 'text',
-    category_id INTEGER REFERENCES channel_categories(id) ON DELETE SET NULL,
-    permissions_synced INTEGER NOT NULL DEFAULT 0,
-    topic            TEXT,
-    position         INTEGER NOT NULL DEFAULT 0,
-    slow_mode        INTEGER NOT NULL DEFAULT 0,
-    archived         INTEGER NOT NULL DEFAULT 0,
-    created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
-    voice_max_users  INTEGER NOT NULL DEFAULT 0,
-    voice_quality    TEXT,
-    mixing_threshold INTEGER,
-    voice_max_video  INTEGER NOT NULL DEFAULT 0,
-    nsfw             INTEGER NOT NULL DEFAULT 0,
-    afk             INTEGER NOT NULL DEFAULT 0,
-    parent_channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
-    thread_starter_message_id INTEGER,
-    thread_owner_id INTEGER,
-    thread_archived INTEGER NOT NULL DEFAULT 0,
-    thread_locked INTEGER NOT NULL DEFAULT 0,
-    thread_auto_archive_minutes INTEGER NOT NULL DEFAULT 1440,
-    thread_last_activity_at TEXT,
-    forum_require_tag INTEGER NOT NULL DEFAULT 0,
-    forum_default_auto_archive_minutes INTEGER NOT NULL DEFAULT 4320,
-    default_notification_level TEXT,
-    import_pending INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT,
-    password_version INTEGER NOT NULL DEFAULT 0,
-    join_to_create INTEGER NOT NULL DEFAULT 0,
-    temp_room INTEGER NOT NULL DEFAULT 0,
-    temp_owner_id INTEGER,
-    is_group         INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS messages (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    user_id    INTEGER NOT NULL REFERENCES users(id),
-    content    TEXT    NOT NULL,
-    reply_to   INTEGER REFERENCES messages(id) ON DELETE SET NULL,
-    edited_at  TEXT,
-    deleted    INTEGER NOT NULL DEFAULT 0,
-    pinned     INTEGER NOT NULL DEFAULT 0,
-    timestamp  TEXT    NOT NULL DEFAULT (datetime('now')),
-    mentions_everyone INTEGER NOT NULL DEFAULT 0,
-    pinned_at  TEXT
-);
-CREATE TABLE IF NOT EXISTS message_import_authors (
-    message_id      INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-    discord_user_id TEXT NOT NULL,
-    name            TEXT NOT NULL,
-    color           TEXT
-);
-CREATE TABLE IF NOT EXISTS webhooks (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id     INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    name           TEXT    NOT NULL,
-    avatar_id      TEXT,
-    token_hash     BLOB    NOT NULL,
-    allow_everyone INTEGER NOT NULL DEFAULT 0,
-    created_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    created_at     TEXT    NOT NULL DEFAULT (datetime('now')),
-    last_used_at   TEXT
-);
-CREATE TABLE IF NOT EXISTS message_webhook_authors (
-    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-    webhook_id INTEGER REFERENCES webhooks(id) ON DELETE SET NULL,
-    name       TEXT    NOT NULL,
-    avatar_id  TEXT
-);
-CREATE TABLE IF NOT EXISTS import_jobs (
-    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id         INTEGER REFERENCES channels(id) ON DELETE SET NULL,
-    created_by         INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    source_name        TEXT    NOT NULL DEFAULT '',
-    discord_channel_id TEXT    NOT NULL DEFAULT '',
-    status             TEXT    NOT NULL DEFAULT 'running',
-    total              INTEGER NOT NULL DEFAULT 0,
-    imported           INTEGER NOT NULL DEFAULT 0,
-    skipped            INTEGER NOT NULL DEFAULT 0,
-    skipped_attachments INTEGER NOT NULL DEFAULT 0,
-    error              TEXT,
-    created_at         TEXT    NOT NULL DEFAULT (datetime('now')),
-    finished_at        TEXT
-);
-CREATE TABLE IF NOT EXISTS message_mentions (
-    message_id        INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    mentioned_user_id INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
-    PRIMARY KEY (message_id, mentioned_user_id)
-);
-CREATE TABLE IF NOT EXISTS message_role_mentions (
-    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-    role_id    INTEGER NOT NULL,
-    PRIMARY KEY (message_id, role_id)
-);
-
-
-CREATE TABLE IF NOT EXISTS audit_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id    INTEGER NOT NULL REFERENCES users(id),
-    action      TEXT    NOT NULL,
-    target_type TEXT    NOT NULL DEFAULT '',
-    target_id   INTEGER NOT NULL DEFAULT 0,
-    detail      TEXT    NOT NULL DEFAULT '',
-    subject_token TEXT,
-    actor_token TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_audit_log_actor ON audit_log(actor_id);
-
-CREATE TABLE IF NOT EXISTS settings (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-
-INSERT OR IGNORE INTO settings (key, value) VALUES
-    ('server_name', 'OwnCord Server'),
-    ('motd', 'Welcome!');
-`)...)
 
 // ─── GetServerStats ────────────────────────────────────────────────────────────
 
 func TestGetServerStats_EmptyDB(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	stats, err := database.GetServerStats(context.Background())
 	mustDo(t, "GetServerStats() error", err)
@@ -212,7 +44,7 @@ func TestGetServerStats_EmptyDB(t *testing.T) {
 
 func TestGetServerStats_WithData(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	_ = mustCreateUser(t, database, "statuser", "hash", 4)
 
@@ -232,7 +64,7 @@ func TestGetServerStats_WithData(t *testing.T) {
 
 func TestListAllUsers_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	users, err := database.ListAllUsers(context.Background(), db.UserListFilter{}, 50, 0)
 	mustDo(t, "ListAllUsers() error", err)
@@ -243,7 +75,7 @@ func TestListAllUsers_Empty(t *testing.T) {
 
 func TestListAllUsers_WithRoleName(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	_ = mustCreateUser(t, database, "alice", "hash", 4)
 
@@ -263,7 +95,7 @@ func TestListAllUsers_WithRoleName(t *testing.T) {
 
 func TestListAllUsers_Pagination(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	for i := range 5 {
 		_, err := database.CreateUser(context.Background(),
@@ -291,7 +123,7 @@ func TestListAllUsers_Pagination(t *testing.T) {
 
 func TestListAllUsers_ZeroLimit(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	_, _ = database.CreateUser(context.Background(), "zerotest", "hash", 4)
 
 	users, err := database.ListAllUsers(context.Background(), db.UserListFilter{}, 0, 0)
@@ -307,7 +139,7 @@ func TestListAllUsers_ZeroLimit(t *testing.T) {
 func TestListAllUsers_Filter(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	ids := map[string]int64{}
 	for _, u := range []struct {
 		name string
@@ -375,7 +207,7 @@ func TestListAllUsers_Filter(t *testing.T) {
 func TestListUsers_RoleFilterMatchesAnyHeldRole(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	ids := make([]int64, 0, 3)
 	for _, n := range []string{"alice", "bob", "carol"} {
 		id, err := database.CreateUser(ctx, n, "hash", 4)
@@ -434,7 +266,7 @@ func TestListUsers_RoleFilterMatchesAnyHeldRole(t *testing.T) {
 
 func TestUpdateUserRole(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid := mustCreateUser(t, database, "roleuser", "hash", 4)
 
@@ -448,7 +280,7 @@ func TestUpdateUserRole(t *testing.T) {
 
 func TestUpdateUserRole_NonexistentUser(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	// UPDATE with no matching rows is not an error
 	err := database.UpdateUserRole(context.Background(), 99999, 2)
@@ -461,7 +293,7 @@ func TestUpdateUserRole_NonexistentUser(t *testing.T) {
 
 func TestForceLogoutUser_DeletesSessions(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid := mustCreateUser(t, database, "logoutuser", "hash", 4)
 
@@ -485,7 +317,7 @@ func TestForceLogoutUser_DeletesSessions(t *testing.T) {
 
 func TestForceLogoutUser_NoSessions(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid := mustCreateUser(t, database, "nosessions", "hash", 4)
 
@@ -498,7 +330,7 @@ func TestForceLogoutUser_NoSessions(t *testing.T) {
 
 func TestGetUserSessions_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid := mustCreateUser(t, database, "sessionuser", "hash", 4)
 
@@ -511,7 +343,7 @@ func TestGetUserSessions_Empty(t *testing.T) {
 
 func TestGetUserSessions_IsolatedByUser(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid1, _ := database.CreateUser(context.Background(), "user1sess", "hash", 4)
 	uid2, _ := database.CreateUser(context.Background(), "user2sess", "hash", 4)
@@ -536,7 +368,7 @@ func TestGetUserSessions_IsolatedByUser(t *testing.T) {
 
 func TestAdminCreateChannel(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, err := database.AdminCreateChannel(context.Background(), "announce", "text", "General", "Announcements", 1)
 	mustDo(t, "AdminCreateChannel() error", err)
@@ -567,7 +399,7 @@ func TestAdminCreateChannel(t *testing.T) {
 
 func TestAdminCreateChannel_EmptyOptionals(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, err := database.AdminCreateChannel(context.Background(), "simple", "voice", "", "", 0)
 	mustDo(t, "AdminCreateChannel() error", err)
@@ -585,7 +417,7 @@ func TestAdminCreateChannel_EmptyOptionals(t *testing.T) {
 
 func TestAdminUpdateChannel(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, err := database.AdminCreateChannel(context.Background(), "old-name", "text", "", "", 0)
 	mustDo(t, "AdminCreateChannel() error", err)
@@ -637,7 +469,7 @@ func TestAdminUpdateChannel(t *testing.T) {
 // thing standing between a partial PATCH and a wiped row.
 func TestAdminUpdateChannel_ClearsNSFW(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, _ := database.AdminCreateChannel(context.Background(), "nsfw-ch", "text", "", "", 0)
 	mustDo(t, "AdminUpdateChannel() error", database.AdminUpdateChannel(context.Background(), id, db.ChannelUpdate{Name: "nsfw-ch", NSFW: true}))
@@ -657,7 +489,7 @@ func TestAdminUpdateChannel_ClearsNSFW(t *testing.T) {
 // migration's defaults, which every client relies on for an unflagged channel.
 func TestAdminCreateChannel_DefaultsNotNSFW(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, _ := database.AdminCreateChannel(context.Background(), "plain", "text", "", "", 0)
 	ch := mustGetChannel(t, database, id)
@@ -671,7 +503,7 @@ func TestAdminCreateChannel_DefaultsNotNSFW(t *testing.T) {
 
 func TestAdminUpdateChannel_Unarchive(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, _ := database.AdminCreateChannel(context.Background(), "arch-ch", "text", "", "", 0)
 	_ = database.AdminUpdateChannel(context.Background(), id, db.ChannelUpdate{Name: "arch-ch", Archived: true})
@@ -693,7 +525,7 @@ func TestAdminUpdateChannel_Unarchive(t *testing.T) {
 
 func TestAdminDeleteChannel(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	id, err := database.AdminCreateChannel(context.Background(), "to-delete", "text", "", "", 0)
 	mustDo(t, "AdminCreateChannel() error", err)
@@ -708,7 +540,7 @@ func TestAdminDeleteChannel(t *testing.T) {
 
 func TestAdminDeleteChannel_NonExistent(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	// Deleting nonexistent channel should not error
 	if err := database.AdminDeleteChannel(context.Background(), 99999); err != nil {
@@ -720,7 +552,7 @@ func TestAdminDeleteChannel_NonExistent(t *testing.T) {
 
 func TestLogAudit_AndRetrieve(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid := mustCreateUser(t, database, "auditor", "hash", 1)
 
@@ -758,7 +590,7 @@ func TestLogAudit_AndRetrieve(t *testing.T) {
 
 func TestGetAuditLog_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	entries, err := database.GetAuditLog(context.Background(), 10, 0)
 	mustDo(t, "GetAuditLog() error", err)
@@ -769,7 +601,7 @@ func TestGetAuditLog_Empty(t *testing.T) {
 
 func TestGetAuditLog_Pagination(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid, _ := database.CreateUser(context.Background(), "auditpager", "hash", 1)
 	for i := range 5 {
@@ -791,7 +623,7 @@ func TestGetAuditLog_Pagination(t *testing.T) {
 
 func TestGetAuditLog_NewestFirst(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	uid, _ := database.CreateUser(context.Background(), "auditorder", "hash", 1)
 	_ = database.LogAudit(context.Background(), uid, "FIRST", "", 0, "")
@@ -811,7 +643,7 @@ func TestGetAuditLog_NewestFirst(t *testing.T) {
 
 func TestGetSetting_Exists(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	val, err := database.GetSetting(context.Background(), "server_name")
 	mustDo(t, "GetSetting() error", err)
@@ -822,7 +654,7 @@ func TestGetSetting_Exists(t *testing.T) {
 
 func TestGetSetting_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	_, err := database.GetSetting(context.Background(), "nonexistent_key_xyz")
 	if err == nil {
@@ -832,7 +664,7 @@ func TestGetSetting_NotFound(t *testing.T) {
 
 func TestSetSetting_NewKey(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	mustDo(t, "SetSetting() error", database.SetSetting(context.Background(), "custom_key", "custom_val"))
 
@@ -845,7 +677,7 @@ func TestSetSetting_NewKey(t *testing.T) {
 
 func TestSetSetting_UpdateExisting(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	mustDo(t, "SetSetting() update error", database.SetSetting(context.Background(), "server_name", "My Custom Server"))
 
@@ -858,7 +690,7 @@ func TestSetSetting_UpdateExisting(t *testing.T) {
 
 func TestGetAllSettings_ReturnsMap(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	settings, err := database.GetAllSettings(context.Background())
 	mustDo(t, "GetAllSettings() error", err)
@@ -872,7 +704,7 @@ func TestGetAllSettings_ReturnsMap(t *testing.T) {
 
 func TestGetAllSettings_AfterClearing(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	_, _ = database.ExecContext(context.Background(), "DELETE FROM settings")
 
@@ -920,7 +752,7 @@ func TestBackupToSafe_CreatesDirectoryFile(t *testing.T) {
 
 func TestUserCount_Empty(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	count, err := database.UserCount(context.Background())
 	mustDo(t, "UserCount() error", err)
@@ -931,7 +763,7 @@ func TestUserCount_Empty(t *testing.T) {
 
 func TestUserCount_WithUsers(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 
 	for i := range 3 {
 		_, err := database.CreateUser(context.Background(),
@@ -992,15 +824,13 @@ func TestBackupToSafe_RejectsTraversal(t *testing.T) {
 func TestBackupToSafe_CleansUpPartialFileOnFailure(t *testing.T) {
 	t.Parallel()
 	database, tmpDir := openBackupSourceDB(t)
+	mustDo(t, "Migrate", db.Migrate(database))
 
 	// Enough rows that VACUUM INTO takes long enough to still be running
 	// when the 1ms deadline below fires, so the destination file exists
 	// (created, then abandoned mid-copy) at the moment ExecContext returns.
-	if _, err := database.SQLDb().Exec("CREATE TABLE bulk(x TEXT)"); err != nil {
-		t.Fatalf("CREATE TABLE bulk: %v", err)
-	}
 	if _, err := database.SQLDb().Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 299999)
-		INSERT INTO bulk(x) SELECT i FROM n`); err != nil {
+		INSERT INTO settings(key, value) SELECT 'bulk' || i, i FROM n`); err != nil {
 		t.Fatalf("insert bulk rows: %v", err)
 	}
 
@@ -1055,7 +885,7 @@ func TestBackupToSafe_DoesNotDeleteExistingFileOnCollision(t *testing.T) {
 // invite's code never shows).
 func TestGetAuditLog_TargetName(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	exec := func(q string, args ...any) int64 {
 		t.Helper()

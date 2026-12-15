@@ -117,3 +117,21 @@ func Rank(k Kind) int {
 		return 0
 	}
 }
+
+// BestLAN is the private or unique-local address in addrs a member on the same network most likely reaches
+// this host on: IPv4 before IPv6, otherwise the first. "" when there is none.
+func BestLAN(addrs []netip.Addr) string {
+	best := ""
+	bestIsV4 := false
+	for _, a := range addrs {
+		k := Classify(a)
+		if k != KindPrivate && k != KindUniqueLocal {
+			continue
+		}
+		isV4 := a.Unmap().Is4()
+		if best == "" || (isV4 && !bestIsV4) {
+			best, bestIsV4 = a.Unmap().String(), isV4
+		}
+	}
+	return best
+}

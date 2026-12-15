@@ -12,8 +12,6 @@ export async function nativeTestConfig() {
     app: {
       windows: base.app.windows.map((window) => ({
         ...window,
-        // Relative to this test application's own data directory.
-        dataDirectory: "e2e-webview",
         additionalBrowserArgs: `${window.additionalBrowserArgs ?? ""} --remote-debugging-port=9222 --use-fake-device-for-media-stream`,
       })),
     },

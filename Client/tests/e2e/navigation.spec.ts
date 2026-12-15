@@ -18,6 +18,7 @@ import {
   buildTauriMockScript,
   openDmRow,
   BASE_SESSION_ROUTES,
+  inviteRoutes,
   navigateToMainPageReady,
   dmChannel,
   emitWsMessage,
@@ -44,7 +45,7 @@ test.describe("shared navigation", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(
       buildTauriMockScript({
-        httpRoutes: [...BASE_SESSION_ROUTES, { pattern: "/api/v1/invites", status: 200, body: [] }],
+        httpRoutes: [...BASE_SESSION_ROUTES, ...inviteRoutes([])],
         simulateWsFlow: true,
         // The mock signs in as "admin", whose role holds ADMINISTRATOR and so
         // MODERATE_MEMBERS: the strongest case for a Moderation entry.
@@ -213,7 +214,7 @@ test.describe("Mark Server as Read in the server menu", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(
       buildTauriMockScript({
-        httpRoutes: [...BASE_SESSION_ROUTES, { pattern: "/api/v1/invites", status: 200, body: [] }],
+        httpRoutes: [...BASE_SESSION_ROUTES, ...inviteRoutes([])],
         simulateWsFlow: true,
         // "general" is the open channel; "random" and "third" start read.
         readyOverrides: {

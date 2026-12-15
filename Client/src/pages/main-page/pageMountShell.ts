@@ -28,6 +28,7 @@ import { setChatHeaderCallChat } from "./ChatHeader";
 import { createCallChat } from "../../features/voice/callChat";
 import { createVideoModeController } from "../../features/voice/VideoModeController";
 import { mountDeckFrame } from "../../features/deck/mountDeckFrame";
+import { attachTitleBar } from "../../features/window-frame/titleBar";
 import { showToast } from "@lib/ui/toast";
 import { createSidebarArea } from "./SidebarArea";
 import { createChatArea } from "./ChatArea";
@@ -386,6 +387,7 @@ export function mountDeck(st: PageState, ms: MountScope): void {
     revealSidebar: () => st.sidebarDrawer?.open(),
     serverTabs: ms.switcher,
     memberToggle: ms.chatAreaResult.chatHeaderRefs.memberListBtn,
+    serverHost: st.api.getConfig().host ?? "",
   });
-  if (teardown !== null) st.unsubscribers.push(teardown);
+  st.unsubscribers.push(teardown ?? attachTitleBar({ serverHost: st.api.getConfig().host ?? "" }));
 }

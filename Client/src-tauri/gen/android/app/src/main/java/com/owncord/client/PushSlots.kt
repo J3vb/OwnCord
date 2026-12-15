@@ -20,12 +20,14 @@ object PushPayload {
   const val RING = "ring"
   const val RING_END = "ring_end"
   const val ATTENTION = "attention"
+  const val JOIN_ALARM = "join_alarm"
 
   private val kind = Regex("\"t\"\\s*:\\s*\"([a-z_]{1,32})\"")
   private val channel = Regex("\"c\"\\s*:\\s*([0-9]{1,18})(?![0-9])")
 
   // The kind of push (`{"t":"activity"}`), or null for anything else.
   // `{"t":"attention"}` is the server telling its owner it needs a look.
+  // `{"t":"join_alarm"}` tells its staff that many new members joined at once.
   // The server sends no message text or sender.
   fun kindOf(content: String): String? = kind.find(content)?.groupValues?.get(1)
 

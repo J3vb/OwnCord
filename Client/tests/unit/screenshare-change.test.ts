@@ -42,6 +42,9 @@ vi.mock("../../src/features/voice/videoCodec", async (importOriginal) => ({
 
 vi.mock("@lib/prefs/preferences", () => shareRig.fallbackPrefsMock(savePref));
 
+const createHostChangeTracks = vi.hoisted(() => vi.fn());
+vi.mock("../../src/features/voice/hostShare", () => ({ createHostChangeTracks }));
+
 const { watchScreenEnded } = await import("../../src/features/voice/screenShare");
 const { changeScreenshareSource, setScreenshareQuality } =
   await import("../../src/features/voice/screenshareChange");
@@ -338,6 +341,33 @@ describe("changeScreenshareSource", () => {
     // The OS ending the old capture still stops the share.
     old.fire("ended");
     await vi.waitFor(() => expect(rig.wsSend).toHaveBeenCalled());
+  });
+
+  it("a share the app captures itself picks from OwnCord's list again", async () => {
+    const rig = setup(false);
+    const { markHostCaptureTrack } = await import("../../src/lib/voice/hostCaptureMark");
+    markHostCaptureTrack(rig.video.mediaStreamTrack);
+    const fresh = track(Track.Kind.Video, "screen-b");
+    createHostChangeTracks.mockResolvedValueOnce([fresh]);
+
+    await changeScreenshareSource(rig.state, rig.deps);
+
+    expect(createLocalScreenTracks).not.toHaveBeenCalled();
+    expect(createHostChangeTracks).toHaveBeenCalledWith(
+      expect.objectContaining({ resolution: expect.objectContaining({ width: 1280 }) }),
+    );
+    expect(rig.video.replaceTrack).toHaveBeenCalledWith(fresh.mediaStreamTrack, {
+      userProvidedTrack: false,
+    });
+
+    // Closing OwnCord's list keeps the new source going, silently.
+    createHostChangeTracks.mockRejectedValueOnce(
+      new DOMException("picker dismissed", "NotAllowedError"),
+    );
+    markHostCaptureTrack(rig.video.mediaStreamTrack);
+    await changeScreenshareSource(rig.state, rig.deps);
+    expect(rig.video.mediaStreamTrack).toBe(fresh.mediaStreamTrack);
+    expect(rig.deps.onError).not.toHaveBeenCalled();
   });
 
   it("Stop while the picker is open drops the new capture", async () => {

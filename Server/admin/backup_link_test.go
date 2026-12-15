@@ -16,6 +16,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -41,7 +42,7 @@ func newBackupLinkFixture(t *testing.T) backupLinkFixture {
 			t.Fatal(err)
 		}
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	return backupLinkFixture{handler: handler, token: createAdminUser(t, database), dir: dir}
 }
@@ -121,7 +122,7 @@ func TestBackupLink_BoundToOneFile(t *testing.T) {
 // the server and role powers but not that bit is refused; an Administrator
 // passes like for every bit (TestManageBackups_HolderCanCreateListAndDownload).
 func TestBackupLink_NonOwnerRefused(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, adminToken := createRoleUser(t, database, 2, "Admin", permissions.AllPerms&^permissions.Administrator&^permissions.ManageBackups, 80, "backuplinkadmin")
 
@@ -152,7 +153,7 @@ func TestBackupLink_RevokedSession(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "b.db"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	f := backupLinkFixture{
 		handler: admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database)),
 		token:   createAdminUser(t, database),
@@ -241,7 +242,7 @@ func TestBackupLink_SlowDownloadOutlivesWriteTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
-	defer res.Body.Close() //nolint:errcheck
+	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", res.StatusCode)
 	}

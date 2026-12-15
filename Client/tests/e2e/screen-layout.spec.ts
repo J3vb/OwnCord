@@ -19,6 +19,7 @@ import {
 } from "./helpers";
 import { seedDeckOnce } from "./support/phone";
 import { setVoiceFlag } from "./support/phoneCall";
+import { requireDevGraph } from "./support/devGraph";
 
 const DEV_KEY = "owncord:settings:developerMode";
 const LAYOUT_KEY = "owncord:settings:screenLayout";
@@ -270,26 +271,65 @@ test.describe("Command Deck status bar", () => {
     expect(bar.y + bar.height).toBeLessThanOrEqual(DESKTOP.height);
   });
 
-  for (const size of [DESKTOP, ZOOMED]) {
-    test(`in a call at ${size.width}x${size.height} the bar holds the user bar, then the voice widget`, async ({
-      page,
-    }) => {
-      await startDeck(page, DESKTOP, { voice: true });
-      await enterCall(page, size);
-      await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
-      expect(await barContents(page)).toEqual(["user-bar", "voice-widget"]);
-      await expectNoSideScroll(page);
-      const user = await boxOf(page, "user-bar");
-      const widget = await boxOf(page, "voice-widget");
-      expect(user.x).toBeLessThan(widget.x);
-      expect(user.width).toBeLessThanOrEqual(240);
-      // With the server tabs showing the user bar drops Switch server; at 640 px
-      // the row is folded and the button stays.
-      const switchServer = statusBar(page).locator("[data-testid='disconnect-btn']");
-      if (size === DESKTOP) await expect(switchServer).toBeHidden();
-      else await expect(switchServer).toBeVisible();
-    });
-  }
+  test(`in a call at ${DESKTOP.width}x${DESKTOP.height} the call panel sits under the server tree and the bar holds only the user bar`, async ({
+    page,
+  }) => {
+    await startDeck(page, DESKTOP, { voice: true });
+    await enterCall(page, DESKTOP);
+    const sidebar = page.getByTestId("unified-sidebar");
+    await expect(sidebar.locator("[data-testid='voice-widget']")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar"]);
+    await expectNoSideScroll(page);
+    // The panel is the sidebar's last row, inside its frame.
+    const side = (await sidebar.boundingBox())!;
+    const widget = await boxOf(page, "voice-widget");
+    expect(widget.x).toBeGreaterThanOrEqual(side.x - 0.5);
+    expect(widget.x + widget.width).toBeLessThanOrEqual(side.x + side.width + 0.5);
+    expect(widget.y + widget.height).toBeLessThanOrEqual(side.y + side.height + 0.5);
+    expect(side.y + side.height - (widget.y + widget.height)).toBeLessThan(4);
+    await expect(sidebar.locator(".vw-controls button").first()).toBeVisible();
+    await expect(sidebar.locator(".vw-controls .disconnect")).toBeVisible();
+    // With the server tabs showing the user bar drops Switch server.
+    await expect(statusBar(page).locator("[data-testid='disconnect-btn']")).toBeHidden();
+    // The connection card opens above its button in the sidebar, and follows
+    // the button into the status bar when the window narrows.
+    const signal = page.locator("[data-testid='vw-signal']");
+    const card = page.locator(".vw-stats.visible");
+    await signal.click();
+    await expect(card).toBeVisible();
+    const expectCardOverButton = async (): Promise<void> => {
+      const button = (await signal.boundingBox())!;
+      const box = (await card.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(button.y);
+      expect(box.x).toBeLessThanOrEqual(button.x + button.width);
+      expect(box.x + box.width).toBeGreaterThanOrEqual(button.x);
+    };
+    await expectCardOverButton();
+    await page.setViewportSize(ZOOMED);
+    await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
+    await expect(card).toBeVisible();
+    await expectCardOverButton();
+  });
+
+  test(`in a call at ${ZOOMED.width}x${ZOOMED.height} the sidebar is in the drawer, so the bar holds the user bar, then the voice widget`, async ({
+    page,
+  }) => {
+    await startDeck(page, DESKTOP, { voice: true });
+    await enterCall(page, ZOOMED);
+    await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar", "voice-widget"]);
+    await expectNoSideScroll(page);
+    const user = await boxOf(page, "user-bar");
+    const widget = await boxOf(page, "voice-widget");
+    expect(user.x).toBeLessThan(widget.x);
+    expect(user.width).toBeLessThanOrEqual(240);
+    // At 640 px the row is folded and Switch server stays.
+    await expect(statusBar(page).locator("[data-testid='disconnect-btn']")).toBeVisible();
+    // Back to a wide window, the panel returns under the tree.
+    await page.setViewportSize(DESKTOP);
+    await expect(page.getByTestId("unified-sidebar").getByTestId("voice-widget")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar"]);
+  });
 
   for (const size of [MIN_WINDOW, ZOOMED]) {
     test(`the media gallery at ${size.width}x${size.height} stays between the chat header and the status bar`, async ({
@@ -309,43 +349,44 @@ test.describe("Command Deck status bar", () => {
     await expectBetweenHeaderAndBar(page, page.locator("[data-testid='member-column']"));
   });
 
-  test("listen-only with the stats open at 640x400 and Large Font keeps the composer and user bar in view", async ({
-    page,
-  }) => {
-    await startDeck(page, DESKTOP, { largeFont: true, voice: true });
-    await enterCall(page, ZOOMED);
-    test.skip(!(await setVoiceFlag(page, "setListenOnly")), "needs the dev server's modules");
-    await page.locator("[data-testid='vw-signal']").click();
-    await expect(statusBar(page).locator(".vw-stats.visible")).toBeVisible();
-    await expect(statusBar(page).locator(".vw-grant-mic")).toBeVisible();
+  test(
+    "listen-only with the stats open at 640x400 and Large Font keeps the composer and user bar in view",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await startDeck(page, DESKTOP, { largeFont: true, voice: true });
+      await enterCall(page, ZOOMED);
+      await requireDevGraph(page, await setVoiceFlag(page, "setListenOnly"));
+      await page.locator("[data-testid='vw-signal']").click();
+      await expect(statusBar(page).locator(".vw-stats.visible")).toBeVisible();
+      await expect(statusBar(page).locator(".vw-grant-mic")).toBeVisible();
 
-    await expect(page.locator("[data-testid='message-input']")).toBeInViewport();
-    await expect(page.locator("[data-testid='user-bar']")).toBeInViewport();
-    const bar = await boxOf(page, "deck-status-bar");
-    expect(bar.y + bar.height).toBeLessThanOrEqual(ZOOMED.height);
-    // The bar stops at its 35vh cap and scrolls.
-    expect(bar.height).toBeLessThanOrEqual(ZOOMED.height * 0.35 + 1);
-  });
+      await expect(page.locator("[data-testid='message-input']")).toBeInViewport();
+      await expect(page.locator("[data-testid='user-bar']")).toBeInViewport();
+      const bar = await boxOf(page, "deck-status-bar");
+      expect(bar.y + bar.height).toBeLessThanOrEqual(ZOOMED.height);
+      // The bar stops at its 35vh cap and scrolls.
+      expect(bar.height).toBeLessThanOrEqual(ZOOMED.height * 0.35 + 1);
+    },
+  );
 
-  test("a degraded call at 800 px still shows Unsecured, and a normal one hides Secured", async ({
-    page,
-  }) => {
-    await startDeck(page, DESKTOP, { voice: true });
-    await enterCall(page, { width: 800, height: 700 });
-    const chip = statusBar(page).locator("[data-testid='vw-secured']");
-    // The normal chip is visually hidden at this width but still in the page.
-    const hidden = (await chip.boundingBox())!;
-    expect(hidden.width).toBeLessThanOrEqual(1);
-    await expect(chip).toHaveText("Secured");
+  test(
+    "a degraded call at 800 px still shows Unsecured, and a normal one hides Secured",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await startDeck(page, DESKTOP, { voice: true });
+      await enterCall(page, { width: 800, height: 700 });
+      const chip = statusBar(page).locator("[data-testid='vw-secured']");
+      // The normal chip is visually hidden at this width but still in the page.
+      const hidden = (await chip.boundingBox())!;
+      expect(hidden.width).toBeLessThanOrEqual(1);
+      await expect(chip).toHaveText("Secured");
 
-    test.skip(
-      !(await setVoiceFlag(page, "setEncryptionDegraded")),
-      "needs the dev server's modules",
-    );
-    await expect(chip).toHaveText("Unsecured");
-    await expect(chip).toBeVisible();
-    expect((await chip.boundingBox())!.width).toBeGreaterThan(8);
-  });
+      await requireDevGraph(page, await setVoiceFlag(page, "setEncryptionDegraded"));
+      await expect(chip).toHaveText("Unsecured");
+      await expect(chip).toBeVisible();
+      expect((await chip.boundingBox())!.width).toBeGreaterThan(8);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------

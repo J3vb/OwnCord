@@ -9,6 +9,7 @@ import (
 )
 
 func TestPingV2_HappyPath_ReturnsPongReply(t *testing.T) {
+	t.Parallel()
 	limiter := auth.NewRateLimiter()
 	deps := PingDeps{Limiter: limiter}
 	cmd := PingCmd{userID: 1}
@@ -29,6 +30,7 @@ func TestPingV2_HappyPath_ReturnsPongReply(t *testing.T) {
 }
 
 func TestPingV2_RateLimited_ReturnsEmpty(t *testing.T) {
+	t.Parallel()
 	limiter := auth.NewRateLimiter()
 	deps := PingDeps{Limiter: limiter}
 	cmd := PingCmd{userID: 1}
@@ -50,6 +52,7 @@ func TestPingV2_RateLimited_ReturnsEmpty(t *testing.T) {
 }
 
 func TestPingV2_NoEvents(t *testing.T) {
+	t.Parallel()
 	limiter := auth.NewRateLimiter()
 	deps := PingDeps{Limiter: limiter}
 	cmd := PingCmd{userID: 1}

@@ -19,6 +19,7 @@ import (
 // Reissuing under another transport id must produce the old ack but no new
 // channel event, replay entry, or mention increment.
 func TestChatDelivery_LostAckRetryDoesNotBroadcastAgain(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +171,7 @@ func findSkippedFrame(frames []skippedTestFrame, typ string) *skippedTestFrame {
 }
 
 func TestChatSend_AckCarriesSkippedAttachmentIDs(t *testing.T) {
+	t.Parallel()
 	send, _ := newSkippedAttachmentFixture(t)
 	key := fmt.Sprintf("%d:%s", time.Now().UnixMilli(), uuid.NewString())
 	body := func() map[string]any {
@@ -192,6 +194,7 @@ func TestChatSend_AckCarriesSkippedAttachmentIDs(t *testing.T) {
 }
 
 func TestChatSend_AckOmitsFieldWhenNothingSkipped(t *testing.T) {
+	t.Parallel()
 	raw := ws.BuildChatSendOKForTest("req", 7, "2024-01-01T00:00:00Z", "", false, nil)
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
@@ -207,6 +210,7 @@ func TestChatSend_AckOmitsFieldWhenNothingSkipped(t *testing.T) {
 }
 
 func TestChatSend_AllSkippedErrorCode(t *testing.T) {
+	t.Parallel()
 	send, _ := newSkippedAttachmentFixture(t)
 	for name, key := range map[string]string{"keyed": fmt.Sprintf("%d:%s", time.Now().UnixMilli(), uuid.NewString()), "unkeyed": ""} {
 		payload := map[string]any{"attachments": []string{"ghost-1", "ghost-2"}}

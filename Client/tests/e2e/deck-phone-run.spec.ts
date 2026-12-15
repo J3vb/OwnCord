@@ -51,6 +51,7 @@ import {
   statusBar,
   swipeBuddiesOpen,
 } from "./support/phoneCall";
+import { requireDevGraph } from "./support/devGraph";
 
 const LAYOUT_KEY = "owncord:settings:screenLayout";
 
@@ -384,30 +385,41 @@ test.describe("phone Command Deck at 360 x 640", () => {
     await expect(statusBar(page).locator(".voice-widget")).toHaveCount(0);
   });
 
-  test("a degraded call shows Unsecured in the status bar", async ({ page }) => {
-    await startPhoneDeck(page, { voice: true });
-    await enterCall(page);
-    test.skip(
-      !(await setVoiceFlag(page, "setEncryptionDegraded")),
-      "a degraded call cannot be faked in the production build",
-    );
-    const chip = statusBar(page).getByTestId("vw-secured");
-    await expect(chip).toHaveText("Unsecured");
-    await expect(chip).toBeInViewport({ ratio: 1 });
-    await expectNoPageScroll(page);
-  });
+  test(
+    "a degraded call shows Unsecured in the status bar",
+    { tag: "@dev-graph" },
+    async ({ page }) => {
+      await startPhoneDeck(page, { voice: true });
+      await enterCall(page);
+      await requireDevGraph(
+        page,
+        await setVoiceFlag(page, "setEncryptionDegraded"),
+        "a degraded call cannot be faked in the production build",
+      );
+      const chip = statusBar(page).getByTestId("vw-secured");
+      await expect(chip).toHaveText("Unsecured");
+      await expect(chip).toBeInViewport({ ratio: 1 });
+      await expectNoPageScroll(page);
+    },
+  );
 });
+
+const SIDEBAR_LEAVE = "[data-testid='unified-sidebar'] .vw-controls .disconnect";
 
 test.describe("phone Command Deck across 899/900 px", () => {
   test.use(PIXEL_7.use);
 
-  test("resizing keeps Mute and Leave reachable in the status bar", async ({ page }) => {
+  test("resizing keeps Mute and Leave reachable: Leave in the call panel at 900 px, in the status bar below", async ({
+    page,
+  }) => {
     await startPhoneDeck(page, { voice: true });
     await enterCall(page);
     await expectOneMuteAndLeave(page, "412 px");
     await page.setViewportSize({ width: 900, height: 839 });
     await expect.poll(() => reachableCount(page, BAR_MUTE)).toBe(1);
-    await expect.poll(() => reachableCount(page, BAR_LEAVE)).toBe(1);
+    // At 900 px the sidebar is on screen, so the call panel sits under the tree.
+    await expect.poll(() => reachableCount(page, SIDEBAR_LEAVE)).toBe(1);
+    await expect.poll(() => reachableCount(page, BAR_LEAVE)).toBe(0);
     await expectNoPageScroll(page);
     await page.setViewportSize({ width: 899, height: 839 });
     await expectOneMuteAndLeave(page, "899 px");

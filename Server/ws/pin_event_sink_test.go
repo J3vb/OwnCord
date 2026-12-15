@@ -52,6 +52,7 @@ func pinResult(author *db.User, channelID, rowID, pinned int64, dm bool, partici
 }
 
 func TestPinEventRow_ChannelSequencedNoMention(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -141,6 +142,7 @@ func TestPinEventRow_DMParticipantsOnly(t *testing.T) {
 }
 
 func TestPinEventRow_NilOrEmptyResultSendsNothing(t *testing.T) {
+	t.Parallel()
 	f := newCallSinkFixture(t)
 	f.hub.PinEventRow(context.Background(), nil)
 	f.hub.PinEventRow(context.Background(), &service.PinEventResult{})

@@ -38,7 +38,7 @@ func waitSavedLines(t *testing.T, dir string, want int) {
 			t.Fatalf("listLogFiles: %v", err)
 		}
 		for _, f := range files {
-			b, err := os.ReadFile(filepath.Join(dir, f.key.name())) //nolint:gosec // test file
+			b, err := os.ReadFile(filepath.Join(dir, f.key.name()))
 			if err != nil {
 				t.Fatalf("read log file: %v", err)
 			}

@@ -36,6 +36,7 @@ func setupVoiceRoom(t *testing.T) (*Hub, *Client, *Client) {
 // The LiveKit participant_left webhook is the media-only-loss path: the WS stays
 // up, so nothing else will clean this participant out of voice.
 func TestWebhookParticipantLeft_ReelectsKeyHolder(t *testing.T) {
+	t.Parallel()
 	h, _, _ := setupVoiceRoom(t)
 
 	h.HandleWebhookParticipantLeftForTest(1, 5, "join-token-1")
@@ -52,6 +53,7 @@ func TestWebhookParticipantLeft_ReelectsKeyHolder(t *testing.T) {
 // drops its voice state without transferring it, so the room loses that
 // participant — but registerNow never re-elected.
 func TestRegisterNow_ReelectsKeyHolderWhenReplacedClientLeavesVoice(t *testing.T) {
+	t.Parallel()
 	h, _, _ := setupVoiceRoom(t)
 
 	replacement := NewTestClient(h, 1, make(chan []byte, 8))
@@ -71,6 +73,7 @@ func TestRegisterNow_ReelectsKeyHolderWhenReplacedClientLeavesVoice(t *testing.T
 // The re-election must not fire when the reconnect transfers voice state:
 // user 1 is still in the room, so it stays the key holder.
 func TestRegisterNow_KeepsKeyHolderWhenVoiceStateTransfers(t *testing.T) {
+	t.Parallel()
 	h, _, _ := setupVoiceRoom(t)
 
 	replacement := NewTestClient(h, 1, make(chan []byte, 8))
@@ -91,6 +94,7 @@ func TestRegisterNow_KeepsKeyHolderWhenVoiceStateTransfers(t *testing.T) {
 // the client could filter on) for the socket's lifetime, and a later join to a
 // different channel TOFU-pins stale cross-room keys.
 func TestWebhookParticipantLeft_UnsubscribesVoiceTopic(t *testing.T) {
+	t.Parallel()
 	h, c1, _ := setupVoiceRoom(t)
 	h.pubsub.Subscribe(c1, VoiceTopic(5)) // as the real voice_join flow does
 
@@ -108,6 +112,7 @@ func TestWebhookParticipantLeft_UnsubscribesVoiceTopic(t *testing.T) {
 // voice_join replays to future joiners. voice_join cannot repair either after
 // the fact: a same-channel rejoin is rejected with ALREADY_JOINED.
 func TestRegisterNow_ResumeRestoresVoiceTopicAndE2EEKey(t *testing.T) {
+	t.Parallel()
 	h, c1, _ := setupVoiceRoom(t)
 	c1.setE2EEAnnounce(e2eeAnnounce{key: "ecdh-pub-1", sig: "identity-sig-1"})
 
@@ -130,6 +135,7 @@ func TestRegisterNow_ResumeRestoresVoiceTopicAndE2EEKey(t *testing.T) {
 // voice_join gate (permissions.CanJoinVoice). Only the message-stream ChannelTopic is
 // READ-gated.
 func TestRegisterNow_ResumeVoiceTopicIgnoresReadGate(t *testing.T) {
+	t.Parallel()
 	h, _, _ := setupVoiceRoom(t)
 
 	replacement := NewTestClient(h, 1, make(chan []byte, 8))

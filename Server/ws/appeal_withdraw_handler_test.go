@@ -20,13 +20,15 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"github.com/go-chi/chi/v5"
 )
 
 func TestHandleWithdrawAppeal_BroadcastsToModeratorNotToAppellant(t *testing.T) {
-	database := openReportTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	// The appellant independently holds MODERATE_MEMBERS (role 3), so the

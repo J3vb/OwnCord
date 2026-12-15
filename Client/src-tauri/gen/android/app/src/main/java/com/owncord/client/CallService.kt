@@ -1,6 +1,7 @@
 package com.owncord.client
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -40,6 +41,17 @@ object CallNotice {
   // silence the call in the background, which a refusal must never do. Only
   // a service that never got there stops.
   fun afterRefusal(wasLive: Boolean, liveTypes: Int): Int? = if (wasLive) liveTypes else null
+
+  // Android 11 constants, copied into this class when it is built. The service
+  // asks for them from Android 10 on: Android 10 only checks that they are
+  // among the manifest's foregroundServiceType, which the build stored as
+  // these same bits, and gives them no other meaning. Android 9 is never
+  // asked for types.
+  @SuppressLint("InlinedApi")
+  const val TYPE_MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
+  @SuppressLint("InlinedApi")
+  const val TYPE_CAMERA = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
 }
 
 class CallService : Service() {
@@ -131,10 +143,10 @@ class CallService : Service() {
     }
     var types = 0
     if (granted(Manifest.permission.RECORD_AUDIO)) {
-      types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+      types = types or CallNotice.TYPE_MICROPHONE
     }
     if (camera && granted(Manifest.permission.CAMERA)) {
-      types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+      types = types or CallNotice.TYPE_CAMERA
     }
     if (types == 0) {
       throw SecurityException("no microphone or camera permission")
@@ -143,8 +155,8 @@ class CallService : Service() {
     liveTypes = types
     NativeLog.info(
       ExitInfo.callServiceStarted(
-        mic = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,
-        camera = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA != 0,
+        mic = types and CallNotice.TYPE_MICROPHONE != 0,
+        camera = types and CallNotice.TYPE_CAMERA != 0,
       )
     )
   }
@@ -183,7 +195,8 @@ class CallService : Service() {
     }
     val leave = CallActionReceiver.press(this, CallActions.LEAVE)
     val sdk = Build.VERSION.SDK_INT
-    if (sdk >= Build.VERSION_CODES.S && CallNotice.callStyle(callStyle, sdk, shown.leaveLabel)) {
+    val callLook = CallNotice.callStyle(callStyle, sdk, shown.leaveLabel)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && callLook) {
       val self = Person.Builder().setName("OwnCord").build()
       builder.setStyle(Notification.CallStyle.forOngoingCall(self, leave))
     } else if (shown.leaveLabel.isNotEmpty()) {

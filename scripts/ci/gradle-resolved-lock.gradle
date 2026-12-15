@@ -1,0 +1,14 @@
+// Gradle init script: turns on dependency locking for one run, so that
+// `--write-locks` writes the versions a configuration resolves to as a
+// gradle.lockfile, the format osv-scanner reads. The Android project commits
+// no lock state and this changes nothing it builds; the CI jobs that ship or
+// build the APK run it after the build and scan the file it writes.
+//
+//   ./gradlew --no-daemon --no-configuration-cache \
+//     -I ../../../../scripts/ci/gradle-resolved-lock.gradle \
+//     :app:dependencies --configuration arm64ReleaseRuntimeClasspath --write-locks
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}

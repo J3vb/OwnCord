@@ -16,6 +16,7 @@ import (
 // ships server-resolved mention ids and the @everyone flag, so clients never
 // have to re-guess them from the content.
 func TestChatSend_BroadcastCarriesMentions(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	// Mention counts are written on a background goroutine in production; run
 	// them inline so this test can read GetMentionCount right after the send.
@@ -73,6 +74,7 @@ func TestChatSend_BroadcastCarriesMentions(t *testing.T) {
 // targeted mention_count frame carrying its new total, so the taskbar/tray and
 // sidebar badge update without waiting for a reconnect.
 func TestChatSend_MentionReachesUnfocusedReaderLive(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	// No mention worker is started here, so the inline fallback runs the badge
 	// write; RunBackgroundInlineForTest makes it synchronous.
@@ -126,6 +128,7 @@ func TestChatSend_MentionReachesUnfocusedReaderLive(t *testing.T) {
 // apart from a plain @everyone (which always reaches every reader) — without
 // it, a client cannot avoid raising a mention badge the server never counted.
 func TestChatSend_BroadcastDistinguishesHereFromEveryone(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	hub.RunMentionCountsInlineForTest()
 
@@ -166,6 +169,7 @@ func TestChatSend_BroadcastDistinguishesHereFromEveryone(t *testing.T) {
 }
 
 func TestBuildReady_CarriesMentionCount(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	ctx := context.Background()
 
@@ -213,6 +217,7 @@ func TestBuildReady_CarriesMentionCount(t *testing.T) {
 // TestBuildReady_MentionCountZeroWithoutReadState locks that a channel with no
 // read_states row still ships the field, so the client never sees it undefined.
 func TestBuildReady_MentionCountZeroWithoutReadState(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	ctx := context.Background()
 

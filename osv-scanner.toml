@@ -17,40 +17,17 @@
 # the entry it names. Locally:
 #
 #   node scripts/checks/osv-stale-ignores.mjs
+#
+# The same file configures the scans of the parts with no committed lockfile:
+# the Android app's resolved Gradle dependencies and the server image's
+# contents (scripts/checks/osv-shipped.mjs). The stale-ignore check reads only
+# the lockfiles above, so it would report an entry that only those scans match.
 
 # --- Rust: the accepted advisories cargo-deny carries in
 # Client/src-tauri/deny.toml (the authoritative list with the reachability
-# argument), kept in step with it, plus glib's unsound advisory, which
-# cargo-deny does not flag (`unsound = "workspace"`) and whose reasoning lives
-# in Client/src-tauri/.cargo/audit.toml for cargo-audit.
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0429"
-reason = "glib 0.18.5 pinned by the Linux GTK stack; unreachable API (see Client/src-tauri/.cargo/audit.toml)"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0370"
-reason = "proc-macro-error unmaintained; Linux GTK build chain only (see deny.toml)"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0075"
-reason = "rust-unic unmaintained, reached only via urlpattern -> tauri-utils (see deny.toml)"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0080"
-reason = "rust-unic unmaintained, reached only via urlpattern -> tauri-utils (see deny.toml)"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0081"
-reason = "rust-unic unmaintained, reached only via urlpattern -> tauri-utils (see deny.toml)"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0098"
-reason = "rust-unic unmaintained, reached only via urlpattern -> tauri-utils (see deny.toml)"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2025-0100"
-reason = "rust-unic unmaintained, reached only via urlpattern -> tauri-utils (see deny.toml)"
-
+# argument), kept in step with it. An unsound advisory cargo-deny does not
+# flag (`unsound = "workspace"`) would go here too, with its reasoning in
+# Client/src-tauri/.cargo/audit.toml for cargo-audit.
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
 reason = "zvariant unmaintained (merged into zbus 6), reached only via zbus 5 on Linux D-Bus paths (see deny.toml)"
@@ -74,3 +51,41 @@ reason = "chrono unmaintained, no patched version; reached only via livekit 0.10
 # unused entry. The C/C++ libraries bundled inside the prebuilt libwebrtc.a
 # (BoringSSL, ffmpeg, openh264, ...) are not crates and are outside osv-scanner's
 # graph; deny.toml carries the note on their licensing.
+
+# --- Server image only: the bundled LiveKit binary ---
+#
+# Found by the image scan (scripts/checks/osv-shipped.mjs) in the prebuilt
+# livekit-server, which upstream builds with its own Go toolchain and modules;
+# OwnCord cannot rebuild it with newer ones without building LiveKit itself.
+# The lockfile rescan in osv-stale-ignores.mjs cannot see these, so each one
+# expires by effectiveUntil instead. Remove them with the next LiveKit bump that
+# scans clean; past the date the image scan fails again.
+[[IgnoredVulns]]
+id = "GO-2026-7037"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7038"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7039"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7049"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7051"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GO-2026-7052"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"

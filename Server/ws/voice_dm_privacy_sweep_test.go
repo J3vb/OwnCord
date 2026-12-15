@@ -12,6 +12,7 @@ import (
 // DM call, so a counterpart the recipient does not trust is removed once the
 // recipient turns "Allow DMs" off, while a trusted one stays.
 func TestSweepStaleVoiceStates_DMsOffRemovesUntrustedCounterpart(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	ctx := context.Background()
 	alice := seedMemberUser(t, database, "dmoffsweep-alice")

@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
 // The server default notification level is MANAGE_SERVER's: a save hands the hub the stored value so it can
 // tell open clients, and a refused value changes nothing and tells nobody.
 func TestPatchSettings_DefaultNotificationLevel_AppliesAndNotifiesHub(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "ndmanager")

@@ -18,6 +18,7 @@ import (
 // has no live connection (the ban kicked them), so the payload must report
 // them offline regardless of the stale status their row carries.
 func TestBroadcastMemberUnban_FansOutMemberJoin(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "unban-alice")
 	bob := seedMemberUser(t, database, "unban-bob")
@@ -62,6 +63,7 @@ func TestBroadcastMemberUnban_FansOutMemberJoin(t *testing.T) {
 // carry their live status, not "offline" — nor the users.status row, whose
 // batched connect stamp may still be pending.
 func TestBroadcastMemberUnban_ConnectedUserKeepsStatus(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	alice := seedMemberUser(t, database, "unban-live-alice")
 	bob := seedMemberUser(t, database, "unban-live-bob")

@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -17,7 +18,7 @@ import (
 // no test waits for: only an explicit barrier writes the rows.
 func newReplayPipeline(t *testing.T) (*ws.Hub, *db.DB, *service.Services, *ws.EventPersister, context.Context) {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	svc := service.New(database, limiter)
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, Limiter: limiter, Services: svc})
@@ -40,6 +41,7 @@ func newReplayPipeline(t *testing.T) (*ws.Hub, *db.DB, *service.Services, *ws.Ev
 // none of them — not in the ring, not in the store, and the queued ones
 // must not be written back after the purge.
 func TestErasure_PurgesTheReplayPipeline(t *testing.T) {
+	t.Parallel()
 	hub, database, svc, persister, ctx := newReplayPipeline(t)
 	svc.Erasure.SetHub(hub)
 
@@ -135,7 +137,8 @@ func sawType(ch <-chan []byte, want string) bool {
 }
 
 func TestEventPersister_FlushIsABarrier(t *testing.T) {
-	database := openMigratedDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	p := ws.NewEventPersister(database, 16, 8, time.Hour)
 	// Not started: nothing to wait for.
 	if err := p.Flush(context.Background()); err != nil {
@@ -171,6 +174,7 @@ func TestEventPersister_FlushIsABarrier(t *testing.T) {
 }
 
 func TestEventRingBuffer_RemoveWhere(t *testing.T) {
+	t.Parallel()
 	rb := ws.NewEventRingBuffer(8)
 	for i := uint64(1); i <= 6; i++ {
 		rb.Push(i, 0, []byte{byte(i)})
@@ -211,6 +215,7 @@ func TestEventRingBuffer_RemoveWhere(t *testing.T) {
 // reconnecting client. And a producer that reaches the hub after the purge
 // with a frame naming the erased user is dropped, not sequenced.
 func TestErasure_PurgeForcesFullResyncAndDropsLateFrames(t *testing.T) {
+	t.Parallel()
 	hub, database, svc, persister, ctx := newReplayPipeline(t)
 	svc.Erasure.SetHub(hub)
 

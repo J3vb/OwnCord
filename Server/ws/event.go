@@ -87,7 +87,7 @@ type Event interface {
 // its class needs (a DM event implements both SequencedDMEvent and ChannelEvent).
 
 // ChannelEvent routes through Hub.broadcastChannelEvent (sequenced, replayable):
-// content-bearing kinds (contentBearingKinds) are narrowed to
+// content-bearing kinds (FrameFacts content) are narrowed to
 // channelContentAudience so a labelled channel's content is withheld from an
 // unacknowledged subscriber.
 type ChannelEvent interface {

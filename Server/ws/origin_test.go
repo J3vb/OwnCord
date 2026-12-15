@@ -10,13 +10,14 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
 // originServer is a running hub behind ServeWS with the given allowed_origins.
 func originServer(t *testing.T, allowedOrigins []string) string {
 	t.Helper()
-	hub := newTestHubDeps(t, openServeTestDB(t), auth.NewRateLimiter(), nil)
+	hub := newTestHubDeps(t, testdb.Open(t), auth.NewRateLimiter(), nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
 	srv := httptest.NewServer(ws.ServeWS(hub, allowedOrigins, 0))
@@ -34,10 +35,10 @@ func dialStatus(t *testing.T, url, host, origin string) int {
 	}
 	conn, resp, err := websocket.Dial(testCtx(t, 10*time.Second), url, opts)
 	if resp != nil && resp.Body != nil {
-		defer resp.Body.Close() //nolint:errcheck // best-effort close in test
+		defer resp.Body.Close()
 	}
 	if err == nil {
-		conn.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // best-effort close in test
+		conn.Close(websocket.StatusNormalClosure, "")
 		return http.StatusSwitchingProtocols
 	}
 	if resp == nil {

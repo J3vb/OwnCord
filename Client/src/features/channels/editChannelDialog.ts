@@ -35,11 +35,13 @@ import {
   MAX_CHANNEL_NAME_LENGTH,
   MAX_CHANNEL_TOPIC_LENGTH,
 } from "./channelTypes";
+import { MAX_VOICE_VIDEO } from "./editChannelLimits";
 import { buildCategorySelect, categoryOptionValue } from "./channelCategorySelect";
 import {
   buildSlowModeField,
   buildTrackedFields,
   buildJoinToCreateField,
+  buildTextChatField,
   buildVoiceLimitField,
   collectChanges,
   followChannel,
@@ -236,6 +238,7 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
     let maxUsersInput: HTMLInputElement | null = null;
     let maxVideoInput: HTMLInputElement | null = null;
     let joinToCreateInput: HTMLInputElement | null = null;
+    let textChatSelect: HTMLSelectElement | null = null;
     if (isVoice) {
       const voiceSection = createElement("div", {
         class: "form-section",
@@ -257,10 +260,20 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
         shellText("channelForm.videoLimitHint"),
         "edit-channel-max-video-input",
         channelVoiceMaxVideo ?? 0,
+        MAX_VOICE_VIDEO,
       );
       maxUsersInput = users.input;
       maxVideoInput = video.input;
-      appendChildren(voiceSection, voiceHeading, users.group, video.group, password.group);
+      const chat = buildTextChatField(channelsStore.getState().channels.get(options.channelId));
+      textChatSelect = chat.select;
+      appendChildren(
+        voiceSection,
+        voiceHeading,
+        users.group,
+        video.group,
+        chat.group,
+        password.group,
+      );
       if (channelJoinToCreate !== undefined) {
         const hub = buildJoinToCreateField(channelJoinToCreate);
         joinToCreateInput = hub.input;
@@ -279,6 +292,7 @@ export function createEditChannelModal(options: EditChannelModalOptions): Mounta
       maxUsersInput,
       maxVideoInput,
       joinToCreateInput,
+      textChatSelect,
     });
     disposable.onStoreChange<ChannelsState, Channel | undefined>(
       channelsStore,

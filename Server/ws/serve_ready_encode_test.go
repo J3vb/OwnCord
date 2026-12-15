@@ -16,6 +16,7 @@ import (
 // produced, for every kind of viewer, over a roster that exercises every
 // presence rule and every escaping case the splice has to preserve.
 func TestWriteReady_MatchesLegacyEncoderByteForByte(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)

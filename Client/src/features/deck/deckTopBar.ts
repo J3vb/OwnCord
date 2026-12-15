@@ -34,9 +34,12 @@ export function createDeckTopBar(opts: {
   readonly onSearch: () => void;
   readonly owner: Disposable;
 }): HTMLDivElement {
+  // The text has its own span: the app's title bar may put the server icon before it.
+  const nameText = createElement("span", { class: "deck-top-name-text" });
   const name = createElement("div", { class: "deck-top-name", "data-testid": "deck-top-name" });
+  name.appendChild(nameText);
   const draw = (serverName: string | null): void => {
-    name.textContent = serverName ?? "";
+    nameText.textContent = serverName ?? "";
   };
   draw(authStore.getState().serverName);
   opts.owner.onStoreChange(authStore, (s) => s.serverName, draw);

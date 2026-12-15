@@ -13,6 +13,7 @@ import (
 // ready snapshot and the channel_create / channel_update broadcasts. It is
 // always sent, false included, so "absent" never has to mean two things.
 func TestChannelPayload_CarriesAFK(t *testing.T) {
+	t.Parallel()
 	channels := []db.Channel{
 		{ID: 1, Name: "lounge", Type: "voice", AFK: true},
 		{ID: 2, Name: "general", Type: "voice"},

@@ -131,6 +131,7 @@ export function groupActionErrorText(err: unknown, action: GroupAction): string 
     return connectText("error.rateLimited");
   if (err.code === RestErrorCode.GROUP_DM_FULL) return groupDmText("error.full");
   if (err.code === RestErrorCode.TIMED_OUT) return groupDmText("error.timedOut");
+  if (err.code === RestErrorCode.NEW_MEMBER_WAIT) return connectText("error.newMemberWait");
   if (action === "icon") {
     // The icon is open to every member, so a 403 is not "owner only"; the
     // server's 400 text is its raw image-rule message, so show our own.

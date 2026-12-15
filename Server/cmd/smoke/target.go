@@ -232,7 +232,7 @@ func (t *standaloneTarget) cleanup() {
 	if t.running != nil && !t.running.exited {
 		_ = t.running.cmd.Process.Kill()
 		select {
-		case <-t.running.waitErr:
+		case <-t.running.waitErr: //nolint:errcheck // only waiting for the killed process to exit
 		case <-time.After(drainBudget):
 		}
 	}
@@ -259,6 +259,5 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	//nolint:gosec // G306: the caller picks the mode; see the doc comment
 	return os.WriteFile(dst, data, mode)
 }

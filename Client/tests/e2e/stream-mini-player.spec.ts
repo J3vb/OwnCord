@@ -11,6 +11,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { mockTauriFullSessionWithVoice, emitWsMessage, navigateToMainPageReady } from "./helpers";
+import { requireDevGraph } from "./support/devGraph";
 
 const VOICE_CHANNEL_ID = 10;
 /** MOCK_MEMBERS_MULTI_ROLE: 3 is member1. */
@@ -84,7 +85,7 @@ async function watchStream(page: Page): Promise<void> {
     };
     return true;
   }, "/src/features/voice/remoteTracks.ts");
-  test.skip(!hooked, "needs the dev server's modules");
+  await requireDevGraph(page, hooked);
   await navigateToMainPageReady(page);
 
   await emitWsMessage(page, voiceState(true));
@@ -118,7 +119,7 @@ async function playing(page: Page): Promise<boolean> {
     .evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2);
 }
 
-test.describe("stream mini-player", () => {
+test.describe("stream mini-player", { tag: "@dev-graph" }, () => {
   test("a click on the channel already open leaves the stream view, voice stays up", async ({
     page,
   }) => {

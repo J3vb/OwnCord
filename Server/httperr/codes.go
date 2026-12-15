@@ -52,17 +52,23 @@ const (
 	// An account-security route (password, two-factor, recovery, sessions,
 	// account deletion, device key) was called with an API token; it takes a
 	// login session.
-	CodeLoginSessionRequired        Code = "LOGIN_SESSION_REQUIRED"
+	CodeLoginSessionRequired Code = "LOGIN_SESSION_REQUIRED"
+	// The sender used up their mention budget (pings across recent messages);
+	// wait a moment.
+	CodeMentionLimit                Code = "MENTION_LIMIT"
 	CodeMissingAssets               Code = "MISSING_ASSETS"
 	CodeNotFound                    Code = "NOT_FOUND"
 	CodeNotNSFW                     Code = "NOT_NSFW"
 	CodeNoUpdate                    Code = "NO_UPDATE"
 	CodeNSFWAcknowledgementRequired Code = "NSFW_ACKNOWLEDGEMENT_REQUIRED"
-	CodePayloadTooLarge             Code = "PAYLOAD_TOO_LARGE"
-	CodePermissionsChanged          Code = "PERMISSIONS_CHANGED"
-	CodePluginsDisabled             Code = "PLUGINS_DISABLED"
-	CodePreviewExpired              Code = "PREVIEW_EXPIRED"
-	CodePushDisabled                Code = "PUSH_DISABLED"
+	// The account is inside the server's new-member wait; it can read but not
+	// post yet.
+	CodeNewMemberWait      Code = "NEW_MEMBER_WAIT"
+	CodePayloadTooLarge    Code = "PAYLOAD_TOO_LARGE"
+	CodePermissionsChanged Code = "PERMISSIONS_CHANGED"
+	CodePluginsDisabled    Code = "PLUGINS_DISABLED"
+	CodePreviewExpired     Code = "PREVIEW_EXPIRED"
+	CodePushDisabled       Code = "PUSH_DISABLED"
 	// The push server a device registered is on a private, loopback or otherwise
 	// non-public address; OwnCord only sends to public push servers.
 	CodePushServerNotPublic Code = "PUSH_SERVER_NOT_PUBLIC"

@@ -18,10 +18,11 @@ start with [Starting a change](../docs/contributing.md#starting-a-change).
 | Folder                   | What is in it                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------- |
 | `src/main.ts`            | Frontend entry point.                                                                   |
-| `src/stores/`            | Observable state stores. Server events reach them only through `src/lib/dispatcher.ts`. |
-| `src/lib/`               | Protocol, WebSocket, voice and E2EE modules. `protocolTypes.ts` is generated.           |
+| `src/app/`               | App start-up, routing, sessions and the WebSocket dispatcher (`dispatcher.ts`).         |
+| `src/stores/`            | Observable state stores. Server events reach them only through `src/app/dispatcher.ts`. |
+| `src/lib/`               | Protocol, WebSocket and voice modules. `protocolTypes.ts` is generated.                 |
 | `src/pages/`             | Top-level pages: wiring only (connect page, main page).                                 |
-| `src/features/`          | Feature modules, such as voice, messaging, moderation and navigation.                   |
+| `src/features/`          | Feature modules, such as voice (including E2EE), messaging, moderation and navigation.  |
 | `src/platform/`          | The desktop/browser seam. Only `platform/desktop/` may import `@tauri-apps`.            |
 | `src/i18n/`              | English text catalogs. New UI text goes here.                                           |
 | `src/styles/`            | CSS. `app.css` imports the fragments in `app/`; the import order matters.               |
@@ -48,12 +49,14 @@ npm ci
 npm run dev           # Vite dev server (alias for dev:desktop)
 npm run tauri dev     # launch the Tauri app in dev mode
 npm run build         # type check and production build
-npm run tauri build   # release installer
 ```
+
+Do not run `npm run tauri build` on your machine. CI builds the installers (see
+[docs/contributing.md](../docs/contributing.md#client-tauri-v2)).
 
 **Linux Rust builds need a toolchain first.** The Linux client links LiveKit's
 Rust SDK, which needs clang 21 or newer and a prebuilt libwebrtc. Run this in
-each shell before `npm run tauri dev`, `cargo test`, `cargo clippy` or `tauri build`:
+each shell before `npm run tauri dev`, `cargo test` or `cargo clippy`:
 
 ```bash
 eval "$(Client/scripts/linux-webrtc-toolchain.sh)"

@@ -24,9 +24,8 @@ type destination struct {
 // fails closed when it is absent.
 type vettedKey struct{}
 
-// destination parses, screens and resolves raw. allowHost may be nil and runs
-// before the resolver, so a refused host costs no DNS.
-func (f *Fetcher) destination(ctx context.Context, raw string, allowHost func(string) bool) (*destination, error) {
+// destination parses, screens and resolves raw.
+func (f *Fetcher) destination(ctx context.Context, raw string) (*destination, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidURL, err)
@@ -45,9 +44,6 @@ func (f *Fetcher) destination(ctx context.Context, raw string, allowHost func(st
 	port, err := f.hopPort(u, scheme)
 	if err != nil {
 		return nil, err
-	}
-	if allowHost != nil && !allowHost(net.JoinHostPort(host, port)) {
-		return nil, fmt.Errorf("%w: %s", ErrHostNotAllowed, net.JoinHostPort(host, port))
 	}
 	addrs, err := f.addresses(ctx, host)
 	if err != nil {

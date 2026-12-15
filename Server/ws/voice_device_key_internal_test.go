@@ -51,6 +51,7 @@ func (f *mdFix) leave(d *mdDev) {
 }
 
 func TestDeviceKey_AnnounceCarriesTheSendingDevicesKey_LiveAndReplay(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	obs := f.observer(f.text)
 	a := f.dev("session-a", f.text)
@@ -105,6 +106,7 @@ func TestDeviceKey_AnnounceCarriesTheSendingDevicesKey_LiveAndReplay(t *testing.
 }
 
 func TestDeviceKey_OldAndNewClientsMixed(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	obs := f.observer(f.text)
 	old := f.dev("session-old", f.text) // an older client: no key in its auth frame
@@ -141,6 +143,7 @@ func TestDeviceKey_OldAndNewClientsMixed(t *testing.T) {
 }
 
 func TestDeviceKey_ResumeRepeatsOwnAnnounceWithItsKey(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	obs := f.observer(f.text)
 	a := f.dev("session-a", f.text)
@@ -163,6 +166,7 @@ func TestDeviceKey_ResumeRepeatsOwnAnnounceWithItsKey(t *testing.T) {
 }
 
 func TestAuthIdentityKey(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("A", 129)
 	cases := []struct {
 		name string
@@ -182,6 +186,7 @@ func TestAuthIdentityKey(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := authIdentityKey(1, json.RawMessage(tc.raw)); got != tc.want {
 				t.Fatalf("authIdentityKey(%s) = %q, want %q", tc.raw, got, tc.want)
 			}
@@ -229,6 +234,7 @@ func sessionKey(t *testing.T, f *mdFix, token string) (string, bool) {
 }
 
 func TestDeviceKey_AuthFrameStoresKeyOnConnectionAndSession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		payload func(token string) map[string]any
@@ -249,6 +255,7 @@ func TestDeviceKey_AuthFrameStoresKeyOnConnectionAndSession(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newMDFix(t)
 			token, err := auth.GenerateToken()
 			if err != nil {
@@ -285,6 +292,7 @@ func (f *mdFix) announceWithKey(d *mdDev, pub string, key any) {
 }
 
 func TestDeviceKey_AnnounceKeyWinsOverAuthKey(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	obs := f.observer(f.text)
 	a := f.dev("session-a", f.text)
@@ -313,6 +321,7 @@ func TestDeviceKey_AnnounceKeyWinsOverAuthKey(t *testing.T) {
 }
 
 func TestDeviceKey_InvalidAnnounceKeyFallsBackToAuthKey(t *testing.T) {
+	t.Parallel()
 	for name, bad := range map[string]any{
 		"not base64": "not base64 !!",
 		"too long":   strings.Repeat("A", 200),
@@ -320,6 +329,7 @@ func TestDeviceKey_InvalidAnnounceKeyFallsBackToAuthKey(t *testing.T) {
 		"empty":      "",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newMDFix(t)
 			obs := f.observer(f.text)
 			a := f.dev("session-a", f.text)
@@ -336,6 +346,7 @@ func TestDeviceKey_InvalidAnnounceKeyFallsBackToAuthKey(t *testing.T) {
 }
 
 func TestDeviceKey_AnnounceKeyWithoutAuthKey_BroadcastAndReplay(t *testing.T) {
+	t.Parallel()
 	f := newMDFix(t)
 	obs := f.observer(f.text)
 	a := f.dev("session-a", f.text) // first connection of an app start: no auth key
@@ -359,6 +370,7 @@ func TestDeviceKey_AnnounceKeyWithoutAuthKey_BroadcastAndReplay(t *testing.T) {
 }
 
 func TestAnnounceIdentityKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string
@@ -373,6 +385,7 @@ func TestAnnounceIdentityKey(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := announceIdentityKey(1, json.RawMessage(tc.raw)); got != tc.want {
 				t.Fatalf("announceIdentityKey(%s) = %q, want %q", tc.raw, got, tc.want)
 			}

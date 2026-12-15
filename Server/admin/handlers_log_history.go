@@ -287,7 +287,7 @@ func readLogHistory(ctx context.Context, dir string, q logHistoryQuery) (logHist
 // openLogFile retries for a moment while Windows holds a file busy, which happens while cleanup deletes it.
 func openLogFile(ctx context.Context, path string) (*os.File, error) {
 	for range logHistoryOpenTries - 1 {
-		f, err := os.Open(path) //nolint:gosec // G304: path is built from a name checked by parseLogFileName
+		f, err := os.Open(path)
 		if err == nil || !logFileBusy(err) {
 			return f, err
 		}
@@ -297,7 +297,7 @@ func openLogFile(ctx context.Context, path string) (*os.File, error) {
 		case <-time.After(logHistoryOpenRetry):
 		}
 	}
-	f, err := os.Open(path) //nolint:gosec // G304: path is built from a name checked by parseLogFileName
+	f, err := os.Open(path)
 	return f, err
 }
 

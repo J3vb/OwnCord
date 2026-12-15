@@ -16,16 +16,21 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { excerpt } from "./verify.mjs";
 
-// Signatures of failures that are not the change's fault, from the ci-check
-// skill's flake table. `job` narrows a signature to jobs whose name matches.
-const FLAKES = [
+// Signatures of failures that are not the change's fault. Each is matched
+// against the failing step's log only, never the job or step name, so a step
+// that fails for a new reason is not excused by what it is called. A test
+// runner's "N failed" summary means real failures, and no entry applies.
+// `job` narrows a signature to jobs whose name matches. `rerun: false` marks
+// a note that does not recommend a re-run.
+const REAL_FAILURES = /^\s*\d+ failed\b/m;
+export const FLAKES = [
   {
     re: /runtime\.scanstack|runtime\.\(\*unwinder\)\.next|unexpected fault address 0xffffffffffffffff/,
     job: /windows/i,
     say: "Go runtime GC fault under -race on Windows, not your change. Re-run the job.",
   },
   {
-    re: /Install Playwright browser|has timed out after 12 minutes|Terminate orphan process: .*playwright install/,
+    re: /has timed out after 12 minutes|Terminate orphan process: .*playwright install/,
     say: "Runner apt mirror outage during the Playwright install. Re-run the failed jobs.",
   },
   {
@@ -34,16 +39,12 @@ const FLAKES = [
   },
   {
     re: /TestTheLoadTest[\s\S]*(panic: test timed out|timed out after)/,
-    say: "Load test hit its timeout on a slow runner. One re-run, not a skip.",
-  },
-  {
-    re: /(native|fullstack)\/long-session\.spec\.ts|native-extra\.spec\.ts|native\/smoke\.spec\.ts|native-voice\/interop\.spec\.ts/,
-    say: "Spec on the known-flaky list. One re-run, not a skip; name the spec in the PR if it repeats.",
+    say: "Load test hit its timeout. A throughput or deadlock regression looks the same: compare with dev's latest run before one re-run.",
   },
   {
     re: /^\s*\d+ flaky\b/m,
-    unless: /^\s*\d+ failed\b/m,
-    say: "Every failure passed on retry, but failOnFlakyTests fails the job. One re-run, not a skip.",
+    rerun: false,
+    say: "A test failed and passed on retry; failOnFlakyTests counts that as a failure and ci-rerun.yml has already retried the job. Find out why it is intermittent instead of re-running.",
   },
 ];
 
@@ -95,23 +96,21 @@ const clean = (t) =>
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ""))
     .filter((l) => !/^##\[(group|endgroup)\]|^\[command\]/.test(l));
 
-// The log lines between the start of the failing step and its first error.
-function failingPart(log) {
+// The log lines of the step that failed the job, up to its last error. The
+// last ##[error] is the one that ended the job; an earlier one can belong to
+// a continue-on-error step the job forgave.
+export function failingPart(log) {
   const lines = log.split(/\r?\n/).map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ""));
-  const err = lines.findIndex((l) => l.startsWith("##[error]"));
+  const err = lines.findLastIndex((l) => l.startsWith("##[error]"));
   if (err < 0) return clean(log).join("\n");
   let start = err;
   while (start > 0 && !lines[start].startsWith("##[group]Run ")) start--;
   return clean(lines.slice(start, err + 1).join("\n")).join("\n");
 }
 
-function flakeFor(jobName, text) {
-  return FLAKES.find(
-    (f) =>
-      f.re.test(`${jobName}\n${text}`) &&
-      (!f.job || f.job.test(jobName)) &&
-      !(f.unless && f.unless.test(text)),
-  );
+export function flakeFor(jobName, text) {
+  if (REAL_FAILURES.test(text)) return undefined;
+  return FLAKES.find((f) => f.re.test(text) && (!f.job || f.job.test(jobName)));
 }
 
 function main() {
@@ -179,7 +178,8 @@ function main() {
     const part = failingPart(log);
     for (const l of excerpt(part)) console.log(`  | ${l.slice(0, 300)}`);
     const flake = flakeFor(`${j.name}\n${steps.join("\n")}`, part);
-    if (flake)
+    if (flake?.rerun === false) console.log(`  note: ${flake.say}`);
+    else if (flake)
       console.log(
         `  known flake: ${flake.say}  Re-run: gh api -X POST repos/${repo}/actions/runs/${run}/rerun-failed-jobs`,
       );

@@ -293,6 +293,8 @@ func dmEventOrFallback(dmEvent, fallback Event, participantIDs []int64) Event {
 
 func serviceErrorToResult(err error) Result {
 	switch {
+	case errors.Is(err, service.ErrMentionLimit):
+		return Result{Error: ClientError{Code: ErrCodeMentionLimit, Message: service.MentionLimitText}}
 	case errors.Is(err, service.ErrRateLimited):
 		return Result{Error: ClientError{Code: ErrCodeRateLimited, Message: err.Error()}}
 	case errors.Is(err, service.ErrSlowMode):
@@ -309,6 +311,8 @@ func serviceErrorToResult(err error) Result {
 		return Result{Error: ClientError{Code: ErrCodeBadRequest, Message: err.Error()}}
 	case errors.Is(err, service.ErrNotFound):
 		return Result{Error: ClientError{Code: ErrCodeNotFound, Message: err.Error()}}
+	case errors.Is(err, service.ErrNewMemberWait):
+		return Result{Error: ClientError{Code: ErrCodeNewMemberWait, Message: newMemberWaitText}}
 	case errors.Is(err, service.ErrTimedOut):
 		return Result{Error: ClientError{Code: ErrCodeTimedOut, Message: err.Error()}}
 	case errors.Is(err, service.ErrCallNeedsAcceptance):

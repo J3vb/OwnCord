@@ -58,6 +58,8 @@ func (h *vmHarness) parkAndResume(m *vmMember, chID int64) string {
 // while offline, so its join never shows at the SFU. Before the delay nothing
 // happens, the first miss only schedules a second look, and the second miss
 // ends the membership with reason "unconfirmed".
+//
+//nolint:paralleltest // sets voiceGraceWindow; swaps the default logger
 func TestVoiceResumeCheck_EndsJoinMissingAtSFU(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -102,6 +104,8 @@ func TestVoiceResumeCheck_EndsJoinMissingAtSFU(t *testing.T) {
 
 // TestVoiceResumeCheck_KeepsJoinPresentAtSFU: the LiveKit session survived the
 // socket drop, so the identity is at the SFU and the call is kept.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceResumeCheck_KeepsJoinPresentAtSFU(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -123,6 +127,8 @@ func TestVoiceResumeCheck_KeepsJoinPresentAtSFU(t *testing.T) {
 
 // TestVoiceResumeCheck_KeepsCallThatReconnectsBetweenLooks: the media path is
 // still recovering at the first look and back by the second, so the call stays.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceResumeCheck_KeepsCallThatReconnectsBetweenLooks(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -149,6 +155,8 @@ func TestVoiceResumeCheck_KeepsCallThatReconnectsBetweenLooks(t *testing.T) {
 // TestVoiceResumeCheck_NewerResumeRestartsCheck: the socket drops and resumes
 // again after a first miss. The newer resume's check replaces the old one and
 // starts over, so the old miss does not count toward ending the call.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceResumeCheck_NewerResumeRestartsCheck(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -180,6 +188,8 @@ func TestVoiceResumeCheck_NewerResumeRestartsCheck(t *testing.T) {
 
 // TestVoiceResumeCheck_FailedListIsNotAbsent: a failing SFU list keeps the call
 // and retries; past the give-up bound the check is dropped, call still kept.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceResumeCheck_FailedListIsNotAbsent(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -211,6 +221,8 @@ func TestVoiceResumeCheck_FailedListIsNotAbsent(t *testing.T) {
 
 // TestVoiceResumeCheck_RejoinSupersedes: the user leaves and joins again before
 // the check runs. The check names the old join only, so the new call is kept.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceResumeCheck_RejoinSupersedes(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -241,6 +253,8 @@ func TestVoiceResumeCheck_RejoinSupersedes(t *testing.T) {
 // TestVoiceResumeCheck_DroppedAgainLeavesParked: the resumed socket drops again
 // before the check, parking the membership. The grace window owns it, so the
 // check does nothing and the parked entry survives.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceResumeCheck_DroppedAgainLeavesParked(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -262,6 +276,7 @@ func TestVoiceResumeCheck_DroppedAgainLeavesParked(t *testing.T) {
 
 // TestVoiceResumeCheck_FreshConnectNotChecked: only a resume schedules a check.
 func TestVoiceResumeCheck_FreshConnectNotChecked(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID := h.chanOf("resume-check-fresh")

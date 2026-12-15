@@ -77,7 +77,7 @@ const (
 	healthDBPingTimeout = 1 * time.Second
 )
 
-// mountPublicV1 registers the unauthenticated /api/v1 routes; each must be in publicSurface
+// mountPublicV1 registers the unauthenticated /api/v1 routes; each must be a public row in route_facts_public.go
 // (auth_posture_test.go) and keep build identity off.
 func mountPublicV1(r chi.Router, cfg *config.Config, healthHandler http.HandlerFunc, svc *service.Services) {
 	r.Route("/api/v1", func(r chi.Router) {

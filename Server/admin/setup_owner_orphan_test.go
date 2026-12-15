@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // These two tests pin OC-0253: once CreateOwnerIfEmpty has committed the
@@ -25,7 +26,7 @@ import (
 // commits, then asserts the account is still reported as created — with a
 // warning, not a 500 — and is actually present in the database afterward.
 func TestSetup_SessionCreationFailureDoesNotOrphanOwner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 
 	if _, err := database.ExecContext(context.Background(), `DROP TABLE sessions`); err != nil {
 		t.Fatalf("DROP TABLE sessions: %v", err)
@@ -70,7 +71,7 @@ func TestSetup_SessionCreationFailureDoesNotOrphanOwner(t *testing.T) {
 // asserts the account and session are still reported as created — with a
 // warning instead of a 500 — rather than the whole request failing.
 func TestSetup_InviteCreationFailureDoesNotOrphanOwner(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 
 	if _, err := database.ExecContext(context.Background(), `DROP TABLE invites`); err != nil {
 		t.Fatalf("DROP TABLE invites: %v", err)

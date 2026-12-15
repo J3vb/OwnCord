@@ -33,6 +33,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -270,7 +271,7 @@ func TestAuthCharacterization_LoginRejectionsAreIndistinguishable(t *testing.T) 
 		locks   int
 	}
 	attempt := func(seed func(*db.DB), username string) outcome {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		seed(database)
 		limiter := auth.NewRateLimiter()
 		router := buildAuthRouter(database, limiter)
@@ -325,7 +326,7 @@ func TestAuthCharacterization_UnknownUserTakesAsLongAsWrongPassword(t *testing.T
 	auth.SetCostForTesting(cost)
 	t.Cleanup(func() { auth.SetCostForTesting(bcrypt.MinCost) })
 
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	seedUser(t, database, "timed", "correctPass1", 4)
 
 	sample := func(username string) time.Duration {
@@ -411,7 +412,7 @@ func TestAuthCharacterization_TimingGuardIsRobustToAsymmetricNoise(t *testing.T)
 // a taken username versus an unusable invite — share one 400 body.
 func TestAuthCharacterization_RegisterRejectionsAreIndistinguishable(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	seedUser(t, database, "taken", "somePass1", 4)
 	code := seedInvite(t, database)
@@ -449,7 +450,7 @@ func TestAuthCharacterization_RegisterPolicyAndFailurePaths(t *testing.T) {
 		return map[string]string{"username": "fresh", "password": "securePass1", "invite_code": invite}
 	}
 	t.Run("settings unreadable -> 500, no policy leak", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		hideTable(t, database, "settings")
@@ -459,7 +460,7 @@ func TestAuthCharacterization_RegisterPolicyAndFailurePaths(t *testing.T) {
 	t.Run("registration_mode unparsable -> fails closed, 403", func(t *testing.T) {
 		// A value only a hand-edited database can hold (B4-1): treated as
 		// closed rather than as a policy outage.
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		setSetting(t, database, "registration_mode", "maybe")
@@ -467,7 +468,7 @@ func TestAuthCharacterization_RegisterPolicyAndFailurePaths(t *testing.T) {
 		wantErr(t, rr, http.StatusForbidden, "FORBIDDEN", "registration is currently closed")
 	})
 	t.Run("require_2fa unparsable -> 500", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		setSetting(t, database, "require_2fa", "yes")
@@ -475,7 +476,7 @@ func TestAuthCharacterization_RegisterPolicyAndFailurePaths(t *testing.T) {
 		wantErr(t, rr, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load registration policy")
 	})
 	t.Run("settings rows absent -> defaults (invite-only, no 2FA) -> 201", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		if _, err := database.ExecContext(context.Background(), `DELETE FROM settings`); err != nil {
@@ -485,21 +486,21 @@ func TestAuthCharacterization_RegisterPolicyAndFailurePaths(t *testing.T) {
 		requireStatus(t, rr, http.StatusCreated)
 	})
 	t.Run("require_2fa true -> 403 before any credential is read", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		setSetting(t, database, "require_2fa", "true")
 		rr := send(t, router, http.MethodPost, "/api/v1/auth/register", "", "", "", []byte(`{not json`))
 		wantErr(t, rr, http.StatusForbidden, "FORBIDDEN", "registration is unavailable while two-factor authentication is required")
 	})
 	t.Run("registration closed -> 403 before any credential is read", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		setSetting(t, database, "registration_mode", "closed")
 		rr := send(t, router, http.MethodPost, "/api/v1/auth/register", "", "", "", []byte(`{not json`))
 		wantErr(t, rr, http.StatusForbidden, "FORBIDDEN", "registration is currently closed")
 	})
 	t.Run("user insert fails -> 500, invite not consumed", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		failWrite(t, database, "INSERT", "users")
@@ -513,7 +514,7 @@ func TestAuthCharacterization_RegisterPolicyAndFailurePaths(t *testing.T) {
 		}
 	})
 	t.Run("session insert fails -> 500, nothing committed", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		failWrite(t, database, "INSERT", "sessions")
@@ -540,7 +541,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		return send(t, router, http.MethodPost, "/api/v1/auth/login", "", "", "", map[string]string{"username": "target", "password": password})
 	}
 	t.Run("user lookup fails -> 500, no attempt recorded", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		limiter := auth.NewRateLimiter()
 		router := buildAuthRouter(database, limiter)
 		seedUser(t, database, "target", "correctPass1", 4)
@@ -554,7 +555,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		}
 	})
 	t.Run("policy unreadable after a correct password -> 500", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		seedUser(t, database, "target", "correctPass1", 4)
 		hideTable(t, database, "settings")
@@ -562,7 +563,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		wantErr(t, rr, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load authentication policy")
 	})
 	t.Run("policy unreadable with a wrong password -> 401 (credential guard runs first)", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		seedUser(t, database, "target", "correctPass1", 4)
 		hideTable(t, database, "settings")
@@ -570,7 +571,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		wantErr(t, rr, http.StatusUnauthorized, "UNAUTHORIZED", "invalid credentials")
 	})
 	t.Run("require_2fa unparsable -> 500", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		seedUser(t, database, "target", "correctPass1", 4)
 		setSetting(t, database, "require_2fa", "yes")
@@ -578,7 +579,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		wantErr(t, rr, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load authentication policy")
 	})
 	t.Run("require_2fa parses case-insensitively with whitespace", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		seedUser(t, database, "target", "correctPass1", 4)
 		setSetting(t, database, "require_2fa", " TRUE ")
@@ -586,7 +587,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		wantErr(t, rr, http.StatusForbidden, "FORBIDDEN", "two-factor authentication must be enabled on this account before login")
 	})
 	t.Run("require_2fa true and enrolled -> challenge, not 403", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "target", "correctPass1", 4)
 		enrolTOTP(t, database, uid)
@@ -594,7 +595,7 @@ func TestAuthCharacterization_LoginFailurePaths(t *testing.T) {
 		loginPartial(t, router, "target", "correctPass1", "", "")
 	})
 	t.Run("session insert fails -> 500", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		seedUser(t, database, "target", "correctPass1", 4)
 		failWrite(t, database, "INSERT", "sessions")
@@ -638,7 +639,7 @@ func TestAuthCharacterization_SessionShape(t *testing.T) {
 	longUA := strings.Repeat("u", 600)
 
 	t.Run("login issues one bearer session bound to device and IP", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "shape", "correctPass1", 4)
 		rr := send(t, router, http.MethodPost, "/api/v1/auth/login", "", "203.0.113.5", longUA, map[string]string{"username": "shape", "password": "correctPass1"})
@@ -659,7 +660,7 @@ func TestAuthCharacterization_SessionShape(t *testing.T) {
 		}
 	})
 	t.Run("register issues the same shape with 201", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		code := seedInvite(t, database)
 		rr := send(t, router, http.MethodPost, "/api/v1/auth/register", "", "203.0.113.6", longUA,
@@ -674,7 +675,7 @@ func TestAuthCharacterization_SessionShape(t *testing.T) {
 		}
 	})
 	t.Run("verify-totp binds the session to the login request, not the verify request", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "shape", "correctPass1", 4)
 		secret := enrolTOTP(t, database, uid)
@@ -698,7 +699,7 @@ func TestAuthCharacterization_Logout(t *testing.T) {
 	custom := "in a meeting"
 	setup := func(t *testing.T) (*db.DB, http.Handler, int64, string) {
 		t.Helper()
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "out", "correctPass1", 4)
 		if err := database.UpdateUserCustomStatus(context.Background(), uid, &custom); err != nil {
@@ -746,7 +747,7 @@ func TestAuthCharacterization_Logout(t *testing.T) {
 // documented reason). Pinned per auth route so the slice cannot change it.
 func TestAuthCharacterization_TokenResolutionFaultIs503(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	uid := seedUser(t, database, "res", "correctPass1", 4)
 	token := seedSession(t, database, uid)
@@ -778,7 +779,7 @@ func TestAuthCharacterization_TokenResolutionFaultIs503(t *testing.T) {
 func TestAuthCharacterization_DeleteAccountFailurePaths(t *testing.T) {
 	t.Parallel()
 	t.Run("purge fails -> 500, account and session intact", func(t *testing.T) {
-		database := newMigratedAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "gone", "correctPass1", 4)
 		token := seedSession(t, database, uid)
@@ -794,7 +795,7 @@ func TestAuthCharacterization_DeleteAccountFailurePaths(t *testing.T) {
 		}
 	})
 	t.Run("malformed body -> 400 before the password is checked", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		limiter := auth.NewRateLimiter()
 		router := buildAuthRouter(database, limiter)
 		uid := seedUser(t, database, "gone", "correctPass1", 4)
@@ -807,7 +808,7 @@ func TestAuthCharacterization_DeleteAccountFailurePaths(t *testing.T) {
 		}
 	})
 	t.Run("wrong password -> 400 incorrect password, counted", func(t *testing.T) {
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		limiter := auth.NewRateLimiter()
 		router := buildAuthRouter(database, limiter)
 		uid := seedUser(t, database, "gone", "correctPass1", 4)
@@ -826,7 +827,7 @@ func TestAuthCharacterization_VerifyTOTPFailurePaths(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T) (*db.DB, http.Handler, int64, string) {
 		t.Helper()
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "two", "correctPass1", 4)
 		secret := enrolTOTP(t, database, uid)
@@ -934,7 +935,7 @@ func TestAuthCharacterization_TOTPManagementFailurePaths(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T) (*db.DB, http.Handler, int64, string) {
 		t.Helper()
-		database := newAuthTestDB(t)
+		database := testdb.Open(t)
 		router := buildAuthRouter(database, auth.NewRateLimiter())
 		uid := seedUser(t, database, "mgmt", "correctPass1", 4)
 		return database, router, uid, seedSession(t, database, uid)
@@ -1053,7 +1054,7 @@ func TestAuthCharacterization_RouteRateLimits(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
-			database := newAuthTestDB(t)
+			database := testdb.Open(t)
 			router := buildAuthRouter(database, auth.NewRateLimiter())
 			token := row.setup(t, database)
 			for i := range row.limit {

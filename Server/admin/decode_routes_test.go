@@ -10,6 +10,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -36,7 +37,7 @@ func decodeReply(t *testing.T, w *httptest.ResponseRecorder) (code, msg string) 
 // BAD_REQUEST "malformed request body". Before MX-7 batch 2 the first was a
 // 400 "invalid request body" and each route spelled the second its own way.
 func TestAdminAPI_JSONBodyRoutes_OverTheCapIs413AndMalformedIs400(t *testing.T) {
-	database := openMigratedAdminDB(t)
+	database := testdb.Open(t)
 	svc := service.New(database, auth.NewRateLimiter())
 	svc.Auth = service.NewAuthService(database, auth.NewRateLimiter(), nil, nil)
 	handler := cappedBody(admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, svc), 1024)

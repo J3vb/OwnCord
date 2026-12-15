@@ -86,7 +86,7 @@ func windowStep(label, table, key, predicate string) drainStep {
 		if hi == 0 {
 			return drainResult{done: true}, nil
 		}
-		if _, err := tx.ExecContext(ctx, del, userID, cursor, hi); err != nil { //nolint:gosec // G202: identifiers are constants, values are bound
+		if _, err := tx.ExecContext(ctx, del, userID, cursor, hi); err != nil {
 			return drainResult{}, fmt.Errorf("delete: %w", err)
 		}
 		return drainResult{next: hi + 1}, nil
@@ -133,12 +133,12 @@ func drainMessages(ctx context.Context, tx *sql.Tx, userID, _ int64) (drainResul
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			rows.Close() //nolint:errcheck
+			rows.Close()
 			return drainResult{}, fmt.Errorf("scan: %w", err)
 		}
 		ids = append(ids, id)
 	}
-	rows.Close() //nolint:errcheck
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return drainResult{}, fmt.Errorf("rows: %w", err)
 	}

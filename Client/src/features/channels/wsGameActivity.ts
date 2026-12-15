@@ -21,6 +21,7 @@ import { type ReadyActivity, type ReadyListening } from "../../lib/types";
 import { noteServerStatus, statusAccount } from "../../lib/presence/serverStatus";
 import { applyGameActivityPolicy, gameActivityPolicyIsOff } from "../../lib/net/serverCapabilities";
 import type { Payload } from "../connection/dispatchContext";
+import { serverSetting } from "../connection/serverSettingRow";
 
 /**
  * `ready.activities` and `ready.listening`: who plays what
@@ -39,19 +40,25 @@ export function applyReadyGameActivities(payload: Payload<"ready">): void {
  * since the games return with presence.
  */
 export function handleGameActivityPolicy(payload: Payload<"game_activity_policy">): void {
-  if (applyGameActivityPolicy(payload.enabled) && !payload.enabled) applyGameActivityList([], []);
+  applyGameActivitySwitch(payload.enabled);
+}
+
+function applyGameActivitySwitch(enabled: boolean): void {
+  if (applyGameActivityPolicy(enabled) && !enabled) applyGameActivityList([], []);
 }
 
 /**
- * `auth_ok.game_activity_policy`: the same switch on every connect and resume.
- * A resume gets no `ready` and may have missed the frame while offline. An
- * older server states none, and the `ready` capability decides.
+ * The game activity switch as a server setting, restated on every connect and
+ * resume (a resume gets no `ready` and may have missed the frame while
+ * offline). A server that states it neither way leaves the `ready` capability
+ * to decide, so there is no fallback.
  */
-export function applyAuthOkGameActivityPolicy(payload: Payload<"auth_ok">): void {
-  if (payload.game_activity_policy !== undefined) {
-    handleGameActivityPolicy(payload.game_activity_policy);
-  }
-}
+export const gameActivitySetting = serverSetting<boolean>({
+  key: "game_activity_enabled",
+  parse: (raw) => (typeof raw === "boolean" ? raw : undefined),
+  legacyAuthOk: (payload) => payload.game_activity_policy?.enabled,
+  apply: applyGameActivitySwitch,
+});
 
 /**
  * Who plays what, restated from `list`: the roster and the DM copies of it

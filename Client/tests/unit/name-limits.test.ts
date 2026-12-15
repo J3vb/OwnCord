@@ -259,6 +259,26 @@ describe("register form username", () => {
     expect(username.getAttribute("aria-describedby")).toContain(hint.id);
     page.destroy?.();
   });
+
+  it("says plainly that a lockdown pauses sign-ups and keeps what was typed", async () => {
+    const onRegister = vi
+      .fn()
+      .mockRejectedValue(new ApiClientError(403, "REGISTRATION_PAUSED", "registration is paused"));
+    const { page, username, submit } = openRegister(makeCallbacks({ onRegister }));
+    submit("newcomer");
+    await vi.waitFor(() => expect(onRegister).toHaveBeenCalledOnce());
+    await vi.waitFor(() =>
+      expect(container.querySelector(".error-banner")!.textContent).toBe(
+        "This server isn't taking new members right now. Try again later.",
+      ),
+    );
+    expect(username.value).toBe("newcomer");
+    expect((container.querySelector("#password") as HTMLInputElement).value).toBe(
+      "correct-horse-battery",
+    );
+    expect((container.querySelector("#invite") as HTMLInputElement).value).toBe("invite-code");
+    page.destroy?.();
+  });
 });
 
 // ---------------------------------------------------------------------------

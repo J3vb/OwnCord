@@ -13,6 +13,7 @@ import {
   rememberReadingPosition,
   takeReadingPosition,
 } from "../../src/features/messaging/message-list/readingPositions";
+import { noteTrustedCert, trustedCertForLink } from "@lib/net/trustedCerts";
 import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims";
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
@@ -100,7 +101,13 @@ import { membersStore, setMembers, setTyping } from "../../src/stores/members.st
 import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";
-import { memberTimeoutsStore, setMemberTimeouts } from "../../src/features/moderation/store";
+import {
+  joinAlarmStore,
+  memberTimeoutsStore,
+  raiseJoinAlarm,
+  setMemberTimeouts,
+} from "../../src/features/moderation/store";
+import { newMemberWaitStore, setNewMemberWait } from "../../src/features/safety/newMemberWait";
 // Loaded for its registrations: the two notification resets.
 import "../../src/features/notifications/notifications";
 import {
@@ -121,6 +128,7 @@ import {
   setServerNotificationDefault,
 } from "../../src/lib/prefs/notificationDefaults";
 import { applyVideoBitrateCap, videoBitrateCap } from "../../src/features/voice/videoBitrateCap";
+import { applyVideoFec, FEC_MODE_OFF, videoFecMode } from "../../src/features/voice/videoFec";
 import { getChannelMutesHost, setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import {
   bindGifFavoritesApi,
@@ -616,6 +624,13 @@ const PROBES: readonly Probe[] = [
     isInitial: () => videoBitrateCap() === 0,
   },
   {
+    name: "voice:video-fec",
+    mutate: () => {
+      applyVideoFec(true);
+    },
+    isInitial: () => videoFecMode() === FEC_MODE_OFF,
+  },
+  {
     name: "notificationDefaults:holder",
     mutate: () => {
       setServerNotificationDefault("all");
@@ -722,6 +737,17 @@ const PROBES: readonly Probe[] = [
     isInitial: () => memberTimeoutsStore.getState() === null,
   },
   {
+    name: "moderation:joinAlarm",
+    mutate: () => raiseJoinAlarm({ count: 12, minutes: 5, lockdown: false }),
+    isInitial: () => joinAlarmStore.getState() === null,
+  },
+  {
+    name: "safety:newMemberWait",
+    // The reset also stops the countdown's ticker.
+    mutate: () => setNewMemberWait(new Date(Date.now() + 300_000).toISOString()),
+    isInitial: () => newMemberWaitStore.getState() === null,
+  },
+  {
     name: "serverClock:offset",
     mutate: () => applyServerTime(Date.now() - 3_600_000),
     isInitial: () => Math.abs(serverNow() - Date.now()) < 1000,
@@ -739,6 +765,15 @@ const PROBES: readonly Probe[] = [
       answerLookup(makePost(41));
       return (await lookupResult).kind === "stale";
     },
+  },
+  {
+    name: "net:trustedCerts",
+    mutate: () =>
+      noteTrustedCert(
+        "probe.test:8443",
+        "ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01",
+      ),
+    isInitial: () => trustedCertForLink("probe.test:8443") === undefined,
   },
   {
     name: "net:requestClaims",

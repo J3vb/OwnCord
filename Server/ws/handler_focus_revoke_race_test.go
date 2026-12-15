@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
@@ -28,6 +29,7 @@ import (
 // that ordering directly: the deny override is already committed by the time
 // the applier runs, exactly as it would be had the revoke landed first.
 func TestApplySetChannelID_RevalidatesAfterConcurrentRevoke(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-race-user")
 	chOld := seedTestChannel(t, database, "focus-race-old")
@@ -58,6 +60,7 @@ func TestApplySetChannelID_RevalidatesAfterConcurrentRevoke(t *testing.T) {
 // when access is still valid at apply time, the applier must subscribe and
 // focus normally (the re-validation must not be a blanket deny).
 func TestApplySetChannelID_AllowedChannel_SubscribesAndFocuses(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-ok-user")
 	chOld := seedTestChannel(t, database, "focus-ok-old")
@@ -82,6 +85,7 @@ func TestApplySetChannelID_AllowedChannel_SubscribesAndFocuses(t *testing.T) {
 // lacks READ on the channel gets every focus silently unwound and their DM
 // message stream never arrives.
 func TestApplySetChannelID_DMParticipantWithoutRead_KeepsFocus(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-dm-user")
 	other := seedMemberUser(t, database, "focus-dm-other")
@@ -111,6 +115,7 @@ func TestApplySetChannelID_DMParticipantWithoutRead_KeepsFocus(t *testing.T) {
 // a missing row (NotFound): the subscription is unwound, matching the delete
 // sweep the client will also receive.
 func TestApplySetChannelID_DeletedChannel_Unwinds(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-del-user")
 	ch := seedTestChannel(t, database, "focus-del-chan")
@@ -138,6 +143,7 @@ func TestApplySetChannelID_DeletedChannel_Unwinds(t *testing.T) {
 // unwinding would turn any DB hiccup into a silently dead message stream
 // with no error frame sent to the client.
 func TestApplySetChannelID_TransientLookupError_KeepsFocus(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-err-user")
 	ch := seedTestChannel(t, database, "focus-err-chan")
@@ -170,6 +176,7 @@ func TestApplySetChannelID_TransientLookupError_KeepsFocus(t *testing.T) {
 // socket subscribed and focused forever, matching the deleted-channel case
 // above.
 func TestApplySetChannelID_ArchivedChannel_Unwinds(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "focus-archived-user")
 	ch := seedTestChannel(t, database, "focus-archived-chan")
@@ -222,7 +229,8 @@ func (s *erroringOverridesStore) GetMemberGrants(ctx context.Context, userID int
 // (or GetMemberRoles) alone, with GetChannel healthy, still gets collapsed to
 // a denial and silently kills the channel's live message stream.
 func TestApplySetChannelID_TransientPermissionLookupError_KeepsFocus(t *testing.T) {
-	database := openHandlerDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	store := &erroringOverridesStore{Store: database}
 	svc := service.New(store, limiter)

@@ -18,7 +18,7 @@ func postJSON(path, token string, body any) (int, []byte, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	req, err := http.NewRequest(http.MethodPost, defaultBaseURL+path, bytes.NewReader(raw)) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodPost, defaultBaseURL+path, bytes.NewReader(raw))
 	if err != nil {
 		return 0, nil, err
 	}
@@ -240,7 +240,7 @@ func firstFullArchive(entries []backupListEntry) (string, bool) {
 
 // downloadArchive takes the full archive through the owner's download route and writes it to dest.
 func downloadArchive(token, dest string) error {
-	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+"/admin/api/archive", nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+"/admin/api/archive", nil)
 	if err != nil {
 		return err
 	}

@@ -76,6 +76,7 @@ func sortedIDs(ids []int64) []int64 {
 }
 
 func TestAudienceMemo_ReusedUntilAGenerationMoves(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 3)
 	ctx := context.Background()
 	first := f.hub.channelReadAudience(ctx, f.chID)
@@ -101,6 +102,7 @@ func TestAudienceMemo_ReusedUntilAGenerationMoves(t *testing.T) {
 // A revoked reader must drop out on the next frame: the deny override bumps the
 // permission generation, so the memo is not reused.
 func TestAudienceMemo_PermissionChangeIsSeenOnTheNextFrame(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 3)
 	ctx := context.Background()
 	if got := f.hub.channelReadAudience(ctx, f.chID); len(got) != 3 {
@@ -119,6 +121,7 @@ func TestAudienceMemo_PermissionChangeIsSeenOnTheNextFrame(t *testing.T) {
 
 // A connect and a disconnect between two frames are both seen.
 func TestAudienceMemo_ConnectAndDisconnectAreSeen(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 2)
 	ctx := context.Background()
 	_ = f.hub.channelReadAudience(ctx, f.chID)
@@ -137,6 +140,7 @@ func TestAudienceMemo_ConnectAndDisconnectAreSeen(t *testing.T) {
 // An invalidation that lands while an audience is being resolved must keep that
 // result out of the memo: it may carry the pre-change verdict.
 func TestAudienceMemo_RacingInvalidationIsNotStored(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 2)
 	ctx := context.Background()
 	revoked := f.users[0]
@@ -163,6 +167,7 @@ func TestAudienceMemo_RacingInvalidationIsNotStored(t *testing.T) {
 }
 
 func TestAudienceMemo_ChannelFlagChangeIsNotReused(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 2)
 	ctx := context.Background()
 	ch, err := f.database.GetChannel(ctx, f.chID)
@@ -185,6 +190,7 @@ func TestAudienceMemo_ChannelFlagChangeIsNotReused(t *testing.T) {
 // Entries for channels nobody asks about again (a deleted thread) are dropped
 // once they are too old to be reused.
 func TestAudienceMemo_OldEntriesArePruned(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 1)
 	ctx := context.Background()
 	_ = f.hub.channelReadAudience(ctx, f.chID)
@@ -200,6 +206,7 @@ func TestAudienceMemo_OldEntriesArePruned(t *testing.T) {
 }
 
 func TestModerators_MemoisedAndRoleChangeSeen(t *testing.T) {
+	t.Parallel()
 	f := newAudienceFixture(t, 2)
 	ctx := context.Background()
 	mod := f.createUser(t, "memo-mod", 3)

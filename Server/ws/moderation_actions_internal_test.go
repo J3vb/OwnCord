@@ -15,6 +15,7 @@ import (
 // TestWarning_LiveTargetGetsModActionFrame: NotifyModAction reaches a
 // connected target directly (SendToUserLow), targeted and unsequenced.
 func TestWarning_LiveTargetGetsModActionFrame(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := registerEmitTestClient(h, 42, 0)
 
@@ -38,6 +39,7 @@ func TestWarning_LiveTargetGetsModActionFrame(t *testing.T) {
 // TestTimeout_LiveTargetGetsModActionFrame is the timeout twin: a non-nil
 // expires_at rides the same frame.
 func TestTimeout_LiveTargetGetsModActionFrame(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	send := registerEmitTestClient(h, 42, 0)
 
@@ -60,6 +62,7 @@ func TestTimeout_LiveTargetGetsModActionFrame(t *testing.T) {
 // simply gets nothing — the warning still surfaces on next connect via
 // ready's notices.
 func TestWarning_NotifyModAction_NoConnectionIsANoOp(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	// No panic, no error return to check — NotifyModAction has no return
 	// value; this only proves it does not block or panic with no client.
@@ -96,6 +99,7 @@ func seedTimeoutActionForTest(t *testing.T, database *db.DB, targetID int64) int
 // store wired at all, and reports applied=false (P3-14: the caller's
 // "voice": "applied"/"skipped" must reflect what actually happened).
 func TestMuteForTimeout_NoVoiceStore(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	if applied, owned := h.MuteForTimeout(context.Background(), 1, 100, 1, "tok", nil); applied || owned {
 		t.Fatalf("applied=%v owned=%v, want both false: no voice store wired", applied, owned)
@@ -107,6 +111,7 @@ func TestMuteForTimeout_NoVoiceStore(t *testing.T) {
 // Timeout's text/reaction restriction still lands regardless — and reports
 // applied=false.
 func TestMuteForTimeout_NoSession(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	uid := mustCreateUser(t, database, "no-session-user", 4)
@@ -122,6 +127,7 @@ func TestMuteForTimeout_NoSession(t *testing.T) {
 // between authorization and this call. The write must not follow them
 // there.
 func TestMuteForTimeout_SessionMismatch(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	uid := mustCreateUser(t, database, "timedout-mismatch", 4)
 	h := newTestHub(t, database, nil, nil)
@@ -148,6 +154,7 @@ func TestMuteForTimeout_SessionMismatch(t *testing.T) {
 // back under the same lock, so the DB and the (failed) SFU state agree
 // again: server_muted=0, server_muted_by=NULL.
 func TestMuteForTimeout_SFUFailureRollsBackDB(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	uid := mustCreateUser(t, database, "timedout", 4)
 	h := newTestHub(t, database, nil, nil)
@@ -189,6 +196,8 @@ func TestMuteForTimeout_SFUFailureRollsBackDB(t *testing.T) {
 // call then fails; its rollback (Codex 14) is scoped to exactly its own
 // action id and must not disturb anything B's own voice half does
 // afterward — which is what finally mutes and owns it.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestMuteForTimeout_SFUFailureRollsBackDB_SupersedeDuringSFU(t *testing.T) {
 	database, chID := applyTimeoutMuteTestDB(t)
 	ctx := context.Background()
@@ -318,6 +327,7 @@ func (e *errorVoiceStore) ClearServerMuteOwnedBy(ctx context.Context, userID int
 // TestMuteForTimeout_MuteForTimeoutSessionFailed logs and returns rather
 // than panicking when the DB write itself fails.
 func TestMuteForTimeout_MuteForTimeoutSessionFailed(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	h.voice = &errorVoiceStore{VoiceStore: h.voice, muteErr: errors.New("boom")}
@@ -330,6 +340,7 @@ func TestMuteForTimeout_MuteForTimeoutSessionFailed(t *testing.T) {
 // return — the session moved between authorization and this call, so there
 // is nothing to mute in the channel that was authorized.
 func TestMuteForTimeout_MuteForTimeoutSessionNoMatch(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	h.voice = &errorVoiceStore{VoiceStore: h.voice, muteMatch: false}
@@ -341,6 +352,8 @@ func TestMuteForTimeout_MuteForTimeoutSessionNoMatch(t *testing.T) {
 // TestMuteForTimeout_BroadcastSkippedOnStateReadFailure covers
 // broadcastVoiceMuteState's own defensive read failure — the mute itself
 // must still report applied even when the follow-up broadcast read errors.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestMuteForTimeout_BroadcastSkippedOnStateReadFailure(t *testing.T) {
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
@@ -358,6 +371,7 @@ func TestMuteForTimeout_BroadcastSkippedOnStateReadFailure(t *testing.T) {
 // TestSetServerMuteLocked_NoMatch covers the manual-mute path's own
 // no-match return: no voice_states row for the target at all.
 func TestSetServerMuteLocked_NoMatch(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	matched, joinedAt, err := h.SetServerMuteLocked(context.Background(), 999, chID, true)
@@ -370,6 +384,7 @@ func TestSetServerMuteLocked_NoMatch(t *testing.T) {
 // applied without owning it — nothing new for the SFU, so no MuteParticipant
 // call and no broadcast.
 func TestMuteForTimeout_AlreadyMuted(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	h.voice = &errorVoiceStore{VoiceStore: h.voice, muteMatch: true, muteOwned: false}
@@ -382,6 +397,7 @@ func TestMuteForTimeout_AlreadyMuted(t *testing.T) {
 // TestMuteForTimeout_RollbackFailureIsLoggedNotPanicked covers the SFU
 // failure path's own rollback failing — must log and return, not panic.
 func TestMuteForTimeout_RollbackFailureIsLoggedNotPanicked(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	h.voice = &errorVoiceStore{VoiceStore: h.voice, muteMatch: true, muteOwned: true, clearErr: errors.New("rollback boom")}
@@ -394,6 +410,7 @@ func TestMuteForTimeout_RollbackFailureIsLoggedNotPanicked(t *testing.T) {
 // TestUnmuteForTimeout_NoActionIDs is a no-op — LiftTimeout found nothing
 // active to lift, so there is no ownership chain to clear against.
 func TestUnmuteForTimeout_NoActionIDs(t *testing.T) {
+	t.Parallel()
 	database, _ := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	if got := h.UnmuteForTimeout(context.Background(), 1, nil); got {
@@ -404,6 +421,7 @@ func TestUnmuteForTimeout_NoActionIDs(t *testing.T) {
 // TestUnmuteForTimeout_ClearServerMuteOwnedByFailed logs and returns rather
 // than panicking when the DB clear itself fails.
 func TestUnmuteForTimeout_ClearServerMuteOwnedByFailed(t *testing.T) {
+	t.Parallel()
 	database, _ := applyTimeoutMuteTestDB(t)
 	h := newTestHub(t, database, nil, nil)
 	h.voice = &errorVoiceStore{VoiceStore: h.voice, clearErr: errors.New("boom")}
@@ -417,6 +435,8 @@ func TestUnmuteForTimeout_ClearServerMuteOwnedByFailed(t *testing.T) {
 // h.livekit unconfigured (MuteParticipant always fails here) still reports
 // applied and leaves the DB cleared — the DB row is not rolled back the way
 // MuteForTimeout's fresh mute is, matching voice_mod_mute's own posture.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestUnmuteForTimeout_SFUFailureStillClearsDB(t *testing.T) {
 	database, chID := applyTimeoutMuteTestDB(t)
 	uid := mustCreateUser(t, database, "unmute-sfu-fail-user", 4)
@@ -451,6 +471,7 @@ func TestUnmuteForTimeout_SFUFailureStillClearsDB(t *testing.T) {
 // Part A): a manual moderator mute (voice_mod_mute) is never touched by a
 // timeout's lift, no matter which action ids it names.
 func TestUnmuteForTimeout_ManualMuteNeverCleared(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	uid := mustCreateUser(t, database, "manual-mute-user", 4)
 	lk, _, _ := voicePermissionSFU(t)
@@ -478,6 +499,7 @@ func TestUnmuteForTimeout_ManualMuteNeverCleared(t *testing.T) {
 // locker) still gets the DB write done, exactly as it did before the lock
 // existed, just without the paired SFU call or the lock.
 func TestHandleVoiceModMuteV2_ModLessDepsFallsBackToUnlockedWrite(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	ctx := context.Background()
 	actorID := mustCreateUser(t, database, "modless-actor", 1)
@@ -507,6 +529,7 @@ func TestHandleVoiceModMuteV2_ModLessDepsFallsBackToUnlockedWrite(t *testing.T) 
 // MuteForTimeout in a goroutine, and asserts it is still blocked a moment
 // later — real contention on the Hub's own lock, not a doc comment's claim.
 func TestMuteForTimeout_ContendsOnTheHubLock(t *testing.T) {
+	t.Parallel()
 	database, chID := applyTimeoutMuteTestDB(t)
 	uid := mustCreateUser(t, database, "lock-contend-user", 4)
 	h := newTestHub(t, database, nil, nil)
@@ -550,6 +573,8 @@ func TestMuteForTimeout_ContendsOnTheHubLock(t *testing.T) {
 // the same target. Whichever of {X's unmute, Y's mute} runs first, the
 // final state is muted, owned by Y, and the recorded SFU calls never end on
 // an unmute (the DB and the SFU must agree).
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestVoiceModLock_StaleUnmuteNeverClearsAFreshReclaim(t *testing.T) {
 	for _, order := range []string{"unmute-then-mute", "mute-then-unmute"} {
 		t.Run(order, func(t *testing.T) {
@@ -631,6 +656,8 @@ func TestVoiceModLock_StaleUnmuteNeverClearsAFreshReclaim(t *testing.T) {
 // the first — real contention, not a doc comment's claim — then checks the
 // same final invariants the sequential test does: muted, owned by Y, and the
 // SFU log ends on "mute" regardless of which call actually ran first.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestVoiceModLock_StaleUnmuteNeverClearsAFreshReclaim_GenuineContention(t *testing.T) {
 	for _, order := range []string{"unmute-then-mute", "mute-then-unmute"} {
 		t.Run(order, func(t *testing.T) {

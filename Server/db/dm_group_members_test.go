@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func contentOf(id int64) string { return fmt.Sprintf("added %d", id) }
@@ -112,7 +113,7 @@ func TestAddGroupDMMembers_NonMemberAndOneToOneRefused(t *testing.T) {
 // nine wins and the other nineteen get ErrGroupDMFull.
 func TestAddGroupDMMembers_CapCountsInsideTx(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	members := make([]int64, 0, db.MaxGroupDMParticipants-1)
 	for i := range db.MaxGroupDMParticipants - 1 {
@@ -283,11 +284,11 @@ func TestRemoveVsOwnerLeave_HandOffWins(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			_, _ = f.database.RemoveGroupDMMember(ctx, f.group, f.alice, f.bob, "removed") //nolint:errcheck // either order is legal
+			_, _ = f.database.RemoveGroupDMMember(ctx, f.group, f.alice, f.bob, "removed")
 		}()
 		go func() {
 			defer wg.Done()
-			_, _ = f.database.LeaveGroupDM(ctx, f.alice, f.group, "left") //nolint:errcheck // either order is legal
+			_, _ = f.database.LeaveGroupDM(ctx, f.alice, f.group, "left")
 		}()
 		wg.Wait()
 		assertOwnerIsMember(t, f.database, f.group)
@@ -318,15 +319,15 @@ func TestTransferGroupDMOwner_RacingDeparturesKeepAMemberOwner(t *testing.T) {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
-			_, _ = f.database.TransferGroupDMOwner(ctx, f.group, f.alice, f.bob) //nolint:errcheck // either order is legal
+			_, _ = f.database.TransferGroupDMOwner(ctx, f.group, f.alice, f.bob)
 		}()
 		go func() {
 			defer wg.Done()
-			_, _ = f.database.LeaveGroupDM(ctx, f.bob, f.group, "left") //nolint:errcheck // either order is legal
+			_, _ = f.database.LeaveGroupDM(ctx, f.bob, f.group, "left")
 		}()
 		go func() {
 			defer wg.Done()
-			_, _ = f.database.LeaveGroupDM(ctx, f.alice, f.group, "left") //nolint:errcheck // either order is legal
+			_, _ = f.database.LeaveGroupDM(ctx, f.alice, f.group, "left")
 		}()
 		wg.Wait()
 		if len(memberIDs(t, f.database, f.group)) == 0 {

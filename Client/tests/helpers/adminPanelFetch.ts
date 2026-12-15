@@ -4,7 +4,27 @@
 // log and the bootstrap wait live here.
 import { afterEach, expect } from "vitest";
 import { JSDOM } from "jsdom";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { adminPanelHtml } from "./admin-panel";
+import { repoRoot } from "./repoRoot";
+
+/**
+ * GET /admin/api/settings/schema as the server answers it: the fixture
+ * `TestSettingsSchemaFixtureIsCurrent` (Server/admin) keeps equal to the
+ * route's reply, so the panel runs on the server's real defaults and limits.
+ */
+export function settingsSchemaReply(): { settings: Array<Record<string, unknown>> } {
+  return JSON.parse(
+    readFileSync(join(repoRoot, "Server/admin/testdata/settings-schema.json"), "utf8"),
+  ) as { settings: Array<Record<string, unknown>> };
+}
+
+/** Whether a responder's reply to /settings/schema is its own (a status or a schema), not its catch-all. */
+function ownsSchemaReply(reply: PanelReply): boolean {
+  if (reply.status !== undefined || reply.text !== undefined) return true;
+  return typeof reply.json === "object" && reply.json !== null && "settings" in reply.json;
+}
 
 export interface FetchCall {
   method: string;
@@ -37,7 +57,9 @@ export function adminHtmlWithBridge(bridgeScript: string): string {
 /**
  * The panel in a scripted jsdom window whose `fetch` logs every call to
  * `calls` and answers through `respond`. `/setup/status` answers "set up"
- * before `respond` is asked.
+ * before `respond` is asked. `/settings/schema` answers the server's schema
+ * unless `respond` answers it with a status, a text or a `settings` body of
+ * its own.
  */
 export function loadAdminPanel(
   html: string,
@@ -49,8 +71,14 @@ export function loadAdminPanel(
     html,
     scriptedPanelFetch(
       ({ method, path, body }) => calls.push({ method, path, body }),
-      (path, method) =>
-        path === "/setup/status" ? { json: { needs_setup: false } } : respond(path, method),
+      async (path, method) => {
+        if (path === "/setup/status") return { json: { needs_setup: false } };
+        const reply = await respond(path, method);
+        if (path === "/settings/schema" && !ownsSchemaReply(reply)) {
+          return { json: settingsSchemaReply() };
+        }
+        return reply;
+      },
     ),
     prepare,
   );

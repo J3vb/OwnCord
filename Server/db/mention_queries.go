@@ -227,7 +227,7 @@ func (d *DB) GetUserIDsByUsernames(ctx context.Context, usernames []string) (map
 	}
 
 	rows, err := d.reader.QueryContext(ctx,
-		fmt.Sprintf( //nolint:gosec // G201: placeholder interpolation, not user input
+		fmt.Sprintf(
 			`SELECT id, username FROM users WHERE %s AND %s AND username IN (%s)`,
 			notBannedClause, notSystemClause, strings.Join(placeholders, ",")),
 		args...,
@@ -284,7 +284,7 @@ func (d *DB) listMentionTargets(ctx context.Context, column mentionTargetColumn,
 	}
 
 	rows, err := d.reader.QueryContext(ctx,
-		fmt.Sprintf( //nolint:gosec // G201: placeholders plus a closed filter chosen by a named-type constant, not user input
+		fmt.Sprintf(
 			`SELECT u.id, u.status, u.role_id,
 			        COALESCE((SELECT group_concat(ur2.role_id) FROM user_roles ur2 WHERE ur2.user_id = u.id), '')
 			 FROM users u WHERE %s AND %s AND %s`,

@@ -40,6 +40,7 @@ func awaitMessage(t *testing.T, ch chan []byte) map[string]any {
 }
 
 func TestHub_BroadcastUserUpdate(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -77,6 +78,7 @@ func TestHub_BroadcastUserUpdate(t *testing.T) {
 }
 
 func TestHub_BroadcastUserUpdate_NilOptionalFields(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -105,6 +107,7 @@ func TestHub_BroadcastUserUpdate_NilOptionalFields(t *testing.T) {
 }
 
 func TestHub_BroadcastUserUpdate_ReachesEveryClient(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -125,6 +128,7 @@ func TestHub_BroadcastUserUpdate_ReachesEveryClient(t *testing.T) {
 }
 
 func TestHub_BroadcastDropCount(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 
 	// A hub that has broadcast nothing has dropped nothing. The admin
@@ -157,6 +161,7 @@ func TestHub_BroadcastDropCount(t *testing.T) {
 // archiving it must remove them from channelReadAudience even though their
 // role's READ_MESSAGES grant never changed.
 func TestHub_ChannelReadAudience_ExcludesArchivedChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -201,10 +206,10 @@ func TestHub_ChannelReadAudience_ExcludesArchivedChannel(t *testing.T) {
 // selects rows by row-seq against the payload-seq the client acked, so a
 // mismatch silently replays the wrong window.
 func TestHub_SetEventPersister(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 
-	// The persister needs the real events table; the hub's own test schema has
-	// none, so the store is a separately migrated DB.
+	// The persister writes to its own database, separate from the hub's.
 	store := openEventStoreDB(t)
 	persister := ws.NewEventPersister(store, 64, 1, 5*time.Millisecond)
 	persister.Start(context.Background())

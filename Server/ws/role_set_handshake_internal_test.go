@@ -19,6 +19,7 @@ import (
 const topOnlyRoleID = int64(202)
 
 func TestRefreshUserSnapshot_TracksHeldRoleSet(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	ctx := context.Background()
 	uid := seedHarvestVoiceUser(t, database, "refresh-set-user")
@@ -47,6 +48,7 @@ func TestRefreshUserSnapshot_TracksHeldRoleSet(t *testing.T) {
 }
 
 func TestSameRoleSet(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		a, b []int64
@@ -93,6 +95,8 @@ func topRoleRaceRig(t *testing.T, name string) (rig *serveRig, uid, chID int64, 
 // handshake's reads and registerNow leaves the users.role_id mirror unmoved.
 // The post-register recheck must still catch it and release the channel only
 // that role granted.
+//
+//nolint:paralleltest // sets freshConnectPreRegisterRaceHook, handleReconnectPreRegisterRaceHook
 func TestFreshConnectFallback_NonTopRoleRemovedPreRegister_RevokesChannel(t *testing.T) {
 	rig, uid, chID, token := topRoleRaceRig(t, "role-set-late")
 	hub, database, ctx := rig.hub, rig.db, context.Background()
@@ -136,6 +140,8 @@ func TestFreshConnectFallback_NonTopRoleRemovedPreRegister_RevokesChannel(t *tes
 // not move, so only the watermark bump in revokeUnreadableChannels (the admin
 // path's revoke pass) can stop the resume from committing to the old
 // permissions. The client must end up without the channel.
+//
+//nolint:paralleltest // sets handleReconnectPreSeqMuRaceHook
 func TestReconnectReplay_NonTopRoleRemovedPreRegister_DoesNotKeepChannel(t *testing.T) {
 	rig, uid, chID, token := topRoleRaceRig(t, "role-set-replay")
 	hub, database, ctx := rig.hub, rig.db, context.Background()

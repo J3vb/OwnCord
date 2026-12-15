@@ -51,6 +51,7 @@ func wantBothStacks(t *testing.T, report, acquiring, held, test string) {
 	}
 }
 
+//nolint:paralleltest // drains the global lock rank violation count
 func TestRank_AllowsOutermostFirst(t *testing.T) {
 	h := &Hub{voiceHub: hubVoice{mod: voicestate.NewUserLocks[lockRankVoiceMod]()}}
 	ps := &PubSub{}
@@ -82,6 +83,7 @@ func TestRank_AllowsOutermostFirst(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // drains the global lock rank violation count
 func TestRank_PanicsOnInversion(t *testing.T) {
 	h := &Hub{}
 	c := &Client{}
@@ -102,6 +104,7 @@ func TestRank_PanicsOnInversion(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // drains the global lock rank violation count
 func TestRank_PanicsOnTwoOfSameRank(t *testing.T) {
 	var reg voiceRegistry
 	unlock := reg.voiceMember.Lock(1)
@@ -126,6 +129,7 @@ func TestRank_PanicsOnTwoOfSameRank(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // drains the global lock rank violation count
 func TestRank_TryLockNotFlagged(t *testing.T) {
 	h := &Hub{voiceHub: hubVoice{mod: voicestate.NewUserLocks[lockRankVoiceMod]()}}
 	c := &Client{}
@@ -170,6 +174,7 @@ func TestRank_TryLockNotFlagged(t *testing.T) {
 	unlock()
 }
 
+//nolint:paralleltest // drains the global lock rank violation count
 func TestRank_CrossGoroutineUnlock(t *testing.T) {
 	h := &Hub{}
 	c := &Client{}

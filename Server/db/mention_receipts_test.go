@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // receiptMessageIDs returns the message ids the user holds a receipt for in a
@@ -18,7 +19,7 @@ func receiptMessageIDs(t *testing.T, database *db.DB, userID, channelID int64) [
 	if err != nil {
 		t.Fatalf("query mention_receipts: %v", err)
 	}
-	defer rows.Close() //nolint:errcheck // test read path
+	defer rows.Close()
 	var ids []int64
 	for rows.Next() {
 		var id int64
@@ -31,7 +32,7 @@ func receiptMessageIDs(t *testing.T, database *db.DB, userID, channelID int64) [
 
 func TestMigration063_MentionReceiptsSchema(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	var pkCols []string
@@ -42,7 +43,7 @@ func TestMigration063_MentionReceiptsSchema(t *testing.T) {
 		mustDo(t, "scan", rows.Scan(&n))
 		pkCols = append(pkCols, n)
 	}
-	rows.Close() //nolint:errcheck // test read path
+	rows.Close()
 	if want := []string{"user_id", "channel_id", "message_id"}; !slices.Equal(pkCols, want) {
 		t.Errorf("primary key = %v, want %v", pkCols, want)
 	}
@@ -135,7 +136,7 @@ func TestMigration063_BackfillOnlyBadgedRows(t *testing.T) {
 
 func TestIncrementMentionCountsBatch_ReceiptOnlyForAdmitted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	author := seedUser(t, database, "author")
 	fresh := seedUser(t, database, "fresh")
@@ -173,7 +174,7 @@ func TestIncrementMentionCountsBatch_ReceiptOnlyForAdmitted(t *testing.T) {
 
 func TestMentionReceipts_CascadeOnMessageHardDelete(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	author := seedUser(t, database, "author")
 	reader := seedUser(t, database, "reader")
@@ -193,7 +194,7 @@ func TestMentionReceipts_CascadeOnMessageHardDelete(t *testing.T) {
 
 func TestEraseAccount_RemovesRecipientReceipts(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	bystander := seedUser(t, database, "bystander")
@@ -205,7 +206,7 @@ func TestEraseAccount_RemovesRecipientReceipts(t *testing.T) {
 		mustDo(t, "scan", rows.Scan(&id))
 		msgs = append(msgs, id)
 	}
-	rows.Close() //nolint:errcheck // test read path
+	rows.Close()
 	for _, uid := range []int64{sub.id, bystander} {
 		for _, id := range msgs {
 			if _, err := database.ExecContext(ctx,

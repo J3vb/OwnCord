@@ -183,7 +183,8 @@ var erasureStatements = []struct {
 // goes through $.payload: user_id on state frames, user.id on message frames,
 // mentions, call.participants, group_event.target_user_id, from_user_id,
 // presence_batch updates[].user_id, member_update_batch members[].user_id,
-// thread.owner_id on thread frames and temp_owner_id on channel frames.
+// thread.owner_id on thread frames, temp_owner_id on channel frames and
+// status_by on voice_channel_session frames.
 // ws.eventNamesUser is the same rule over the ring buffer's bytes; the two
 // must stay in step.
 const EventNamesUserPredicate = `(json_extract(payload, '$.payload.user_id') = ?1
@@ -195,6 +196,7 @@ const EventNamesUserPredicate = `(json_extract(payload, '$.payload.user_id') = ?
 	 OR json_extract(payload, '$.payload.group_event.target_user_id') = ?1
 	 OR json_extract(payload, '$.payload.thread.owner_id') = ?1
 	 OR json_extract(payload, '$.payload.temp_owner_id') = ?1
+	 OR json_extract(payload, '$.payload.status_by') = ?1
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.updates') WHERE json_extract(json_each.value, '$.user_id') = ?1)
 	 OR EXISTS (SELECT 1 FROM json_each(payload, '$.payload.members') WHERE json_extract(json_each.value, '$.user_id') = ?1))`
 
@@ -227,7 +229,7 @@ func (d *DB) DeleteOrphanMessageEvents(ctx context.Context, jobID int64) ([]int6
 	         AND NOT EXISTS (SELECT 1 FROM messages WHERE messages.id = json_extract(payload, '$.payload.id')))
 	     OR (json_extract(payload, '$.payload.message_id') IS NOT NULL
 	         AND NOT EXISTS (SELECT 1 FROM messages WHERE messages.id = json_extract(payload, '$.payload.message_id'))))
-	 RETURNING COALESCE(json_extract(payload, '$.payload.message_id'), json_extract(payload, '$.payload.id'))`, jobID) //nolint:gosec // G202: constant list
+	 RETURNING COALESCE(json_extract(payload, '$.payload.message_id'), json_extract(payload, '$.payload.id'))`, jobID)
 	if err != nil {
 		return nil, fmt.Errorf("DeleteOrphanMessageEvents: %w", err)
 	}
@@ -261,12 +263,12 @@ func (d *DB) MissingMessageIDs(ctx context.Context, ids []int64) ([]int64, error
 		for rows.Next() {
 			var id int64
 			if err := rows.Scan(&id); err != nil {
-				rows.Close() //nolint:errcheck
+				rows.Close()
 				return nil, fmt.Errorf("MissingMessageIDs scan: %w", err)
 			}
 			present[id] = struct{}{}
 		}
-		rows.Close() //nolint:errcheck
+		rows.Close()
 		if err := rows.Err(); err != nil {
 			return nil, fmt.Errorf("MissingMessageIDs rows: %w", err)
 		}
@@ -421,7 +423,7 @@ func erasureDeleteAssetRows(ctx context.Context, tx *sql.Tx, table string, userI
 func referencedStoredFilesSQL(n int) string {
 	in := strings.TrimSuffix(strings.Repeat("?,", n), ",")
 	// G202: `in` is "?" placeholders only; every name is bound by the caller.
-	return `SELECT stored_as FROM attachments WHERE stored_as IN (` + in + `)` + //nolint:gosec
+	return `SELECT stored_as FROM attachments WHERE stored_as IN (` + in + `)` +
 		` UNION SELECT filename FROM emoji WHERE filename IN (` + in + `)` +
 		` UNION SELECT filename FROM stickers WHERE filename IN (` + in + `)`
 }
@@ -450,12 +452,12 @@ func (d *DB) ReferencedStoredFiles(ctx context.Context, names []string) (map[str
 		for rows.Next() {
 			var name string
 			if err := rows.Scan(&name); err != nil {
-				rows.Close() //nolint:errcheck
+				rows.Close()
 				return nil, fmt.Errorf("ReferencedStoredFiles scan: %w", err)
 			}
 			referenced[name] = true
 		}
-		rows.Close() //nolint:errcheck
+		rows.Close()
 		if err := rows.Err(); err != nil {
 			return nil, fmt.Errorf("ReferencedStoredFiles rows: %w", err)
 		}

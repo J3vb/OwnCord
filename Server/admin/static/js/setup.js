@@ -70,8 +70,9 @@ function renderWizard(){
     case 0:
       h+=title('Welcome to OwnCord')
         +'<p class="wiz-sub">Your own private chat server is almost ready. This one-minute setup creates your admin account and configures the basics — no config files to edit, everything is saved for you.</p>'
-        +'<button type="submit" class="btn btn-accent auth-submit" id="wizNextBtn">Get Started</button>'
-        +'<button type="button" class="wiz-skip" data-action="wizSkip">Skip the questions — use recommended defaults</button>';
+        +'<button type="button" class="btn btn-accent auth-submit" data-action="wizSkip">Quick setup</button>'
+        +'<p class="wiz-hint">Creates your admin account and uses the recommended settings. You can change all of them later.</p>'
+        +'<button type="submit" class="wiz-skip" id="wizNextBtn">Choose the settings myself</button>';
       break;
     case 1:
       h+=title('Create your admin account')
@@ -220,8 +221,31 @@ function wizNext(){
 function setupAddress(resp){
   const d=wiz.data;
   if(!wiz.skip&&d.tls_mode==='acme'&&d.tls_domain)return d.tls_domain+':'+d.port;
-  if(resp.restart_url){try{return new URL(resp.restart_url).host}catch(e){}}
-  return location.host;
+  let host=location.host;
+  if(resp.restart_url){try{host=new URL(resp.restart_url).host}catch(e){}}
+  return networkHost(host,resp.network_address);
+}
+
+/* A localhost address works only on this machine: swap in the machine's
+   network address (from the setup reply), keeping the port. */
+const LOCAL_HOST=/^(localhost|127\.[\d.]+|\[::1\])(:\d+)?$/;
+function networkHost(host,lan){
+  if(!lan||!LOCAL_HOST.test(host))return host;
+  const port=host.match(/:(\d+)$/);
+  const name=lan.includes(':')?'['+lan+']':lan;
+  return port?name+':'+port[1]:name;
+}
+
+/* The https invite link: GET /invite/<code> on this server opens a page that
+   hands the app an owncord:// link. */
+function setupInviteLink(addr,code){
+  return 'https://'+addr+'/invite/'+encodeURIComponent(code);
+}
+
+/* The host part of host:port or [v6]:port, without brackets. */
+function hostOnly(addr){
+  const v6=addr.match(/^\[([^\]]+)\]/);
+  return v6?v6[1]:addr.replace(/:\d+$/,'');
 }
 
 async function wizFinish(){
@@ -257,8 +281,12 @@ function renderSetupSuccess(resp){
   addrEl.textContent=addr;
   addrEl.parentElement.classList.toggle('hidden',mode==='off');
   if(mode==='off')addrHint.textContent='Members add this server using the address your HTTPS reverse proxy serves.';
-  else if(/^(localhost|127\.|\[::1\])/.test(addr))addrHint.textContent='This is this computer’s own address. Members on other machines use its network address or domain, with the same port.';
+  else if(LOCAL_HOST.test(addr))addrHint.textContent='This is this computer’s own address. Members on other machines use its network address or domain, with the same port.';
+  else if(resp.network_address&&hostOnly(addr)===resp.network_address)addrHint.textContent='This computer’s address on your local network. Friends outside it need port forwarding or Tailscale, then your public address or domain.';
   document.getElementById('inviteCode').textContent=resp.invite_code;
+  const linkAddr=mode==='off'?(location.protocol==='https:'?location.host:''):addr;
+  if(linkAddr&&resp.invite_code)document.getElementById('inviteLink').textContent=setupInviteLink(linkAddr,resp.invite_code);
+  document.getElementById('setupInviteLink').classList.toggle('hidden',!linkAddr||!resp.invite_code);
   const warn=document.getElementById('setupWarnings');warn.innerHTML='';
   (resp.warnings||[]).forEach(wm=>{const div=document.createElement('div');div.className='wiz-callout';div.textContent=wm;warn.appendChild(div)});
   const fp=!!resp.certificate_fingerprint;

@@ -59,8 +59,10 @@ func requireRefusedQuietly(t *testing.T, database *db.DB, res Result, code strin
 // (no video cap), but by the time it writes, the user's voice row names channel B. The enable must
 // refuse and leave B's row untouched, for camera and screenshare alike.
 func TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel(t *testing.T) {
+	t.Parallel()
 	for _, tc := range streamEnableCases() {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			database := newOC0023VideoLimitDB(t)
 			chA := mustCreateVideoCappedChannel(t, database, "uncapped-a", 0)
@@ -84,6 +86,7 @@ func TestVoiceStreamEnable_UncappedWritesOnlyTheDecidedChannel(t *testing.T) {
 // TestVoiceStreamEnable_UncappedSucceedsInOwnChannel keeps the ordinary path: no cap, row in the
 // decided channel, the enable lands and is idempotent.
 func TestVoiceStreamEnable_UncappedSucceedsInOwnChannel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newOC0023VideoLimitDB(t)
 	chA := mustCreateVideoCappedChannel(t, database, "uncapped-own", 0)

@@ -66,6 +66,7 @@ func slotCompleted(c *Client) bool {
 // a later reconnect handed the new socket completed=true with channel 0. It is
 // the same clearExact as the reconciler's now: every field resets together.
 func TestVoiceRegistry_WebhookClearResetsCompleted(t *testing.T) {
+	t.Parallel()
 	f := newTxnFixture(t, nil)
 	token := f.join(t)
 
@@ -87,6 +88,7 @@ func TestVoiceRegistry_WebhookClearResetsCompleted(t *testing.T) {
 // webhook for the live instance then clears it completely, and a reconnect
 // afterwards inherits nothing, completed flag included.
 func TestVoiceRegistry_WebhookLeftRacingSameChannelRejoin(t *testing.T) {
+	t.Parallel()
 	f := newTxnFixture(t, nil)
 	ctx := context.Background()
 	oldToken := f.join(t)
@@ -167,6 +169,7 @@ func (s failingLeaveStore) LeaveIfMatch(context.Context, int64, int64, string) (
 // a failed delete leaves the row for the stale sweep and no timer that would
 // tear the same membership down a second time.
 func TestVoiceRegistry_DeleteRowErrorDropsGraceKeepsRow(t *testing.T) {
+	t.Parallel()
 	errBoom := errors.New("database is locked")
 	f := newTxnFixture(t, nil)
 	real := f.h.voice
@@ -199,6 +202,7 @@ func TestVoiceRegistry_DeleteRowErrorDropsGraceKeepsRow(t *testing.T) {
 // Every clear variant drops the VoiceTopic subscription markCompleted added
 // (OC-0219), so no caller can clear the slot and forget the pairing.
 func TestVoiceRegistry_ClearAlwaysUnsubscribes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		clear func(txn *voiceTxn, f *txnFixture, token string) bool
@@ -217,6 +221,7 @@ func TestVoiceRegistry_ClearAlwaysUnsubscribes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newTxnFixture(t, nil)
 			token := f.join(t)
 			if !f.subscribed() {
@@ -243,6 +248,7 @@ func TestVoiceRegistry_ClearAlwaysUnsubscribes(t *testing.T) {
 // The token refresh adopts a token only for a slot that has none: the completed
 // flag survives, and a cached token is never overwritten.
 func TestVoiceRegistry_SetJoinTokenKeepsCompletedAndCachedToken(t *testing.T) {
+	t.Parallel()
 	f := newTxnFixture(t, nil)
 	token := f.join(t)
 

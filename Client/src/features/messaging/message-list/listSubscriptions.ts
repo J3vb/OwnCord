@@ -18,6 +18,7 @@ import { uiStore } from "@stores/ui.store";
 import { channelsStore } from "@stores/channels.store";
 import { refreshThreadChips } from "./threadChip";
 import { safetyStore } from "../../safety/store";
+import { newMemberWaitStore } from "../../safety/newMemberWait";
 import { registerReadingAnchor } from "../readingAnchor";
 import { refreshConnectionControls } from "./renderers";
 import { refreshReactionLocks } from "./reactions";
@@ -261,14 +262,14 @@ export function subscribeListStores(st: ListState, api: ListApi): void {
 
   // A timeout starting or ending toggles the reaction controls' lock in place;
   // no row is rebuilt, so video, spoilers and focus survive.
+  const refreshLocks = (): void => {
+    if (st.contentContainer !== null)
+      refreshReactionLocks(st.contentContainer, st.options.channelId);
+  };
   st.unsubscribers.push(
-    safetyStore.subscribeSelector(
-      (s) => s.timeout,
-      () => {
-        if (st.contentContainer !== null)
-          refreshReactionLocks(st.contentContainer, st.options.channelId);
-      },
-    ),
+    safetyStore.subscribeSelector((s) => s.timeout, refreshLocks),
+    // The new-member wait starting or ending does the same.
+    newMemberWaitStore.subscribeSelector((s) => s === null, refreshLocks),
   );
 
   // A thread's count, name or archive state changes far more often than its

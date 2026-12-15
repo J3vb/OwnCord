@@ -33,6 +33,7 @@ import { uiStore } from "@stores/ui.store";
 import type { Message } from "@stores/messages.store";
 import type { MessageRenderOptions } from "./renderers";
 import { pollCardText } from "../../../i18n/pollCard";
+import { refusalText } from "../../safety/postingGate";
 import {
   answerPercent,
   canEndPoll,
@@ -44,7 +45,6 @@ import {
 import { buildEmojiNode } from "../content/emojiImage";
 import { connectionLockReason } from "./messageActions";
 import { channelCanReact, reactionLockReason } from "./reactions";
-import { WsErrorCode } from "@lib/protocolTypes";
 
 /** What one poll's card remembers across row rebuilds. */
 export interface CardState {
@@ -92,30 +92,7 @@ function pollFailure(code: string): string | null {
   return code === "CANCELLED" ? null : code;
 }
 
-function errorText(code: string): string {
-  switch (code) {
-    case WsErrorCode.NOT_FOUND:
-      return pollCardText("error.NOT_FOUND");
-    case WsErrorCode.POLL_ENDED:
-      return pollCardText("error.POLL_ENDED");
-    case WsErrorCode.RATE_LIMITED:
-      return pollCardText("error.RATE_LIMITED");
-    case WsErrorCode.FORBIDDEN:
-      return pollCardText("error.FORBIDDEN");
-    case WsErrorCode.TIMED_OUT:
-      return pollCardText("error.TIMED_OUT");
-    case "OFFLINE":
-      return pollCardText("error.OFFLINE");
-    case "NETWORK":
-      return pollCardText("error.NETWORK");
-    case "UNCONFIRMED":
-      return pollCardText("error.UNCONFIRMED");
-    case WsErrorCode.REQUEST_TIMEOUT:
-      return pollCardText("error.REQUEST_TIMEOUT");
-    default:
-      return pollCardText("error.other");
-  }
-}
+const errorText = (code: string): string => refusalText(code, "pollVote");
 
 function timeLeftText(poll: PollView, now: number): string {
   const left = timeLeft(Math.max(1, Date.parse(poll.expires_at) - now));

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,7 @@ import {
   scopeFiles,
   testFiles,
   titleIdsIn,
+  trackedFiles,
 } from "./check-comment-ids.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -143,17 +145,25 @@ test("a file may not gain ids, a file that lost some must be lowered, and the ca
   assert.match(compare({ a: 2 }, { a: 2 }, 3)[0], /lower TOTAL_CAP to 2/);
 });
 
+test("a new file is listed before its first git add, and an ignored one is not", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "owncord-comment-ids-"));
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    mkdirSync(path.join(root, "Server"));
+    writeFileSync(path.join(root, ".gitignore"), "Server/ignored.go\n");
+    writeFileSync(path.join(root, "Server", "kept.go"), "package x\n");
+    git("add", ".");
+    writeFileSync(path.join(root, "Server", "fresh.go"), "package x\n");
+    writeFileSync(path.join(root, "Server", "ignored.go"), "package x\n");
+    assert.deepEqual(trackedFiles(root).sort(), ["Server/fresh.go", "Server/kept.go"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the tree matches the committed baseline", () => {
-  const files = execFileSync(
-    "git",
-    ["ls-files", "Client/src", "Client/src-tauri/src", "Client/tests", "Server"],
-    {
-      cwd: ROOT,
-      encoding: "utf8",
-    },
-  )
-    .split("\n")
-    .filter(Boolean);
+  const files = trackedFiles();
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
   assert.deepEqual(compare(countTree(ROOT, files), baseline, TOTAL_CAP), []);
 });

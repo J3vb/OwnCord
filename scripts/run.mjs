@@ -49,7 +49,8 @@ function npmCliPath(command) {
 /** A step that always runs. `label`, when set, replaces the dumped argv in the
  *  printed banner — used by the chunked prettier steps, whose argument list is
  *  thousands of paths. */
-const step = (cmd, args, cwd = ".", label = "") => ({ cmd, args, cwd, label });
+const step = (cmd, args, cwd = ".", label = "", env = undefined) =>
+  env ? { cmd, args, cwd, label, env } : { cmd, args, cwd, label };
 
 /**
  * A step that is skipped, with a printed reason, when `probe` is not on PATH.
@@ -59,13 +60,20 @@ const step = (cmd, args, cwd = ".", label = "") => ({ cmd, args, cwd, label });
 const optional = (probe, cmd, args, cwd, why) => ({ cmd, args, cwd, probe, why });
 
 /**
- * Tracked files matching `patterns`. shellcheck and actionlint take file lists,
- * and the only correct list is the tracked one: `.claude/worktrees/` holds
- * gitignored copies of the tree that a filesystem glob would happily lint.
+ * Tracked and untracked-but-not-ignored files matching `patterns` that exist
+ * on disk. shellcheck and actionlint take file lists, and a filesystem glob is
+ * wrong: `.claude/worktrees/` holds gitignored copies of the tree that it would
+ * happily lint. Untracked files count so a new file is checked before its
+ * first `git add`; CI's checkout has none, so CI sees the tracked set.
  */
 const tracked = (...patterns) => {
-  const r = spawnSync("git", ["ls-files", "-z", ...patterns], { cwd: ROOT, encoding: "utf8" });
-  return r.status === 0 ? r.stdout.split("\0").filter(Boolean) : [];
+  const r = spawnSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", ...patterns],
+    { cwd: ROOT, encoding: "utf8" },
+  );
+  if (r.status !== 0) return [];
+  return r.stdout.split("\0").filter((f) => f && existsSync(join(ROOT, f)));
 };
 
 // `git diff --exit-code` after regenerating is what `make protocol-verify` and
@@ -146,7 +154,7 @@ const CHECK_SERVER = [
     "golangci-lint",
     ["run", "./..."],
     "Server",
-    "golangci-lint not on PATH — CI pins v2.14.0",
+    "golangci-lint not on PATH — CI pins v2.16.0",
   ),
   ...PROTOCOL_VERIFY,
   ...SQLC_VERIFY,
@@ -157,6 +165,10 @@ const CHECK_CLIENT = [
   step("node", ["--test", "scripts/checks/check-tauri-versions.test.mjs"]),
   step("node", ["scripts/checks/check-tauri-versions.mjs"]),
   step("npm", ["run", "typecheck"], "Client"),
+  // The shipped build's project: no Node types, so a Node global in src/ that
+  // the test-inclusive typecheck above accepts fails here, as it does in CI's
+  // desktop build.
+  step("npm", ["run", "typecheck:build"], "Client"),
   // ARCH-10 stage 1: the admin panel is Server-owned, so no tsconfig under
   // Client/ covers it. This is a shrink-only checkJs ratchet over
   // Server/admin/static/js, run from Client/ because that is where the
@@ -168,16 +180,38 @@ const CHECK_CLIENT = [
   // D6: the CI job that runs this on every PR (client-check) mirrors ci.yml, so
   // the nightly mutation union check cannot drift unnoticed.
   step("node", ["scripts/check-mutation-shards.mjs"], "Client"),
-  step("node", ["--test", "scripts/aggregate-mutation-shards.test.mjs"], "Client"),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/aggregate-mutation-shards.test.mjs",
+      "scripts/list-mutation-shards.test.mjs",
+      "scripts/pack-mutation-shards.test.mjs",
+    ],
+    "Client",
+  ),
   // D1: the quarantine list is what keeps a known-flaky required test out of
   // the run. Both halves are self-tested, like the count and migration
   // matchers: the audit, and the pattern the Playwright configs actually apply.
   step("node", ["--test", "scripts/check-quarantine.test.mjs"], "Client"),
   step("node", ["scripts/check-quarantine.mjs"], "Client"),
+  // Every e2e spec must be selected by some Playwright project.
+  step("node", ["--test", "scripts/check-e2e-specs.test.mjs"], "Client"),
+  step("node", ["scripts/check-e2e-specs.mjs"], "Client"),
+  // The parity run's skip budget, applied to merged shard reports.
+  step("node", ["--test", "scripts/skip-budget-shards.test.mjs"], "Client"),
+  step("node", ["--test", "scripts/check-artifact-size.test.mjs"], "Client"),
+  step(
+    "node",
+    ["--test", "scripts/perf-stats.test.mjs", "scripts/analyze-perf.test.mjs"],
+    "Client",
+  ),
   step("npm", ["run", "test:coverage"], "Client"),
   // B7-7 bundle budgets: scratch --manifest build (dist-budget/, never the
   // shipped dist/) then the gate. Node zlib, not the gzip CLI, so it runs
-  // identically on every platform — no optional() probe needed.
+  // identically on every platform — no optional() probe needed. Outside CI the
+  // gate also prints the growth against origin/dev as a warning.
+  step("node", ["--test", "scripts/bundle-budget.test.mjs"], "Client"),
   step("npm", ["run", "build:budget"], "Client"),
   step("npm", ["run", "check:budgets"], "Client"),
 ];
@@ -194,6 +228,19 @@ const CHECK_RUST = [
     ["clippy", "-p", "owncord-parse", "--all-targets", "--", "-D", "warnings"],
     "Client/src-tauri",
   ),
+  step(
+    "cargo",
+    [
+      "check",
+      "--locked",
+      "--bins",
+      "--manifest-path",
+      "crates/owncord-parse/fuzz/Cargo.toml",
+      "--target-dir",
+      "target/fuzz-check",
+    ],
+    "Client/src-tauri",
+  ),
 ];
 
 // RL-07. FINDINGS.md is not tracked, so there is no committed rendering to
@@ -204,12 +251,19 @@ const CHECK_RUST = [
 // is a pure function of the ledger; that needs a temp path, so it lives in
 // ci.yml rather than here.
 // `step`, not `optional`: this file is itself Node, so probing for it is theatre.
-const LEDGER_VERIFY = [step("node", [".superpowers/render-ledger.mjs"], ".")];
+// The --base step compares with origin/dev's ledger at the merge base: nothing
+// removed, no id given to a second finding. ci.yml compares with the PR's base.
+const LEDGER_VERIFY = [
+  step("node", [".superpowers/render-ledger.mjs", "--selftest"], "."),
+  step("node", [".superpowers/render-ledger.mjs", "--check", "--base", "origin/dev"], "."),
+  step("node", [".superpowers/render-ledger.mjs"], "."),
+];
 
-// Fast and dependency-free, so it goes first: a contradicted count should not
-// wait behind ten minutes of -race.
+// Fast and dependency-free, so it goes first: a dangling citation should not
+// wait behind ten minutes of -race. ci.yml's Docs & Ledger Consistency job runs
+// this list, so the local run and CI cannot drift; scripts/run.test.mjs fails
+// when ci.yml runs a Node self-test that no task here carries.
 const CHECK_DOCS = [
-  step("node", ["scripts/checks/check-doc-counts.mjs"], "."),
   // A reference document that cites a path which no longer exists reads fine
   // and proves nothing. This ran inside Server/migrations' doc gate until the
   // change selector landed: the paths cited are mostly under Client/ and docs/,
@@ -231,6 +285,45 @@ const CHECK_DOCS = [
   step("node", ["scripts/checks/check-comment-ids.mjs"], "."),
   // The vendored LiveKit patch doc lists every OWNCORD-PATCH marker in the crate.
   step("node", ["--test", "scripts/checks/check-vendor-patches.test.mjs"], "."),
+  // Its upstream comparison needs the network and runs in Rust Unit Tests
+  // (CI_ONLY_NODE_STEPS); the self-test runs here.
+  step("node", ["--test", "scripts/checks/check-vendor-upstream.test.mjs"], "."),
+  // Offline self-tests of scripts that otherwise run only at night or at tag
+  // time, some against the real docs/STATUS.md and CHANGELOG.md.
+  step("node", ["--test", "Server/scripts/k6/ws-load.test.mjs"], "."),
+  step("node", ["--test", "Server/scripts/bench/bench-gate.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-gate-evidence.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-nightly-drills.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-release-status.test.mjs"], "."),
+  step("node", ["--test", "scripts/release/verify-client-updater-signatures.test.mjs"], "."),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/release/verify-release-notes.test.mjs",
+      "scripts/release/release-page-notes.test.mjs",
+    ],
+    ".",
+  ),
+  step("node", ["--test", "scripts/merge-ledger.test.mjs"], "."),
+  step("node", ["--test", "scripts/checks/osv-pr-diff.test.mjs"], "."),
+  step("node", ["--test", "scripts/checks/osv-stale-ignores.test.mjs"], "."),
+  step("node", ["--test", "scripts/checks/osv-shipped.test.mjs"], "."),
+  step("node", ["--test", "scripts/ci/ci-cost-report.test.mjs"], "."),
+  step(
+    "node",
+    [
+      "--test",
+      "scripts/ci/ci-rerun.test.mjs",
+      "scripts/ci/retry.test.mjs",
+      "scripts/ci/playwright-install.test.mjs",
+      "scripts/ci/robolectric-prefetch.test.mjs",
+    ],
+    ".",
+  ),
+  step("node", ["--test", "scripts/ci/fuzz-ci.test.mjs"], "."),
+  // The crash and readiness rules of the nightly Android emulator smoke.
+  step("node", ["--test", "scripts/ci/android-smoke.test.mjs"], "."),
   ...LEDGER_VERIFY,
 ];
 
@@ -337,6 +430,17 @@ const CHECK_HYGIENE = [
   // WP 0-5. weekly-supply-chain.yml repeats ci.yml's supply-chain steps; this
   // fails when their pins or lockfile list drift apart.
   step("node", ["--test", "scripts/checks/check-supply-chain-sync.test.mjs"], "."),
+  // The test-duplication ratchet itself runs per changed target in the
+  // ci-check skill and over the whole tree in ci.yml; its self-test is cheap.
+  step("node", ["--test", "scripts/checks/check-test-duplication.test.mjs"], "."),
+  // The baseline-raise rule runs in baseline-label.yml; its self-test, which
+  // also reads every listed baseline in the real tree, rides this job.
+  step("node", ["--test", "scripts/checks/check-baseline-raises.test.mjs"], "."),
+  // weekly-flake-hunt.yml plans its legs and judges their reports with this
+  // script; the workflow blocks nothing, so its self-test rides this job.
+  step("node", ["--test", "scripts/checks/flake-hunt.test.mjs"], "."),
+  // The ci-check skill's verdict line and flake matcher.
+  step("node", ["--test", ".claude/skills/ci-check/scripts/ci-check.test.mjs"], "."),
 ];
 
 // Every check, in the order `check` has always run them. release:preflight
@@ -463,6 +567,7 @@ function runTask(name, options = {}) {
       cwd,
       stdio: "inherit",
       shell: false,
+      env: s.env ? { ...process.env, ...s.env } : process.env,
     });
     if (r.error && r.error.code !== "ENOENT") {
       console.error(`\nFAILED: ${attempt} could not be started: ${r.error.code}`);

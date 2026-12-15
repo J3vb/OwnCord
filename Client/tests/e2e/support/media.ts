@@ -200,6 +200,41 @@ export async function setPrefs(page: Page, prefs: Record<string, unknown>): Prom
   }, prefs);
 }
 
+/** Write client preferences into every document of `page` before the app
+ *  reads them at startup, leaving any value already stored alone. */
+export async function seedPrefs(page: Page, prefs: Record<string, unknown>): Promise<void> {
+  await page.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries)) {
+      const stored = `owncord:settings:${key}`;
+      if (localStorage.getItem(stored) === null)
+        localStorage.setItem(stored, JSON.stringify(value));
+    }
+  }, prefs);
+}
+
+/** Outbound audio bytes a sending peer must add for one measuring window. */
+const WINDOW_BYTES = 4_000;
+
+/** Wait until `clock`, a peer that is still sending, has sent another window
+ *  of audio. Media time, not wall time, so a slow runner only lengthens it. */
+export async function waitForSentWindow(clock: Page): Promise<number> {
+  const start = (await mediaStats(clock)).sentBytes;
+  await expect
+    .poll(async () => (await mediaStats(clock)).sentBytes - start, { timeout: 15_000 })
+    .toBeGreaterThan(WINDOW_BYTES);
+  return (await mediaStats(clock)).sentBytes - start;
+}
+
+/** Audio energy `listener` decodes over a window of `clock`'s sending. The
+ *  first window drains what was already in flight; only the second counts.
+ *  A listener whose receive stats were torn down reads lower, never higher. */
+export async function windowEnergy(listener: Page, clock: Page): Promise<number> {
+  await waitForSentWindow(clock);
+  const before = (await mediaStats(listener)).audioEnergy;
+  await waitForSentWindow(clock);
+  return (await mediaStats(listener)).audioEnergy - before;
+}
+
 /** Chromium arguments for a fake microphone that loops the WAV at `path`. */
 export function fakeMicArgs(path: string): string[] {
   return [

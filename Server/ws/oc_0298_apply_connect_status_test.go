@@ -27,6 +27,7 @@ import (
 )
 
 func TestApplyConnectStatus_DoesNotStampStatusWhenDBWriteFails(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 

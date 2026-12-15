@@ -39,7 +39,10 @@ func wafPost(path string, c wafBodyCase) *http.Request {
 func TestWAFMiddleware_WebhookPostBodyIsNotInspected(t *testing.T) {
 	for _, mode := range []string{CRSModeDetect, CRSModeBlock} {
 		middleware := NewWAFMiddlewareCRS(2, mode)
-		for _, path := range []string{"/api/webhooks/7/AbC-123_xyz", "/api/v1/webhooks/7/AbC-123_xyz?wait=true"} {
+		for _, path := range []string{
+			"/api/webhooks/7/AbC-123_xyz", "/api/v1/webhooks/7/AbC-123_xyz?wait=true",
+			"/api/webhooks/7/AbC-123_xyz/slack", "/api/v1/webhooks/7/AbC-123_xyz/github",
+		} {
 			for _, c := range webhookBodyCases {
 				t.Run(mode+path+"/"+c.name, func(t *testing.T) {
 					called := false
@@ -86,6 +89,8 @@ func TestWAFMiddleware_WebhookExclusionIsBodyAndRouteOnly(t *testing.T) {
 	// A look-alike path is not the webhook route.
 	refuse(t, CRSModeDetect, wafPost("/api/v1/webhooks/7/tok/extra", webhookBodyCases[1]))
 	refuse(t, CRSModeDetect, wafPost("/api/v1/webhooks/abc/tok", webhookBodyCases[1]))
+	refuse(t, CRSModeDetect, wafPost("/api/v1/webhooks/7/tok/slackx", webhookBodyCases[1]))
+	refuse(t, CRSModeDetect, wafPost("/api/v1/webhooks/7/tok/messages/x", webhookBodyCases[1]))
 	// GET is not the post route.
 	get := wafPost("/api/v1/webhooks/7/tok", webhookBodyCases[1])
 	get.Method = http.MethodGet
@@ -93,4 +98,22 @@ func TestWAFMiddleware_WebhookExclusionIsBodyAndRouteOnly(t *testing.T) {
 	// The URI of a webhook post is still inspected.
 	refuse(t, CRSModeBlock, wafPost("/api/webhooks/7/tok?q=<script>alert(1)</script>", webhookBodyCases[0]))
 	refuse(t, CRSModeDetect, wafPost("/api/webhooks/7/tok?q=../../etc/passwd", webhookBodyCases[0]))
+}
+
+// The edit of a posted message is chat text too: its PATCH body reaches the handler in either mode.
+func TestWAFMiddleware_WebhookMessageEditBodyIsNotInspected(t *testing.T) {
+	for _, mode := range []string{CRSModeDetect, CRSModeBlock} {
+		called := false
+		handler := NewWAFMiddlewareCRS(2, mode)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		req := wafPost("/api/v1/webhooks/7/tok/messages/42", webhookBodyCases[1])
+		req.Method = http.MethodPatch
+		rr := httptest.NewRecorder()
+		captureSlog(t, func() { handler.ServeHTTP(rr, req) })
+		if !called || rr.Code != http.StatusOK {
+			t.Errorf("%s: PATCH status = %d (handler called %v), want 200", mode, rr.Code, called)
+		}
+	}
 }

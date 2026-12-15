@@ -46,3 +46,38 @@ export function resetMemberTimeouts(): void {
 
 // App-lifetime: a profile switch must not carry one server's timeouts into the next.
 void registerSessionReset("moderation:timeouts", resetMemberTimeouts);
+
+/**
+ * The latest join alarm (many new accounts in a short window), for staff,
+ * until it is dismissed. Never replayed, so a reconnect does not bring it
+ * back; `lockdown` says whether a lockdown is known to be on since.
+ */
+export interface JoinAlarm {
+  /** Counts the alarms this session, so a repeat of the same numbers is still new. */
+  readonly id: number;
+  readonly count: number;
+  readonly minutes: number;
+  readonly lockdown: boolean;
+}
+
+export const joinAlarmStore = createStore<JoinAlarm | null>(null);
+
+let joinAlarmSeq = 0;
+
+/** A join_alarm frame: replaces any alarm still showing. */
+export function raiseJoinAlarm(alarm: Omit<JoinAlarm, "id">): void {
+  joinAlarmSeq += 1;
+  joinAlarmStore.setState(() => ({ ...alarm, id: joinAlarmSeq }));
+}
+
+/** The lockdown is on now (turned on from the banner): the alarm says so. */
+export function noteJoinAlarmLockdown(): void {
+  joinAlarmStore.setState((prev) => (prev === null ? null : { ...prev, lockdown: true }));
+}
+
+export function dismissJoinAlarm(): void {
+  joinAlarmStore.setState(() => null);
+}
+
+// App-lifetime: one server's alarm never shows on the next.
+void registerSessionReset("moderation:joinAlarm", dismissJoinAlarm);
