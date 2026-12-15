@@ -1,8 +1,9 @@
 /**
- * Command Deck's Direct folder: it sits at the bottom of the server tree with
- * the server tabs showing, opening a DM keeps the channel list, and a click on a
- * channel that is not a DM ends DM mode, so the member column comes back and
- * the joined call opens.
+ * Command Deck's DMs: in a wide window they live in the Direct panel the status
+ * bar's Direct button opens, and the tree has no Direct folder; folded into the
+ * drawer, the folder sits at the bottom of the tree. Opening a DM keeps the
+ * channel list, and a click on a channel that is not a DM ends DM mode, so the
+ * member column comes back and the joined call opens.
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
@@ -13,67 +14,106 @@ const head = (page: Page) => page.locator(".server-tree-direct-head");
 const dm = (page: Page, id: number) =>
   page.locator(`[data-testid=dm-entry][data-channel-id="${id}"]`);
 const memberList = (page: Page) => page.getByTestId("member-list");
+const dockButton = (page: Page) => page.getByTestId("deck-direct-dock");
+const panel = (page: Page) => page.getByTestId("deck-direct-panel");
 
-test.describe("Command Deck Direct folder", () => {
-  test("the folder header is visible at 1280 px with the tabs, and the preview section is gone", async ({
+test.describe("Command Deck Direct dock and folder", () => {
+  test("at 1280 px the tree has no Direct folder and the status bar's Direct button opens every DM", async ({
     page,
   }) => {
     await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
     await expect(page.getByTestId("server-tabs")).toBeVisible();
-    await expect(head(page)).toBeVisible();
-    await expect(head(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(dockButton(page)).toBeVisible();
+    await expect(head(page)).toHaveCount(0);
     await expect(page.locator(".sidebar-dm-section")).toHaveCount(0);
+    // The top bar's Direct button is for the folded drawer only.
+    await expect(page.getByTestId("deck-direct")).toHaveCount(0);
+    await expect(dockButton(page).locator(".deck-direct-badge")).toHaveText("6");
+    await expect(dockButton(page)).toHaveAccessibleName(
+      "Direct messages, 5 unread, 1 message request waiting",
+    );
+    await dockButton(page).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(dockButton(page)).toHaveAttribute("aria-expanded", "true");
+    // A pointer open leaves the focus alone (no on-screen keyboard on a touch screen).
+    await expect(page.getByTestId("dm-folder-search")).not.toBeFocused();
     await expect(page.getByTestId("dm-people-entry")).toBeVisible();
     await expect(page.getByTestId("dm-requests-entry")).toHaveAccessibleName(
       "Message requests, 1 waiting",
     );
     await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(10);
+    // The panel sits above the status bar, at its right end, inside the window.
+    const box = (await panel(page).boundingBox())!;
+    const bar = (await page.getByTestId("deck-status-bar").boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(1280);
   });
 
-  test("opening a DM keeps the channel list, and a channel click brings the member column back", async ({
+  test("opening a DM closes the panel and keeps the channel list, and a channel click brings the member column back", async ({
     page,
   }) => {
     await startDirectScene(page);
     await expect(memberList(page)).toBeVisible();
+    await dockButton(page).click();
     await dm(page, MIRA).click();
-    await expect(dm(page, MIRA)).toHaveAttribute("aria-current", "page");
+    await expect(panel(page)).toBeHidden();
     // No channel is active, and the tree still shows them.
     await expect(page.getByTestId("channel-3")).toBeVisible();
     await expect(
       page.locator(".channel-item[aria-current=page]:not([data-testid=dm-entry])"),
     ).toHaveCount(0);
     await expect(memberList(page)).toBeHidden();
+    await dockButton(page).click();
+    await expect(dm(page, MIRA)).toHaveClass(/active/);
+    await page.keyboard.press("Escape");
 
     await page.getByTestId("channel-3").click();
     await expect(memberList(page)).toBeVisible();
     await expect(page.getByTestId("channel-3")).toHaveAttribute("aria-current", "page");
-    await expect(dm(page, MIRA)).not.toHaveAttribute("aria-current", "page");
   });
 
-  test("a group DM keeps DM mode, and collapsing keeps the open chat, unread DMs, People and requests", async ({
+  test("Escape closes the panel with the focus back on its button, and a click away closes it", async ({
     page,
   }) => {
     await startDirectScene(page);
-    await dm(page, CREW).click();
-    await expect(dm(page, CREW)).toHaveAttribute("aria-current", "page");
-    await head(page).click();
-    await expect(head(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(2);
-    await expect(dm(page, TESS)).toBeVisible();
-    await expect(dm(page, CREW)).toBeVisible();
-    await expect(page.getByTestId("dm-people-entry")).toBeVisible();
-    await expect(page.getByTestId("dm-requests-entry")).toBeVisible();
-    await head(page).click();
-    await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(10);
+    await dockButton(page).click();
+    await expect(panel(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(dockButton(page)).toBeFocused();
+    // From the keyboard the focus lands in the search box, and never drops to the page.
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("dm-folder-search")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toBeHidden();
+    // The opened DM takes the focus into its message box.
+    await expect(page.getByTestId("msg-textarea")).toBeFocused();
+    await dockButton(page).click();
+    await expect(panel(page)).toBeVisible();
+    await page.getByTestId("channel-3").click();
+    await expect(panel(page)).toBeHidden();
+  });
+
+  test("a row's menu opens over the panel and leaves it open", async ({ page }) => {
+    await startDirectScene(page);
+    await dockButton(page).click();
+    await dm(page, MIRA).click({ button: "right" });
+    await expect(page.locator(".context-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".context-menu")).toHaveCount(0);
+    await expect(panel(page)).toBeVisible();
   });
 
   test("the joined voice channel opens its call while a DM is open", async ({ page }) => {
     await startDirectScene(page);
+    await dockButton(page).click();
     await dm(page, MIRA).click();
     await expect(memberList(page)).toBeHidden();
     // A first click joins without leaving the DM.
     await joinVoiceChannelByName(page, "Lounge");
-    await expect(dm(page, MIRA)).toHaveAttribute("aria-current", "page");
+    await expect(memberList(page)).toBeHidden();
     await page.evaluate(() =>
       (
         window as unknown as { __owncord: { setVoiceStatus(s: string): void } }
@@ -82,13 +122,22 @@ test.describe("Command Deck Direct folder", () => {
     // A click on the joined channel opens the call, which is a non-DM channel.
     await page.locator(".channel-item.voice", { hasText: "Lounge" }).click();
     await expect(page.getByTestId("video-grid")).toBeVisible();
-    await expect(dm(page, MIRA)).not.toHaveAttribute("aria-current", "page");
   });
 
-  test("at 1280 px the folder header shows and the bar has no Direct button", async ({ page }) => {
+  test("narrowing the window puts the Direct folder back in the tree, and widening takes it out", async ({
+    page,
+  }) => {
     await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
-    await expect(head(page)).toBeVisible();
-    await expect(page.getByTestId("deck-direct")).toHaveCount(0);
+    await dockButton(page).click();
+    await expect(panel(page)).toBeVisible();
+    await page.setViewportSize({ width: 780, height: 600 });
+    await expect(dockButton(page)).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.getByTestId("deck-direct")).toBeVisible();
+    await expect(head(page)).toHaveCount(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(dockButton(page)).toBeVisible();
+    await expect(head(page)).toHaveCount(0);
   });
 
   test("at 780 px the Direct button counts unread DMs plus the request", async ({ page }) => {
@@ -102,26 +151,27 @@ test.describe("Command Deck Direct folder", () => {
     );
   });
 
-  test("collapsed with no DM open, the Direct button focuses the header and the unread DMs are listed under Message requests", async ({
+  test("at 780 px, collapsed with no DM open, the folder lists the unread DMs under Message requests", async ({
     page,
   }) => {
-    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
-    await head(page).click();
-    await expect(head(page)).toHaveAttribute("aria-expanded", "false");
-    await page.setViewportSize({ width: 780, height: 600 });
+    await startDirectScene(page, { viewport: { width: 780, height: 600 } });
     await expect(page.locator("#unified-sidebar")).toHaveAttribute("inert", "");
     await page.getByTestId("deck-direct").click();
     await expect(head(page)).toBeFocused();
+    await head(page).click();
     await expect(head(page)).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(2);
     await expect(dm(page, CREW)).toBeVisible();
     await expect(dm(page, TESS)).toBeVisible();
+    await expect(page.getByTestId("dm-people-entry")).toBeVisible();
     const requests = await page.getByTestId("dm-requests-entry").boundingBox();
     const crew = await dm(page, CREW).boundingBox();
     const tess = await dm(page, TESS).boundingBox();
     expect(requests).not.toBeNull();
     expect(crew!.y).toBeGreaterThan(requests!.y);
     expect(tess!.y).toBeGreaterThan(crew!.y);
+    await head(page).click();
+    await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(10);
   });
 
   test("at 780 px the Direct button opens the drawer, focuses the header, and Escape returns", async ({

@@ -351,11 +351,9 @@ test.describe("Command Deck fold and top bar toggle", () => {
   test("in a DM the toggle is hidden and takes no space", async ({ page }) => {
     await startDirectScene(page);
     await expect(toggle(page)).toBeVisible();
+    await page.getByTestId("deck-direct-dock").click();
     await page.locator(`[data-testid=dm-entry][data-channel-id="${MIRA}"]`).click();
-    await expect(page.locator(`[data-testid=dm-entry][data-channel-id="${MIRA}"]`)).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(page.getByTestId("deck-direct-panel")).toBeHidden();
     await expect(toggle(page)).toBeHidden();
     const c = await box(connection(page));
     const g = await box(group(page));

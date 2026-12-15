@@ -2,6 +2,7 @@
  * One row of the embedded DM preview, and the pieces that decide when it is
  * redrawn (its signature) and what its context menu acts on.
  */
+import { Disposable } from "@lib/disposable";
 import { createElement, appendChildren } from "@lib/dom";
 import { formatBadgeCount, formatDmRowTime } from "../messaging/formatting";
 import type { RowModel } from "@lib/net/reconcile";
@@ -16,7 +17,7 @@ import { watchBlockedPreviews } from "./blockedPreviewText";
 import type { DmConversation } from "./dmConversation";
 import { buildAvatar } from "./dmAvatars";
 import { buildMemberCount, buildPinGlyph } from "./dmRow";
-import { rowActivity } from "../members/listeningLine";
+import { rowActivity, type RowActivity } from "../members/listeningLine";
 import { createIcon } from "@lib/icons";
 import { openMenuOnKeyboard } from "@lib/ui/contextMenu";
 import { applyStatusIndicator } from "@lib/ui/statusIndicator";
@@ -158,59 +159,101 @@ export function buildDmRow(
   signal: AbortSignal,
   ctx: BuildDmRowContext,
 ): HTMLDivElement {
-  const muted = isChannelMuted(dm.channelId);
+  return buildDmPreviewRow(dmPreviewRowModel(dm), signal, ctx, dm);
+}
+
+/** Everything a preview row draws, as plain values (`null` for absent). */
+export interface DmPreviewRowModel extends RowModel {
+  readonly channelId: number;
+  readonly name: string;
+  readonly isGroup: boolean;
+  readonly status: string;
+  readonly mobile: boolean;
+  readonly activityIcon: string | null;
+  readonly activityText: string | null;
+  readonly muted: boolean;
+  readonly inCall: boolean;
+  readonly pinned: boolean;
+  readonly mentionCount: number;
+  readonly unreadCount: number;
+  readonly preview: string;
+  readonly time: string;
+}
+
+export function dmPreviewRowModel(dm: DmChannel): DmPreviewRowModel {
+  const shown = dm.isGroup ? null : rowActivity(dm.recipient.activity, dm.recipient.listening);
+  return {
+    channelId: dm.channelId,
+    name: dmDisplayName(dm),
+    isGroup: dm.isGroup,
+    status: dm.recipient.status,
+    mobile: dm.recipient.mobile === true,
+    activityIcon: shown?.icon ?? null,
+    activityText: shown?.text ?? null,
+    muted: isChannelMuted(dm.channelId),
+    inCall: isDmInCall(dm.channelId),
+    pinned: isPinned(dm.channelId),
+    mentionCount: dm.mentionCount,
+    unreadCount: dm.unreadCount,
+    preview: dmPreviewText(dm),
+    time: formatDmRowTime(dm.lastMessageAt),
+  };
+}
+
+/** One preview row drawn from its model; `fallback` answers a click on a DM already gone. */
+export function buildDmPreviewRow(
+  model: DmPreviewRowModel,
+  signal: AbortSignal,
+  ctx: BuildDmRowContext,
+  fallback: DmChannel | null = null,
+): HTMLDivElement {
   const dmItem = createElement("div", {
-    class: muted ? "channel-item muted" : "channel-item",
+    class: model.muted ? "channel-item muted" : "channel-item",
     "data-testid": "dm-entry",
     // Roving list item: reachable by Tab once, then arrow-stepped.
     role: "button",
     tabindex: "-1",
   });
-  dmItem.dataset.channelId = String(dm.channelId);
+  dmItem.dataset.channelId = String(model.channelId);
   // A group has no presence of its own, so it gets a neutral marker rather
   // than the first member's dot dressed up as the conversation's state.
   const statusDot = createElement("span", {
-    class: dm.isGroup ? "dm-section-status dm-section-status-group" : "dm-section-status",
+    class: model.isGroup ? "dm-section-status dm-section-status-group" : "dm-section-status",
     "aria-hidden": "true",
   });
-  if (dm.isGroup) statusDot.style.background = "var(--text-micro)";
-  else applyStatusIndicator(statusDot, dm.recipient.status, dm.recipient.mobile === true);
-  const name = createElement("span", { class: "ch-name" }, dmDisplayName(dm));
+  if (model.isGroup) statusDot.style.background = "var(--text-micro)";
+  else applyStatusIndicator(statusDot, model.status, model.mobile);
+  const name = createElement("span", { class: "ch-name" }, model.name);
   // Discord's DM list shows the last line and when it arrived. An empty
   // timestamp means the DM was never messaged, so no time is drawn.
-  const preview = createElement("span", { class: "dm-preview" }, dmPreviewText(dm));
+  const preview = createElement("span", { class: "dm-preview" }, model.preview);
   const body = createElement("div", { class: "dm-item-body" });
   // A 1:1 partner's game, else their music, between the name and the last
   // line.
-  const shown = dm.isGroup ? null : rowActivity(dm.recipient.activity, dm.recipient.listening);
-  if (shown !== null) {
+  if (model.activityIcon !== null && model.activityText !== null) {
     const activity = createElement("span", {
       class: "dm-activity",
-      "data-testid": `dm-activity-${dm.channelId}`,
+      "data-testid": `dm-activity-${model.channelId}`,
     });
-    const icon = createIcon(shown.icon, 12);
+    const icon = createIcon(model.activityIcon as RowActivity["icon"], 12);
     icon.setAttribute("aria-hidden", "true");
     icon.classList.add("dm-activity-icon");
     const text = createElement("span", { class: "dm-activity-text" });
-    text.textContent = shown.text;
+    text.textContent = model.activityText;
     appendChildren(activity, icon, text);
     appendChildren(body, name, activity, preview);
   } else {
     appendChildren(body, name, preview);
   }
-  const time = createElement(
-    "span",
-    { class: "dm-preview-time" },
-    formatDmRowTime(dm.lastMessageAt),
-  );
+  const time = createElement("span", { class: "dm-preview-time" }, model.time);
   const parts: Element[] = [statusDot, body, time];
   // A live call is visible without opening the DM, as in the full list.
-  if (isDmInCall(dm.channelId)) parts.push(buildInCallGlyph(dm.channelId));
-  if (isPinned(dm.channelId)) parts.push(buildPinGlyph(dm.channelId));
-  const badge = buildCountBadge({ ...dm, muted });
+  if (model.inCall) parts.push(buildInCallGlyph(model.channelId));
+  if (model.pinned) parts.push(buildPinGlyph(model.channelId));
+  const badge = buildCountBadge(model);
   if (badge !== null) parts.push(badge);
   appendChildren(dmItem, ...parts);
-  wireDmRow(dmItem, dm.channelId, dm, signal, ctx);
+  wireDmRow(dmItem, model.channelId, fallback, signal, ctx);
   return dmItem;
 }
 
@@ -400,4 +443,33 @@ export function watchDmListInputs(
     ),
   );
   unsubs.push(watchBlockedPreviews(redraw));
+}
+
+/**
+ * Each row's own lifetime for a keyed DM list: its menu listeners die with the
+ * row, not with the list. `create` and `dispose` go to the reconciler;
+ * `destroyAll` ends every row still drawn.
+ */
+export function createRowOwners<M>(build: (model: M, signal: AbortSignal) => HTMLElement): {
+  readonly create: (model: M) => HTMLElement;
+  readonly dispose: (el: Element) => void;
+  readonly destroyAll: () => void;
+} {
+  const owners = new Map<Element, Disposable>();
+  return {
+    create: (model) => {
+      const owner = new Disposable();
+      const el = build(model, owner.signal);
+      owners.set(el, owner);
+      return el;
+    },
+    dispose: (el) => {
+      owners.get(el)?.destroy();
+      owners.delete(el);
+    },
+    destroyAll: () => {
+      for (const owner of owners.values()) owner.destroy();
+      owners.clear();
+    },
+  };
 }

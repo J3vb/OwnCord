@@ -738,6 +738,12 @@
       "binding": "waiting",
       "category": "transient",
       "reason": "Capture starts waiting up to 2 s for their buffers; each removes itself when they arrive or the wait ends"
+    },
+    {
+      "file": "features/direct-messages/directDock.ts",
+      "binding": "docked",
+      "category": "dom-owned",
+      "reason": "Whether the Deck frame's Direct dock is mounted; written only by the dock when the frame places or drops it and cleared when the dock's owner is destroyed, so it follows the mounted frame, not the signed-in server"
     }
   ]
 }

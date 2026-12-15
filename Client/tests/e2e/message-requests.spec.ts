@@ -106,6 +106,8 @@ const inboxReads = async (page: Page): Promise<number> =>
 /** Go to DM mode, where "Message requests" and its count sit at the top. */
 async function toDmMode(page: Page): Promise<void> {
   await openDmRow(page);
+  // Opening a DM closes Command Deck's Direct panel; the requests row lives in it.
+  await openHome(page);
   await expectDmMode(page);
 }
 

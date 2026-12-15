@@ -1639,14 +1639,28 @@ export function isDeckLayout(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.classList.contains("layout-deck"));
 }
 
+/** Command Deck's way into the DMs: the status bar's Direct button in a wide window,
+ *  else the Direct folder's header in the tree. */
+function deckDirectEntry(page: Page) {
+  return page
+    .locator("[data-testid=deck-direct-dock], .server-tree-direct-head")
+    .filter({ visible: true })
+    .first();
+}
+
 /**
  * Reach the DM list. Classic: the server rail's Home button, because at desktop
- * width DMs live behind it. Command Deck: the Direct folder is part of the
- * channel tree, so there is nothing to click; the folder header is the signal.
+ * width DMs live behind it. Command Deck: in a wide window the status bar's
+ * Direct button opens the Direct panel; folded, the Direct folder is part of
+ * the channel tree, so there is nothing to click and its header is the signal.
  */
 export async function openHome(page: Page): Promise<void> {
   if (await isDeckLayout(page)) {
-    await expect(page.locator(".server-tree-direct-head")).toBeVisible({ timeout: 5_000 });
+    const entry = deckDirectEntry(page);
+    await expect(entry).toBeVisible({ timeout: 5_000 });
+    if ((await entry.getAttribute("data-testid")) !== "deck-direct-dock") return;
+    if ((await entry.getAttribute("aria-expanded")) !== "true") await entry.click();
+    await expect(page.getByTestId("deck-direct-panel")).toBeVisible({ timeout: 5_000 });
     return;
   }
   await page.getByTestId("server-rail-home").click();
@@ -1697,21 +1711,35 @@ export function dmRow(page: Page, channelId: number | string) {
 /** The way into the DM list is on screen: Classic's Home button or Deck's Direct folder. */
 export async function expectDirectReachable(page: Page): Promise<void> {
   const entry = (await isDeckLayout(page))
-    ? page.locator(".server-tree-direct-head")
+    ? deckDirectEntry(page)
     : page.getByTestId("server-rail-home");
   await expect(entry).toBeVisible({ timeout: 5_000 });
 }
 
 /**
  * DM mode is showing: Classic swaps the sidebar for the DM list under a back
- * header; Command Deck keeps the channel tree, with the Direct folder's
- * Message requests entry in it.
+ * header; Command Deck keeps the channel tree, with the Direct folder's (or
+ * the open Direct panel's) Message requests entry in it.
  */
 export async function expectDmMode(page: Page): Promise<void> {
   const marker = (await isDeckLayout(page))
     ? page.getByTestId("dm-requests-entry")
     : page.getByTestId("dm-back-header");
   await expect(marker).toBeVisible();
+}
+
+/** Click one conversation's DM row, opening Command Deck's Direct panel first when it is shut. */
+export async function clickDmRow(page: Page, channelId: number | string): Promise<void> {
+  await openHome(page);
+  await dmRow(page, channelId).click();
+}
+
+/** Shut Command Deck's Direct panel if it is open, as a click elsewhere or Esc would. */
+export async function closeDirectPanel(page: Page): Promise<void> {
+  const panel = page.getByTestId("deck-direct-panel");
+  if (!(await panel.isVisible())) return;
+  await page.getByTestId("deck-direct-dock").click();
+  await expect(panel).toBeHidden();
 }
 
 /** Open the nth DM through Home, the way a desktop user reaches it. */

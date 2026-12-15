@@ -23,7 +23,7 @@ import { setVoiceStates, voiceStore } from "../../../src/stores/voice.store";
 import { formatBadgeCount } from "../../../src/features/messaging/formatting";
 import { totalDmUnread } from "@lib/dmUnread";
 import { invalidateMuteCache, muteChannel } from "@lib/prefs/channelMutes";
-import { dmRecipient, makeDm, resetDmAndUiState } from "../../helpers/dmHarness";
+import { dmRecipient, dmWithUser, resetDmAndUiState } from "../../helpers/dmHarness";
 import { resetChannelsState } from "../../helpers/storeSeeds";
 
 function countSource(initial: number): CountSource & { set: (n: number) => void } {
@@ -82,8 +82,7 @@ function mountTree(over: Partial<DmFolderOptions> = {}): void {
   sidebar.mount(container);
 }
 
-const dm = (id: number, extra: Partial<DmChannel> = {}): DmChannel =>
-  makeDm({ channelId: id, recipient: dmRecipient(10 + id, `User${id}`), ...extra });
+const dm = dmWithUser;
 
 function seed(...channels: DmChannel[]): void {
   dmStore.setState(() => ({ channels }));

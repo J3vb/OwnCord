@@ -27,6 +27,7 @@ import {
   type SidebarInputs,
 } from "./sidebarInputs";
 import { createVoiceRows } from "./voiceSidebarRows";
+import { directDocked } from "../direct-messages/directDock";
 
 export type { ChannelSidebarOptions, VoiceModerationCallbacks } from "./channelSidebarTypes";
 export { buildVoiceModOptions } from "./voiceModOptions";
@@ -143,8 +144,28 @@ export function createChannelSidebar(options: ChannelSidebarOptions): MountableC
       // Built before the first render, so its first draw is stamped by that render's refresh().
       directSection = options.direct?.() ?? null;
       if (directSection !== null) {
-        treeEl.appendChild(directSection.element);
+        const folder = directSection.element;
         directSection.onRender(() => treeNav?.refresh());
+        // While the status bar's Direct dock is on screen the DMs live there, not here.
+        const placeFolder = (): void => {
+          if (directDocked.get()) folder.remove();
+          else treeEl.appendChild(folder);
+        };
+        placeFolder();
+        disposable.addCleanup(
+          directDocked.subscribe(() => {
+            const hadFocus = folder.contains(document.activeElement);
+            // The tree's one Tab stop is re-chosen below; a stop the folder kept would be a second.
+            for (const item of folder.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
+              item.setAttribute("tabindex", "-1");
+            }
+            placeFolder();
+            treeNav?.refresh();
+            if (hadFocus && !folder.isConnected) {
+              treeEl.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+            }
+          }),
+        );
       }
       appendChildren(root, header, treeEl);
     } else {

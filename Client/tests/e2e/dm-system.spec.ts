@@ -165,6 +165,8 @@ test.describe("DM System — People home", () => {
     await expect(page.getByTestId("people-row-2")).toBeVisible();
     await expect(page.getByTestId("people-row-3")).toBeVisible();
     await expect(page.getByTestId("people-row-1")).toHaveCount(0);
+    // Command Deck's Direct panel closed on the way to People; open it again.
+    await openHome(page);
     await expect(page.getByTestId("dm-people-entry")).toHaveAttribute("aria-current", "page");
   });
 

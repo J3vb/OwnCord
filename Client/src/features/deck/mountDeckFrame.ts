@@ -15,6 +15,8 @@ import { createLogger } from "@lib/logger";
 import { buddiesText } from "../../i18n/buddies";
 import { shellText } from "../../i18n/shell";
 import { createDirectButton } from "../direct-messages/directButton";
+import { createDirectDock } from "../direct-messages/directDock";
+import type { DmFolderOptions } from "../direct-messages/dmFolder";
 import { mountServerTabs } from "../server-rail/mountServerTabs";
 import type { ServerSwitcherDeps } from "../server-rail/switcherOptions";
 import { createDeckPing } from "./deckPing";
@@ -26,7 +28,12 @@ const log = createLogger("deck");
 
 export interface DeckFrameInput {
   readonly root: HTMLElement;
-  readonly slots: { readonly userBar: HTMLElement; readonly voiceWidget: HTMLElement };
+  readonly slots: {
+    readonly userBar: HTMLElement;
+    readonly voiceWidget: HTMLElement;
+    /** The DM rows' actions; with them, a wide window gets the status bar's Direct dock. */
+    readonly direct?: () => DmFolderOptions;
+  };
   readonly notify: (text: string) => void;
   /** Opens the chat search, as the Ctrl+F keybind does. */
   readonly onSearch: () => void;
@@ -94,6 +101,34 @@ function mountDirectButton(topBar: HTMLElement, input: DeckFrameInput, owner: Di
   };
   place();
   folded?.addEventListener("change", place, { signal: child.signal });
+}
+
+/** Builds the Direct dock and keeps it as the status bar's last child while the sidebar
+ *  is on screen, where it takes the Direct folder's place; folded into the drawer, the
+ *  tree keeps its folder and the top bar's Direct button leads there. A dock that fails
+ *  to build releases what it subscribed, is logged, and leaves the folder in the tree. */
+function mountDirectDock(statusBar: HTMLElement, input: DeckFrameInput, owner: Disposable): void {
+  const options = input.slots.direct;
+  if (options === undefined || typeof window.matchMedia !== "function") return;
+  const child = new Disposable();
+  owner.addCleanup(() => child.destroy());
+  let dock: ReturnType<typeof createDirectDock>;
+  try {
+    dock = createDirectDock({ options, base: () => statusBar, owner: child });
+  } catch (err: unknown) {
+    child.destroy();
+    log.warn("Command Deck Direct dock failed to build", err);
+    return;
+  }
+  const folded = window.matchMedia(DRAWER_QUERY);
+  const place = (): void => {
+    const on = !folded.matches;
+    if (on) statusBar.appendChild(dock.element);
+    else dock.element.remove();
+    dock.setDocked(on);
+  };
+  place();
+  folded.addEventListener("change", place, { signal: child.signal });
 }
 
 /** Keeps the voice widget's slot in the sidebar, under the tree, while the
@@ -194,6 +229,7 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
     log.warn("Command Deck bar sizes are not observed", err);
   }
   mountDirectButton(topBar, input, owner);
+  mountDirectDock(statusBar, input, owner);
   mountTopEnd(topBar, input, owner);
   if (input.serverTabs !== undefined && input.serverTabs !== null) {
     mountServerTabs(input.serverTabs, topBar, owner);
