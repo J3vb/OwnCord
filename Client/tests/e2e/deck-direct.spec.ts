@@ -7,8 +7,18 @@
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { joinVoiceChannelByName } from "./helpers";
-import { CREW, MIRA, TESS, startDirectScene } from "./support/deckDirectScene";
+import { emitWsMessage, joinVoiceChannelByName } from "./helpers";
+import { sentFrames } from "./support/invokeLog";
+import {
+  CREW,
+  MIRA,
+  TESS,
+  dmPopup,
+  mainTextarea,
+  openPopupFromPanel,
+  popupTextarea,
+  startDirectScene,
+} from "./support/deckDirectScene";
 
 const head = (page: Page) => page.locator(".server-tree-direct-head");
 const dm = (page: Page, id: number) =>
@@ -53,7 +63,8 @@ test.describe("Command Deck Direct dock and folder", () => {
   test("opening a DM closes the panel and keeps the channel list, and a channel click brings the member column back", async ({
     page,
   }) => {
-    await startDirectScene(page);
+    // Without Developer mode a pick opens the main chat (with it, the popup chat).
+    await startDirectScene(page, { developerMode: false });
     await expect(memberList(page)).toBeVisible();
     await dockButton(page).click();
     await dm(page, MIRA).click();
@@ -76,7 +87,7 @@ test.describe("Command Deck Direct dock and folder", () => {
   test("Escape closes the panel with the focus back on its button, and a click away closes it", async ({
     page,
   }) => {
-    await startDirectScene(page);
+    await startDirectScene(page, { developerMode: false });
     await dockButton(page).click();
     await expect(panel(page)).toBeVisible();
     await page.keyboard.press("Escape");
@@ -107,7 +118,7 @@ test.describe("Command Deck Direct dock and folder", () => {
   });
 
   test("the joined voice channel opens its call while a DM is open", async ({ page }) => {
-    await startDirectScene(page);
+    await startDirectScene(page, { developerMode: false });
     await dockButton(page).click();
     await dm(page, MIRA).click();
     await expect(memberList(page)).toBeHidden();
@@ -140,35 +151,139 @@ test.describe("Command Deck Direct dock and folder", () => {
     await expect(head(page)).toHaveCount(0);
   });
 
-  test("with Developer mode, a picked DM gets a chat tab left of the Direct button that reopens it, and closes with x", async ({
+  test("with Developer mode, a picked DM gets a chat tab left of the Direct button and opens in the popup chat above it, and x closes the tab", async ({
     page,
   }) => {
     await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
     const tabs = page.getByTestId("deck-dm-tabs");
     const tab = page.getByTestId("deck-dm-tab");
     await expect(tab).toHaveCount(0);
-    await dockButton(page).click();
-    await dm(page, MIRA).click();
+    await openPopupFromPanel(page, MIRA);
     await expect(tab).toHaveCount(1);
     await expect(tab.first()).toContainText("Mira");
-    await expect(tab.first()).toHaveAttribute("aria-current", "page");
+    await expect(tab.first()).toHaveAttribute("aria-expanded", "true");
+    // The main chat stays where it was.
+    await expect(tab.first()).not.toHaveAttribute("aria-current", "page");
     // The tab sits in the status bar, left of the Direct button, on one line.
     const tabBox = (await tab.first().boundingBox())!;
     const buttonBox = (await dockButton(page).boundingBox())!;
     expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(buttonBox.x);
     expect(Math.round(tabBox.width)).toBeLessThanOrEqual(200);
+    // The popup is 380 x 470, above the status bar, inside the window.
+    const box = (await dmPopup(page).boundingBox())!;
+    const bar = (await page.getByTestId("deck-status-bar").boundingBox())!;
+    expect(Math.round(box.width)).toBe(380);
+    expect(Math.round(box.height)).toBe(470);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(1280);
     // The panel marks a conversation that has a tab.
     await dockButton(page).click();
     await expect(dm(page, MIRA)).toHaveClass(/has-tab/);
     await dm(page, TESS).click();
     await expect(tab).toHaveCount(2);
     await expect(tab.first()).toContainText("Tess");
-    // A tab opens its conversation in the chat.
+    // One popup at a time: Tess's chat took Mira's place.
+    await expect(dmPopup(page)).toHaveCount(1);
+    await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(TESS));
     await tab.nth(1).click();
-    await expect(tab.nth(1)).toHaveAttribute("aria-current", "page");
+    await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(MIRA));
+    await expect(tab.nth(1)).toHaveAttribute("aria-expanded", "true");
     await tabs.getByRole("button", { name: "Close the Tess tab" }).click();
     await expect(tab).toHaveCount(1);
     await expect(tab.first()).toContainText("Mira");
+  });
+
+  test("the popup chat keeps a typed draft through a click away, Escape and the tab", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    const tab = page.getByTestId("deck-dm-tab");
+    await openPopupFromPanel(page, MIRA);
+    await expect(popupTextarea(page)).toBeFocused();
+    await popupTextarea(page).fill("see you at eight");
+    // A click on the page minimises it; the tab stays.
+    await page.getByTestId("channel-3").click();
+    await expect(dmPopup(page)).toBeHidden();
+    await expect(tab.first()).toHaveAttribute("aria-expanded", "false");
+    await tab.first().click();
+    await expect(dmPopup(page)).toBeVisible();
+    await expect(popupTextarea(page)).toHaveValue("see you at eight");
+    // Escape minimises it with the focus on its tab, and the tab of the open chat folds it too.
+    await popupTextarea(page).press("Escape");
+    await expect(dmPopup(page)).toBeHidden();
+    await expect(tab.first()).toBeFocused();
+    await tab.first().click();
+    await expect(dmPopup(page)).toBeVisible();
+    await page.getByTestId("deck-dm-popup-minimise").click();
+    await expect(dmPopup(page)).toBeHidden();
+    await tab.first().click();
+    await expect(popupTextarea(page)).toHaveValue("see you at eight");
+    // x closes the chat and its tab.
+    await page.getByTestId("deck-dm-popup-close").click();
+    await expect(tab).toHaveCount(0);
+    await expect(dmPopup(page)).toHaveCount(0);
+  });
+
+  test("a live message read in the expanded popup chat sends one mark_read, and none once minimised", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    await openPopupFromPanel(page, MIRA);
+    const marks = async (): Promise<unknown[]> =>
+      (await sentFrames(page))
+        .filter((f) => f.type === "mark_read" && f.payload?.channel_id === MIRA)
+        .map((f) => f.payload?.message_id);
+    const before = await marks();
+    const arrive = (id: number, content: string) =>
+      emitWsMessage(page, {
+        type: "chat_message",
+        payload: {
+          id,
+          channel_id: MIRA,
+          user: { id: 11, username: "Mira", avatar: "" },
+          content,
+          timestamp: new Date().toISOString(),
+          attachments: [],
+          reply_to: null,
+        },
+      });
+    await arrive(601, "are you there?");
+    await expect(dmPopup(page).getByText("are you there?")).toBeVisible();
+    await expect.poll(marks, { timeout: 5_000 }).toEqual([...before, 601]);
+    // Trailing, not one per arrival: still one a second later.
+    await page.waitForTimeout(1_500);
+    expect(await marks()).toEqual([...before, 601]);
+    // Minimised, it shows nothing, so a new message stays unread.
+    await page.getByTestId("deck-dm-popup-minimise").click();
+    await arrive(602, "hello?");
+    await expect(page.getByTestId("deck-dm-tab").first()).toContainText("1");
+    await page.waitForTimeout(1_500);
+    expect(await marks()).toEqual([...before, 601]);
+  });
+
+  test("open in main chat hands the draft to the main chat, and its tab then focuses the main chat", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    const tab = page.getByTestId("deck-dm-tab");
+    await openPopupFromPanel(page, MIRA);
+    await popupTextarea(page).fill("moved over");
+    await page.getByTestId("deck-dm-popup-main").click();
+    await expect(dmPopup(page)).toBeHidden();
+    await expect(tab.first()).toHaveAttribute("aria-current", "page");
+    await expect(mainTextarea(page)).toHaveValue("moved over");
+    await expect(memberList(page)).toBeHidden();
+    // The tab of the chat the main view shows opens no popup: it focuses the main chat.
+    await page.getByTestId("deck-dm-popup-close").focus();
+    await tab.first().click();
+    await expect(dmPopup(page)).toBeHidden();
+    await expect(mainTextarea(page)).toBeFocused();
+    // Away from it, the tab opens the popup again, where the main chat left the draft.
+    await page.getByTestId("channel-3").click();
+    await tab.first().click();
+    await expect(dmPopup(page)).toBeVisible();
+    await expect(popupTextarea(page)).toHaveValue("moved over");
   });
 
   test("at 780 px the Direct button counts unread DMs plus the request", async ({ page }) => {

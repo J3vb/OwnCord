@@ -34,6 +34,7 @@
 
 import { createStore } from "@lib/store";
 import { channelsStore } from "./channels.store";
+import { isPopupSurface } from "./popupSurface";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { setKnownThreadCheck, setThreadReadPointer } from "./readState";
 import type { ReadyThread, ThreadInfo } from "@lib/types";
@@ -265,11 +266,16 @@ export function authorityChannelId(channelId: number): number {
 }
 
 /**
- * Whether the reader is watching `channelId`: the open channel, or the thread
- * the side panel has focused. The message list's read-marking gates ask this.
+ * Whether the reader is watching `channelId`: the open channel, the thread
+ * the side panel has focused, or the DM the expanded popup chat shows. The
+ * message list's read-marking gates ask this.
  */
 export function isReadSurface(channelId: number, activeChannelId: number | null): boolean {
-  return activeChannelId === channelId || threadsStore.getState().focusedThreadId === channelId;
+  return (
+    activeChannelId === channelId ||
+    threadsStore.getState().focusedThreadId === channelId ||
+    isPopupSurface(channelId)
+  );
 }
 
 export function resetThreadsStore(): void {

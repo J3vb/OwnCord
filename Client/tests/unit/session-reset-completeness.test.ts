@@ -19,7 +19,8 @@ import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims"
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
-import { stashDraft, takeDraft } from "../../src/features/messaging/draftStash";
+import { holdDraft, stashDraft, takeDraft } from "../../src/features/messaging/draftStash";
+import { popupSurfaceId, setPopupSurface } from "../../src/stores/popupSurface";
 import { claimListSurface, isListSurfaceHeld } from "../../src/features/messaging/listSurfaces";
 import { createMockWsClient } from "../helpers/mock-ws";
 import type { ApiClient } from "../../src/lib/api";
@@ -246,6 +247,7 @@ function unblockButtonFor5(): HTMLButtonElement | null {
 const mentionChannel: Channel = makeChannel({ id: 77 });
 
 let threadsJobRan = false;
+let draftHandedOver = false;
 
 const PROBES: readonly Probe[] = [
   {
@@ -839,8 +841,20 @@ const PROBES: readonly Probe[] = [
   },
   {
     name: "messaging:draftStash",
-    mutate: () => stashDraft(9_003, { content: "probe", replyTo: null, attachments: [] }),
-    isInitial: () => takeDraft(9_003) === undefined,
+    // A held composer's hand-over is dropped too: taking the draft after the reset runs none.
+    mutate: () => {
+      stashDraft(9_003, { content: "probe", replyTo: null, attachments: [] });
+      draftHandedOver = false;
+      holdDraft(9_003, () => {
+        draftHandedOver = true;
+      });
+    },
+    isInitial: () => takeDraft(9_003) === undefined && !draftHandedOver,
+  },
+  {
+    name: "popup-surface",
+    mutate: () => setPopupSurface(9_005),
+    isInitial: () => popupSurfaceId() === null,
   },
   {
     name: "messaging:listSurfaces",

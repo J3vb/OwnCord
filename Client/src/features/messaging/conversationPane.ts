@@ -76,12 +76,18 @@ export interface ConversationPaneMount {
   readonly onOpenPins?: () => void;
   /** Another list claimed this channel (listSurfaces); absent, this one is never displaced. */
   readonly onDisplaced?: () => void;
+  /** The draft's text or reply changed. */
+  readonly onDraftChange?: () => void;
 }
 
 export interface ConversationPane {
   readonly list: () => MessageListComponent | null;
   readonly input: () => MessageInputComponent | null;
   mount(view: ConversationPaneMount): void;
+  /** Destroy the list only; the composer stays mounted with its draft. */
+  unmountList(): void;
+  /** Mount the list again where the last `mount` put it; a no-op with a list or no composer. */
+  remountList(): void;
   /** Destroy the list, then the composer. */
   destroy(): void;
 }
@@ -92,6 +98,7 @@ export function createConversationPane(options: ConversationPaneOptions): Conver
   const { ws, api, msgCtrl, channelId, signal, reactions, showToast } = options;
   let messageList: MessageListComponent | null = null;
   let messageInput: MessageInputComponent | null = null;
+  let mounted: ConversationPaneMount | null = null;
 
   const sender = createThreadSender({
     ws,
@@ -291,6 +298,7 @@ export function createConversationPane(options: ConversationPaneOptions): Conver
       onReplyTargetChange: (messageId) => messageList?.setReplyTarget(messageId),
       placeholder: view.placeholder,
       dropZone: view.dropZone,
+      ...(view.onDraftChange === undefined ? {} : { onDraftChange: view.onDraftChange }),
     });
   }
 
@@ -314,6 +322,7 @@ export function createConversationPane(options: ConversationPaneOptions): Conver
   function mount(view: ConversationPaneMount): void {
     // A second mount would orphan the first list's claim and subscriptions.
     if (messageList !== null || messageInput !== null) return;
+    mounted = view;
     mountList(view);
     const input = createInput(view);
     messageInput = input;
@@ -331,17 +340,29 @@ export function createConversationPane(options: ConversationPaneOptions): Conver
     );
   }
 
-  function destroy(): void {
+  function unmountList(): void {
     messageList?.destroy?.();
     messageList = null;
+  }
+
+  function remountList(): void {
+    if (messageList !== null || messageInput === null || mounted === null) return;
+    mountList(mounted);
+  }
+
+  function destroy(): void {
+    unmountList();
     messageInput?.destroy?.();
     messageInput = null;
+    mounted = null;
   }
 
   return {
     list: () => messageList,
     input: () => messageInput,
     mount,
+    unmountList,
+    remountList,
     destroy,
   };
 }

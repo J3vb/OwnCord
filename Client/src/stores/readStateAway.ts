@@ -4,6 +4,7 @@
 import { isWindowDetached } from "@stores/messages.store";
 import { uiStore } from "@stores/ui.store";
 import { dialogOpen } from "@lib/ui/dialogOpen";
+import { isPopupSurface } from "@stores/popupSurface";
 
 /** Channels whose mounted list is scrolled away from the live tail. */
 const liveTailOutOfView = new Set<number>();
@@ -37,9 +38,11 @@ export function isChannelAway(channelId: number): boolean {
  * stays focused behind it), a content view, or an open modal dialog such as the
  * Quick Switcher. `isChannelAway` cannot see
  * either, and must not change (it decides unread counting), so the paths that
- * mark a channel read for messages "seen live" ask this as well.
+ * mark a channel read for messages "seen live" ask this as well. A content
+ * view covers only the main chat: the Deck's popup chat sits above it.
  */
-export function isChannelCovered(): boolean {
+export function isChannelCovered(channelId: number): boolean {
   const { settingsOpen, activeView } = uiStore.getState();
-  return settingsOpen || activeView !== null || dialogOpen();
+  if (settingsOpen || dialogOpen()) return true;
+  return activeView !== null && !isPopupSurface(channelId);
 }

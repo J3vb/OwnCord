@@ -388,6 +388,16 @@ export function mountDeck(st: PageState, ms: MountScope): void {
     serverTabs: ms.switcher,
     memberToggle: ms.chatAreaResult.chatHeaderRefs.memberListBtn,
     serverHost: st.api.getConfig().host ?? "",
+    popup: () =>
+      st.msgCtrl === null
+        ? null
+        : {
+            ws: st.ws,
+            api: st.api,
+            msgCtrl: st.msgCtrl,
+            typingLimiter: st.limiters.typing,
+            showToast,
+          },
   });
   st.unsubscribers.push(teardown ?? attachTitleBar({ serverHost: st.api.getConfig().host ?? "" }));
 }

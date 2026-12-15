@@ -10,7 +10,10 @@
  * sit outside it, so a click or Esc there leaves it open.
  *
  * With Developer mode on, the open chats' tabs sit left of the button, and
- * picking a conversation in the panel gives it a tab.
+ * picking a conversation in the panel gives it a tab. With the page's popup
+ * inputs, a tab click or a pick opens the chat in the popup above the tab
+ * (dmTabs/dmPopup.ts, loaded on first use); a pick or tab of the DM the main
+ * chat shows focuses the main chat instead.
  */
 import { Disposable } from "@lib/disposable";
 import { createElement } from "@lib/dom";
@@ -25,6 +28,21 @@ import type { DmFolderOptions } from "./dmFolder";
 import { isDeveloperMode } from "../developer-mode/developerTools";
 import { createDmTabRow, type DmTabRow } from "./dmTabs/dmTabRow";
 import { openTab } from "./dmTabs/openTabs";
+import type { DmPopup } from "./dmTabs/dmPopup";
+import type { DmPopupDeps } from "./dmTabs/dmPopupDeps";
+import { channelsStore } from "@stores/channels.store";
+import type { DmChannel } from "@stores/dm.store";
+import { createLogger } from "@lib/logger";
+
+const log = createLogger("direct-dock");
+
+/** The main chat's message box, not the popup chat's. */
+function focusMainComposer(): void {
+  const boxes = document.querySelectorAll<HTMLTextAreaElement>("textarea.msg-textarea");
+  Array.from(boxes)
+    .find((box) => box.closest(".deck-dm-popup") === null)
+    ?.focus();
+}
 
 /** `by` is the dock that set it on: a dock torn down after its replacement mounted leaves it on. */
 const docked = createStore<{ readonly on: boolean; readonly by: object | null }>({
@@ -54,6 +72,8 @@ export interface DirectDockInput {
   /** The element whose top the panel sits above (the status bar). */
   readonly base: () => Element | null;
   readonly owner: Disposable;
+  /** What the popup chat needs, once the page has it; absent, a chat opens in the main chat. */
+  readonly popup?: () => DmPopupDeps | null;
 }
 
 export interface DirectDock {
@@ -93,17 +113,75 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
       tabs = createDmTabRow({
         onSelect: (dm) => {
           close();
-          input.options().onSelectDm(dm);
+          // The tab of the expanded chat folds it back.
+          if (popup?.isExpanded() === true && popup.heldId() === dm.channelId) popup.minimise();
+          else openChat(dm);
         },
+        popup: input.popup !== undefined,
       });
       element.insertBefore(tabs.element, button);
     } else if (!want && tabs !== null) {
+      endPopup();
       tabs.destroy();
       tabs = null;
     }
     element.classList.toggle("has-tabs", tabs !== null);
   }
   onPrefChange(["developerMode"], placeTabs, owner.signal);
+
+  let popup: DmPopup | null = null;
+  /** Bumped by each chat asked for, so a popup still loading opens only the last one. */
+  let popupWant = 0;
+
+  function endPopup(): void {
+    popupWant += 1;
+    // Folded to the drawer, the draft is stashed; with the page ending, only saved.
+    popup?.destroy(!owner.signal.aborted);
+    popup = null;
+  }
+
+  /** Open `dm` in the popup above its tab; the main chat's DM, or no popup inputs, in the main chat. */
+  function openChat(dm: DmChannel): void {
+    if (tabs !== null) openTab(dm.channelId);
+    const deps = input.popup?.() ?? null;
+    const shownInMain = channelsStore.getState().activeChannelId === dm.channelId;
+    if (deps === null || tabs === null || shownInMain) {
+      popup?.minimise();
+      input.options().onSelectDm(dm);
+      // Already on screen, the main chat takes the focus instead.
+      if (shownInMain) focusMainComposer();
+      return;
+    }
+    const want = ++popupWant;
+    if (popup !== null) {
+      popup.open(dm);
+      return;
+    }
+    void import("./dmTabs/dmPopup").then(
+      ({ createDmPopup }) => {
+        if (want !== popupWant || owner.signal.aborted || tabs === null) return;
+        popup ??= createDmPopup({
+          deps,
+          host: element,
+          owner,
+          anchor: (id) =>
+            tabs?.element.querySelector(`.deck-dm-tab[data-channel-id="${id}"]`) ?? null,
+          base: input.base,
+          tabs: () => tabs?.element ?? null,
+          onOpenInMain: (picked) => {
+            popup?.minimise();
+            input.options().onSelectDm(picked);
+          },
+          onCall: input.options().menu?.onCall,
+        });
+        popup.open(dm);
+      },
+      (err: unknown) => {
+        log.error("The popup chat failed to load", { error: String(err) });
+        if (want === popupWant) input.options().onSelectDm(dm);
+      },
+    );
+  }
 
   function place(): void {
     if (panel === null) return;
@@ -148,8 +226,8 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
       onSelectDm: (dm) => {
         // A keyboard pick loses its row with the panel: the focus returns to the button.
         close(focusInside());
-        if (tabs !== null) openTab(dm.channelId);
-        opts.onSelectDm(dm);
+        if (tabs === null) opts.onSelectDm(dm);
+        else openChat(dm);
       },
       onNewDm: () => {
         close(true);
@@ -189,7 +267,10 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
   }
 
   function setDocked(on: boolean): void {
-    if (!on) close();
+    if (!on) {
+      close();
+      endPopup();
+    }
     onScreen = on;
     const self = element;
     docked.setState((s) => {

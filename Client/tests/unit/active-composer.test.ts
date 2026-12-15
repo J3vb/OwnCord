@@ -118,4 +118,25 @@ describe("activeComposer", () => {
     releaseC();
     releaseB();
   });
+
+  it("passes over a focused composer that is hidden to the newest one that can take the mention", () => {
+    const channel = makeComposer();
+    let shown = true;
+    const popup = { insertMention: vi.fn(() => true), canMention: () => shown };
+    const releaseChannel = claimComposer(channel);
+    const releasePopup = claimComposer(popup);
+    focusComposer(popup);
+
+    shown = false;
+    expect(canMention()).toBe(true);
+    expect(mentionInComposer("Dave", 7)).toBe(true);
+    expect(channel.insertMention).toHaveBeenCalledWith("Dave", 7);
+    expect(popup.insertMention).not.toHaveBeenCalled();
+
+    shown = true;
+    mentionInComposer("Dave", 7);
+    expect(popup.insertMention).toHaveBeenCalledTimes(1);
+    releasePopup();
+    releaseChannel();
+  });
 });

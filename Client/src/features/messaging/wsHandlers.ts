@@ -27,6 +27,7 @@ import { invalidateReactionUsers } from "./reactionUsers";
 import { handleThreadDeleted, handleThreadFollow, handleThreadState } from "./threadFrames";
 import { loadedThreadsStore } from "../../stores/threadsLoader";
 import { isChannelAway } from "@stores/readState";
+import { isPopupSurface } from "@stores/popupSurface";
 import { acknowledgePendingMessage } from "./pendingMessages";
 import type { DispatchApi, Payload, ReconnectClock, WsRoute } from "../connection/dispatchContext";
 import { log, route } from "../connection/dispatchContext";
@@ -81,8 +82,10 @@ export function handleChatMessage(clock: ReconnectClock, payload: Payload<"chat_
   // predicate the ready-time mark-read uses.
   const isAway = isChannelAway(payload.channel_id);
 
-  noteChannelUnread(payload, activeId, isOwnMessage, isMention, isAway);
-  if (isDm) noteDmMessage(payload, activeId, isOwnMessage, isMention, isAway);
+  // The expanded popup chat's DM is on screen as well: it counts like the active channel.
+  const shownId = isPopupSurface(payload.channel_id) ? payload.channel_id : activeId;
+  noteChannelUnread(payload, shownId, isOwnMessage, isMention, isAway);
+  if (isDm) noteDmMessage(payload, shownId, isOwnMessage, isMention, isAway);
   // A message from the other person hints that they accepted: it clears the
   // waiting notice, and a refused call brings it back.
   if (isDm && !isOwnMessage) clearRequestPending(payload.channel_id);
