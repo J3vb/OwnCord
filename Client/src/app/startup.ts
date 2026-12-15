@@ -98,6 +98,16 @@ export const beforeRenderSteps: readonly StartupStep[] = [
     },
   },
   {
+    // Long page stalls go to the client log with the scripts that ran, so a
+    // support bundle from a frozen window says what kept the page busy.
+    name: "stallTrace",
+    run: ({ log }) => {
+      void import("@lib/diagnostics/stallTrace")
+        .then((m) => m.installStallTrace())
+        .catch((e: unknown) => log.warn("Stall trace failed to start", e));
+    },
+  },
+  {
     // The Android app's call helpers, each loaded on first use: the on-screen
     // talk button (it has no key to hold), the background call service (Android
     // silences a background app's mic without one), the camera pause while the
