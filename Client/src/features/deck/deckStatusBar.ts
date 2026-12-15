@@ -1,7 +1,8 @@
 /**
  * The Command Deck status bar: the strip along the bottom of the page that
- * holds the user bar and, in a call, the voice widget. It is built empty and
- * detached; `mountDeckFrame` moves the sidebar's two slots into it.
+ * holds the user bar and, while the sidebar is folded into the drawer or on a
+ * phone, the voice widget. It is built empty and detached; `mountDeckFrame`
+ * moves the sidebar's slots into it.
  */
 import { createElement } from "@lib/dom";
 

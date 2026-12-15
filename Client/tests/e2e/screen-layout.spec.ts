@@ -271,26 +271,47 @@ test.describe("Command Deck status bar", () => {
     expect(bar.y + bar.height).toBeLessThanOrEqual(DESKTOP.height);
   });
 
-  for (const size of [DESKTOP, ZOOMED]) {
-    test(`in a call at ${size.width}x${size.height} the bar holds the user bar, then the voice widget`, async ({
-      page,
-    }) => {
-      await startDeck(page, DESKTOP, { voice: true });
-      await enterCall(page, size);
-      await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
-      expect(await barContents(page)).toEqual(["user-bar", "voice-widget"]);
-      await expectNoSideScroll(page);
-      const user = await boxOf(page, "user-bar");
-      const widget = await boxOf(page, "voice-widget");
-      expect(user.x).toBeLessThan(widget.x);
-      expect(user.width).toBeLessThanOrEqual(240);
-      // With the server tabs showing the user bar drops Switch server; at 640 px
-      // the row is folded and the button stays.
-      const switchServer = statusBar(page).locator("[data-testid='disconnect-btn']");
-      if (size === DESKTOP) await expect(switchServer).toBeHidden();
-      else await expect(switchServer).toBeVisible();
-    });
-  }
+  test(`in a call at ${DESKTOP.width}x${DESKTOP.height} the call panel sits under the server tree and the bar holds only the user bar`, async ({
+    page,
+  }) => {
+    await startDeck(page, DESKTOP, { voice: true });
+    await enterCall(page, DESKTOP);
+    const sidebar = page.getByTestId("unified-sidebar");
+    await expect(sidebar.locator("[data-testid='voice-widget']")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar"]);
+    await expectNoSideScroll(page);
+    // The panel is the sidebar's last row, inside its frame.
+    const side = (await sidebar.boundingBox())!;
+    const widget = await boxOf(page, "voice-widget");
+    expect(widget.x).toBeGreaterThanOrEqual(side.x - 0.5);
+    expect(widget.x + widget.width).toBeLessThanOrEqual(side.x + side.width + 0.5);
+    expect(widget.y + widget.height).toBeLessThanOrEqual(side.y + side.height + 0.5);
+    expect(side.y + side.height - (widget.y + widget.height)).toBeLessThan(4);
+    await expect(sidebar.locator(".vw-controls button").first()).toBeVisible();
+    await expect(sidebar.locator(".vw-controls .disconnect")).toBeVisible();
+    // With the server tabs showing the user bar drops Switch server.
+    await expect(statusBar(page).locator("[data-testid='disconnect-btn']")).toBeHidden();
+  });
+
+  test(`in a call at ${ZOOMED.width}x${ZOOMED.height} the sidebar is in the drawer, so the bar holds the user bar, then the voice widget`, async ({
+    page,
+  }) => {
+    await startDeck(page, DESKTOP, { voice: true });
+    await enterCall(page, ZOOMED);
+    await expect(statusBar(page).locator("[data-testid='voice-widget']")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar", "voice-widget"]);
+    await expectNoSideScroll(page);
+    const user = await boxOf(page, "user-bar");
+    const widget = await boxOf(page, "voice-widget");
+    expect(user.x).toBeLessThan(widget.x);
+    expect(user.width).toBeLessThanOrEqual(240);
+    // At 640 px the row is folded and Switch server stays.
+    await expect(statusBar(page).locator("[data-testid='disconnect-btn']")).toBeVisible();
+    // Back to a wide window, the panel returns under the tree.
+    await page.setViewportSize(DESKTOP);
+    await expect(page.getByTestId("unified-sidebar").getByTestId("voice-widget")).toBeVisible();
+    expect(await barContents(page)).toEqual(["user-bar"]);
+  });
 
   for (const size of [MIN_WINDOW, ZOOMED]) {
     test(`the media gallery at ${size.width}x${size.height} stays between the chat header and the status bar`, async ({

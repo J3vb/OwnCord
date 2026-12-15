@@ -95,6 +95,24 @@ function mountDirectButton(topBar: HTMLElement, input: DeckFrameInput, owner: Di
   folded?.addEventListener("change", place, { signal: child.signal });
 }
 
+/** Keeps the voice widget's slot in the sidebar, under the tree, while the
+ *  sidebar is on screen, and in the status bar while the sidebar is folded
+ *  into the drawer or the phone layout runs, so the call controls never hide
+ *  in a closed drawer. The sidebar spot is the slot's own place, the end of
+ *  its parent; the teardown moves nothing back, as for the user bar. */
+function placeVoiceSlot(slot: HTMLElement, statusBar: HTMLElement, owner: Disposable): void {
+  const home = slot.parentElement;
+  const folded = typeof window.matchMedia === "function" ? window.matchMedia(DRAWER_QUERY) : null;
+  const place = (): void => {
+    const inBar = home === null || folded === null || folded.matches;
+    slot.classList.toggle("deck-slot", inBar);
+    if (inBar) statusBar.appendChild(slot);
+    else home.appendChild(slot);
+  };
+  place();
+  folded?.addEventListener("change", place, { signal: owner.signal });
+}
+
 /** Puts the ping, the connection state and the member toggle in one group, in the
  *  connection state's grid cell. All or nothing: if the connection state is missing
  *  or the ping fails to build, nothing moves and the toggle stays in the chat header.
@@ -153,10 +171,9 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
   const { root, slots } = input;
   root.prepend(topBar);
   root.appendChild(statusBar);
-  for (const slot of [slots.userBar, slots.voiceWidget]) {
-    slot.classList.add("deck-slot");
-    statusBar.appendChild(slot);
-  }
+  slots.userBar.classList.add("deck-slot");
+  statusBar.appendChild(slots.userBar);
+  placeVoiceSlot(slots.voiceWidget, statusBar, owner);
   try {
     observeBars(
       root,

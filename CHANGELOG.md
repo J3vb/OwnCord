@@ -118,6 +118,7 @@ anything an operator must do first.)
 
 ### Changed
 
+- **Command Deck: the call controls are back under the server tree.** On a desktop, Voice Connected, the timer, ping and the camera, share, music and leave buttons sit in a panel at the bottom of the server tree again, as in Classic, instead of at the far right of the bottom bar. In a narrow window, where the tree folds into a drawer, and on a phone they stay in the bottom bar.
 - **The Android app no longer shows in Android TV launchers.** It is built for touch; phones and tablets are unchanged.
 - **Desktop app on Windows and Linux: one title bar instead of two.** The system title bar is gone; the app's own bar has Minimize, Maximize and Close, and you drag it to move the window. Under Command Deck it is the top bar with the server name and search; in Classic a slim bar shows the server's icon and name. Hovering Maximize on Windows 11 still shows the snap layouts. Tiling window managers (Hyprland, Sway, i3) get Close only.
 - **The bundled LiveKit voice server moves from 1.13.11 to 1.14.0.** No configuration change for the shipped setup. If you run LiveKit as its own container (`docker-compose.yml`), pull the new image too; if you pinned `voice.livekit_version`, raise it to `1.14.0`.

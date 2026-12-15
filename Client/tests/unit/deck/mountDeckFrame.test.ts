@@ -507,13 +507,51 @@ describe("mountDeckFrame", () => {
     cleanup(result);
   });
 
+  it("keeps the voice slot at the end of the sidebar in a wide window; the status bar holds only the user bar", () => {
+    stubDrawerMedia(false);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const { userBar, voiceWidget } = result.frameSlots;
+    const bar = root.lastElementChild as HTMLElement;
+    expect(Array.from(bar.children)).toEqual([userBar]);
+    expect(result.sidebarWrapper.lastElementChild).toBe(voiceWidget);
+    expect(voiceWidget.classList.contains("deck-slot")).toBe(false);
+    expect(userBar.classList.contains("deck-slot")).toBe(true);
+    teardown();
+    cleanup(result);
+  });
+
+  it("moves the voice slot into the status bar, after the user bar, while the sidebar is in the drawer, and back", () => {
+    const media = stubDrawerMedia(false);
+    const result = mountArea(container);
+    const teardown = mountDeckFrame(deckInput(result))!;
+    const { userBar, voiceWidget } = result.frameSlots;
+    const bar = root.lastElementChild as HTMLElement;
+    const marker = document.createElement("span");
+    voiceWidget.appendChild(marker);
+    media.set(true);
+    expect(Array.from(bar.children)).toEqual([userBar, voiceWidget]);
+    expect(voiceWidget.classList.contains("deck-slot")).toBe(true);
+    media.set(false);
+    expect(Array.from(bar.children)).toEqual([userBar]);
+    expect(result.sidebarWrapper.lastElementChild).toBe(voiceWidget);
+    expect(voiceWidget.classList.contains("deck-slot")).toBe(false);
+    // The same element moves: whatever the widget drew inside stays.
+    expect(voiceWidget.contains(marker)).toBe(true);
+    teardown();
+    media.set(true);
+    expect(result.sidebarWrapper.lastElementChild).toBe(voiceWidget);
+    cleanup(result);
+  });
+
   it("a teardown while the Direct button is out stops the width listener and its badge", () => {
     const media = stubDrawerMedia(false);
     const result = mountArea(container);
     const teardown = mountDeckFrame(deckInput(result))!;
     const button = vi.mocked(createDirectButton).mock.results.at(-1)!.value as HTMLElement;
     const badge = button.querySelector<HTMLElement>(".deck-direct-badge")!;
-    expect(media.listeners()).toBe(1);
+    // The Direct button's and the voice slot's.
+    expect(media.listeners()).toBe(2);
     teardown();
     expect(media.listeners()).toBe(0);
     const user = { id: 7, username: "u7", avatar: "", status: "online" as const };
