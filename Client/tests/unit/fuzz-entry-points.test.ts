@@ -33,7 +33,6 @@ const clientGaps: Record<string, string> = {
   "api.parseError": "REST error responses",
   "apiDms.getHealth": "server health response",
   "apiDms.getServerInfo": "server info response",
-  "profiles.pingHost": "server health response",
   "profiles.importProfiles": "a profile file the user imports",
   "credentials.parseRelayedLogin": "login response relayed by the native side",
   "attachmentMedia.requestFileLink": "REST response",
@@ -41,7 +40,7 @@ const clientGaps: Record<string, string> = {
   "api.parseAttachments": "moderation report attachments from the server",
   "requestBatcher.readEntries": "batch read responses",
 };
-const clientGapCeiling = 12;
+const clientGapCeiling = 11;
 
 /** Decoders of the client's own storage: what this client wrote earlier. */
 const clientTrusted: Record<string, string> = {
