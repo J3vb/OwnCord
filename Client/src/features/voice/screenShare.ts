@@ -72,8 +72,14 @@ async function readTrackSample(
   const track = room?.localParticipant.getTrackPublication(source)?.track as
     SenderStatsTrack | undefined;
   if (track === undefined) return null;
-  const { readSenderSample } = await import("./shareSenderStats");
-  return readSenderSample(track);
+  const report = track.sender?.getStats?.();
+  const layers = report === undefined ? track.getSenderStats?.() : undefined;
+  if (report === undefined && layers === undefined) return null;
+  const [, { readSenderSample }] = await Promise.all([
+    report ?? layers,
+    import("./shareSenderStats"),
+  ]);
+  return readSenderSample(track, { report, layers });
 }
 
 /** What your screen share is sending and why it falls short (its own tile's
