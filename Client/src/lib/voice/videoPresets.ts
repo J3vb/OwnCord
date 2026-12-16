@@ -87,10 +87,11 @@ export function cameraSimulcastLayers(quality: StreamQuality): VideoPreset[] | u
 }
 
 /** The simulcast / SVC part of a video publish's options.
- *  VP9 uses single-stream SVC (`L2T3_KEY` for screen shares and 720p cameras,
- *  `L3T3_KEY` for 1080p/4K cameras, or `L1T3` at 120fps / low) with
- *  `simulcast: true` so livekit-client emits spatial SVC layers cleanly once
- *  our patch stops forcing `L1T3`. VP8/H.264/H.265 use explicit simulcast layers. */
+ *  VP9 cameras use single-stream spatial SVC (`L2T3_KEY` for 720p, `L3T3_KEY`
+ *  for 1080p/4K, `L1T3` at 120fps / low). VP9 screen shares use `L1T3` (one
+ *  stream by default, or one `L1T3` per rid when the backup layer is enabled)
+ *  because Chromium/libwebrtc VP9 screenshare encoders stall on multi-spatial
+ *  SVC. VP8/H.264/H.265 use explicit simulcast layers. */
 export function videoLayerOptions(
   kind: "camera" | "screen",
   codec: PublishCodec,
@@ -102,29 +103,29 @@ export function videoLayerOptions(
   TrackPublishOptions,
   "simulcast" | "scalabilityMode" | "videoSimulcastLayers" | "screenShareSimulcastLayers"
 > {
+  if (kind === "screen") {
+    const simulcast = isScreenShareSimulcast(quality, fps, mode) && shareBudgetFitsLayers(budget);
+    return {
+      simulcast,
+      ...(codec === "vp9" ? { scalabilityMode: "L1T3" as const } : {}),
+      ...(simulcast
+        ? { screenShareSimulcastLayers: [...screenShareSimulcastLayers(quality)] }
+        : {}),
+    };
+  }
   if (codec === "vp9") {
     if (fps >= 120 || quality === "low") {
       return { simulcast: false, scalabilityMode: "L1T3" };
-    }
-    if (kind === "screen") {
-      return { simulcast: true, scalabilityMode: "L2T3_KEY" };
     }
     return {
       simulcast: true,
       scalabilityMode: quality === "medium" ? "L2T3_KEY" : "L3T3_KEY",
     };
   }
-  if (kind === "camera") {
-    const layers = cameraSimulcastLayers(quality);
-    return {
-      simulcast: quality !== "source",
-      ...(layers ? { videoSimulcastLayers: layers } : {}),
-    };
-  }
-  const simulcast = isScreenShareSimulcast(quality, fps, mode) && shareBudgetFitsLayers(budget);
+  const layers = cameraSimulcastLayers(quality);
   return {
-    simulcast,
-    ...(simulcast ? { screenShareSimulcastLayers: [...screenShareSimulcastLayers(quality)] } : {}),
+    simulcast: quality !== "source",
+    ...(layers ? { videoSimulcastLayers: layers } : {}),
   };
 }
 
@@ -232,6 +233,11 @@ export function applyScreenShareContentHint(
   track.contentHint = options.contentHint ?? "";
 }
 
+type ScreenVideoConstraints = NonNullable<Exclude<ScreenShareCaptureOptions["video"], boolean>> & {
+  frameRate?: number;
+  cursor?: "never";
+};
+
 function baseScreenShareCaptureOptions(
   quality: StreamQuality,
   fps: number,
@@ -240,22 +246,19 @@ function baseScreenShareCaptureOptions(
   const effectiveFps = getEffectiveScreenShareFps(quality, fps);
   const cursorOff = !getScreenShareCursor();
   if (preset.resolution === undefined) {
-    const videoConstraints = cursorOff
+    const video: ScreenVideoConstraints = cursorOff
       ? { frameRate: effectiveFps, cursor: "never" }
       : { frameRate: effectiveFps };
     return {
       ...preset,
       resolution: { width: 0, height: 0, frameRate: effectiveFps },
-      // Runtime passes this object verbatim to getDisplayMedia; the declared
-      // type is narrower than what the library actually accepts.
-      video: videoConstraints as unknown as ScreenShareCaptureOptions["video"],
+      video,
     };
   }
+  const video: ScreenVideoConstraints | undefined = cursorOff ? { cursor: "never" } : undefined;
   return {
     ...preset,
     resolution: { ...preset.resolution, frameRate: effectiveFps },
-    ...(cursorOff
-      ? { video: { cursor: "never" } as unknown as ScreenShareCaptureOptions["video"] }
-      : {}),
+    ...(video !== undefined ? { video } : {}),
   };
 }

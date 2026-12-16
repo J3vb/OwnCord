@@ -817,6 +817,7 @@ describe("enableScreenshare on Windows (OwnCord's own list)", () => {
       fps: 60,
       maxWidth: 1920,
       maxHeight: 1080,
+      cursor: true,
     });
     expect(createLocalScreenTracks).not.toHaveBeenCalled();
     expect(rig.publishTrack).toHaveBeenCalledWith(video, expect.anything());

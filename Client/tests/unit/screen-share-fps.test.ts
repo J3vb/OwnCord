@@ -327,26 +327,28 @@ describe("videoLayerOptions", () => {
     });
   });
 
-  it("configures L2T3_KEY spatial SVC for VP9 screen shares (and L1T3 at 120fps / low)", () => {
-    expect(videoLayerOptions("screen", "vp9", "low", 30)).toEqual({
+  it("configures L1T3 for VP9 screen shares with optional backup simulcast layer", () => {
+    expect(videoLayerOptions("screen", "vp9", "low", 30, 0, "detail")).toEqual({
       simulcast: false,
       scalabilityMode: "L1T3",
     });
-    expect(videoLayerOptions("screen", "vp9", "medium", 30)).toEqual({
-      simulcast: true,
-      scalabilityMode: "L2T3_KEY",
-    });
-    expect(videoLayerOptions("screen", "vp9", "high", 30)).toEqual({
-      simulcast: true,
-      scalabilityMode: "L2T3_KEY",
-    });
-    expect(videoLayerOptions("screen", "vp9", "high", 120)).toEqual({
+    expect(videoLayerOptions("screen", "vp9", "high", 30, 0, "detail")).toEqual({
       simulcast: false,
       scalabilityMode: "L1T3",
     });
-    expect(videoLayerOptions("screen", "vp9", "source", 60)).toEqual({
+    expect(videoLayerOptions("screen", "vp9", "high", 120, 0, "motion")).toEqual({
+      simulcast: false,
+      scalabilityMode: "L1T3",
+    });
+    expect(videoLayerOptions("screen", "vp9", "high", 60, 0, "motion")).toEqual({
       simulcast: true,
-      scalabilityMode: "L2T3_KEY",
+      scalabilityMode: "L1T3",
+      screenShareSimulcastLayers: [...SCREENSHARE_SIMULCAST_LAYERS],
+    });
+    expect(videoLayerOptions("screen", "vp9", "source", 60, 0, "motion")).toEqual({
+      simulcast: true,
+      scalabilityMode: "L1T3",
+      screenShareSimulcastLayers: [...SCREENSHARE_SIMULCAST_LAYERS],
     });
   });
 

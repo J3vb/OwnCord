@@ -15,8 +15,12 @@
  *  <video> showing it gets no `resize` of its own. */
 export const SURFACE_RESIZE_EVENT = "videosurfaceresize";
 
-const surfaces = new WeakMap<MediaStreamTrack, HTMLCanvasElement>();
-const redrawCallbacks = new WeakMap<HTMLCanvasElement, () => void>();
+interface SurfaceEntry {
+  readonly canvas: HTMLCanvasElement;
+  readonly redraw?: () => void;
+}
+
+const surfaces = new WeakMap<MediaStreamTrack, SurfaceEntry>();
 /** The surface each <video> last showed, to take down when its stream goes. */
 const shown = new WeakMap<HTMLVideoElement, HTMLCanvasElement>();
 
@@ -28,8 +32,7 @@ export function registerVideoSurface(
   canvas: HTMLCanvasElement,
   redraw?: () => void,
 ): void {
-  surfaces.set(track, canvas);
-  if (redraw !== undefined) redrawCallbacks.set(canvas, redraw);
+  surfaces.set(track, redraw === undefined ? { canvas } : { canvas, redraw });
 }
 
 /** Whether our own code draws `track`'s picture (a <video> alone shows none of it). */
@@ -37,8 +40,7 @@ export function hasVideoSurface(track: MediaStreamTrack): boolean {
   return surfaces.has(track);
 }
 
-/** The canvas drawing `video`'s stream, or null when the <video> plays it. */
-export function videoSurfaceOf(video: HTMLVideoElement): HTMLCanvasElement | null {
+function surfaceEntryOf(video: HTMLVideoElement): SurfaceEntry | null {
   // Duck-typed: a <video> in a pop-out window holds the opener's MediaStream,
   // which fails an `instanceof` against the window's own.
   const stream = video.srcObject as MediaStream | null;
@@ -47,12 +49,17 @@ export function videoSurfaceOf(video: HTMLVideoElement): HTMLCanvasElement | nul
   return track === undefined ? null : (surfaces.get(track) ?? null);
 }
 
+/** The canvas drawing `video`'s stream, or null when the <video> plays it. */
+export function videoSurfaceOf(video: HTMLVideoElement): HTMLCanvasElement | null {
+  return surfaceEntryOf(video)?.canvas ?? null;
+}
+
 /** Re-render the latest frame onto `video`'s WebGL2 surface before a 2D
  *  snapshot (`ctx.drawImage`) so static frames never read back black. */
 export function prepareVideoSurface(video: HTMLVideoElement): HTMLCanvasElement | null {
-  const surface = videoSurfaceOf(video);
-  if (surface !== null) redrawCallbacks.get(surface)?.();
-  return surface;
+  const entry = surfaceEntryOf(video);
+  entry?.redraw?.();
+  return entry?.canvas ?? null;
 }
 
 /** Show `video`'s surface right after it, or take down the one it showed. */

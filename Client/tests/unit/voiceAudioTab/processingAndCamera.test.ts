@@ -42,7 +42,7 @@ describe("VoiceAudioTab UI structure", () => {
     const { ac, el } = mountTab();
 
     const settingRows = el.querySelectorAll(
-      ".setting-row:not([data-testid='voice-buffer']):not([data-testid='auto-sensitivity']):not([data-testid='mic-test']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']):not([data-testid='remember-muted-streams'])",
+      ".setting-row:not([data-testid='voice-buffer']):not([data-testid='auto-sensitivity']):not([data-testid='mic-test']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']):not([data-testid='screen-share-cursor']):not([data-testid='remember-muted-streams'])",
     );
     // 5 toggles: echo cancellation, noise suppression, auto gain control,
     // enhanced NS and its soft speech switch
@@ -188,7 +188,7 @@ describe("VoiceAudioTab UI structure", () => {
 
     // Toggles are divs with class "toggle" (not buttons)
     const toggleDiv = el.querySelector(
-      ".setting-row:not([data-testid='auto-sensitivity']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']):not([data-testid='remember-muted-streams']) .toggle",
+      ".setting-row:not([data-testid='auto-sensitivity']):not([data-testid='auto-play-cameras']):not([data-testid='mirror-self-camera']):not([data-testid='screen-backup-layer']):not([data-testid='screen-share-cursor']):not([data-testid='remember-muted-streams']) .toggle",
     ) as HTMLElement;
     expect(toggleDiv).not.toBeNull();
     toggleDiv.click();

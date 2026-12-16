@@ -61,9 +61,10 @@ impl PublishCodec {
         }
     }
 
-    /// Spatial + temporal SVC scalability mode for VP9 (`L2T3_KEY` for screen
-    /// shares and 720p cameras, `L3T3_KEY` for >720p cameras, `L1T3` at 120fps
-    /// or <=360p). VP8/H.264 use explicit simulcast layers instead.
+    /// Spatial + temporal SVC scalability mode for VP9 (`L2T3_KEY` for <=720p
+    /// cameras, `L3T3_KEY` for >720p cameras; `L1T3` for screen shares, 120fps,
+    /// or <=360p because libwebrtc's VP9 screenshare encoder stalls on
+    /// multi-spatial SVC). VP8/H.264 use explicit simulcast layers instead.
     pub(super) fn svc_for(
         self,
         is_screen: bool,
@@ -72,9 +73,9 @@ impl PublishCodec {
     ) -> Option<String> {
         match self {
             PublishCodec::Vp9 => {
-                if max_framerate >= 120.0 || height <= 360 {
+                if is_screen || max_framerate >= 120.0 || height <= 360 {
                     Some("L1T3".to_string())
-                } else if is_screen || height <= 720 {
+                } else if height <= 720 {
                     Some("L2T3_KEY".to_string())
                 } else {
                     Some("L3T3_KEY".to_string())

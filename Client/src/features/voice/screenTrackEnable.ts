@@ -113,15 +113,15 @@ async function pickShareSettings(
     });
     if (host !== undefined) return acceptSharePick(state, generation, host);
   }
-  const { quality, fps, mode, mode: m } = defaults;
-  const pick = await pickWebShareQuality(showPicker, quality, fps, cancelled, m);
-  if (pick === null) return acceptSharePick(state, generation, null);
-  return acceptSharePick(state, generation, {
+  const { quality, fps, mode } = defaults;
+  const pick = await pickWebShareQuality(showPicker, quality, fps, cancelled, mode);
+  const next = pick && {
     quality: pick.quality,
     fps: pick.fps,
     mode: pick.mode ?? mode,
     appAudioOn: pick.appAudio,
-  });
+  };
+  return acceptSharePick(state, generation, next);
 }
 
 /** A disableScreenshare ran to completion while a publish was in flight —
@@ -189,6 +189,14 @@ function startShareRecovery(
     .catch((err: unknown) => log.warn("Share resolution recovery unavailable", err));
 }
 
+interface ShareSendMeta {
+  quality: StreamQuality;
+  fps: number;
+  effectiveFps: number;
+  maxBitrate: number;
+  mode: ScreenShareMode;
+}
+
 /** Tell the server the share is on, and record what went out. */
 function announceShare(
   state: ScreenTrackState,
@@ -196,13 +204,7 @@ function announceShare(
   deps: VideoTrackDeps,
   videoTrack: LocalTrack | undefined,
   choice: CodecChoice,
-  sent: {
-    quality: StreamQuality;
-    fps: number;
-    effectiveFps: number;
-    maxBitrate: number;
-    mode?: ScreenShareMode;
-  },
+  sent: ShareSendMeta,
 ): void {
   const sendId = ws.send({ type: "voice_screenshare", payload: { enabled: true } });
   registerPendingVideoEnable(sendId, "screen");
@@ -210,14 +212,10 @@ function announceShare(
   state.preferred = choice.preferred;
   state.published = choice.codec;
   const nativeQuality = isLinuxDesktop() ? qualityOf(videoTrack) : null;
-  if (nativeQuality !== null) {
-    state.quality = nativeQuality.quality;
-    state.fps = nativeQuality.fps;
-    state.mode = nativeQuality.mode ?? sent.mode;
-  } else if (!isLinuxDesktop()) {
-    state.quality = sent.quality;
-    state.fps = sent.fps;
-    state.mode = sent.mode;
+  if (nativeQuality !== null || !isLinuxDesktop()) {
+    state.quality = nativeQuality?.quality ?? sent.quality;
+    state.fps = nativeQuality?.fps ?? sent.fps;
+    state.mode = nativeQuality?.mode ?? sent.mode;
   }
   bumpLocalShareRev();
   deps.reapplyAudioPipeline();
@@ -226,7 +224,7 @@ function announceShare(
   )?.publishEncoding;
   log.info(
     "Screenshare enabled",
-    picked !== undefined
+    picked
       ? { fps: picked.maxFramerate, maxBitrate: picked.maxBitrate, codec: choice.codec }
       : {
           quality: sent.quality,
@@ -380,14 +378,6 @@ function wantsAppAudio(
     !isLinuxDesktop() &&
     !screenTracks.some((t) => t.kind === Track.Kind.Audio)
   );
-}
-
-interface ShareSendMeta {
-  quality: StreamQuality;
-  fps: number;
-  effectiveFps: number;
-  maxBitrate: number;
-  mode: ScreenShareMode;
 }
 
 async function publishCapturedShare(

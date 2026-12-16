@@ -181,7 +181,7 @@ fn vp9_publish_uses_spatial_svc_without_rid_simulcast() {
     share.codec = PublishCodec::Vp9;
     let opts = screen_publish_options(&share);
     assert_eq!(opts.video_codec, VideoCodec::VP9);
-    assert_eq!(opts.scalability_mode.as_deref(), Some("L2T3_KEY"));
+    assert_eq!(opts.scalability_mode.as_deref(), Some("L1T3"));
     assert!(!opts.simulcast);
     assert!(opts.simulcast_layers.is_none());
 

@@ -1,5 +1,5 @@
 diff --git a/node_modules/livekit-client/dist/livekit-client.esm.mjs b/node_modules/livekit-client/dist/livekit-client.esm.mjs
-index c3d05d7..5f09d5c 100644
+index c3d05d7..60ff741 100644
 --- a/node_modules/livekit-client/dist/livekit-client.esm.mjs
 +++ b/node_modules/livekit-client/dist/livekit-client.esm.mjs
 @@ -28976,6 +28976,36 @@ class DeferrableMap extends Map {
@@ -76,31 +76,7 @@ index c3d05d7..5f09d5c 100644
      }
      this.emit(TrackEvent.UpdateSettings, settings);
    }
-@@ -37278,16 +37324,13 @@ function createVideoPublisher(room, log) {
-         req.width = dims.width;
-         req.height = dims.height;
-         if (isSVCCodec(videoCodec) && track.source === Track.Source.ScreenShare) {
--          // vp9 svc with screenshare cannot encode multiple spatial layers
--          // doing so reduces publish resolution to minimal resolution.
--          // With simulcast enabled this publishes one L1T3 stream per rid.
--          opts.scalabilityMode = 'L1T3';
--          // Chrome does not allow more than 5 fps with L1T3, and it has encoding bugs with L3T3
--          // It has a different path for screenshare handling and it seems to be untested/buggy
--          // As a workaround, we are setting contentHint to force it to go through the same
--          // path as regular camera video. While this is not optimal, it delivers the performance
--          // that we need
--          if ('contentHint' in track.mediaStreamTrack) {
-+          // OwnCord patch: honour caller-specified scalabilityMode (e.g. L2T3_KEY
-+          // for Crisp Text VP9 shares) and explicit contentHint ("detail" vs
-+          // "motion"), falling back to LiveKit's defaults when unset.
-+          if (!opts.scalabilityMode) {
-+            opts.scalabilityMode = 'L1T3';
-+          }
-+          if ('contentHint' in track.mediaStreamTrack && !track.mediaStreamTrack.contentHint) {
-             track.mediaStreamTrack.contentHint = 'motion';
-             log.debug('forcing contentHint to motion for screenshare with SVC codecs', getLogContextFromTrack(track));
-           }
-@@ -39002,10 +39045,12 @@ class E2EEManager extends eventsExports.EventEmitter {
+@@ -39002,10 +39048,12 @@ class E2EEManager extends eventsExports.EventEmitter {
              }
            } else if (data.participantIdentity) {
              const participant = (_a = this.room) === null || _a === void 0 ? void 0 : _a.getParticipantByIdentity(data.participantIdentity);
@@ -116,7 +92,7 @@ index c3d05d7..5f09d5c 100644
            }
            break;
          case 'ratchetKey':
-@@ -39217,7 +39262,10 @@ class E2EEManager extends eventsExports.EventEmitter {
+@@ -39217,7 +39265,10 @@ class E2EEManager extends eventsExports.EventEmitter {
          const track = pub.track;
          // A reused receiver keeps the previous track's id until its `TrackSubscribed`, which a
          // resume can delay, runs `handleReceiver`. That call also sends the current state.

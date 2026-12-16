@@ -9,7 +9,6 @@
 
 import { Track } from "livekit-client";
 import type { ShareSenderSample, SenderStatsTrack } from "./shareSenderStats";
-import { readSenderSample } from "./shareHostLinks";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 export {
   CAMERA_PRESETS,
@@ -66,20 +65,27 @@ export function getLocalScreenshareStream(room: VoiceRoom | null): MediaStream |
   return null;
 }
 
+async function readTrackSample(
+  room: VoiceRoom | null,
+  source: Track.Source.ScreenShare | Track.Source.Camera,
+): Promise<ShareSenderSample | null> {
+  const track = room?.localParticipant.getTrackPublication(source)?.track as
+    SenderStatsTrack | undefined;
+  if (track === undefined) return null;
+  const { readSenderSample } = await import("./shareSenderStats");
+  return readSenderSample(track);
+}
+
 /** What your screen share is sending and why it falls short (its own tile's
  *  readout), or null where the track has no sender stats (the Linux
  *  native track publishes in the backend) or nothing is shared. */
 export function getLocalScreenshareStats(
   room: VoiceRoom | null,
 ): Promise<ShareSenderSample | null> {
-  const track = room?.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track as
-    SenderStatsTrack | undefined;
-  return readSenderSample(track);
+  return readTrackSample(room, Track.Source.ScreenShare);
 }
 
 /** Sender evidence for camera encoder checks, using the same stats reader as shares. */
 export function getLocalCameraStats(room: VoiceRoom | null): Promise<ShareSenderSample | null> {
-  const track = room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track as
-    SenderStatsTrack | undefined;
-  return readSenderSample(track);
+  return readTrackSample(room, Track.Source.Camera);
 }

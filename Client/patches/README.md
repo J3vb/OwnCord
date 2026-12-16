@@ -85,16 +85,11 @@ a track the worker set up as encrypted stays on the decrypting path, as it did
 before 2.26.3. Whether a track is accepted at all is still decided by the app
 when it is published and subscribed (`features/voice/mediaEncryption.ts`).
 
-The patch also fixes two video-pipeline behaviours in `livekit-client`:
-
-- `createVideoPublisher.prepare` (`dist/livekit-client.esm.mjs`) honours caller-
-  specified `opts.scalabilityMode` (so VP9 Crisp Text shares keep `L2T3_KEY`
-  instead of being forced to `L1T3`) and non-empty `mediaStreamTrack.contentHint`
-  (so `"detail"` is not overwritten to `"motion"`).
-- `RemoteTrackPublication.updateViewSettings(fn)` (`dist/livekit-client.esm.mjs`
-  and `dist/src/room/track/RemoteTrackPublication.d.ts`) batches `setEnabled`,
-  `setVideoDimensions` and `setFECProtection` into at most one
-  `TrackEvent.UpdateSettings` emission per sync pass.
+The patch also adds `RemoteTrackPublication.updateViewSettings(fn)`
+(`dist/livekit-client.esm.mjs` and
+`dist/src/room/track/RemoteTrackPublication.d.ts`) to batch `setEnabled`,
+`setVideoDimensions` and `setFECProtection` into at most one
+`TrackEvent.UpdateSettings` emission per sync pass.
 
 Only `dist/livekit-client.esm.mjs` (and the matching `RemoteTrackPublication`
 type declarations) is patched. Vite and vitest resolve the

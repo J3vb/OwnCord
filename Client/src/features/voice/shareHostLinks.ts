@@ -19,4 +19,3 @@ export { nativeCameraSupport } from "./native/devices";
 export { channelPeerDecode } from "./peerDecode";
 export { resolveCodecChoice, h264GpuPublish } from "./videoCodec";
 export { getScreenSourcePicker, screenPickGuard } from "./native/screenPickerSlot";
-export { readSenderSample } from "./shareSenderStats";

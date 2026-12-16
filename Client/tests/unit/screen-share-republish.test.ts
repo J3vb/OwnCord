@@ -261,7 +261,7 @@ describe("republishVideo", () => {
     expect(r.wsSend).not.toHaveBeenCalled();
   });
 
-  it("publishes VP9 with simulcast SVC enabled and no H.264 backup layers", async () => {
+  it("publishes VP9 with L1T3 temporal SVC and no backup layers in detail mode", async () => {
     const r = rig();
     const { state } = liveShare();
     state.published = "vp8";
@@ -270,7 +270,8 @@ describe("republishVideo", () => {
 
     const options = r.publishTrack.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(options.videoCodec).toBe("vp9");
-    expect(options.simulcast).toBe(true);
+    expect(options.simulcast).toBe(false);
+    expect(options.scalabilityMode).toBe("L1T3");
     expect(options).not.toHaveProperty("screenShareSimulcastLayers");
   });
 

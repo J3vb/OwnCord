@@ -24,36 +24,12 @@ export const SCREEN_SHARE_CURSOR_PREF = "screenShareCursor";
  *  picker instead of OwnCord's list of screens and windows. */
 export const SCREEN_SHARE_WINDOWS_PICKER_PREF = "screenShareWindowsPicker";
 
-/** Tuned bitrates for Crisp Text/UI (`detail`) at 30 fps. */
-const DETAIL_BITRATES_30: Record<StreamQuality, number> = {
-  low: 1_000_000,
-  medium: 1_800_000,
-  high: 3_000_000,
-  source: 5_500_000,
-};
-
-/** Tuned bitrates for Smooth Game/Motion (`motion`) at <= 30 fps. */
-const MOTION_BITRATES_30: Record<StreamQuality, number> = {
-  low: 1_500_000,
-  medium: 3_000_000,
-  high: 5_000_000,
-  source: 10_000_000,
-};
-
-/** Tuned bitrates for Smooth Game/Motion (`motion`) at 60 fps. */
-const MOTION_BITRATES_60: Record<StreamQuality, number> = {
-  low: 2_250_000,
-  medium: 4_500_000,
-  high: 7_500_000,
-  source: 11_000_000,
-};
-
-/** Tuned bitrates for Smooth Game/Motion (`motion`) at 120 fps. */
-const MOTION_BITRATES_120: Record<StreamQuality, number> = {
-  low: 3_000_000,
-  medium: 6_000_000,
-  high: 12_000_000,
-  source: 15_000_000,
+/** Tuned bitrates per quality: [detail@30, motion@30, motion@60, motion@120]. */
+const SHARE_RATES: Record<StreamQuality, readonly [number, number, number, number]> = {
+  low: [1_000_000, 1_500_000, 2_250_000, 3_000_000],
+  medium: [1_800_000, 3_000_000, 4_500_000, 6_000_000],
+  high: [3_000_000, 5_000_000, 7_500_000, 12_000_000],
+  source: [5_500_000, 10_000_000, 11_000_000, 15_000_000],
 };
 
 /** The screen share's lower backup layer for >720p shares: 720p at 15 fps and
@@ -114,14 +90,14 @@ export function getScreenShareMaxBitrate(
   fps: number,
   mode: ScreenShareMode = getScreenShareMode(),
 ): number {
+  const rates = SHARE_RATES[quality];
   if (mode === "detail") {
-    const multiplier = fps === 15 ? 0.75 : fps === 60 ? 1.35 : fps === 120 ? 1.75 : 1;
-    return Math.round(DETAIL_BITRATES_30[quality] * multiplier);
+    const mult = fps === 15 ? 0.75 : fps === 60 ? 1.35 : fps === 120 ? 1.75 : 1;
+    return Math.round(rates[0] * mult);
   }
-  if (fps === 120) return MOTION_BITRATES_120[quality];
-  if (fps === 60) return MOTION_BITRATES_60[quality];
-  const base = MOTION_BITRATES_30[quality];
-  return fps === 15 ? Math.round(base * 0.75) : base;
+  if (fps === 120) return rates[3];
+  if (fps === 60) return rates[2];
+  return fps === 15 ? Math.round(rates[1] * 0.75) : rates[1];
 }
 
 /** WebRTC degradation preference: Crisp Desktop keeps resolution sharp (`maintain-resolution`)

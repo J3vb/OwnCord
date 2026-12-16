@@ -15,7 +15,10 @@ let probe: Promise<NativeVoiceVideoCodecs> | null = null;
  *  every publish on VP8 and the announce on the baseline. */
 export function nativeVideoCodecs(): Promise<NativeVoiceVideoCodecs> {
   if (!isLinuxDesktop()) return Promise.resolve(NONE);
-  probe ??= desktop.nativeVoice.videoCodecs().catch(() => NONE);
+  probe ??= Promise.resolve()
+    .then(() => desktop.nativeVoice.videoCodecs())
+    .then((res) => (res !== undefined && res !== null && typeof res === "object" ? res : NONE))
+    .catch(() => NONE);
   return probe;
 }
 
