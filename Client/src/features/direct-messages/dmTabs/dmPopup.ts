@@ -1,5 +1,5 @@
 /**
- * The Command Deck's popup chat (Developer mode): a small chat window above a
+ * The Command Deck's popup chat: a small chat window above a
  * chat tab, holding one DM's messages and a composer beside the main chat.
  * One popup at a time; opening another tab's chat swaps it.
  *
@@ -22,6 +22,7 @@
  * startup chunk.
  */
 import { Disposable } from "@lib/disposable";
+import { setOwnedTimeout } from "@lib/dom";
 import { isImeCommit } from "@lib/text/ime";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { RateLimiter } from "@lib/net/rateLimiter";
@@ -322,6 +323,8 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
     scope.addCleanup(
       subscribeOpenTabs(() => {
         if (!openTabIds().includes(c.id)) close(liveDm(c.id) === undefined ? "drop" : "stash");
+        // A tab added or closed moves this one: follow it once the row has redrawn.
+        else if (c.expanded !== null) setOwnedTimeout(c.expanded.signal, () => place(c), 0);
       }),
     );
     scope.onStoreChange(

@@ -23,7 +23,6 @@ import { setConnectionStatus } from "../../../src/stores/ui.store";
 import { Disposable } from "../../../src/lib/disposable";
 import type { ApiClient } from "../../../src/lib/api";
 import { setChannelMutesHost } from "../../../src/lib/prefs/channelMutes";
-import { savePref } from "../../../src/lib/prefs/preferences";
 import { channelsStore, setActiveChannel } from "../../../src/stores/channels.store";
 import { dmStore, type DmChannel } from "../../../src/stores/dm.store";
 import { messagesStore, resetMessagesStore } from "../../../src/stores/messages.store";
@@ -245,6 +244,38 @@ describe("the popup chat", () => {
     expect(textarea()?.readOnly).toBe(false);
   });
 
+  it("follows its tab when another tab is added while it is open", async () => {
+    const tabEl = document.createElement("div");
+    let left = 400;
+    vi.spyOn(tabEl, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(left, 760, 200, 32),
+    );
+    const placed = createDmPopup({
+      deps: deps(),
+      host,
+      owner,
+      anchor: () => tabEl,
+      base: () => statusBar,
+      tabs: () => null,
+      onOpenInMain,
+      onCall: undefined,
+    });
+    vi.useFakeTimers();
+    try {
+      openTab(MIRA);
+      placed.open(mira);
+      const before = root()!.style.left;
+      left = 500;
+      openTab(TESS);
+      await Promise.resolve();
+      vi.advanceTimersByTime(0);
+      expect(root()!.style.left).not.toBe(before);
+    } finally {
+      vi.useRealTimers();
+      placed.destroy();
+    }
+  });
+
   it("a replaced popup leaves no cleanup behind on the dock's owner", () => {
     const cleanups = vi.spyOn(owner, "addCleanup");
     const next = createDmPopup({
@@ -376,12 +407,10 @@ describe("the dock with the popup chat", () => {
   });
 
   afterEach(() => {
-    savePref("developerMode", false);
     onSelectDm.mockClear();
   });
 
   it("a tab opens its chat in the popup; the main chat's DM focuses the main chat instead", async () => {
-    savePref("developerMode", true);
     const dockOwner = new Disposable();
     const dock = createDirectDock({
       options,

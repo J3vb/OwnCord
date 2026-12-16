@@ -271,7 +271,7 @@ test.describe("Command Deck status bar", () => {
     expect(bar.y + bar.height).toBeLessThanOrEqual(DESKTOP.height);
   });
 
-  test(`in a call at ${DESKTOP.width}x${DESKTOP.height} the call panel sits under the server tree and the bar holds the user bar, the chat tabs (Developer mode) and the Direct button`, async ({
+  test(`in a call at ${DESKTOP.width}x${DESKTOP.height} the call panel sits under the server tree and the bar holds the user bar, the chat tabs and the Direct button`, async ({
     page,
   }) => {
     await startDeck(page, DESKTOP, { voice: true });

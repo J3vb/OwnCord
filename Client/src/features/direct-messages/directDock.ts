@@ -9,7 +9,7 @@
  * requests close it. A row's menu, the leave prompt and other dialogs it opens
  * sit outside it, so a click or Esc there leaves it open.
  *
- * With Developer mode on, the open chats' tabs sit left of the button, and
+ * The open chats' tabs sit left of the button, and
  * picking a conversation in the panel gives it a tab. With the page's popup
  * inputs, a tab click or a pick opens the chat in the popup above the tab
  * (dmTabs/dmPopup.ts, loaded on first use); a pick or tab of the DM the main
@@ -17,7 +17,6 @@
  */
 import { Disposable } from "@lib/disposable";
 import { createElement } from "@lib/dom";
-import { onPrefChange } from "@lib/prefs/preferences";
 import { createStore } from "@lib/store";
 import { isImeCommit } from "@lib/text/ime";
 import { placePopover } from "@lib/ui/deckPlacement";
@@ -25,7 +24,6 @@ import { displayedDialogs, isDisplayed } from "@lib/ui/dialogOpen";
 import { createDirectButton } from "./directButton";
 import { createDirectPanel, type DirectPanel } from "./directPanel";
 import type { DmFolderOptions } from "./dmFolder";
-import { isDeveloperMode } from "../developer-mode/developerTools";
 import { createDmTabRow, type DmTabRow } from "./dmTabs/dmTabRow";
 import { openTab } from "./dmTabs/openTabs";
 import type { DmPopup } from "./dmTabs/dmPopup";
@@ -106,9 +104,9 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
 
   let onScreen = false;
   let tabs: DmTabRow | null = null;
-  /** The tabs follow Developer mode while the dock is on screen. */
+  /** The tabs show while the dock is on screen. */
   function placeTabs(): void {
-    const want = onScreen && isDeveloperMode() && !owner.signal.aborted;
+    const want = onScreen && !owner.signal.aborted;
     if (want && tabs === null) {
       tabs = createDmTabRow({
         onSelect: (dm) => {
@@ -127,7 +125,6 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
     }
     element.classList.toggle("has-tabs", tabs !== null);
   }
-  onPrefChange(["developerMode"], placeTabs, owner.signal);
 
   let popup: DmPopup | null = null;
   /** Bumped by each chat asked for, so a popup still loading opens only the last one. */

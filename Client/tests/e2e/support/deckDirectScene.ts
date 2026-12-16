@@ -64,7 +64,7 @@ export interface DirectSceneOptions {
   readonly viewport?: { readonly width: number; readonly height: number };
   /** Message requests waiting; one by default. */
   readonly pending?: number;
-  /** Developer mode, which gives chats their tabs and the popup chat; on by default. */
+  /** Developer mode; on by default. The tabs and popup chat show either way. */
   readonly developerMode?: boolean;
 }
 
@@ -145,7 +145,7 @@ export async function openDeckCallView(
   return grid;
 }
 
-/** The popup chat (Developer mode), shown or minimised. */
+/** The popup chat, shown or minimised. */
 export const dmPopup = (page: Page): Locator => page.getByTestId("deck-dm-popup");
 
 /** The popup chat's message box. */
@@ -161,4 +161,11 @@ export async function openPopupFromPanel(page: Page, channelId: number): Promise
   await page.locator(`[data-testid=dm-entry][data-channel-id="${channelId}"]`).click();
   await expect(dmPopup(page)).toBeVisible();
   await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(channelId));
+}
+
+/** Picks `channelId` in the Direct panel and moves it from the popup chat to the main chat. */
+export async function openInMainChat(page: Page, channelId: number): Promise<void> {
+  await openPopupFromPanel(page, channelId);
+  await page.getByTestId("deck-dm-popup-main").click();
+  await expect(dmPopup(page)).toBeHidden();
 }

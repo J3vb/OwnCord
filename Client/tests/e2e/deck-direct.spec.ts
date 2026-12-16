@@ -15,6 +15,7 @@ import {
   TESS,
   dmPopup,
   mainTextarea,
+  openInMainChat,
   openPopupFromPanel,
   popupTextarea,
   startDirectScene,
@@ -63,11 +64,10 @@ test.describe("Command Deck Direct dock and folder", () => {
   test("opening a DM closes the panel and keeps the channel list, and a channel click brings the member column back", async ({
     page,
   }) => {
-    // Without Developer mode a pick opens the main chat (with it, the popup chat).
     await startDirectScene(page, { developerMode: false });
     await expect(memberList(page)).toBeVisible();
-    await dockButton(page).click();
-    await dm(page, MIRA).click();
+    // A pick opens the popup chat; from there the DM moves to the main chat.
+    await openInMainChat(page, MIRA);
     await expect(panel(page)).toBeHidden();
     // No channel is active, and the tree still shows them.
     await expect(page.getByTestId("channel-3")).toBeVisible();
@@ -99,8 +99,8 @@ test.describe("Command Deck Direct dock and folder", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await expect(panel(page)).toBeHidden();
-    // The opened DM takes the focus into its message box.
-    await expect(page.getByTestId("msg-textarea")).toBeFocused();
+    // The opened DM's popup chat takes the focus into its message box.
+    await expect(popupTextarea(page)).toBeFocused();
     await dockButton(page).click();
     await expect(panel(page)).toBeVisible();
     await page.getByTestId("channel-3").click();
@@ -119,8 +119,7 @@ test.describe("Command Deck Direct dock and folder", () => {
 
   test("the joined voice channel opens its call while a DM is open", async ({ page }) => {
     await startDirectScene(page, { developerMode: false });
-    await dockButton(page).click();
-    await dm(page, MIRA).click();
+    await openInMainChat(page, MIRA);
     await expect(memberList(page)).toBeHidden();
     // A first click joins without leaving the DM.
     await joinVoiceChannelByName(page, "Lounge");
@@ -151,7 +150,7 @@ test.describe("Command Deck Direct dock and folder", () => {
     await expect(head(page)).toHaveCount(0);
   });
 
-  test("with Developer mode, a picked DM gets a chat tab left of the Direct button and opens in the popup chat above it, and x closes the tab", async ({
+  test("a picked DM gets a chat tab left of the Direct button and opens in the popup chat above it, and x closes the tab", async ({
     page,
   }) => {
     await startDirectScene(page, { viewport: { width: 1280, height: 800 } });

@@ -17,6 +17,7 @@ import {
 } from "../../helpers/dispatcherHarness";
 import { makePayload } from "../../helpers/chatPayload";
 import { dmStore } from "../../../src/stores/dm.store";
+import { messagesStore, setMessages } from "../../../src/stores/messages.store";
 import { setPopupSurface } from "../../../src/stores/popupSurface";
 import { isReadSurface } from "../../../src/stores/threads.store";
 import { noteMessageSeen, setMarkReadSender } from "../../../src/stores/readState";
@@ -137,6 +138,19 @@ describe("the popup chat's DM as a read surface", () => {
       mock.dispatch("ready", restated());
       expect(reads).toEqual([]);
       expect(unread()).toBe(2);
+    });
+
+    it("with a view over the main chat, a later ready drops the windows so the expanded popup reloads its DM", () => {
+      const loaded = (): boolean => messagesStore.getState().loadedChannels.has(DM);
+      mock.dispatch("ready", restated());
+      setActiveChannel(null);
+      setMessages(DM, [], false);
+      mock.dispatch("ready", restated());
+      // Minimised, nothing would reload it, so the window stays.
+      expect(loaded()).toBe(true);
+      setPopupSurface(DM);
+      mock.dispatch("ready", restated());
+      expect(loaded()).toBe(false);
     });
   });
 });

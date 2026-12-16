@@ -1,5 +1,5 @@
 /**
- * The Command Deck's chat tabs (Developer mode): which conversations have a tab,
+ * The Command Deck's chat tabs: which conversations have a tab,
  * kept per server, and the tab row the Direct dock draws left of its button.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,20 +157,17 @@ describe("the dock's tab row", () => {
     dock.element.remove();
   });
 
-  it("shows only with Developer mode on while docked", () => {
-    dock.setDocked(true);
+  it("shows while docked, with Developer mode on or off", () => {
     expect(dock.element.querySelector("[data-testid=deck-dm-tabs]")).toBeNull();
+    dock.setDocked(true);
+    expect(dock.element.querySelector("[data-testid=deck-dm-tabs]")).not.toBeNull();
     savePref("developerMode", true);
     expect(dock.element.querySelector("[data-testid=deck-dm-tabs]")).not.toBeNull();
     dock.setDocked(false);
     expect(dock.element.querySelector("[data-testid=deck-dm-tabs]")).toBeNull();
-    dock.setDocked(true);
-    savePref("developerMode", false);
-    expect(dock.element.querySelector("[data-testid=deck-dm-tabs]")).toBeNull();
   });
 
   it("a pick in the panel gives a tab, the panel marks it, and the tab opens the chat and marks the active one", async () => {
-    savePref("developerMode", true);
     dock.setDocked(true);
     seed(dm(1), dm(2));
     dock.element.querySelector<HTMLButtonElement>("[data-testid=deck-direct-dock]")!.click();
@@ -192,7 +189,6 @@ describe("the dock's tab row", () => {
   });
 
   it("shows typing, closes on x or Delete with the focus moving to the next tab, and is one Tab stop", async () => {
-    savePref("developerMode", true);
     dock.setDocked(true);
     seed(dm(1), dm(2), dm(3));
     openTab(1);
@@ -227,7 +223,6 @@ describe("the dock's tab row", () => {
   });
 
   it("draws no tab for a conversation no longer in the list", async () => {
-    savePref("developerMode", true);
     dock.setDocked(true);
     seed(dm(1));
     openTab(1);
