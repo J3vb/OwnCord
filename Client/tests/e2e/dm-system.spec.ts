@@ -18,6 +18,7 @@ import {
   leaveDmMode,
   expectDirectReachable,
   dmRows,
+  pickDmIntoMainChat,
   emitWsMessage,
   BASE_SESSION_ROUTES,
   dmChannel,
@@ -80,7 +81,7 @@ async function openFirstDm(page: Page): Promise<Locator> {
   await openHome(page);
   const dmItem = dmRows(page).first();
   await expect(dmItem).toBeVisible({ timeout: 5_000 });
-  await dmItem.click();
+  await pickDmIntoMainChat(page, dmItem);
   return dmItem;
 }
 

@@ -304,7 +304,7 @@ People or Message requests close it, while a row's menu and the leave prompt
 leave it open. While the dock is on screen (`directDocked`) the tree takes its
 Direct folder out, so the tree's keys never reach a hidden row.
 
-With Developer mode on, the dock also draws chat tabs left of its button
+The dock also draws chat tabs left of its button
 (`features/direct-messages/dmTabs/`, `data-testid="deck-dm-tab"`): one 200px
 tab per open conversation with its avatar, name, last line (or "typing...")
 and unread count. Picking a DM in the panel opens its tab; x, a middle click or
