@@ -15,9 +15,12 @@ import {
   canChangeScreenshareSource,
   changeScreenshareSource,
   getLocalScreenshareStream,
+  getScreenshareMode,
   getScreenshareQuality,
   hasLocalScreenshareAudio,
+  setScreenshareMode,
   setScreenshareQuality,
+  type ScreenShareMode,
   type StreamQuality,
 } from "../livekitSession";
 import { voiceText as t } from "../../../i18n/voice";
@@ -107,6 +110,64 @@ export function createLiveBadge(): HTMLSpanElement {
   return createElement("span", { class: "vw-live-badge" }, t("card.live"));
 }
 
+function createModeSwitch(
+  onPick: (mode: ScreenShareMode) => void,
+  signal: AbortSignal,
+): { el: HTMLDivElement; set(mode: ScreenShareMode | null): void; setBusy(busy: boolean): void } {
+  const el = createElement("div", {
+    class: "vw-mode",
+    role: "radiogroup",
+    "aria-label": t("card.mode"),
+    "data-testid": "vw-stream-mode",
+  });
+  let current: ScreenShareMode | null = null;
+  let busy = false;
+  const modes: readonly ScreenShareMode[] = ["detail", "motion"];
+  const buttons = modes.map((mode) =>
+    createElement(
+      "button",
+      {
+        type: "button",
+        role: "radio",
+        class: "vw-mode-seg",
+        "data-mode": mode,
+        "aria-checked": "false",
+        tabindex: "-1",
+      },
+      mode === "detail" ? t("card.mode.detail") : t("card.mode.motion"),
+    ),
+  );
+  appendChildren(el, ...buttons);
+
+  const set = (mode: ScreenShareMode | null): void => {
+    current = mode;
+    el.hidden = mode === null;
+    buttons.forEach((btn, i) => {
+      const on = modes[i] === mode;
+      btn.setAttribute("aria-checked", String(on));
+      btn.tabIndex = on ? 0 : -1;
+    });
+  };
+  const setBusy = (next: boolean): void => {
+    busy = next;
+    el.setAttribute("aria-busy", String(next));
+    for (const btn of buttons) btn.setAttribute("aria-disabled", String(next));
+  };
+  el.addEventListener(
+    "click",
+    (e) => {
+      const btn = (e.target as Element).closest<HTMLElement>("[data-mode]");
+      const mode = btn?.dataset["mode"] as ScreenShareMode | undefined;
+      if (busy || mode === undefined || mode === current) return;
+      set(mode);
+      onPick(mode);
+    },
+    { signal },
+  );
+  set(null);
+  return { el, set, setBusy };
+}
+
 export function createStreamCard(onStop: () => void, signal: AbortSignal): StreamCard {
   const el = createElement("div", {
     class: "vw-stream-card",
@@ -124,6 +185,8 @@ export function createStreamCard(onStop: () => void, signal: AbortSignal): Strea
   const sub = createElement("div", { class: "vw-card-sub" });
   const preview = createPreview(signal);
   const chips = createElement("div", { class: "vw-chips", "data-testid": "vw-stream-chips" });
+  const modeLabel = createElement("div", { class: "vw-card-eyebrow" }, t("card.mode"));
+  const modeSwitch = createModeSwitch(pickMode, signal);
   const qualityLabel = createElement("div", { class: "vw-card-eyebrow" }, t("card.quality"));
   const quality = createQualitySegment(pickQuality, signal);
 
@@ -141,7 +204,19 @@ export function createStreamCard(onStop: () => void, signal: AbortSignal): Strea
   appendChildren(stop, createIcon("square", 13), t("card.stopSharing"));
   const actions = createElement("div", { class: "vw-card-actions" });
   appendChildren(actions, change, stop);
-  appendChildren(el, head, title, sub, preview.el, chips, qualityLabel, quality.el, actions);
+  appendChildren(
+    el,
+    head,
+    title,
+    sub,
+    preview.el,
+    chips,
+    modeLabel,
+    modeSwitch.el,
+    qualityLabel,
+    quality.el,
+    actions,
+  );
 
   function renderChips(track: MediaStreamTrack | undefined): void {
     const { height, fps } = shareFormat(track);
@@ -162,10 +237,21 @@ export function createStreamCard(onStop: () => void, signal: AbortSignal): Strea
     sub.hidden = source.name === null;
     preview.show(stream);
     renderChips(track);
+    const currentMode = getScreenshareMode();
+    modeSwitch.set(currentMode);
+    modeLabel.hidden = currentMode === null;
     const current = getScreenshareQuality();
     change.hidden = !canChangeScreenshareSource();
     quality.set(current);
     qualityLabel.hidden = current === null;
+  }
+
+  function pickMode(m: ScreenShareMode): void {
+    modeSwitch.setBusy(true);
+    void setScreenshareMode(m).finally(() => {
+      modeSwitch.setBusy(false);
+      update();
+    });
   }
 
   function pickQuality(q: StreamQuality): void {

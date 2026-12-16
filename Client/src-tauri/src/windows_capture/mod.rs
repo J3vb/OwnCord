@@ -64,11 +64,22 @@ pub const FIRST_FRAME_WAIT: Duration = Duration::from_secs(3);
 /// stops the oldest.
 const MAX_SESSIONS: usize = 3;
 
+/// Live reconfiguration applied by the capture thread between frames without
+/// restarting the WGC capture session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reconfigure {
+    pub max_width: u32,
+    pub max_height: u32,
+    pub fps: u32,
+    pub cursor: bool,
+}
+
 /// What a capture's thread and its socket task share.
 pub struct Link {
     pub session: u32,
     stop: AtomicBool,
     ring: Mutex<Ring>,
+    reconfigure: Mutex<Option<Reconfigure>>,
     outbox: Mutex<VecDeque<[u8; MSG_LEN]>>,
     wake: Notify,
     seq: AtomicU32,
@@ -80,6 +91,7 @@ impl Link {
             session,
             stop: AtomicBool::new(false),
             ring: Mutex::new(Ring::default()),
+            reconfigure: Mutex::new(None),
             outbox: Mutex::new(VecDeque::new()),
             wake: Notify::new(),
             seq: AtomicU32::new(0),
@@ -93,6 +105,20 @@ impl Link {
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::Release);
         self.wake.notify_one();
+    }
+
+    /// Whether any ring buffer slot is available right now, without claiming it.
+    pub fn has_free_slot(&self, now: Instant) -> bool {
+        crate::sync::lock(&self.ring).has_free(now)
+    }
+
+    pub fn set_reconfigure(&self, next: Reconfigure) {
+        *crate::sync::lock(&self.reconfigure) = Some(next);
+        self.wake.notify_one();
+    }
+
+    pub fn take_reconfigure(&self) -> Option<Reconfigure> {
+        crate::sync::lock(&self.reconfigure).take()
     }
 
     /// A free slot to write the next frame into, or None (skip the frame).
@@ -304,6 +330,7 @@ pub struct CaptureParams {
     pub fps: u32,
     pub max_width: u32,
     pub max_height: u32,
+    pub cursor: bool,
 }
 
 /// Whether this PC can share through OwnCord's own picker (Windows 10 2004 or
@@ -330,6 +357,7 @@ pub async fn list_capture_sources(thumbnails: bool) -> Result<Vec<CaptureSource>
 /// the frame socket. Other captures keep running until stopped, so a Change
 /// source can swap without a gap.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_host_capture(
     app: AppHandle,
     window: WebviewWindow,
@@ -338,6 +366,7 @@ pub async fn start_host_capture(
     fps: u32,
     max_width: u32,
     max_height: u32,
+    cursor: Option<bool>,
 ) -> Result<StartedHostCapture, String> {
     if !platform::available() {
         return Err("unavailable".into());
@@ -348,6 +377,7 @@ pub async fn start_host_capture(
         fps: fps.clamp(1, 240),
         max_width,
         max_height,
+        cursor: cursor.unwrap_or(true),
     };
     let src = tauri::async_runtime::spawn_blocking(move || platform::source_size(id))
         .await
@@ -356,7 +386,9 @@ pub async fn start_host_capture(
         stop_session(&state, old).await;
     }
     let session = state.next.fetch_add(1, Ordering::Relaxed);
-    let capacity = frames::slot_capacity(max_width, max_height);
+    // Size shared slots for up to MAX_WIDTH x MAX_HEIGHT so live quality
+    // upgrades (e.g. 720p -> 1080p/4K) never overflow pre-allocated buffers.
+    let capacity = frames::slot_capacity(frames::MAX_WIDTH, frames::MAX_HEIGHT);
     let buffers = platform::post_buffers(&window, session, capacity).await?;
     let link = Link::new(session);
     let started = start_server_and_thread(&app, &link, params, buffers).await;
@@ -400,6 +432,43 @@ pub async fn start_host_capture(
         height,
         capacity,
     })
+}
+
+fn apply_update(state: &HostCaptureState, session: Option<u32>, next: Reconfigure) -> bool {
+    let sessions = crate::sync::lock(&state.sessions);
+    let target = match session {
+        Some(id) => sessions.get(&id),
+        None => sessions.values().max_by_key(|s| s.started),
+    };
+    if let Some(active) = target {
+        active.link.set_reconfigure(next);
+        true
+    } else {
+        false
+    }
+}
+
+/// Update max dimensions, frame rate, and cursor visibility on the active host
+/// capture session in-place without recreating WGC or shared buffers.
+#[tauri::command]
+pub fn update_host_capture(
+    state: State<'_, HostCaptureState>,
+    session: Option<u32>,
+    fps: u32,
+    max_width: u32,
+    max_height: u32,
+    cursor: Option<bool>,
+) -> Result<bool, String> {
+    if !platform::available() {
+        return Ok(false);
+    }
+    let next = Reconfigure {
+        max_width,
+        max_height,
+        fps: fps.clamp(1, 240),
+        cursor: cursor.unwrap_or(true),
+    };
+    Ok(apply_update(&state, session, next))
 }
 
 type Started = (
@@ -577,5 +646,64 @@ mod tests {
     fn end_kinds() {
         assert_eq!(end_kind(true), MSG_FAILED);
         assert_eq!(end_kind(false), MSG_ENDED);
+    }
+
+    #[test]
+    fn link_reconfigure_replaces_and_consumes_and_reports_free_slots() {
+        let link = Link::new(7);
+        let now = Instant::now();
+        assert!(!link.has_free_slot(now));
+        link.on_page_message(&[frames::ACK_READY, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(link.has_free_slot(now));
+
+        let a = link.take_slot().unwrap();
+        let b = link.take_slot().unwrap();
+        let c = link.take_slot().unwrap();
+        assert!(!link.has_free_slot(now));
+        link.abandon_slot(a);
+        assert!(link.has_free_slot(now));
+        assert_eq!(link.take_slot(), Some(a));
+        link.abandon_slot(a);
+        link.abandon_slot(b);
+        link.abandon_slot(c);
+
+        assert_eq!(link.take_reconfigure(), None);
+        link.set_reconfigure(Reconfigure {
+            max_width: 1280,
+            max_height: 720,
+            fps: 15,
+            cursor: true,
+        });
+        link.set_reconfigure(Reconfigure {
+            max_width: 1920,
+            max_height: 1080,
+            fps: 60,
+            cursor: false,
+        });
+        assert_eq!(
+            link.take_reconfigure(),
+            Some(Reconfigure {
+                max_width: 1920,
+                max_height: 1080,
+                fps: 60,
+                cursor: false,
+            })
+        );
+        assert_eq!(link.take_reconfigure(), None);
+    }
+
+    #[test]
+    fn apply_update_returns_false_without_sessions() {
+        let state = HostCaptureState::new();
+        assert!(!apply_update(
+            &state,
+            None,
+            Reconfigure {
+                max_width: 1920,
+                max_height: 1080,
+                fps: 30,
+                cursor: true,
+            }
+        ));
     }
 }

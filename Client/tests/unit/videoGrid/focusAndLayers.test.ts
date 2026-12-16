@@ -570,5 +570,57 @@ describe("VideoGrid", () => {
       grid.addStream(2, "Otto", stream, makeTileConfig({ audioUserId: 2 }));
       expect(enabled(2)).toBe(false);
     });
+
+    it("scales requested video dimensions by the active tile zoom factor", () => {
+      grid.addStream(
+        SCREEN,
+        "Ada (Screen)",
+        fakeStream(),
+        makeTileConfig({ audioUserId: 3, isScreenshare: true }),
+      );
+      resize({ [SCREEN]: [320, 180] });
+      const callsBefore = pub(3, "screen_share").setVideoDimensions.mock.calls.length;
+      const before = pub(3, "screen_share").setVideoDimensions.mock.lastCall?.[0] as {
+        width: number;
+        height: number;
+      };
+      expect(before).toEqual({ width: 320, height: 180 });
+
+      cellOf(SCREEN).dispatchEvent(
+        new WheelEvent("wheel", { deltaY: -400, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      vi.advanceTimersByTime(150);
+
+      expect(pub(3, "screen_share").setVideoDimensions.mock.calls.length).toBeGreaterThan(
+        callsBefore,
+      );
+      const zoomed = pub(3, "screen_share").setVideoDimensions.mock.lastCall?.[0] as {
+        width: number;
+        height: number;
+      };
+      expect(zoomed.width).toBeGreaterThan(before.width);
+      expect(zoomed.height).toBeGreaterThan(before.height);
+    });
+
+    it("pauses a popped-out stream when the pop-out window becomes hidden", () => {
+      addCameras();
+      const popup = fakePopup();
+      let popHidden = false;
+      Object.defineProperty(popup.doc, "defaultView", { configurable: true, value: popup.win });
+      Object.defineProperty(popup.doc, "hidden", { configurable: true, get: () => popHidden });
+      vi.stubGlobal("open", () => popup.win);
+      cellOf(2).querySelector<HTMLButtonElement>("[data-tile-control='pip']")!.click();
+      expect(enabled(2)).toBe(true);
+
+      popHidden = true;
+      popup.doc.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(150);
+      expect(enabled(2)).toBe(false);
+
+      popHidden = false;
+      popup.doc.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(150);
+      expect(enabled(2)).toBe(true);
+    });
   });
 });

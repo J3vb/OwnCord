@@ -15,7 +15,7 @@ import { videoFecMode } from "./videoFec";
 import type { RemoteVideoCallback, RemoteVideoRemovedCallback } from "./sessionState";
 import type { ShareSenderSample } from "./shareSenderStats";
 import { isMusicPublication } from "@lib/voice/musicTrack";
-import type { VoiceRoom } from "@lib/voice/voiceRoom";
+import type { VoiceRemoteTrack, VoiceRoom } from "@lib/voice/voiceRoom";
 
 /** One receiver sample of a remote video track (getReceiverStats plus
  *  currentBitrate), for a video tile's quality chip. */
@@ -47,25 +47,7 @@ export interface VideoView {
 }
 
 /** What a receiver-stats lookup needs of a subscribed remote video track. */
-interface StatsTrack {
-  readonly currentBitrate?: number;
-  getReceiverStats?(): Promise<
-    | {
-        frameWidth?: number;
-        frameHeight?: number;
-        framesDecoded?: number;
-        timestamp: number;
-        mimeType?: string;
-        packetsLost?: number;
-        packetsReceived?: number;
-        framesDropped?: number;
-        framesReceived?: number;
-        decoderImplementation?: string;
-        jitterBufferDelay?: number;
-      }
-    | undefined
-  >;
-}
+type StatsTrack = VoiceRemoteTrack;
 
 /** How long a listened-to sharer's music may stay unpublished (their
  *  reconnect, or a rebuilt room) before the listen is forgotten. */
@@ -172,18 +154,40 @@ export class RemoteTracks {
     };
   }
 
+  private readonly lastViews = new WeakMap<object, string>();
+
   /** Ask the SFU for only what a user's stream shows: the grid tile
    *  drives the layer because adaptiveStream is off (roomLifecycle.ts). The
    *  layer is set before enabling, so a re-shown tile resumes at its own
-   *  size. The repair (FEC) mode rides the same track update. */
+   *  size. The repair (FEC) mode rides the same batched track update. */
   setRemoteVideoView(userId: number, type: "camera" | "screenshare", view: VideoView): void {
     const pub = this.publication(userId, type);
     // An unwatched stream is not subscribed: there is no layer to ask for.
     if (pub?.isSubscribed !== true) return;
-    pub.setFECProtection?.(videoFecMode());
-    if (view.size !== undefined) pub.setVideoDimensions(view.size);
-    else if (view.enabled) pub.setVideoQuality(VideoQuality.HIGH);
-    pub.setEnabled(view.enabled);
+    const normalized: VideoView =
+      view.enabled && view.size !== undefined && (view.size.width <= 0 || view.size.height <= 0)
+        ? { enabled: false }
+        : view;
+    const fec = videoFecMode();
+    // i18n-exempt: internal view deduplication key, never displayed
+    const sizeKey =
+      normalized.size !== undefined
+        ? `${normalized.size.width}x${normalized.size.height}` // i18n-exempt: dimension key
+        : "high";
+    const key = `${normalized.enabled ? "on" : "off"}|${normalized.enabled ? sizeKey : ""}|${fec}`; // i18n-exempt: internal cache key
+    if (this.lastViews.get(pub) === key) return;
+    this.lastViews.set(pub, key);
+    const apply = (): void => {
+      pub.setFECProtection?.(fec);
+      if (normalized.size !== undefined) pub.setVideoDimensions(normalized.size);
+      else if (normalized.enabled) pub.setVideoQuality(VideoQuality.HIGH);
+      pub.setEnabled(normalized.enabled);
+    };
+    if (pub.updateViewSettings !== undefined) {
+      pub.updateViewSettings(apply);
+    } else {
+      apply();
+    }
   }
 
   /** The server's repair switch changed: ask for the new mode on every
@@ -194,7 +198,10 @@ export class RemoteTracks {
     const mode = videoFecMode();
     for (const participant of room.remoteParticipants.values()) {
       for (const pub of participant.trackPublications.values()) {
-        if (pub.kind === "video" && pub.isSubscribed) pub.setFECProtection?.(mode);
+        if (pub.kind === "video" && pub.isSubscribed) {
+          this.lastViews.delete(pub);
+          pub.setFECProtection?.(mode);
+        }
       }
     }
   }
@@ -251,6 +258,7 @@ export class RemoteTracks {
     for (const source of sources) {
       const pub = this.publication(userId, source);
       if (pub === undefined || (on && isUnencryptedPublication(pub))) continue;
+      this.lastViews.delete(pub);
       pub.setSubscribed(on);
     }
     this.reportWatching();

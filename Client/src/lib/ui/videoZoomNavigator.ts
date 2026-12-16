@@ -1,6 +1,6 @@
 import { createElement, setOwnedTimeout } from "../dom";
 import { Disposable } from "../disposable";
-import { videoSurfaceOf } from "../voice/videoSurface";
+import { prepareVideoSurface, SURFACE_RESIZE_EVENT, videoSurfaceOf } from "../voice/videoSurface";
 import { voiceText } from "../../i18n/voice";
 import type { ZoomPan } from "./zoomPan";
 
@@ -178,7 +178,7 @@ export function createVideoZoomNavigator(
   function draw(): void {
     const video = host.querySelector<HTMLVideoElement>(":scope > video");
     if (video === null || root.hidden || !host.isConnected || host.ownerDocument.hidden) return;
-    const source = videoSurfaceOf(video) ?? video;
+    const source = prepareVideoSurface(video) ?? video;
     if (source === video && video.readyState < 2) return;
     try {
       const ctx = canvas.getContext("2d");
@@ -278,6 +278,7 @@ export function createVideoZoomNavigator(
   });
   host.addEventListener("loadedmetadata", update, { signal, capture: true });
   host.addEventListener("resize", update, { signal, capture: true });
+  host.addEventListener(SURFACE_RESIZE_EVENT, update, { signal, capture: true });
   host.addEventListener("emptied", update, { signal, capture: true });
   doc.addEventListener("visibilitychange", update, { signal });
   signal.addEventListener(

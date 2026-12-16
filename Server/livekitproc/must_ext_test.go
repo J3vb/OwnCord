@@ -22,11 +22,10 @@ func testVoiceConfig(key, secret string) *config.VoiceConfig {
 	return &config.VoiceConfig{LiveKitAPIKey: key, LiveKitAPISecret: secret, LiveKitURL: "ws://localhost:7880"}
 }
 
-// newProcess builds a LiveKit process over cfg with a default TLS config and
-// a private data directory.
+// newProcess builds a LiveKit process over cfg with a private data directory.
 func newProcess(t *testing.T, cfg *config.VoiceConfig) *livekitproc.Process {
 	t.Helper()
-	return livekitproc.New(cfg, &config.TLSConfig{}, t.TempDir())
+	return livekitproc.New(cfg, t.TempDir())
 }
 
 // testVoiceConfigAt is testVoiceConfig pointed at url, for health-check tests.

@@ -18,7 +18,7 @@ import type {
   HostCaptureSession,
 } from "../../platform/contracts/hostCapture";
 import { createLogger } from "../logger";
-import { markHostCaptureTrack } from "./hostCaptureMark";
+import { markHostCaptureTrack, registerHostCaptureCursorUpdater } from "./hostCaptureMark";
 
 const log = createLogger("hostCaptureTrack");
 
@@ -30,6 +30,7 @@ export interface HostShareRequest {
   /** 0 for the source's own size (within the encoder's limit). */
   readonly maxWidth: number;
   readonly maxHeight: number;
+  readonly cursor?: boolean;
 }
 
 /** The capture could not start; `code` says why. */
@@ -157,6 +158,7 @@ async function openFeed(request: HostShareRequest, sink: FrameSink): Promise<Fee
     fps: request.fps,
     maxWidth: request.maxWidth,
     maxHeight: request.maxHeight,
+    ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
   });
   if (!started.ok) throw new HostCaptureError(started.code);
   const { capture } = started;
@@ -224,7 +226,12 @@ function requestFor(
 }
 
 function sameRequest(a: HostShareRequest, b: HostShareRequest): boolean {
-  return a.maxWidth === b.maxWidth && a.maxHeight === b.maxHeight && a.fps === b.fps;
+  return (
+    a.maxWidth === b.maxWidth &&
+    a.maxHeight === b.maxHeight &&
+    a.fps === b.fps &&
+    (a.cursor ?? true) === (b.cursor ?? true)
+  );
 }
 
 /**
@@ -241,10 +248,13 @@ export async function openHostCaptureTrack(request: HostShareRequest): Promise<M
   let size = { width: 0, height: 0 };
   let ended = false;
   let feed: Feed | null = null;
+  let unregisterCursor: (() => void) | null = null;
 
   const finish = (dispatch: boolean): void => {
     if (ended) return;
     ended = true;
+    unregisterCursor?.();
+    unregisterCursor = null;
     feed?.close();
     feed = null;
     writer.close().catch(() => undefined);
@@ -290,7 +300,37 @@ export async function openHostCaptureTrack(request: HostShareRequest): Promise<M
     old?.close();
   };
 
+  const reconfigureOrRestart = async (next: HostShareRequest): Promise<void> => {
+    if (feed !== null && typeof desktop.hostCapture.update === "function") {
+      const updated = await desktop.hostCapture.update({
+        session: feed.capture.session,
+        fps: next.fps,
+        maxWidth: next.maxWidth,
+        maxHeight: next.maxHeight,
+        ...(next.cursor === undefined ? {} : { cursor: next.cursor }),
+      });
+      if (updated) {
+        current = next;
+        return;
+      }
+    }
+    await restart(next);
+  };
+
   let restarts: Promise<void> = Promise.resolve();
+  const enqueue = (buildNext: () => HostShareRequest): Promise<void> => {
+    const run = restarts.then(async () => {
+      if (ended) return;
+      const next = buildNext();
+      if (!sameRequest(next, current)) await reconfigureOrRestart(next);
+    });
+    restarts = run.catch(() => undefined);
+    return run;
+  };
+  unregisterCursor = registerHostCaptureCursorUpdater((cursor) =>
+    enqueue(() => ({ ...current, cursor })),
+  );
+
   Object.defineProperties(generator, {
     label: { value: request.source },
     getSettings: {
@@ -310,18 +350,10 @@ export async function openHostCaptureTrack(request: HostShareRequest): Promise<M
       }),
     },
     applyConstraints: {
-      // One restart at a time, each from the one before: overlapping ones
-      // would leave whichever finished last running, and would hold more
-      // captures at once than the host allows.
-      value: (constraints?: MediaTrackConstraints): Promise<void> => {
-        const run = restarts.then(async () => {
-          if (ended) return;
-          const next = requestFor(current, constraints);
-          if (!sameRequest(next, current)) await restart(next);
-        });
-        restarts = run.catch(() => undefined);
-        return run;
-      },
+      // One update/restart at a time, each from the one before: overlapping ones
+      // would leave whichever finished last running.
+      value: (constraints?: MediaTrackConstraints): Promise<void> =>
+        enqueue(() => requestFor(current, constraints)),
     },
     stop: { value: () => finish(false) },
   });

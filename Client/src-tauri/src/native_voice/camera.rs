@@ -377,6 +377,8 @@ enum Producer {
     Device {
         pipeline: gst::Pipeline,
         sink: AppSink,
+        wakeup: mpsc::Receiver<()>,
+        options: CaptureOptions,
         /// Set until the first frame while the pipeline is pinned to a camera
         /// mode or opens the V4L2 node directly: a failure then rebuilds it
         /// once, unpinned and from the device monitor's own element (which
@@ -388,6 +390,26 @@ enum Producer {
         height: u32,
         n: usize,
     },
+}
+
+fn attach_wakeup(sink: &AppSink) -> mpsc::Receiver<()> {
+    let (tx, rx) = mpsc::sync_channel::<()>(1);
+    sink.set_callbacks(
+        gstreamer_app::AppSinkCallbacks::builder()
+            .new_sample(move |_| {
+                let _ = tx.try_send(());
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+    rx
+}
+
+/// Target dimensions placed downstream of `videoscale` when a selected mode
+/// exceeds the requested quality cap, so GStreamer scales once in-pipeline.
+fn target_output_size(mode: Option<Mode>, options: &CaptureOptions) -> Option<(u32, u32)> {
+    let m = mode?;
+    fit(m.width, m.height, options.max_width, options.max_height)
 }
 
 impl Producer {
@@ -418,15 +440,21 @@ impl Producer {
         }
         let fallback = (mode.is_some() || direct).then(|| id.to_string());
         let pin = mode.map(|m| m.caps());
-        match build_pipeline(source, pin.as_ref()).and_then(play) {
-            Ok((pipeline, sink)) => Ok(Self::Device {
-                pipeline,
-                sink,
-                fallback,
-            }),
+        let scaled_out = target_output_size(mode, options);
+        match build_pipeline(source, pin.as_ref(), scaled_out).and_then(play) {
+            Ok((pipeline, sink)) => {
+                let wakeup = attach_wakeup(&sink);
+                Ok(Self::Device {
+                    pipeline,
+                    sink,
+                    wakeup,
+                    options: *options,
+                    fallback,
+                })
+            }
             Err(e) if fallback.is_some() => {
                 log::warn!("[native_voice] camera refused ({mode:?}, direct {direct}): {e}");
-                Self::fallback(id)
+                Self::fallback(id, *options)
             }
             Err(e) => Err(e),
         }
@@ -435,15 +463,29 @@ impl Producer {
     /// Capture `id` in whatever mode its source picks, from the monitor's own
     /// element, with a fresh source (the old one belongs to the pipeline that
     /// was given up).
-    fn fallback(id: &str) -> Result<Self, String> {
+    fn fallback(id: &str, options: CaptureOptions) -> Result<Self, String> {
         let (source, _, _) = device_source(id, false)?;
-        build_pipeline(source, None)
+        build_pipeline(source, None, None)
             .and_then(play)
-            .map(|(pipeline, sink)| Self::Device {
-                pipeline,
-                sink,
-                fallback: None,
+            .map(|(pipeline, sink)| {
+                let wakeup = attach_wakeup(&sink);
+                Self::Device {
+                    pipeline,
+                    sink,
+                    wakeup,
+                    options,
+                    fallback: None,
+                }
             })
+    }
+
+    fn wait_for_sample(&self, timeout: Duration) {
+        if let Self::Device { wakeup, .. } = self {
+            if wakeup.recv_timeout(timeout).is_ok() {
+                // Drain any coalesced duplicate notifications.
+                while wakeup.try_recv().is_ok() {}
+            }
+        }
     }
 
     fn grab(&mut self) -> Grab {
@@ -451,7 +493,9 @@ impl Producer {
             Self::Device {
                 pipeline,
                 sink,
+                options,
                 fallback,
+                ..
             } => {
                 // A device unplugged mid-capture ends the stream: the pipeline
                 // posts an error or EOS on its bus. Report it so capture stops
@@ -470,7 +514,7 @@ impl Producer {
                             log::warn!("[native_voice] camera failed to start; retrying through the device monitor, unpinned");
                             // Release the device before the new pipeline opens it.
                             let _ = pipeline.set_state(gst::State::Null);
-                            return match Self::fallback(&id) {
+                            return match Self::fallback(&id, *options) {
                                 Ok(fresh) => {
                                     *self = fresh;
                                     Grab::Pending
@@ -622,12 +666,14 @@ fn play((pipeline, sink): (gst::Pipeline, AppSink)) -> Result<(gst::Pipeline, Ap
     Ok((pipeline, sink))
 }
 
-/// `source ! [mode] ! decodebin ! videoconvert ! videoscale ! I420 ! appsink`,
+/// `source ! [mode] ! decodebin ! videoconvert ! videoscale ! I420 [width,height] ! appsink`,
 /// linked once GStreamer (re)exposes a decoded pad. `mode` pins the camera
-/// mode; without it the source picks its own.
+/// mode; `output_size` places explicit target caps downstream of `videoscale`
+/// so GStreamer scales once in-pipeline instead of duplicating CPU scaling.
 fn build_pipeline(
     source: gst::Element,
     mode: Option<&gst::Caps>,
+    output_size: Option<(u32, u32)>,
 ) -> Result<(gst::Pipeline, AppSink), String> {
     let pipeline = gst::Pipeline::new();
     let make = |name: &str| {
@@ -638,9 +684,13 @@ fn build_pipeline(
     let decode = make("decodebin")?;
     let convert = make("videoconvert")?;
     let scale = make("videoscale")?;
-    let caps = gst::Caps::builder("video/x-raw")
-        .field("format", "I420")
-        .build();
+    let mut caps_builder = gst::Caps::builder("video/x-raw").field("format", "I420");
+    if let Some((w, h)) = output_size {
+        caps_builder = caps_builder
+            .field("width", w as i32)
+            .field("height", h as i32);
+    }
+    let caps = caps_builder.build();
     let filter = gst::ElementFactory::make("capsfilter")
         .property("caps", &caps)
         .build()
@@ -865,6 +915,51 @@ fn run(
             return;
         }
     };
+    let is_device = matches!(producer, Producer::Device { .. });
+    if is_device {
+        let started = Instant::now();
+        let interval = Duration::from_secs_f64(1.0 / options.fps.clamp(1.0, 120.0));
+        let wait_step = interval.min(Duration::from_millis(50));
+        loop {
+            if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                return;
+            }
+            if ready.is_some() && started.elapsed() > FIRST_FRAME_TIMEOUT {
+                if let Some(r) = ready.take() {
+                    let _ = r.send(Err(TIMED_OUT.into()));
+                }
+                return;
+            }
+            match producer.grab() {
+                Grab::Frame(mut buffer) => {
+                    if let Some((w, h)) = fit(
+                        buffer.width(),
+                        buffer.height(),
+                        options.max_width,
+                        options.max_height,
+                    ) {
+                        buffer = buffer.scale(w as i32, h as i32);
+                    }
+                    if let Some(r) = ready.take() {
+                        let _ = r.send(Ok((buffer.width(), buffer.height())));
+                    }
+                    deliver(shared, buffer, started);
+                }
+                Grab::Pending => {
+                    producer.wait_for_sample(wait_step);
+                }
+                Grab::Failed => {
+                    match ready.take() {
+                        Some(r) => {
+                            let _ = r.send(Err(FAILED.into()));
+                        }
+                        None => on_end(),
+                    }
+                    return;
+                }
+            }
+        }
+    }
     run_loop(
         &mut || producer.grab(),
         options,

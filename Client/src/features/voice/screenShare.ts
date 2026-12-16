@@ -15,16 +15,17 @@ export {
   CAMERA_PRESETS,
   CAMERA_PUBLISH_BITRATES,
   SCREENSHARE_AUDIO_PUBLISH,
-  SCREENSHARE_PRESETS,
   getCameraQuality,
   getScreenShareQuality,
+  getScreenShareMode,
   isScreenShareSimulcast,
   getScreenShareFps,
   getEffectiveScreenShareFps,
   getScreenShareMaxBitrate,
   getScreenShareCaptureOptions,
+  screenShareDegradation,
 } from "../../lib/voice/videoPresets";
-export type { StreamQuality } from "../../lib/voice/videoPresets";
+export type { StreamQuality, ScreenShareMode } from "../../lib/voice/videoPresets";
 
 export {
   bumpGeneration,

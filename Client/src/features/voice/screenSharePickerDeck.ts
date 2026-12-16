@@ -144,6 +144,8 @@ function arrangeOptions(
   quality: StreamQuality,
   own: Disposable,
 ): void {
+  const modeOpt = options.querySelector(".ssp-opt--wide");
+  modeOpt?.remove();
   const [qualitySelect, fpsSelect] = options.querySelectorAll<HTMLSelectElement>("select");
   const qualityOpt = qualitySelect?.closest(".ssp-opt");
   if (qualitySelect === undefined || fpsSelect === undefined || qualityOpt == null) return;
@@ -166,7 +168,9 @@ function arrangeOptions(
     soundBlock.append(eyebrow(t("picker.deck.sound")), ...sound);
     row.append(soundBlock);
   }
-  options.replaceChildren(qualityBlock, row);
+  const fields: Element[] = [qualityBlock, row];
+  if (modeOpt !== null) fields.unshift(modeOpt);
+  options.replaceChildren(...fields);
   swapInSegment(qualitySelect, quality, own).catch(() => {
     // The stream card's chunk did not load: the quality menu stays, as in Classic.
   });

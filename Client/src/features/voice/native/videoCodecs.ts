@@ -5,7 +5,7 @@ import { desktop } from "../../../platform/desktop";
 import type { NativeVoiceVideoCodecs } from "../../../platform/contracts/nativeVoice";
 import { isLinuxDesktop } from "@lib/hostOs";
 
-const NONE: NativeVoiceVideoCodecs = { h264: false, vp9: false, decode: [] };
+const NONE: NativeVoiceVideoCodecs = { h264: false, h264Hardware: false, vp9: false, decode: [] };
 
 let probe: Promise<NativeVoiceVideoCodecs> | null = null;
 

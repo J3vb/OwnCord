@@ -86,7 +86,7 @@ func startLiveKitTestProcess(t *testing.T, mode string) (*Process, liveKitTestLi
 		LiveKitAPIKey:     "test-key",
 		LiveKitAPISecret:  "test-secret",
 		LiveKitBinaryPath: bin,
-	}, &config.TLSConfig{}, dir)
+	}, dir)
 	mustDo(t, "Start", p.Start())
 	t.Cleanup(p.Stop)
 	waitForLiveKitTestFile(t, filepath.Join(dir, "listeners.json"))
@@ -206,7 +206,7 @@ func TestLiveKitProcess_StopDuringDownloadAndRejectDuplicateStart(t *testing.T) 
 		AutoDownloadLiveKit: true,
 		LiveKitAPIKey:       "test-key",
 		LiveKitAPISecret:    "test-secret",
-	}, &config.TLSConfig{}, t.TempDir())
+	}, t.TempDir())
 	mustDo(t, "Start", p.Start())
 	defer p.Stop()
 	select {

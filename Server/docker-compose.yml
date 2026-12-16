@@ -130,6 +130,10 @@ services:
       - "7881:7881" # TCP fallback for WebRTC (clients behind strict NAT)
       - "7882:7882/udp" # WebRTC UDP media, all streams on one port
     volumes:
+      # NOTE: Because LiveKit runs on the `owncord-net` Docker bridge network
+      # below, keep `advertise_internal_ip` disabled (commented out) in
+      # livekit.yaml — enabling it inside a bridge container advertises the
+      # container's unreachable 172.x.x.x bridge address to clients.
       - ./livekit.yaml:/etc/livekit/livekit.yaml:ro
     logging: *default-logging
     networks:

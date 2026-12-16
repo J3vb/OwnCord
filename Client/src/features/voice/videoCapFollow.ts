@@ -21,11 +21,13 @@ import { createLogger } from "../../lib/logger";
 import { voiceStore } from "../../stores/voice.store";
 import { setSenderTop, recordSenderLayers } from "../../lib/voice/senderLayers";
 import {
+  type ScreenShareMode,
   type StreamQuality,
   CAMERA_PUBLISH_BITRATES,
   budgetedRate,
   getScreenShareFps,
   getScreenShareMaxBitrate,
+  getScreenShareMode,
 } from "../../lib/voice/videoPresets";
 import { onVideoBitrateCap } from "./videoBitrateCap";
 import { liveVideoBudget } from "./videoBudgetNow";
@@ -94,19 +96,25 @@ function screenVideo(state: ScreenTrackState): LiveVideo | null {
   const track = state.announced;
   if (track === undefined || !state.manualScreenTracks.includes(track)) return null;
   if (state.quality === undefined) return null;
+  const mode = state.mode ?? getScreenShareMode();
   return {
     track,
     generation: state.generation ?? 0,
     busy: state.changing === true,
-    preset: presetRate("screen", state.quality, state.fps ?? getScreenShareFps()),
+    preset: presetRate("screen", state.quality, state.fps ?? getScreenShareFps(mode), mode),
   };
 }
 
 /** The rate a quality asks for, before any cap. */
-export function presetRate(kind: Kind, quality: StreamQuality, fps = 30): number {
+export function presetRate(
+  kind: Kind,
+  quality: StreamQuality,
+  fps = 30,
+  mode?: ScreenShareMode,
+): number {
   return kind === "camera"
     ? CAMERA_PUBLISH_BITRATES[quality]
-    : getScreenShareMaxBitrate(quality, fps);
+    : getScreenShareMaxBitrate(quality, fps, mode);
 }
 
 /** The top rate a stream goes out at: its preset under its budget. */

@@ -10,9 +10,9 @@
 export const SCREEN_SHARE_120_FPS = false;
 
 /** The explicit rates the settings and the share picker list. */
-export const SHARE_FPS_OPTIONS: readonly number[] = SCREEN_SHARE_120_FPS ? [60, 120] : [60];
+export const SHARE_FPS_OPTIONS: readonly number[] = SCREEN_SHARE_120_FPS ? [15, 60, 120] : [15, 60];
 
-/** A saved rate as the app uses it: 60 or 120 when offered, a saved 120 reads
+/** A saved rate as the app uses it: 15, 60 or 120 when offered, a saved 120 reads
  *  as 60 while 120 is hidden, anything else is 30 (the default). */
 export function offeredShareFps(saved: number): number {
   if (saved === 120 && !SCREEN_SHARE_120_FPS) return 60;

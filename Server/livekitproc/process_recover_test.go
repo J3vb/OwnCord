@@ -33,7 +33,7 @@ func startRecoveryProcess(t *testing.T, tm restartTiming) (p *Process, dir strin
 		LiveKitAPIKey:     "test-key",
 		LiveKitAPISecret:  "test-secret",
 		LiveKitBinaryPath: bin,
-	}, &config.TLSConfig{}, dir)
+	}, dir)
 	p.timing = tm
 	prevGrace := liveKitStopGrace
 	liveKitStopGrace = 100 * time.Millisecond

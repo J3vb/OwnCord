@@ -28,7 +28,7 @@ func TestProcess_IsRunningWhileStarting_NoRaceOnCmdProcess(t *testing.T) {
 		LiveKitAPIKey:    "harvest-key",
 		LiveKitAPISecret: "harvest-secret",
 		LiveKitURL:       "ws://127.0.0.1:9",
-	}, &config.TLSConfig{}, dir)
+	}, dir)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

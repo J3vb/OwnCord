@@ -9,8 +9,8 @@ vi.mock("../../../platform/desktop", () => ({
 
 import { nativeVideoCodecs, resetNativeVideoCodecsForTest } from "./videoCodecs";
 
-const HAS = { h264: true, vp9: true, decode: ["vp8", "vp9"] };
-const NONE = { h264: false, vp9: false, decode: [] };
+const HAS = { h264: true, h264Hardware: true, vp9: true, decode: ["vp8", "vp9"] };
+const NONE = { h264: false, h264Hardware: false, vp9: false, decode: [] };
 
 beforeEach(() => {
   linux.value = true;

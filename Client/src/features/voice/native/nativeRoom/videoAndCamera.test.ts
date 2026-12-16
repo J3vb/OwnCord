@@ -217,16 +217,16 @@ describe("NativeRoom remote video", () => {
     pub.setVideoDimensions({ width: 160, height: 90 });
     pub.setEnabled(true);
     expect(pub.isEnabled).toBe(true);
-    // Resized to 480 px, then focused (the top layer); a repeat sends nothing.
-    pub.setVideoDimensions({ width: 480, height: 270 });
+    // Resized to 640 px, then focused (the top layer); a repeat sends nothing.
+    pub.setVideoDimensions({ width: 640, height: 360 });
     pub.setEnabled(true);
     pub.setVideoQuality(2);
     pub.setEnabled(true);
     await settle();
     expect(views()).toEqual([
       [1, "user-2", "TR_v", false, "high"],
-      [1, "user-2", "TR_v", true, "low"],
-      [1, "user-2", "TR_v", true, "medium"],
+      [1, "user-2", "TR_v", true, "low", 160, 90],
+      [1, "user-2", "TR_v", true, "medium", 640, 360],
       [1, "user-2", "TR_v", true, "high"],
     ]);
 

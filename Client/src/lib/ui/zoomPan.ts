@@ -365,8 +365,13 @@ function bindDoubleTapReset(host: HTMLElement, view: ZoomPan, signal: AbortSigna
  * fingers pinch, one pans once zoomed in, and a double tap goes back to 1x;
  * a grid tile has `touch-action: none` for that (video.css).
  */
-export function bindVideoZoom(host: HTMLElement, signal: AbortSignal): ZoomPan {
+export function bindVideoZoom(
+  host: HTMLElement,
+  signal: AbortSignal,
+  onZoomChange?: (scale: number) => void,
+): ZoomPan {
   let updateNavigator: (() => void) | undefined;
+  let lastReportedScale = 1;
   const view: ZoomPan = createZoomPan({
     min: 1,
     max: 8,
@@ -381,10 +386,15 @@ export function bindVideoZoom(host: HTMLElement, signal: AbortSignal): ZoomPan {
         host.style.removeProperty("--video-scale");
       }
       host.classList.toggle("video-zoomed", zoomed);
+      host.classList.toggle("video-zoomed-pixel", view.scale >= 3);
       if (zoomed && host.dataset.streamType === "screenshare" && updateNavigator === undefined) {
         updateNavigator = createVideoZoomNavigator(host, view, signal);
       }
       updateNavigator?.();
+      if (view.scale !== lastReportedScale) {
+        lastReportedScale = view.scale;
+        onZoomChange?.(view.scale);
+      }
     },
     centre: () => {
       const r = host.getBoundingClientRect();

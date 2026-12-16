@@ -35,41 +35,59 @@ function pixelRatioOf(d: Document): number {
   return view.devicePixelRatio * (view === window ? zoomOutsidePixelRatio() : 1);
 }
 
+function popoutView(popout: NonNullable<CellEntry["popout"]>): VideoView {
+  if (popout.isHidden?.()) return { enabled: false };
+  const size = popout.viewSize?.();
+  return size === undefined ? { enabled: true } : { enabled: true, size };
+}
+
+function miniView(mini: NonNullable<CellEntry["mini"]>): VideoView {
+  if (document.hidden) return { enabled: false };
+  const box = mini.element.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0) return { enabled: true };
+  const ratio = Math.min(pixelRatioOf(mini.element.ownerDocument), 2);
+  return {
+    enabled: true,
+    size: {
+      width: Math.round(box.width * ratio),
+      height: Math.round(box.height * ratio),
+    },
+  };
+}
+
+function tileView(id: number, entry: CellEntry, st: GridState, api: GridApi): VideoView {
+  const elRect = entry.el.getBoundingClientRect();
+  if (
+    api.doc().hidden ||
+    elRect.width <= 0 ||
+    elRect.height <= 0 ||
+    entry.el.classList.contains("video-cell--stopped")
+  ) {
+    return { enabled: false };
+  }
+  if (id === st.focusedTileId || api.isFullscreen(id)) return { enabled: true };
+  const box = entry.layoutRect ?? { width: elRect.width, height: elRect.height };
+  const w = "w" in box ? box.w : box.width;
+  const h = "h" in box ? box.h : box.height;
+  if (w <= 0 || h <= 0) return { enabled: false };
+  const ratio = Math.min(pixelRatioOf(api.doc()), 2);
+  const zoomScale = Math.max(1, entry.zoom?.scale ?? 1);
+  return {
+    enabled: true,
+    size: { width: Math.round(w * ratio * zoomScale), height: Math.round(h * ratio * zoomScale) },
+  };
+}
+
 export function createGridWatch(st: GridState, api: GridApi) {
   // --- Video layers -------------------------------------------------------
 
   /** Nothing while no one can see the tile (grid closed, app hidden or
    *  minimised, stopped); the top layer for the stream you are watching
-   *  (focused, full screen or popped out); otherwise its rendered size. */
+   *  (focused, full screen or fullscreen pop-out); otherwise physical zoomed pixels. */
   function viewOf(id: number, entry: CellEntry): VideoView {
-    if (entry.popout !== undefined) {
-      return { enabled: true };
-    }
-    if (entry.mini !== undefined) {
-      if (document.hidden) return { enabled: false };
-      const box = entry.mini.element.getBoundingClientRect();
-      const ratio = pixelRatioOf(entry.mini.element.ownerDocument);
-      return {
-        enabled: true,
-        size: {
-          width: Math.round(box.width * ratio),
-          height: Math.round(box.height * ratio),
-        },
-      };
-    }
-    const { width, height } = entry.el.getBoundingClientRect();
-    if (api.doc().hidden || width === 0 || entry.el.classList.contains("video-cell--stopped")) {
-      return { enabled: false };
-    }
-    if (id === st.focusedTileId || api.isFullscreen(id)) return { enabled: true };
-    const ratio = pixelRatioOf(api.doc());
-    return {
-      enabled: true,
-      size: {
-        width: Math.round(width * ratio),
-        height: Math.round(height * ratio),
-      },
-    };
+    if (entry.popout !== undefined) return popoutView(entry.popout);
+    if (entry.mini !== undefined) return miniView(entry.mini);
+    return tileView(id, entry, st, api);
   }
 
   /** Report each remote tile's view when it changes. adaptiveStream is off
@@ -131,6 +149,7 @@ export function createGridWatch(st: GridState, api: GridApi) {
       onClosed: (byUser) => bringBack(entry, byUser),
       setWindowFullscreen: (on, label) =>
         st.callbacks.setWindowFullscreen?.(on, label) ?? Promise.resolve(),
+      onViewChange: () => scheduleViewSync(),
     });
     if (popout === null) {
       log.warn("Pop out window refused", { tileId });
@@ -227,6 +246,7 @@ export function createGridWatch(st: GridState, api: GridApi) {
           // The grid is closed: no focus to move into it.
           setStopped(tileId, true, false);
         },
+        onResize: () => scheduleViewSync(),
         onClosed: (hadFocus) => {
           entry.mini = undefined;
           if (hadFocus) st.callbacks.focusFallback?.();

@@ -252,13 +252,15 @@ export interface NativeVoice {
   getStats(session: number): Promise<NativeVoiceStats | null>;
   setSubscribed(session: number, identity: string, sid: string, subscribed: boolean): Promise<void>;
   /** Layer control for remote video `sid`: stop it, or ask for
-   *  `quality` while it is shown. */
+   *  `quality` / explicit physical `width`x`height` while it is shown. */
   setVideoView(
     session: number,
     identity: string,
     sid: string,
     enabled: boolean,
     quality: NativeVideoQuality,
+    width?: number,
+    height?: number,
   ): Promise<void>;
   /** Per-user volume: play `identity`'s microphone at `volume` (1 is unity),
    *  the value the web path hands `RemoteParticipant.setVolume`. */

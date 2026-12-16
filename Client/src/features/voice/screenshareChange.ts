@@ -19,30 +19,22 @@ import {
   type LocalTrack,
   type LocalVideoTrack,
 } from "livekit-client";
-import type { WsClient } from "../../lib/ws";
 import { createLogger } from "../../lib/logger";
 import {
   SCREENSHARE_AUDIO_PUBLISH,
-  SCREENSHARE_PRESETS,
   disableScreenshare,
-  getEffectiveScreenShareFps,
-  inPlaceQualityChange,
   inPlaceSourceChange,
   getScreenShareCaptureOptions,
-  getScreenShareFps,
-  getScreenShareMaxBitrate,
   unpublishManualTrack,
   watchScreenEnded,
-  type InPlaceQualityChange,
   type InPlaceSourceChange,
   type ScreenTrackState,
-  type StreamQuality,
   type VideoTrackDeps,
 } from "./screenShare";
 import { bumpLocalShareRev } from "../../stores/voice.store";
 import { isLinuxDesktop } from "@lib/hostOs";
 import { isHostCaptureTrack } from "../../lib/voice/hostCaptureMark";
-import { fitGpuH264Share, gpuH264SizeCap, setH264GpuProfiles } from "../../lib/voice/h264Profile";
+import { fitGpuH264Share, setH264GpuProfiles } from "../../lib/voice/h264Profile";
 import { h264GpuPublish } from "./videoCodec";
 import {
   startAppShareAudio,
@@ -50,52 +42,19 @@ import {
   type AppShareAudio,
 } from "../../lib/voice/appAudioShare";
 import { voiceText } from "../../i18n/voice";
-import { applyScreenShareContentHint, budgetedRate } from "../../lib/voice/videoPresets";
-import { recordSenderLayers, setSenderTop } from "../../lib/voice/senderLayers";
-import { liveVideoBudget } from "./videoBudgetNow";
+import { applyScreenShareContentHint } from "../../lib/voice/videoPresets";
 import { recordEvent } from "../../lib/diagnostics/eventSink";
-import type { VoiceRoom } from "@lib/voice/voiceRoom";
+import {
+  liveShare,
+  superseded,
+  setScreenshareQuality,
+  setScreenshareMode,
+  type LiveShare,
+} from "./screenshareQualityChange";
+
+export { setScreenshareQuality, setScreenshareMode };
 
 const log = createLogger("screenShare");
-
-interface LiveShare {
-  readonly room: VoiceRoom;
-  readonly ws: WsClient;
-  readonly video: LocalVideoTrack;
-  readonly tracks: LocalTrack[];
-  readonly quality: StreamQuality;
-  readonly fps: number;
-  readonly generation: number;
-}
-
-/** The published share, or null while it is starting, stopping or already
- *  changing (one change at a time). */
-function liveShare(state: ScreenTrackState, deps: VideoTrackDeps): LiveShare | null {
-  const room = deps.getRoom();
-  const ws = deps.getWs();
-  const video = state.manualScreenTracks.find((t) => t.kind === Track.Kind.Video);
-  if (room === null || ws === null || video === undefined) return null;
-  if (state.quality === undefined || state.changing === true) return null;
-  return {
-    room,
-    ws,
-    video: video as LocalVideoTrack,
-    tracks: state.manualScreenTracks,
-    quality: state.quality,
-    fps: state.fps ?? getScreenShareFps(),
-    generation: state.generation ?? 0,
-  };
-}
-
-/** A stop, a reconnect or a new session took the share while a change waited. */
-function superseded(state: ScreenTrackState, deps: VideoTrackDeps, live: LiveShare): boolean {
-  return (
-    (state.generation ?? 0) !== live.generation ||
-    state.manualScreenTracks !== live.tracks ||
-    deps.getRoom() !== live.room ||
-    deps.getWs() !== live.ws
-  );
-}
 
 /** The diagnostic event log's record of a swap under the same publication.
  *  Never throws: a failed read must not undo a swap that already worked. */
@@ -285,7 +244,7 @@ async function swapSource(
   live: LiveShare,
   run: SourceChangeRun,
 ): Promise<void> {
-  const captureOptions = getScreenShareCaptureOptions(live.quality, live.fps);
+  const captureOptions = getScreenShareCaptureOptions(live.quality, live.fps, live.mode);
   run.fresh = await freshCapture(live, captureOptions);
   const freshVideo = await prepareFreshVideo(state, deps, live, run, captureOptions);
   if (freshVideo === null) return;
@@ -389,110 +348,6 @@ async function changeInPlace(
       log.error("Failed to change screenshare source", err);
       deps.onError(voiceText("share.changeFailed"));
     }
-  } finally {
-    state.changing = false;
-  }
-}
-
-/** A quality change the host could not complete, by its `stage`
- *  (`ScreenQualityError`): "publish" means the share's video is gone. Read by
- *  shape, so this web-loaded module does not import the Linux track. */
-function isPublishFailure(err: unknown): boolean {
-  return err instanceof Error && (err as { stage?: unknown }).stage === "publish";
-}
-
-/** Quality on a track that changes it itself (Linux): the host re-sizes the
- *  running capture and republishes it. A refusal changed nothing, so the
- *  toast shows and the select reverts to the live quality; a failed republish
- *  left no video, so the share ends. A stop, reconnect or new session while
- *  the host works makes the change go silent. */
-async function qualityInPlace(
-  state: ScreenTrackState,
-  deps: VideoTrackDeps,
-  share: InPlaceQualityChange,
-  quality: StreamQuality,
-): Promise<void> {
-  const room = deps.getRoom();
-  const ws = deps.getWs();
-  if (state.changing === true || room === null || ws === null) return;
-  if (state.quality === undefined || state.quality === quality) return;
-  const generation = state.generation ?? 0;
-  const tracks = state.manualScreenTracks;
-  const fps = state.fps ?? share.fps;
-  const stale = (): boolean =>
-    (state.generation ?? 0) !== generation ||
-    state.manualScreenTracks !== tracks ||
-    deps.getRoom() !== room ||
-    deps.getWs() !== ws;
-  state.changing = true;
-  try {
-    await share.setQuality(quality, fps, state.published ?? "vp8");
-    if (stale()) return;
-    state.quality = quality;
-    bumpLocalShareRev();
-    log.info("Screenshare quality changed", { quality, fps, inPlace: true });
-  } catch (err) {
-    if (stale()) return;
-    log.error("Failed to change screenshare quality", err);
-    if (isPublishFailure(err)) await disableScreenshare(state, deps);
-    deps.onError(voiceText("share.qualityFailed"));
-  } finally {
-    state.changing = false;
-  }
-}
-
-/** Change the live share's quality without a new picker: the capture is
- *  re-sized in place and the encoding follows. For this share only; the
- *  saved default in Settings stays. */
-export async function setScreenshareQuality(
-  state: ScreenTrackState,
-  deps: VideoTrackDeps,
-  quality: StreamQuality,
-): Promise<void> {
-  const inPlace = inPlaceQualityChange(state);
-  if (inPlace !== null) {
-    await qualityInPlace(state, deps, inPlace, quality);
-    return;
-  }
-  const live = liveShare(state, deps);
-  if (live === null || live.quality === quality) return;
-  state.changing = true;
-  try {
-    const fps = live.fps;
-    const frameRate = getEffectiveScreenShareFps(quality, fps);
-    const maxBitrate = budgetedRate(
-      getScreenShareMaxBitrate(quality, fps),
-      liveVideoBudget().screen,
-    );
-    const preset = SCREENSHARE_PRESETS[quality].resolution;
-    // Source on a GPU H.264 share keeps the encoder's size limit.
-    const size = h264GpuPublish(state.published ?? "vp8") ? gpuH264SizeCap(preset) : preset;
-    const mst = live.video.mediaStreamTrack;
-    await mst.applyConstraints(
-      size === undefined
-        ? { frameRate }
-        : { width: { max: size.width }, height: { max: size.height }, frameRate },
-    );
-    if (superseded(state, deps, live)) return;
-    live.video.publishOptions = {
-      ...live.video.publishOptions,
-      screenShareEncoding: { maxBitrate, maxFramerate: frameRate },
-    };
-    // Re-sets the track on its own sender: the SDK recomputes every layer
-    // for the new size (nothing when the size did not change).
-    await live.video.replaceTrack(mst, { userProvidedTrack: false });
-    // The SDK just re-sized the layers: take them as the originals, then hold
-    // them under the share's budget.
-    recordSenderLayers(live.video.sender);
-    await setSenderTop(live.video.sender, maxBitrate, frameRate);
-    if (superseded(state, deps, live)) return;
-    state.quality = quality;
-    bumpLocalShareRev();
-    log.info("Screenshare quality changed", { quality, fps: frameRate, maxBitrate });
-  } catch (err) {
-    if (superseded(state, deps, live)) return;
-    log.error("Failed to change screenshare quality", err);
-    deps.onError(voiceText("share.qualityFailed"));
   } finally {
     state.changing = false;
   }

@@ -42,6 +42,16 @@ export interface HostCaptureRequest {
   readonly fps: number;
   readonly maxWidth: number;
   readonly maxHeight: number;
+  readonly cursor?: boolean;
+}
+
+/** Live reconfiguration of an active capture session without restarting WGC. */
+export interface HostCaptureUpdate {
+  readonly session?: number;
+  readonly fps: number;
+  readonly maxWidth: number;
+  readonly maxHeight: number;
+  readonly cursor?: boolean;
 }
 
 export interface HostCapture {
@@ -52,6 +62,8 @@ export interface HostCapture {
   sources(thumbnails: boolean): Promise<readonly HostCaptureSource[] | null>;
   /** Start a capture and wait for its shared buffers. */
   start(request: HostCaptureRequest): Promise<HostCaptureStart>;
+  /** Update dimensions, frame rate, or cursor capture on an active session in-place. */
+  update(request: HostCaptureUpdate): Promise<boolean>;
   /** Stop a capture and give its buffers back. A stale session is a no-op. */
   stop(capture: HostCaptureSession): Promise<void>;
 }

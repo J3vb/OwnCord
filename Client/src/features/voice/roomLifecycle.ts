@@ -166,7 +166,6 @@ export class RoomLifecycle {
     this._e2eeWorker = new Worker(new URL("livekit-client/e2ee-worker", import.meta.url));
     const quality = getCameraQuality();
     const screenQuality = getScreenShareQuality();
-    const isSource = quality === "source";
     // Publish with the channel's configured audio bitrate — spreading
     // undefined omits audioPreset, leaving LiveKit's own default in place.
     const audioOptions = this.configuredAudioOptions(channelId ?? null);
@@ -187,9 +186,8 @@ export class RoomLifecycle {
       // visible element and pauses the camera for the rest of the
       // subscription: the tile freezes on its last frame.
       adaptiveStream: false,
-      // Dynacast stops publishing unused simulcast layers — off for "source"
-      // quality to keep full resolution.
-      dynacast: !isSource,
+      // Dynacast stops publishing unused layers (0-viewer pause / unused simulcast).
+      dynacast: true,
       // The device is not here: the join points capture at the saved input
       // itself (joinOrchestration), non-exact so a missing one degrades.
       audioCaptureDefaults: micProcessingOptions(),

@@ -10,9 +10,11 @@ import { usePhone } from "../helpers/phoneMedia";
 
 const share = vi.hoisted(() => ({
   quality: "medium" as string | null,
+  mode: "detail" as string | null,
   audio: true,
   canChange: true,
   setQuality: (() => Promise.resolve()) as (q: string) => Promise<void>,
+  setMode: (() => Promise.resolve()) as (m: string) => Promise<void>,
   stream: null as unknown,
 }));
 
@@ -25,8 +27,10 @@ vi.mock("../../src/features/voice/livekitSession", () =>
   voiceSession.withOverrides({
     getLocalScreenshareStream: () => share.stream,
     getScreenshareQuality: () => share.quality,
+    getScreenshareMode: () => share.mode,
     canChangeScreenshareSource: () => share.canChange,
     setScreenshareQuality: (q: string) => share.setQuality(q),
+    setScreenshareMode: (m: string) => share.setMode(m),
     hasLocalScreenshareAudio: () => share.audio,
   }),
 );
@@ -73,9 +77,11 @@ describe("the share card", () => {
     voiceWidget.resetVoiceWidgetStores();
     Object.assign(share, {
       quality: "medium",
+      mode: "detail",
       audio: true,
       canChange: true,
       setQuality: () => Promise.resolve(),
+      setMode: () => Promise.resolve(),
       stream: windowStream(),
     });
     toggle = vi.fn<() => void>();
@@ -455,7 +461,9 @@ describe("the share card", () => {
       // A keyboard press is a click with no pointer (detail 0).
       shareBtn().focus();
       shareBtn().dispatchEvent(new MouseEvent("click", { detail: 0 }));
-      expect(document.activeElement).toBe(segment("medium"));
+      expect(document.activeElement).toBe(
+        card()!.querySelector("[data-testid='vw-stream-mode'] [data-mode='detail']"),
+      );
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
       );
@@ -553,6 +561,27 @@ describe("the share card", () => {
       await startSharing();
       expect(card()!.classList.contains("vw-pop--open")).toBe(false);
       expect(shareBtn().getAttribute("aria-expanded")).toBe("false");
+    });
+  });
+
+  describe("Stream mode", () => {
+    it("renders Crisp Text and Smooth Game mode options and switches mode live", async () => {
+      const setMode = vi.fn((m: string) => {
+        share.mode = m;
+        return Promise.resolve();
+      });
+      share.setMode = setMode;
+      await startSharing();
+
+      const group = card()!.querySelector<HTMLElement>("[data-testid='vw-stream-mode']")!;
+      const detail = group.querySelector<HTMLButtonElement>("[data-mode='detail']")!;
+      const motion = group.querySelector<HTMLButtonElement>("[data-mode='motion']")!;
+      expect(detail.getAttribute("aria-checked")).toBe("true");
+      expect(motion.getAttribute("aria-checked")).toBe("false");
+
+      motion.click();
+      expect(setMode).toHaveBeenCalledWith("motion");
+      await vi.waitFor(() => expect(motion.getAttribute("aria-checked")).toBe("true"));
     });
   });
 });

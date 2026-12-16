@@ -10,7 +10,7 @@ import type { WsClient } from "@lib/ws";
 import { createLogger } from "@lib/logger";
 import type { NativeCameraTrack } from "./native/nativeCameraTrack";
 import type { PublishCodec } from "./videoCodec";
-import type { StreamQuality } from "../../lib/voice/videoPresets";
+import type { ScreenShareMode, StreamQuality } from "../../lib/voice/videoPresets";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
 const log = createLogger("screenShare");
@@ -118,6 +118,8 @@ export interface ScreenTrackState extends GenerationGuarded {
   quality?: StreamQuality;
   /** The live share's frame-rate choice (30 = the quality's own rate). */
   fps?: number;
+  /** The live share's stream mode (Crisp Text vs Smooth Motion). */
+  mode?: ScreenShareMode;
   /** A Change source or Quality change is running. */
   changing?: boolean;
   /** The share's video track the server was last told is on. */
@@ -154,7 +156,13 @@ export interface InPlaceSourceChange {
 export interface InPlaceQualityChange {
   readonly quality: StreamQuality;
   readonly fps: number;
-  setQuality(quality: StreamQuality, fps: number, published: PublishCodec): Promise<void>;
+  readonly mode?: ScreenShareMode;
+  setQuality(
+    quality: StreamQuality,
+    fps: number,
+    published: PublishCodec,
+    mode?: ScreenShareMode,
+  ): Promise<void>;
 }
 
 export function qualityOf(track: LocalTrack | undefined): InPlaceQualityChange | null {

@@ -201,9 +201,12 @@ describe("the Deck screen share picker", () => {
     expect(root.querySelector(".ssp-deck-row")?.contains(selects()[1]!)).toBe(true);
     // The quality hint moves to the footer, beside the actions.
     expect(root.querySelector(".modal-footer > .ssp-hint")).not.toBeNull();
-    // The dialog opened on the quality menu, as today; the buttons take its
-    // focus, on the checked quality.
-    expect(document.activeElement).toBe(segment("high"));
+    // The dialog opens with the checked stream mode button focused (first
+    // radio group in the settings row), and high quality checked below it.
+    expect(document.activeElement).toBe(
+      root.querySelector<HTMLButtonElement>('[data-mode="detail"]'),
+    );
+    expect(segment("high").getAttribute("aria-checked")).toBe("true");
   });
 
   it("the segment starts showing the current quality", async () => {

@@ -16,12 +16,20 @@
 export const SURFACE_RESIZE_EVENT = "videosurfaceresize";
 
 const surfaces = new WeakMap<MediaStreamTrack, HTMLCanvasElement>();
+const redrawCallbacks = new WeakMap<HTMLCanvasElement, () => void>();
 /** The surface each <video> last showed, to take down when its stream goes. */
 const shown = new WeakMap<HTMLVideoElement, HTMLCanvasElement>();
 
-/** `canvas` is the picture of `track`, for every <video> given it. */
-export function registerVideoSurface(track: MediaStreamTrack, canvas: HTMLCanvasElement): void {
+/** `canvas` is the picture of `track`, for every <video> given it. Optional
+ *  `redraw` repaints the last uploaded frame on demand (for minimap snapshots
+ *  of non-preserving WebGL2 canvases). */
+export function registerVideoSurface(
+  track: MediaStreamTrack,
+  canvas: HTMLCanvasElement,
+  redraw?: () => void,
+): void {
   surfaces.set(track, canvas);
+  if (redraw !== undefined) redrawCallbacks.set(canvas, redraw);
 }
 
 /** Whether our own code draws `track`'s picture (a <video> alone shows none of it). */
@@ -37,6 +45,14 @@ export function videoSurfaceOf(video: HTMLVideoElement): HTMLCanvasElement | nul
   if (typeof stream?.getVideoTracks !== "function") return null;
   const track = stream.getVideoTracks()[0];
   return track === undefined ? null : (surfaces.get(track) ?? null);
+}
+
+/** Re-render the latest frame onto `video`'s WebGL2 surface before a 2D
+ *  snapshot (`ctx.drawImage`) so static frames never read back black. */
+export function prepareVideoSurface(video: HTMLVideoElement): HTMLCanvasElement | null {
+  const surface = videoSurfaceOf(video);
+  if (surface !== null) redrawCallbacks.get(surface)?.();
+  return surface;
 }
 
 /** Show `video`'s surface right after it, or take down the one it showed. */

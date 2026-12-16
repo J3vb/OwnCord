@@ -21,7 +21,6 @@ import (
 // Process manages the companion livekit-server binary.
 type Process struct {
 	cfg        *config.VoiceConfig
-	tlsCfg     *config.TLSConfig
 	dataDir    string
 	httpClient *http.Client // for health checks — no redirect following
 
@@ -46,12 +45,10 @@ type Process struct {
 	loopDone  chan struct{} // closed when runLoop exits entirely
 }
 
-// New creates a process manager without starting it. tlsCfg reuses OwnCord's
-// certs for LiveKit TLS (avoids mixed-content blocks in WebView2).
-func New(cfg *config.VoiceConfig, tlsCfg *config.TLSConfig, dataDir string) *Process {
+// New creates a process manager without starting it.
+func New(cfg *config.VoiceConfig, dataDir string) *Process {
 	return &Process{
 		cfg:     cfg,
-		tlsCfg:  tlsCfg,
 		dataDir: dataDir,
 		timing:  defaultRestartTiming,
 		kick:    make(chan struct{}, 1),
@@ -127,6 +124,7 @@ func (p *Process) generateConfig(newKeys bool) (string, error) {
 port: 7880
 %s
 rtc:
+  tcp_port: 7881
 %s%s
   pli_throttle:
     low_quality: 500ms

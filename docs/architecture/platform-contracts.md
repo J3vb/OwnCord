@@ -107,8 +107,8 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 34    |
-| Distinct `invoke` command names called from `Client/src/`  | 145   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 145   |
+| Distinct `invoke` command names called from `Client/src/`  | 146   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 146   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -338,6 +338,7 @@ system_idle_ms
 system_region_locale
 take_notification_tap
 take_shared
+update_host_capture
 voice_shortcuts_set_keys
 voice_shortcuts_start
 voice_shortcuts_supported
@@ -385,11 +386,12 @@ Linux host's `native_voice_list_audio_apps` by OS, and every call goes through
 `tryInvoke`, so a refusal becomes a typed answer. The Linux room starts and
 stops its music capture through the `nativeVoice` contract instead
 (`startMusic`, `stopMusic`, `setMusicVolume`), and the web build answers
-"unavailable" for all of it. The four Windows screen capture commands
-`host_capture_available`, `list_capture_sources`, `start_host_capture` and
-`stop_host_capture` (`src-tauri/src/windows_capture/`, answering "unavailable"
-off Windows) let OwnCord's own share dialog list and capture screens and
-windows, so no second Windows picker opens. Their caller is
+"unavailable" for all of it. The five Windows screen capture commands
+`host_capture_available`, `list_capture_sources`, `start_host_capture`,
+`update_host_capture` and `stop_host_capture` (`src-tauri/src/windows_capture/`,
+answering "unavailable" off Windows) let OwnCord's own share dialog list,
+capture, and update screens and windows, so no second Windows picker opens.
+Their caller is
 `src/platform/desktop/hostCaptureService.ts`, loaded lazily by the facade
 `hostCapture.ts` behind the `HostCapture` contract
 (`src/platform/contracts/hostCapture.ts`); every call goes through

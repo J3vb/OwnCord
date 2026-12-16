@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { SCREEN_SHARE_120_FPS, SHARE_FPS_OPTIONS, offeredShareFps } from "./shareFps";
 
 describe("shareFps", () => {
-  it("hides 120 fps for now", () => {
+  it("offers 15 and 60 fps and hides 120 fps for now", () => {
     expect(SCREEN_SHARE_120_FPS).toBe(false);
-    expect(SHARE_FPS_OPTIONS).toEqual([60]);
+    expect(SHARE_FPS_OPTIONS).toEqual([15, 60]);
   });
 
-  it("keeps a saved 60", () => {
+  it("keeps a saved 15 or 60", () => {
+    expect(offeredShareFps(15)).toBe(15);
     expect(offeredShareFps(60)).toBe(60);
   });
 

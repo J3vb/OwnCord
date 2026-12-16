@@ -66,7 +66,7 @@ func runVoiceOverGeneratedConfig(t *testing.T, cfg *config.VoiceConfig, binary s
 	dataDir := t.TempDir()
 	cfg.LiveKitBinaryPath = binary
 	cfg.LiveKitURL = "ws://127.0.0.1:7880"
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, dataDir)
+	proc := livekitproc.New(cfg, dataDir)
 
 	mustDo(t, "starting livekit", proc.Start())
 	t.Cleanup(proc.Stop)

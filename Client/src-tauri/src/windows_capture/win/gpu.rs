@@ -149,39 +149,49 @@ impl Gpu {
         format: DXGI_FORMAT,
         staging: bool,
     ) -> Result<ID3D11Texture2D, String> {
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: width,
-            Height: height,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: format,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Usage: if staging {
-                D3D11_USAGE_STAGING
-            } else {
-                D3D11_USAGE_DEFAULT
-            },
-            BindFlags: if staging {
-                0
-            } else {
-                D3D11_BIND_RENDER_TARGET.0 as u32
-            },
-            CPUAccessFlags: if staging {
-                D3D11_CPU_ACCESS_READ.0 as u32
-            } else {
-                0
-            },
-            MiscFlags: 0,
-        };
-        let mut texture = None;
-        // SAFETY: a valid description and a live out pointer.
-        unsafe { self.device.CreateTexture2D(&desc, None, Some(&mut texture)) }
-            .map_err(|e| format!("texture {width}x{height}: {e}"))?;
-        texture.ok_or_else(|| "texture: none".to_string())
+        create_texture(&self.device, width, height, format, staging)
     }
+}
+
+fn create_texture(
+    device: &ID3D11Device,
+    width: u32,
+    height: u32,
+    format: DXGI_FORMAT,
+    staging: bool,
+) -> Result<ID3D11Texture2D, String> {
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: width,
+        Height: height,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: format,
+        SampleDesc: DXGI_SAMPLE_DESC {
+            Count: 1,
+            Quality: 0,
+        },
+        Usage: if staging {
+            D3D11_USAGE_STAGING
+        } else {
+            D3D11_USAGE_DEFAULT
+        },
+        BindFlags: if staging {
+            0
+        } else {
+            D3D11_BIND_RENDER_TARGET.0 as u32
+        },
+        CPUAccessFlags: if staging {
+            D3D11_CPU_ACCESS_READ.0 as u32
+        } else {
+            0
+        },
+        MiscFlags: 0,
+    };
+    let mut texture = None;
+    // SAFETY: a valid description and a live out pointer.
+    unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }
+        .map_err(|e| format!("texture {width}x{height}: {e}"))?;
+    texture.ok_or_else(|| "texture: none".to_string())
 }
 
 /// The size of a texture.
@@ -202,6 +212,7 @@ const YUV_709_LIMITED: u32 = (1 << 2) | (1 << 4);
 /// texture of `format`, on the GPU. Built for one pair of sizes; a new size
 /// builds a new one.
 pub struct Scaler {
+    device: ID3D11Device,
     video: ID3D11VideoDevice,
     vcontext: ID3D11VideoContext,
     enumerator: ID3D11VideoProcessorEnumerator,
@@ -212,11 +223,10 @@ pub struct Scaler {
     pub out_size: (u32, u32),
     /// Input views by texture: a frame pool reuses a few textures.
     inputs: HashMap<usize, ID3D11VideoProcessorInputView>,
-    /// Set when a captured texture cannot be read by the video processor
-    /// directly: each frame is first copied into this texture of our own.
+    /// Set lazily when a captured texture cannot be read by the video
+    /// processor directly: each frame is copied into this texture first.
     staged_input: Option<ID3D11Texture2D>,
     context: ID3D11DeviceContext,
-    bgra_input: Option<ID3D11Texture2D>,
 }
 
 impl Scaler {
@@ -324,7 +334,7 @@ impl Scaler {
                 inputs: HashMap::new(),
                 staged_input: None,
                 context: gpu.context.clone(),
-                bgra_input: gpu.texture(in_size.0, in_size.1, BGRA, false).ok(),
+                device: gpu.device.clone(),
             })
         }
     }
@@ -378,7 +388,13 @@ impl Scaler {
                 Ok(view) => return Ok(view),
                 Err(e) => {
                     log::info!("[host_capture] reading captured frames through a copy: {e}");
-                    self.staged_input = self.bgra_input.take();
+                    self.staged_input = Some(create_texture(
+                        &self.device,
+                        self.in_size.0,
+                        self.in_size.1,
+                        BGRA,
+                        false,
+                    )?);
                 }
             }
         }

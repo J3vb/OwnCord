@@ -189,6 +189,15 @@
   /* Size set by JS layout calculator — no fixed aspect-ratio */
 }
 
+/* Remove rounded-corner clipping on focused, fullscreen, or theatre stage
+   screen shares so corner OS/UI elements (clocks, menus, status bars) stay intact. */
+.video-cell[data-stream-type="screenshare"].focused,
+.video-cell[data-stream-type="screenshare"]:fullscreen,
+.video-cell[data-stream-type="screenshare"].video-cell--theatre,
+.video-grid--stage .video-cell[data-stream-type="screenshare"].focused {
+  border-radius: 0;
+}
+
 /* A person without a camera, drawn by the host (the DM call panel). */
 .video-cell--avatar {
   display: flex;
@@ -216,6 +225,13 @@ video[hidden] + .video-surface {
   object-fit: contain;
   translate: var(--video-pan, none);
   scale: var(--video-scale, none);
+}
+/* At >= 3x zoom, switch to nearest-neighbor pixel sampling so text, code, and
+   UI inspection stay crisp instead of bilinearly smeared. */
+.video-zoomed-pixel video,
+.video-zoomed-pixel .video-surface {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
 }
 .video-zoomed,
 .video-zoomed .video-cell-select {

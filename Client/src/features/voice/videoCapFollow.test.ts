@@ -18,7 +18,7 @@ import {
 } from "./videoCapFollow";
 import type { CameraTrackState, ScreenTrackState } from "./videoTrackState";
 
-/** Camera "medium" asks 1.7 Mbps; share "medium" at 30 fps asks 3 Mbps. */
+/** Camera "medium" asks 1.7 Mbps; share "high" (1080p) at 30 fps asks 3 Mbps. */
 const CAMERA_PRESET = 1_700_000;
 const SHARE_PRESET = 3_000_000;
 const LAYERS = [
@@ -44,7 +44,7 @@ function liveStates(camera?: Live, share?: Live) {
   };
   const screenState: ScreenTrackState = {
     manualScreenTracks: share ? [share.track] : [],
-    ...(share ? { announced: share.track, quality: "medium" as const, fps: 30 } : {}),
+    ...(share ? { announced: share.track, quality: "high" as const, fps: 30 } : {}),
   };
   return { cameraState, screenState };
 }
@@ -329,7 +329,7 @@ describe("VideoCapFollower on the Linux native path", () => {
       screenState: {
         manualScreenTracks: [share],
         announced: share,
-        quality: "medium",
+        quality: "high",
         fps: 30,
       },
     };
@@ -350,7 +350,7 @@ describe("VideoCapFollower on the Linux native path", () => {
     const share = {} as unknown as LocalTrack;
     const states: ReturnType<typeof liveStates> = {
       cameraState: { manualCameraTrack: noSender, announced: noSender, quality: "medium" },
-      screenState: { manualScreenTracks: [share], announced: share, quality: "medium", fps: 30 },
+      screenState: { manualScreenTracks: [share], announced: share, quality: "high", fps: 30 },
     };
     setLocalCamera(true);
     setLocalScreenshare(true);
@@ -404,7 +404,7 @@ describe("clampPublishedVideo", () => {
 
 describe("shareServerLimit", () => {
   it("names the budget only when it is below what the quality asks", () => {
-    const state: ScreenTrackState = { manualScreenTracks: [], quality: "medium", fps: 30 };
+    const state: ScreenTrackState = { manualScreenTracks: [], quality: "high", fps: 30 };
     expect(shareServerLimit(state)).toBe(0);
     applyVideoBitrateCap(2_000_000);
     expect(shareServerLimit(state)).toBe(2_000_000);

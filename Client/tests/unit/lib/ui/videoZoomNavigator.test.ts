@@ -165,4 +165,35 @@ describe("video zoom navigator lifecycle and interaction", () => {
     view.setScale(4);
     expect(host.querySelector(".video-zoom-nav")).toBeNull();
   });
+
+  it("redraws a registered WebGL surface before copying and updates on surface resize", async () => {
+    const { registerVideoSurface, SURFACE_RESIZE_EVENT } =
+      await import("../../../../src/lib/voice/videoSurface");
+    const ctx = { drawImage: vi.fn(), fillRect: vi.fn(), strokeRect: vi.fn(), clearRect: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      ctx as unknown as CanvasRenderingContext2D,
+    );
+    const { host, view, video } = mount();
+    const fakeTrack = { id: "native-track" } as unknown as MediaStreamTrack;
+    const surface = document.createElement("canvas");
+    surface.width = 1920;
+    surface.height = 1080;
+    const redraw = vi.fn();
+    registerVideoSurface(fakeTrack, surface, redraw);
+    Object.defineProperty(video, "srcObject", {
+      configurable: true,
+      value: { getVideoTracks: () => [fakeTrack] },
+    });
+    host.append(surface);
+
+    view.setScale(2);
+    expect(redraw).toHaveBeenCalled();
+    expect(ctx.drawImage).toHaveBeenLastCalledWith(surface, 0, 0, 192, 108);
+
+    const callsBefore = redraw.mock.calls.length;
+    surface.width = 1280;
+    surface.height = 720;
+    surface.dispatchEvent(new Event(SURFACE_RESIZE_EVENT, { bubbles: true }));
+    expect(redraw.mock.calls.length).toBeGreaterThan(callsBefore);
+  });
 });

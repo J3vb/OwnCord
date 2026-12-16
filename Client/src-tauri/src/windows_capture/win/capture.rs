@@ -154,7 +154,7 @@ impl Capture {
             .map_err(win_err("capture session"))?;
         // Windows 11 only; older builds keep the yellow frame around the source.
         let _ = session.SetIsBorderRequired(false);
-        let _ = session.SetIsCursorCaptureEnabled(true);
+        let _ = session.SetIsCursorCaptureEnabled(params.cursor);
         // Windows 11 24H2: the compositor itself sends no faster than needed.
         let interval = 10_000_000 / i64::from(params.fps.max(1));
         let _ = session.SetMinUpdateInterval(TimeSpan {
@@ -209,9 +209,18 @@ impl Capture {
 
     /// Scale one captured frame and start its copy. Returns the size it went
     /// out at, or None when it was dropped.
-    fn on_frame(&mut self, frame: &Direct3D11CaptureFrame) -> Result<Option<(u32, u32)>, String> {
+    fn on_frame(
+        &mut self,
+        link: &Link,
+        frame: &Direct3D11CaptureFrame,
+    ) -> Result<Option<(u32, u32)>, String> {
         let time = frame.SystemRelativeTime().map_err(win_err("frame time"))?;
         if !self.pacer.accept(time.Duration) {
+            return Ok(None);
+        }
+        // Check backlog before any D3D11 blit or staging readback work runs so
+        // dropped frames consume zero GPU or PCIe bandwidth.
+        if self.pending.len() >= STAGING || !link.has_free_slot(Instant::now()) {
             return Ok(None);
         }
         let content = frame.ContentSize().map_err(win_err("frame size"))?;
@@ -264,6 +273,24 @@ impl Capture {
             self.pool_size = content;
         }
         Ok(Some(out))
+    }
+
+    fn apply_reconfigure(&mut self, cfg: crate::windows_capture::Reconfigure) {
+        let fps_changed = self.params.fps != cfg.fps;
+        self.params.max_width = cfg.max_width;
+        self.params.max_height = cfg.max_height;
+        self.params.fps = cfg.fps;
+        self.pacer.set_fps(cfg.fps);
+        if fps_changed {
+            let interval = 10_000_000 / i64::from(cfg.fps.clamp(1, 240));
+            let _ = self.session.SetMinUpdateInterval(TimeSpan {
+                Duration: interval * 9 / 10,
+            });
+        }
+        if self.params.cursor != cfg.cursor {
+            self.params.cursor = cfg.cursor;
+            let _ = self.session.SetIsCursorCaptureEnabled(cfg.cursor);
+        }
     }
 
     /// Hand every finished copy to the page, oldest first, stopping at the
@@ -322,6 +349,14 @@ impl Capture {
             } else {
                 READBACK_POLL
             });
+            // Drain finished staging readbacks first to free ring slots before
+            // evaluating incoming capture frames.
+            if let Err(e) = self.flush(link, buffers) {
+                return Outcome::Failed(e);
+            }
+            if let Some(cfg) = link.take_reconfigure() {
+                self.apply_reconfigure(cfg);
+            }
             // Only the newest frame matters; older ones go back to the pool.
             let mut latest = None;
             while let Ok(frame) = self.pool.TryGetNextFrame() {
@@ -330,7 +365,7 @@ impl Capture {
                 }
             }
             if let Some(frame) = latest {
-                let result = self.on_frame(&frame);
+                let result = self.on_frame(link, &frame);
                 let _ = frame.Close();
                 match result {
                     Ok(Some(size)) => {

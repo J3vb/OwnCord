@@ -171,7 +171,7 @@ func startDataProofSFU(t *testing.T) config.VoiceConfig {
 		LiveKitBinaryPath: binary,
 		NodeIP:            "127.0.0.1",
 	}
-	proc := livekitproc.New(&cfg, &config.TLSConfig{}, t.TempDir())
+	proc := livekitproc.New(&cfg, t.TempDir())
 	if err := proc.Start(); err != nil {
 		t.Fatalf("starting livekit: %v", err)
 	}

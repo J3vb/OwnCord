@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -975,5 +976,30 @@ func TestLoad_ReservedPluginsHTTPAllowlistStillLoads(t *testing.T) {
 	}
 	if strings.Contains(out, "unknown key") {
 		t.Errorf("plugins.http_allowlist was reported as an unknown key; log:\n%s", out)
+	}
+}
+
+func TestLoadVoiceUDPPortReservedBounds(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		port int
+		want int
+	}{
+		{port: 7880, want: 0},
+		{port: 7881, want: 0},
+		{port: 7882, want: 7882},
+	} {
+		t.Run(fmt.Sprintf("port_%d", tc.port), func(t *testing.T) {
+			t.Parallel()
+			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+			raw := fmt.Sprintf("voice:\n  udp_port: %d\n", tc.port)
+			mustDo(t, "WriteFile", os.WriteFile(cfgPath, []byte(raw), 0o600))
+			cfg, err := config.Load(cfgPath)
+			mustDo(t, "Load()", err)
+			if cfg.Voice.UDPPort != tc.want {
+				t.Errorf("voice.udp_port = %d after %d, want %d", cfg.Voice.UDPPort, tc.port, tc.want)
+			}
+		})
 	}
 }

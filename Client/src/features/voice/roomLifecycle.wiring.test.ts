@@ -220,7 +220,7 @@ describe("createRoom options", () => {
   it.each([
     ["low", true, 15],
     ["high", true, 30],
-    ["source", false, 30],
+    ["source", true, 30],
   ])("builds a %s-quality room with dynacast %s and %s fps", async (quality, dynacast, fps) => {
     env.cameraQuality = quality;
     const { lifecycle } = setup();

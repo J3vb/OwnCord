@@ -25,8 +25,8 @@ import {
   getScreenShareCaptureOptions,
   getCameraQuality,
   getScreenShareQuality,
+  getScreenShareMode,
   isScreenShareSimulcast,
-  SCREENSHARE_PRESETS,
   type StreamQuality,
 } from "../../src/features/voice/screenShare";
 import {
@@ -34,9 +34,17 @@ import {
   videoLayerOptions,
   screenShareDegradation,
   screenVideoPublishOptions,
-  SCREENSHARE_SIMULCAST_LAYERS,
+  applyScreenShareContentHint,
+  SCREENSHARE_PRESETS,
   SCREENSHARE_PUBLISH_BITRATES,
+  CAMERA_PRESETS,
+  cameraPublishOptions,
 } from "../../src/lib/voice/videoPresets";
+import {
+  screenShareSimulcastLayers,
+  SCREENSHARE_SIMULCAST_LAYERS,
+  SCREENSHARE_LOWRES_SIMULCAST_LAYERS,
+} from "../../src/lib/voice/videoShareModes";
 import { captureOptions } from "../../src/features/voice/native/screenTrack";
 import { createLocalScreenTracks } from "livekit-client";
 
@@ -68,11 +76,14 @@ describe("screen share FPS", () => {
   });
 
   describe("getScreenShareFps", () => {
-    it("defaults to 30", () => {
+    it("defaults to 30 in detail mode and 60 in motion mode", () => {
       expect(getScreenShareFps()).toBe(30);
+      expect(getScreenShareFps("motion")).toBe(60);
     });
 
-    it("accepts 60, and reads a saved 120 as 60 while 120 is hidden", () => {
+    it("accepts 15 and 60, and reads a saved 120 as 60 while 120 is hidden", () => {
+      mockLoadPref.mockReturnValue(15);
+      expect(getScreenShareFps()).toBe(15);
       mockLoadPref.mockReturnValue(60);
       expect(getScreenShareFps()).toBe(60);
       mockLoadPref.mockReturnValue(120);
@@ -95,9 +106,10 @@ describe("screen share FPS", () => {
       expect(getEffectiveScreenShareFps("source", 30)).toBe(30);
     });
 
-    it("applies explicit 60/120 overrides to every quality", () => {
+    it("applies explicit 15/60/120 overrides to every quality", () => {
       const qualities: StreamQuality[] = ["low", "medium", "high", "source"];
       for (const q of qualities) {
+        expect(getEffectiveScreenShareFps(q, 15)).toBe(15);
         expect(getEffectiveScreenShareFps(q, 60)).toBe(60);
         expect(getEffectiveScreenShareFps(q, 120)).toBe(120);
       }
@@ -118,9 +130,11 @@ describe("screen share FPS", () => {
       });
     });
 
-    it("defaults the screen share to medium (720p30), read from its own pref", () => {
-      expect(getScreenShareQuality()).toBe("medium");
-      expect(mockLoadPref).toHaveBeenCalledWith("screenShareQuality", "medium");
+    it("defaults stream mode to detail (Crisp Desktop: 1080p30), and motion to 720p60", () => {
+      expect(getScreenShareMode()).toBe("detail");
+      expect(getScreenShareQuality()).toBe("high");
+      expect(getScreenShareQuality("motion")).toBe("medium");
+      expect(mockLoadPref).toHaveBeenCalledWith("screenShareQuality", "high");
     });
 
     it("keeps the camera on the streamQuality pref, defaulting to medium (720p)", () => {
@@ -135,54 +149,95 @@ describe("screen share FPS", () => {
       expect(getScreenShareQuality()).toBe("source");
       expect(getCameraQuality()).toBe("low");
       mockLoadPref.mockReturnValue("ultra");
-      expect(getScreenShareQuality()).toBe("medium");
+      expect(getScreenShareQuality()).toBe("high");
       expect(getCameraQuality()).toBe("medium");
     });
 
-    it("sends one layer at every quality by default", () => {
+    it("sends one layer at every quality in detail mode, and adds backup on >720p motion shares", () => {
       for (const quality of ["low", "medium", "high", "source"] as const)
-        for (const fps of [30, 60, 120]) expect(isScreenShareSimulcast(quality, fps)).toBe(false);
+        for (const fps of [15, 30, 60, 120])
+          expect(isScreenShareSimulcast(quality, fps, "detail")).toBe(false);
+      expect(isScreenShareSimulcast("high", 60, "motion")).toBe(true);
+      expect(isScreenShareSimulcast("source", 60, "motion")).toBe(true);
+      expect(isScreenShareSimulcast("medium", 60, "motion")).toBe(false);
     });
 
-    it("with the backup copy on, simulcasts medium and high only", () => {
+    it("with the backup copy explicitly on, simulcasts medium, high, and source (except 120 fps high/source)", () => {
       withBackupLayer();
       expect(isScreenShareSimulcast("low", 30)).toBe(false);
       expect(isScreenShareSimulcast("medium", 30)).toBe(true);
       expect(isScreenShareSimulcast("high", 30)).toBe(true);
-      expect(isScreenShareSimulcast("source", 30)).toBe(false);
-    });
-
-    it("with the backup copy on, drops the lower layer for High at 120 fps, as Source does", () => {
-      withBackupLayer();
-      // Encoding both layers in turn held a 1080p120 share to 40-50 fps.
+      expect(isScreenShareSimulcast("source", 30)).toBe(true);
       expect(isScreenShareSimulcast("high", 120)).toBe(false);
+      expect(isScreenShareSimulcast("source", 120)).toBe(false);
       expect(isScreenShareSimulcast("high", 60)).toBe(true);
       expect(isScreenShareSimulcast("medium", 120)).toBe(true);
     });
 
-    it("adds one text-friendly 720p layer of at most 1.2 Mbps and 15 fps", () => {
+    it("adds 720p@15fps backup for >720p shares and 360p@15fps backup for 720p shares", () => {
       expect(SCREENSHARE_SIMULCAST_LAYERS).toHaveLength(1);
-      const [layer] = SCREENSHARE_SIMULCAST_LAYERS;
-      expect(layer).toMatchObject({ width: 1280, height: 720 });
-      expect(layer!.encoding.maxBitrate).toBeLessThanOrEqual(1_200_000);
-      expect(layer!.encoding.maxFramerate).toBe(15);
+      const [layer720] = SCREENSHARE_SIMULCAST_LAYERS;
+      expect(layer720).toMatchObject({ width: 1280, height: 720 });
+      expect(layer720!.encoding.maxBitrate).toBeLessThanOrEqual(1_200_000);
+      expect(layer720!.encoding.maxFramerate).toBe(15);
+
+      expect(screenShareSimulcastLayers("high")).toBe(SCREENSHARE_SIMULCAST_LAYERS);
+      expect(screenShareSimulcastLayers("source")).toBe(SCREENSHARE_SIMULCAST_LAYERS);
+      expect(screenShareSimulcastLayers("medium")).toBe(SCREENSHARE_LOWRES_SIMULCAST_LAYERS);
+      expect(SCREENSHARE_LOWRES_SIMULCAST_LAYERS[0]).toMatchObject({
+        width: 640,
+        height: 360,
+        encoding: { maxBitrate: 450_000, maxFramerate: 15 },
+      });
     });
   });
 
   describe("getScreenShareMaxBitrate", () => {
-    it("returns the base bitrate at 30 fps", () => {
-      expect(getScreenShareMaxBitrate("high", 30)).toBe(SCREENSHARE_PUBLISH_BITRATES.high);
-    });
-
-    it("scales bitrate up for 60 and 120 fps", () => {
-      expect(getScreenShareMaxBitrate("high", 60)).toBe(SCREENSHARE_PUBLISH_BITRATES.high * 1.5);
-      expect(getScreenShareMaxBitrate("source", 120)).toBe(SCREENSHARE_PUBLISH_BITRATES.source * 2);
+    it("returns tuned bitrates per mode and frame rate, keeping historical base map", () => {
+      expect(SCREENSHARE_PUBLISH_BITRATES.source).toBe(10_000_000);
+      expect(getScreenShareMaxBitrate("high", 30, "detail")).toBe(3_000_000);
+      expect(getScreenShareMaxBitrate("high", 15, "detail")).toBe(2_250_000);
+      expect(getScreenShareMaxBitrate("high", 30, "motion")).toBe(5_000_000);
+      expect(getScreenShareMaxBitrate("high", 60, "motion")).toBe(7_500_000);
+      expect(getScreenShareMaxBitrate("source", 60, "motion")).toBe(11_000_000);
+      expect(getScreenShareMaxBitrate("source", 120, "motion")).toBe(15_000_000);
     });
   });
 
   describe("screenShareDegradation", () => {
-    it("keeps the frame rate", () => {
-      expect(screenShareDegradation()).toBe("maintain-framerate");
+    it("maintains resolution in detail mode and framerate in motion mode", () => {
+      expect(screenShareDegradation()).toBe("maintain-resolution");
+      expect(screenShareDegradation("detail")).toBe("maintain-resolution");
+      expect(screenShareDegradation("motion")).toBe("maintain-framerate");
+    });
+  });
+
+  describe("applyScreenShareContentHint & camera source parity", () => {
+    it("applies contentHint across all codecs without clearing non-VP8 codecs", () => {
+      const opts = getScreenShareCaptureOptions("high", 30, "detail");
+      for (const codec of ["vp8", "vp9", "h264", "h265"] as const) {
+        const track = { contentHint: "" } as MediaStreamTrack;
+        applyScreenShareContentHint(track, opts, codec);
+        expect(track.contentHint).toBe("detail");
+      }
+      const motionOpts = getScreenShareCaptureOptions("high", 60, "motion");
+      for (const codec of ["vp8", "vp9", "h264", "h265"] as const) {
+        const track = { contentHint: "" } as MediaStreamTrack;
+        applyScreenShareContentHint(track, motionOpts, codec);
+        expect(track.contentHint).toBe("motion");
+      }
+    });
+
+    it("gives camera presets explicit 4K@30 source parity and frameRate", () => {
+      expect(CAMERA_PRESETS.source.resolution).toEqual({
+        width: 3840,
+        height: 2160,
+        frameRate: 30,
+      });
+      expect(cameraPublishOptions("vp8", "source").videoEncoding).toEqual({
+        maxBitrate: 8_000_000,
+        maxFramerate: 30,
+      });
     });
   });
 
@@ -199,10 +254,7 @@ describe("screen share FPS", () => {
       expect(getScreenShareCaptureOptions("medium", 30).resolution?.frameRate).toBe(30);
     });
 
-    // Source is the capture's own size at every frame rate: a zero size is
-    // uncapped in livekit's constraint translation, and a defined resolution
-    // stops createLocalScreenTracks injecting its 1080p30 default.
-    it.each([30, 60, 120])("gives source the zero-size sentinel at %i fps", (fps) => {
+    it.each([15, 30, 60, 120])("gives source the zero-size sentinel at %i fps", (fps) => {
       const opts = getScreenShareCaptureOptions("source", fps);
       expect(opts).not.toBe(SCREENSHARE_PRESETS.source);
       expect(opts.resolution).toEqual({ width: 0, height: 0, frameRate: fps });
@@ -256,25 +308,47 @@ describe("videoLayerOptions", () => {
     mockLoadPref.mockImplementation((_key: string, defaultVal: unknown) => defaultVal);
   });
 
-  it.each(["low", "medium", "high", "source"] as const)(
-    "gives a VP9 camera at %s no simulcast and no layers",
-    (quality) => {
-      expect(videoLayerOptions("camera", "vp9", quality, 30)).toEqual({ simulcast: false });
-    },
-  );
+  it("configures spatial SVC for VP9 cameras (L2T3_KEY for medium, L3T3_KEY for high/source, L1T3 for low)", () => {
+    expect(videoLayerOptions("camera", "vp9", "low", 15)).toEqual({
+      simulcast: false,
+      scalabilityMode: "L1T3",
+    });
+    expect(videoLayerOptions("camera", "vp9", "medium", 30)).toEqual({
+      simulcast: true,
+      scalabilityMode: "L2T3_KEY",
+    });
+    expect(videoLayerOptions("camera", "vp9", "high", 30)).toEqual({
+      simulcast: true,
+      scalabilityMode: "L3T3_KEY",
+    });
+    expect(videoLayerOptions("camera", "vp9", "source", 30)).toEqual({
+      simulcast: true,
+      scalabilityMode: "L3T3_KEY",
+    });
+  });
 
-  it.each([
-    ["low", 30],
-    ["medium", 30],
-    ["high", 30],
-    ["high", 120],
-    ["source", 60],
-  ] as const)(
-    "gives a VP9 screen share at %s %i fps no simulcast and no layers",
-    (quality, fps) => {
-      expect(videoLayerOptions("screen", "vp9", quality, fps)).toEqual({ simulcast: false });
-    },
-  );
+  it("configures L2T3_KEY spatial SVC for VP9 screen shares (and L1T3 at 120fps / low)", () => {
+    expect(videoLayerOptions("screen", "vp9", "low", 30)).toEqual({
+      simulcast: false,
+      scalabilityMode: "L1T3",
+    });
+    expect(videoLayerOptions("screen", "vp9", "medium", 30)).toEqual({
+      simulcast: true,
+      scalabilityMode: "L2T3_KEY",
+    });
+    expect(videoLayerOptions("screen", "vp9", "high", 30)).toEqual({
+      simulcast: true,
+      scalabilityMode: "L2T3_KEY",
+    });
+    expect(videoLayerOptions("screen", "vp9", "high", 120)).toEqual({
+      simulcast: false,
+      scalabilityMode: "L1T3",
+    });
+    expect(videoLayerOptions("screen", "vp9", "source", 60)).toEqual({
+      simulcast: true,
+      scalabilityMode: "L2T3_KEY",
+    });
+  });
 
   it.each(["vp8", "h264", "h265"] as const)("keeps today's camera options for %s", (codec) => {
     expect(videoLayerOptions("camera", codec, "low", 15)).toEqual({ simulcast: true });
@@ -287,20 +361,22 @@ describe("videoLayerOptions", () => {
   });
 
   it.each(["vp8", "h264", "h265"] as const)(
-    "sends a screen share as one layer by default for %s",
+    "sends a detail screen share as one layer by default for %s",
     (codec) => {
       for (const quality of ["low", "medium", "high", "source"] as const)
-        expect(videoLayerOptions("screen", codec, quality, 30)).toEqual({ simulcast: false });
+        expect(videoLayerOptions("screen", codec, quality, 30, 0, "detail")).toEqual({
+          simulcast: false,
+        });
     },
   );
 
   it.each(["vp8", "h264", "h265"] as const)(
-    "keeps the backup copy's screen share options for %s",
+    "keeps the backup copy's screen share options for %s with 360p/720p backup split",
     (codec) => {
       withBackupLayer();
       expect(videoLayerOptions("screen", codec, "medium", 30)).toEqual({
         simulcast: true,
-        screenShareSimulcastLayers: [...SCREENSHARE_SIMULCAST_LAYERS],
+        screenShareSimulcastLayers: [...SCREENSHARE_LOWRES_SIMULCAST_LAYERS],
       });
       expect(videoLayerOptions("screen", codec, "high", 60)).toEqual({
         simulcast: true,
@@ -308,7 +384,10 @@ describe("videoLayerOptions", () => {
       });
       expect(videoLayerOptions("screen", codec, "high", 120)).toEqual({ simulcast: false });
       expect(videoLayerOptions("screen", codec, "low", 30)).toEqual({ simulcast: false });
-      expect(videoLayerOptions("screen", codec, "source", 30)).toEqual({ simulcast: false });
+      expect(videoLayerOptions("screen", codec, "source", 30)).toEqual({
+        simulcast: true,
+        screenShareSimulcastLayers: [...SCREENSHARE_SIMULCAST_LAYERS],
+      });
     },
   );
   describe("shareMotionPolicy test arm", () => {
@@ -322,21 +401,21 @@ describe("videoLayerOptions", () => {
       ["motion-framerate", "motion", "maintain-framerate"],
     ] as const;
 
-    it("legacy is the smooth-motion default: motion hint, keep frame rate", () => {
+    it("legacy matches the selected stream mode (detail default: detail hint, maintain-resolution)", () => {
       for (const quality of QUALITIES) {
         const opts = getScreenShareCaptureOptions(quality, 30);
-        expect(opts.contentHint).toBe(SCREENSHARE_PRESETS[quality].contentHint);
+        expect(opts.contentHint).toBe("detail");
         expect(screenVideoPublishOptions("vp8", quality, 30).degradationPreference).toBe(
-          "maintain-framerate",
+          "maintain-resolution",
         );
       }
       for (const quality of ["medium", "high", "source"] as const) {
-        expect(getScreenShareCaptureOptions(quality, 60).contentHint).toBe("motion");
+        expect(getScreenShareCaptureOptions(quality, 60, "motion").contentHint).toBe("motion");
       }
-      expect(getScreenShareCaptureOptions("low", 30).contentHint).toBeUndefined();
-      expect(screenVideoPublishOptions("vp8", "source", 120).degradationPreference).toBe(
-        "maintain-framerate",
-      );
+      expect(getScreenShareCaptureOptions("low", 30, "motion").contentHint).toBeUndefined();
+      expect(
+        screenVideoPublishOptions("vp8", "source", 60, 0, "motion").degradationPreference,
+      ).toBe("maintain-framerate");
     });
 
     it.each(ARMS)("%s sets hint %s and degradation %s for every quality", (policy, hint, deg) => {
@@ -357,10 +436,10 @@ describe("videoLayerOptions", () => {
 
     it("an unknown stored value behaves as legacy", () => {
       setPolicy("sideways");
-      expect(getScreenShareCaptureOptions("low", 30).contentHint).toBeUndefined();
-      expect(getScreenShareCaptureOptions("high", 30).contentHint).toBe("motion");
+      expect(getScreenShareCaptureOptions("low", 30, "motion").contentHint).toBeUndefined();
+      expect(getScreenShareCaptureOptions("high", 30, "motion").contentHint).toBe("motion");
       expect(screenVideoPublishOptions("vp8", "medium", 30).degradationPreference).toBe(
-        "maintain-framerate",
+        "maintain-resolution",
       );
     });
   });

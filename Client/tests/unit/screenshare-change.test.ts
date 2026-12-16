@@ -46,7 +46,7 @@ const createHostChangeTracks = vi.hoisted(() => vi.fn());
 vi.mock("../../src/features/voice/hostShare", () => ({ createHostChangeTracks }));
 
 const { watchScreenEnded } = await import("../../src/features/voice/screenShare");
-const { changeScreenshareSource, setScreenshareQuality } =
+const { changeScreenshareSource, setScreenshareMode, setScreenshareQuality } =
   await import("../../src/features/voice/screenshareChange");
 const { voiceStore } = await import("@stores/voice.store");
 
@@ -167,7 +167,7 @@ beforeEach(() => {
 });
 
 describe("changeScreenshareSource", () => {
-  it("applies the motion hint before replacing a VP8 source", async () => {
+  it("applies the detail hint before replacing a VP8 source", async () => {
     const rig = setup(true);
     rig.state.published = "vp8";
     const [video, audio] = picked(true);
@@ -181,11 +181,11 @@ describe("changeScreenshareSource", () => {
     await changeScreenshareSource(rig.state, rig.deps);
 
     expect(rig.video.replaceTrack).toHaveBeenCalledWith(video!.mediaStreamTrack, expect.anything());
-    expect(hintAtReplace).toBe("motion");
+    expect(hintAtReplace).toBe("detail");
     expect(audio!.mediaStreamTrack.contentHint).toBe("");
   });
 
-  it("leaves an H.264 source at the browser's default hint", async () => {
+  it("applies the detail hint to an H.264 source too", async () => {
     const rig = setup(true);
     rig.state.published = "h264";
     const [video] = picked(true);
@@ -193,7 +193,7 @@ describe("changeScreenshareSource", () => {
     await changeScreenshareSource(rig.state, rig.deps);
 
     expect(rig.video.replaceTrack).toHaveBeenCalledWith(video!.mediaStreamTrack, expect.anything());
-    expect(video!.mediaStreamTrack.contentHint).toBe("");
+    expect(video!.mediaStreamTrack.contentHint).toBe("detail");
   });
 
   it("replaces a source that does not support content hints", async () => {
@@ -543,10 +543,10 @@ describe("setScreenshareQuality", () => {
       frameRate: 30,
     });
     expect(setParameters).toHaveBeenCalledTimes(1);
-    expect(params.encodings[1]).toMatchObject({ maxBitrate: 6_000_000, maxFramerate: 30 });
+    expect(params.encodings[1]).toMatchObject({ maxBitrate: 3_000_000, maxFramerate: 30 });
     expect(params.encodings[0]!.maxBitrate).toBe(1_200_000);
     expect(rig.video.publishOptions).toMatchObject({
-      screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30 },
+      screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
     });
     expect(rig.state.quality).toBe("high");
     expect(savePref).not.toHaveBeenCalled();
@@ -563,19 +563,19 @@ describe("setScreenshareQuality", () => {
       expect.objectContaining({ frameRate: 60 }),
     );
     expect(rig.video.publishOptions).toMatchObject({
-      screenShareEncoding: { maxBitrate: 9_000_000, maxFramerate: 60 },
+      screenShareEncoding: { maxBitrate: 4_050_000, maxFramerate: 60 },
     });
   });
 
-  it("a quality change on a 120 fps share keeps balanced degradation", async () => {
+  it("a quality change on a 120 fps share applies mode degradationPreference", async () => {
     const rig = setup(false);
     rig.state.fps = 120;
-    rig.video.publishOptions = { ...rig.video.publishOptions, degradationPreference: "balanced" };
+    rig.state.mode = "detail";
 
     await setScreenshareQuality(rig.state, rig.deps, "high");
 
     expect(rig.video.publishOptions).toMatchObject({
-      degradationPreference: "balanced",
+      degradationPreference: "maintain-resolution",
       screenShareEncoding: { maxFramerate: 120 },
     });
   });
@@ -1166,7 +1166,7 @@ describe("setScreenshareQuality on the web", () => {
     });
     expect(voiceStore.getState().localShareRev).toBe(1);
     expect(logs.find("Screenshare quality changed").map((e) => e.data)).toEqual([
-      { quality: "high", fps: 30, maxBitrate: 6_000_000 },
+      { quality: "high", fps: 30, maxBitrate: 3_000_000 },
     ]);
   });
 
@@ -1183,7 +1183,7 @@ describe("setScreenshareQuality on the web", () => {
 
     await setScreenshareQuality(rig.state, rig.deps, "high");
 
-    expect(params.encodings[0]).toMatchObject({ maxBitrate: 6_000_000, maxFramerate: 30 });
+    expect(params.encodings[0]).toMatchObject({ maxBitrate: 3_000_000, maxFramerate: 30 });
     expect(params.encodings[1]).not.toHaveProperty("maxBitrate");
   });
 
@@ -1200,7 +1200,7 @@ describe("setScreenshareQuality on the web", () => {
     await setScreenshareQuality(rig.state, rig.deps, "high");
 
     expect(params.encodings[0]).not.toHaveProperty("maxBitrate");
-    expect(params.encodings[1]).toMatchObject({ maxBitrate: 6_000_000 });
+    expect(params.encodings[1]).toMatchObject({ maxBitrate: 3_000_000 });
   });
 
   it("holds the new quality's layers under the server's video cap", async () => {
@@ -1367,5 +1367,31 @@ describe("setScreenshareQuality on a share that changes its own quality: guards"
 
     expect(rig.state.quality).toBe("medium");
     expect(voiceStore.getState().localShareRev).toBe(0);
+  });
+});
+
+describe("setScreenshareMode", () => {
+  it("switches dynamically between detail and motion via single setParameters without capture restart", async () => {
+    const rig = setup(false);
+    rig.state.quality = "high";
+    rig.state.fps = 30;
+    rig.state.mode = "detail";
+    const setParameters = vi.fn().mockResolvedValue(undefined);
+    const params = {
+      degradationPreference: "maintain-resolution" as RTCDegradationPreference,
+      encodings: [{ rid: "h", scaleResolutionDownBy: 1, maxBitrate: 3_000_000 }],
+    } as unknown as RTCRtpSendParameters;
+    rig.video.sender = { getParameters: () => params, setParameters };
+
+    await setScreenshareMode(rig.state, rig.deps, "motion");
+
+    expect(createLocalScreenTracks).not.toHaveBeenCalled();
+    expect(setParameters).toHaveBeenCalledTimes(1);
+    expect(rig.video.mediaStreamTrack.contentHint).toBe("motion");
+    expect(params.degradationPreference).toBe("maintain-framerate");
+    expect(params.encodings[0]).toMatchObject({ maxBitrate: 7_500_000, maxFramerate: 60 });
+    expect(rig.state.mode).toBe("motion");
+    expect(rig.state.fps).toBe(60);
+    expect(voiceStore.getState().localShareRev).toBe(1);
   });
 });
