@@ -64,8 +64,8 @@ async function startWithRegisterHeld() {
 }
 
 /** Let the attempt's awaits run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+async function settle(ticks = 10): Promise<void> {
+  for (let i = 0; i < ticks; i++) await Promise.resolve();
 }
 
 function lastEventHandler(): (e: PushHostEvent) => void {
@@ -272,7 +272,7 @@ describe("push subscription", () => {
       return { ok: true, keys: KEYS };
     });
     onReady(api);
-    for (let i = 0; i < 5; i++) await settle();
+    await settle(50);
 
     expect(host.register).toHaveBeenCalledTimes(1);
     expect(api.getPushVapid).toHaveBeenCalledTimes(1);
@@ -287,7 +287,7 @@ describe("push subscription", () => {
       return { ok: true, keys: KEYS };
     });
     onReady(api);
-    for (let i = 0; i < 30; i++) await settle();
+    await settle(300);
 
     // The sign-in's registration and at most five the push app's events start.
     expect(host.register).toHaveBeenCalledTimes(6);
