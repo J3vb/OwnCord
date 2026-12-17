@@ -24,16 +24,20 @@ import { FLOOR, POPUP_DEFAULT, type PopupBounds, type PopupSize } from "./popupS
 /** The popup's default width, as deck.css draws it; its right edge is where it stays anchored. */
 const POPUP_WIDTH = POPUP_DEFAULT.width;
 
-/** A custom property of the page root, in px; 0 when unset. */
-function rootPx(name: string): number {
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+/** A custom property as `el` inherits it, in px; 0 when unset. */
+function inheritedPx(el: Element, name: string): number {
+  const v = parseFloat(getComputedStyle(el).getPropertyValue(name));
   return Number.isFinite(v) ? v : 0;
 }
 
-/** The bottom of the Deck's top bar and its frame, as deck.css's --deck-above-header. */
-function topBarBottom(): number {
-  const measured = rootPx("--deck-top-measured");
-  return measured === 0 ? 0 : measured + rootPx("--deck-gap") + 1;
+/**
+ * The bottom of the Deck's top bar and its frame, as deck.css's --deck-above-header.
+ * The Deck frame measures its bars onto the page root, not <html>, so read them
+ * through `base` (the status bar), which inherits them.
+ */
+function topBarBottom(base: Element): number {
+  const measured = inheritedPx(base, "--deck-top-measured");
+  return measured === 0 ? 0 : measured + inheritedPx(base, "--deck-gap") + 1;
 }
 
 function spotOf(anchor: Element, base: Element): ReturnType<typeof placePopover> {
@@ -51,7 +55,7 @@ function spotOf(anchor: Element, base: Element): ReturnType<typeof placePopover>
  * the margin, above the status bar (`base`).
  */
 export function popupBounds(anchor: Element, base: Element): PopupBounds {
-  const room = base.getBoundingClientRect().top - GAP - EDGE - topBarBottom();
+  const room = base.getBoundingClientRect().top - GAP - EDGE - topBarBottom(base);
   const rightEdge = spotOf(anchor, base).left + POPUP_WIDTH;
   return { maxWidth: rightEdge - EDGE, maxHeight: Math.max(0, room) };
 }

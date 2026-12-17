@@ -215,18 +215,13 @@ describe("the popup's size", () => {
     expect(px(root().style.left) + size().w).toBe(right);
   });
 
-  it("subtracts the top bar from the room", () => {
-    document.documentElement.style.setProperty("--deck-top-measured", "40px");
-    document.documentElement.style.setProperty("--deck-gap", "6px");
-    try {
-      openMira();
-      fire(grip(), 1, ["pointerdown", 500, 400], ["pointermove", 500, -4000]);
-      // 740 - 10 - 8 - (40 + 6 + 1)
-      expect(size().h).toBe(675);
-    } finally {
-      document.documentElement.style.removeProperty("--deck-top-measured");
-      document.documentElement.style.removeProperty("--deck-gap");
-    }
+  it("subtracts the top bar the Deck frame measures onto its page root, not <html>", () => {
+    page.style.setProperty("--deck-top-measured", "40px");
+    page.style.setProperty("--deck-gap", "6px");
+    openMira();
+    fire(grip(), 1, ["pointerdown", 500, 400], ["pointermove", 500, -4000]);
+    // 740 - 10 - 8 - (40 + 6 + 1)
+    expect(size().h).toBe(675);
   });
 
   it("resizes from the keyboard in 16 px steps, 64 px with Shift, and Home resets", () => {
