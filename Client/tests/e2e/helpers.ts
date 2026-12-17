@@ -1729,10 +1729,28 @@ export async function expectDmMode(page: Page): Promise<void> {
   await expect(marker).toBeVisible();
 }
 
+/**
+ * Pick a DM row so the conversation opens in the main chat. On a Command Deck
+ * desktop a pick opens the popup chat above its tab, so this moves it over
+ * with the popup's Open in the main chat; the main chat's own DM opens no popup.
+ */
+export async function pickDmIntoMainChat(page: Page, row: Locator): Promise<void> {
+  const docked =
+    (await isDeckLayout(page)) && (await page.getByTestId("deck-direct-dock").isVisible());
+  const alreadyMain = docked && /\bactive\b/.test((await row.getAttribute("class")) ?? "");
+  await row.click();
+  if (!docked || alreadyMain) return;
+  const popup = page.getByTestId("deck-dm-popup");
+  await expect(popup).toBeVisible();
+  // From the keyboard: an incoming call's card may sit over the popup's header.
+  await popup.getByTestId("deck-dm-popup-main").press("Enter");
+  await expect(popup).toBeHidden();
+}
+
 /** Click one conversation's DM row, opening Command Deck's Direct panel first when it is shut. */
 export async function clickDmRow(page: Page, channelId: number | string): Promise<void> {
   await openHome(page);
-  await dmRow(page, channelId).click();
+  await pickDmIntoMainChat(page, dmRow(page, channelId));
 }
 
 /** Shut Command Deck's Direct panel if it is open, as a click elsewhere or Esc would. */
@@ -1746,7 +1764,7 @@ export async function closeDirectPanel(page: Page): Promise<void> {
 /** Open the nth DM through Home, the way a desktop user reaches it. */
 export async function openDmRow(page: Page, index = 0): Promise<void> {
   await openHome(page);
-  await dmRows(page).nth(index).click();
+  await pickDmIntoMainChat(page, dmRows(page).nth(index));
 }
 
 /**

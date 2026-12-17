@@ -30,9 +30,10 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Whether the key was pressed inside the thread side panel. */
+/** Whether the key was pressed inside a second chat beside the channel's: the
+ *  thread side panel or the Command Deck's popup chat. */
 export function inThreadPanel(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(".thread-panel") !== null;
+  return target instanceof Element && target.closest(".thread-panel, .deck-dm-popup") !== null;
 }
 
 /** The message composer's textarea, where Alt+Up/Down still steps channels. */

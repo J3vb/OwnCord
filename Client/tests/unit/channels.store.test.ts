@@ -18,6 +18,8 @@ import {
   setMentionCount,
   clearUnread,
   getUnreadOnOpen,
+  getPointerOnOpen,
+  noteChannelOpened,
   resetChannelsStore,
   type Channel,
 } from "../../src/stores/channels.store";
@@ -987,6 +989,18 @@ describe("channels store", () => {
       setChannels(readyChannels);
 
       expect(getUnreadOnOpen(1)).toBe(0);
+    });
+
+    // A surface beside the main view takes its own snapshot of a channel it
+    // opens, without making it the active channel.
+    it("noteChannelOpened snapshots a channel without activating it", () => {
+      setChannels(readyChannels);
+
+      noteChannelOpened(3, 4, 50);
+
+      expect(getUnreadOnOpen(3)).toBe(4);
+      expect(getPointerOnOpen(3)).toBe(50);
+      expect(channelsStore.getState().activeChannelId).toBeNull();
     });
   });
 

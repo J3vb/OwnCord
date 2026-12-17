@@ -69,7 +69,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { command, mdCell, oneLine, RAISE_LABEL } from "../../scripts/checks/workflow-output.mjs";
+import { command, mdCell, oneLine, RAISE_LABEL } from "./workflow-output.mjs";
 
 const DIST = "dist-budget";
 const MANIFEST_PATH = `${DIST}/.vite/manifest.json`;

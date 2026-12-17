@@ -64,6 +64,8 @@ export interface DirectSceneOptions {
   readonly viewport?: { readonly width: number; readonly height: number };
   /** Message requests waiting; one by default. */
   readonly pending?: number;
+  /** Developer mode; on by default. The tabs and popup chat show either way. */
+  readonly developerMode?: boolean;
 }
 
 /** Boots the signed-in app under Command Deck with the tree scene and the DMs. */
@@ -72,12 +74,18 @@ export async function startDirectScene(
   options: DirectSceneOptions = {},
 ): Promise<void> {
   await page.addInitScript(
-    ([dev, layout, theme, mode]) => {
-      localStorage.setItem(dev, JSON.stringify(true));
+    ([dev, layout, theme, mode, devMode]) => {
+      localStorage.setItem(dev, JSON.stringify(devMode));
       localStorage.setItem(layout, JSON.stringify(mode));
       if (theme !== undefined) localStorage.setItem("owncord:theme:active", theme);
     },
-    [DEV_KEY, LAYOUT_KEY, options.theme, options.layout ?? "deck"] as const,
+    [
+      DEV_KEY,
+      LAYOUT_KEY,
+      options.theme,
+      options.layout ?? "deck",
+      options.developerMode ?? true,
+    ] as const,
   );
   const requests = Array.from({ length: options.pending ?? 1 }, (_, i) => ({
     ...PENDING_REQUEST,
@@ -135,4 +143,29 @@ export async function openDeckCallView(
   await page.setViewportSize(viewport);
   await expect(grid.locator(".video-grid__strip")).toBeVisible();
   return grid;
+}
+
+/** The popup chat, shown or minimised. */
+export const dmPopup = (page: Page): Locator => page.getByTestId("deck-dm-popup");
+
+/** The popup chat's message box. */
+export const popupTextarea = (page: Page): Locator => dmPopup(page).getByTestId("msg-textarea");
+
+/** The main chat's message box, not the popup's. */
+export const mainTextarea = (page: Page): Locator =>
+  page.locator("[data-testid=msg-textarea]:not([data-testid=deck-dm-popup] *)");
+
+/** Picks `channelId` in the Direct panel, which gives it a tab and opens its popup chat. */
+export async function openPopupFromPanel(page: Page, channelId: number): Promise<void> {
+  await page.getByTestId("deck-direct-dock").click();
+  await page.locator(`[data-testid=dm-entry][data-channel-id="${channelId}"]`).click();
+  await expect(dmPopup(page)).toBeVisible();
+  await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(channelId));
+}
+
+/** Picks `channelId` in the Direct panel and moves it from the popup chat to the main chat. */
+export async function openInMainChat(page: Page, channelId: number): Promise<void> {
+  await openPopupFromPanel(page, channelId);
+  await page.getByTestId("deck-dm-popup-main").click();
+  await expect(dmPopup(page)).toBeHidden();
 }

@@ -11,6 +11,7 @@ import type { ChannelType, ThreadInfo } from "@lib/types";
 import { type MessageListComponent } from "../../features/messaging/MessageList";
 import { clearReactionUsersCache } from "../../features/messaging/reactionUsers";
 import { createChannelState } from "../../features/messaging/channelInitialState";
+import { clearDraftStash } from "../../features/messaging/draftStash";
 import {
   dropMountedComponents,
   stashAndDestroyComposer,
@@ -331,10 +332,7 @@ export function createChannelController(opts: ChannelControllerOptions): Channel
   function destroy(): void {
     for (const off of unsentUnsubs) off();
     destroyChannel();
-    for (const draft of st.draftByChannel.values()) {
-      for (const upload of draft.uploads ?? []) upload.owner.destroy();
-    }
-    st.draftByChannel.clear();
+    clearDraftStash();
     for (const entry of st.queuedSends.values()) abortQueued(entry);
     st.queuedSends.clear();
     st.threadHost?.destroy();

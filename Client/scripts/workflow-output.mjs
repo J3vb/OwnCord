@@ -1,8 +1,12 @@
 // The label that lets a pull request loosen a baseline, and the escaping for
 // values printed into a GitHub Actions log or step summary. Shared by
-// check-baseline-raises.mjs and Client/scripts/bundle-budget.mjs, so the label
-// name and the escaping cannot drift apart. The values come from files a pull
-// request controls, so every output form escapes them.
+// bundle-budget.mjs here and by scripts/checks/ at the repository root, so the
+// label name and the escaping cannot drift apart. The values come from files a
+// pull request controls, so every output form escapes them.
+//
+// It lives in Client/ because the nightly mutation run copies Client/ alone
+// into its sandbox: Client code may not import from outside Client/
+// (tests/unit/clientImportsStayInClient.test.ts), root scripts may import from it.
 
 export const RAISE_LABEL = "raise-baseline";
 

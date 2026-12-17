@@ -140,10 +140,11 @@ func TestRetention_PurgeMessagesFromReplay(t *testing.T) {
 	}
 	// A frame about the kept message is still sequenced: the tombstone set
 	// holds the swept ids only.
-	seqBefore = hub.CurrentSeqForTest()
 	keptEdit := envelope("chat_edited", map[string]any{"message_id": kept, "channel_id": chID, "content": "kept, edited", "edited_at": "now"})
 	hub.BroadcastToChannel(chID, keptEdit)
-	waitFor(t, waitTimeout, func() bool { return hub.CurrentSeqForTest() > seqBefore }, "the kept message's edit to be sequenced")
+	// seq is bumped under seqMu before the frame reaches the ring, so wait for
+	// the ring itself: a seq read without the lock can lead it.
+	waitFor(t, waitTimeout, func() bool { return framesAbout(hub, keptSet) == 2 }, "the kept message's edit to reach the ring")
 	if n := framesAbout(hub, keptSet); n != 2 {
 		t.Errorf("ring holds %d frames about the kept message, want 2", n)
 	}

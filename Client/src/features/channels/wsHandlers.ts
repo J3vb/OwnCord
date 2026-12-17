@@ -1,6 +1,7 @@
 // Channel, role, member, presence and emoji WebSocket handlers — extracted
 // from app/dispatcher.ts, which keeps every socket subscription and calls
 // these plain functions.
+import { isPopupSurface } from "../../stores/popupSurface";
 import { authStore, setAuth } from "../../stores/auth.store";
 import {
   channelsStore,
@@ -104,8 +105,8 @@ export function handleReadState(payload: Payload<"read_state">): void {
   if (!acceptReadState(id, payload.last_read_message_id)) return;
   // Not a channel just marked unread: that one keeps its counts, or the click
   // would leave no badge once the reader leaves.
-  const watching =
-    channelsStore.getState().activeChannelId === id && !isChannelAway(id) && !isHeldUnread(id);
+  const onScreen = channelsStore.getState().activeChannelId === id || isPopupSurface(id);
+  const watching = onScreen && !isChannelAway(id) && !isHeldUnread(id);
   writeReadPointer(
     id,
     payload.last_read_message_id,

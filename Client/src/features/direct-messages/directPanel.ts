@@ -30,6 +30,7 @@ import {
   type DmPreviewRowModel,
   watchDmListInputs,
 } from "./sidebarDmRow";
+import { openTabIds, subscribeOpenTabs } from "./dmTabs/openTabs";
 
 const ROW = "[data-testid='dm-entry']";
 
@@ -40,7 +41,18 @@ export interface DirectPanel {
   readonly destroy: () => void;
 }
 
-export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
+type PanelRowModel = DmPreviewRowModel & { readonly openTab: boolean };
+
+/** A row whose conversation has a chat tab carries a marker, so a tab that did not fit is still found here. */
+function markOpenTab(row: HTMLElement, model: PanelRowModel): HTMLElement {
+  if (!model.openTab) return row;
+  row.classList.add("has-tab");
+  row.setAttribute("aria-description", requestsText("dm.tabOpen"));
+  return row;
+}
+
+/** `markTabs`: the chat tabs are on screen, so the rows with a tab are marked. */
+export function createDirectPanel(opts: DmFolderOptions, markTabs = false): DirectPanel {
   const owner = new Disposable();
   const unsubs: Array<() => void> = [];
   const leave = createLeavePrompt(owner.signal);
@@ -49,8 +61,8 @@ export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
     menu: opts.menu,
     confirmLeave: leave.confirmLeave,
   };
-  const rows = createRowOwners<DmPreviewRowModel>((model, signal) =>
-    buildDmPreviewRow(model, signal, rowContext),
+  const rows = createRowOwners<PanelRowModel>((model, signal) =>
+    markOpenTab(buildDmPreviewRow(model, signal, rowContext), model),
   );
 
   const panel = createElement("div", {
@@ -102,9 +114,10 @@ export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
   function render(): void {
     const channels = pinnedDms(dmStore.getState().channels);
     const shown = channels.filter((dm) => dmMatchesQuery(dmSearchText(dm), filter.value));
-    reconcileModels<DmChannel, DmPreviewRowModel>(list, shown, {
+    const tabbed = markTabs ? openTabIds() : [];
+    reconcileModels<DmChannel, PanelRowModel>(list, shown, {
       key: (dm) => String(dm.channelId),
-      model: dmPreviewRowModel,
+      model: (dm) => ({ ...dmPreviewRowModel(dm), openTab: tabbed.includes(dm.channelId) }),
       create: rows.create,
       dispose: rows.dispose,
     });
@@ -124,6 +137,7 @@ export function createDirectPanel(opts: DmFolderOptions): DirectPanel {
   onPrefChange(["timeFormat", "dateFormat"], render, owner.signal);
   watchDmListInputs(owner.signal, unsubs, render);
   owner.onStoreChange(channelsStore, (s) => s.activeChannelId, render);
+  if (markTabs) unsubs.push(subscribeOpenTabs(render));
 
   return {
     element: panel,

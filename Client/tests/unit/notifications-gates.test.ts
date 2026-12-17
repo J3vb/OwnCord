@@ -17,6 +17,7 @@ import { channelsStore } from "../../src/stores/channels.store";
 import { dmStore } from "../../src/stores/dm.store";
 import { messagesStore } from "../../src/stores/messages.store";
 import { setBlockedByMe } from "../../src/stores/blocks.store";
+import { setPopupSurface } from "../../src/stores/popupSurface";
 import { addLogListener, setLogLevel, type LogEntry } from "../../src/lib/logger";
 import type { ChannelActivityEntry, ChatMessagePayload } from "../../src/lib/types";
 import {
@@ -290,6 +291,39 @@ describe("notification coalescing window", () => {
     now.mockReturnValue(2_006_000);
     notifyIncomingMessage(message({ id: 3 }));
     expect((await alerts()).popups).toBe(2);
+  });
+});
+
+describe("a message in the popup chat's DM", () => {
+  const DM = 5;
+  beforeEach(() => {
+    dmStore.setState(() => ({ channels: [dmChannel(DM)] }));
+    channelsStore.setState((prev) => ({ ...prev, activeChannelId: 99 }));
+  });
+  afterEach(() => setPopupSurface(null));
+
+  it("raises nothing while the popup is expanded in the focused window", async () => {
+    hasFocus.mockReturnValue(true);
+    setPopupSurface(DM);
+    notifyIncomingMessage(message({ channel_id: DM }));
+    expect(await alerts()).toEqual(NONE);
+  });
+
+  it("alerts fully while the popup is expanded in a window that is not focused", async () => {
+    setPopupSurface(DM);
+    notifyIncomingMessage(message({ channel_id: DM }));
+    expect(await alerts()).toEqual(all(MESSAGE_NOTES));
+  });
+
+  it("alerts as for any DM while the popup is minimised", async () => {
+    notifyIncomingMessage(message({ channel_id: DM }));
+    expect(await alerts()).toEqual(all(MESSAGE_NOTES));
+  });
+
+  it("only chimes while the popup is minimised and the window is focused on another channel", async () => {
+    hasFocus.mockReturnValue(true);
+    notifyIncomingMessage(message({ channel_id: DM }));
+    expect(await alerts()).toEqual({ popups: 0, flashes: 0, chimes: MESSAGE_NOTES });
   });
 });
 

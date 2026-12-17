@@ -8,6 +8,7 @@
  */
 import { makeChannel } from "../helpers/channelFactory";
 import { makeDm } from "../helpers/dmHarness";
+import { openTab, openTabIds } from "../../src/features/direct-messages/dmTabs/openTabs";
 import { hasWaved, markWaved } from "../../src/features/messaging/message-list/welcomeRows";
 import {
   rememberReadingPosition,
@@ -18,6 +19,9 @@ import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims"
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
+import { holdDraft, stashDraft, takeDraft } from "../../src/features/messaging/draftStash";
+import { popupSurfaceId, setPopupSurface } from "../../src/stores/popupSurface";
+import { claimListSurface, isListSurfaceHeld } from "../../src/features/messaging/listSurfaces";
 import { createMockWsClient } from "../helpers/mock-ws";
 import type { ApiClient } from "../../src/lib/api";
 import { withThreadsStore } from "../../src/stores/threadsLoader";
@@ -248,6 +252,7 @@ const mentionChannel: Channel = makeChannel({ id: 77 });
 
 let threadsJobRan = false;
 let hostCaptureCursorCalls = 0;
+let draftHandedOver = false;
 
 const PROBES: readonly Probe[] = [
   {
@@ -291,6 +296,17 @@ const PROBES: readonly Probe[] = [
     name: "blocks:store",
     mutate: () => setUserBlockedByMe(5, true),
     isInitial: () => blocksStore.getState().blockedByMe.size === 0,
+  },
+  {
+    // The saved list stays on the device; only the held copy goes, so the probe
+    // drops the saved one to see that nothing is still held.
+    name: "dm-tabs:open",
+    mutate: () => {
+      openTab(7);
+      localStorage.removeItem("owncord:settings:deckDmTabs");
+      expect(openTabIds()).toEqual([7]);
+    },
+    isInitial: () => openTabIds().length === 0,
   },
   {
     name: "sidebar-pins:store",
@@ -827,6 +843,28 @@ const PROBES: readonly Probe[] = [
       setConnectionStatus(priorStatus);
     },
     isInitial: () => !holdsThreadDrafts(9_002),
+  },
+  {
+    name: "messaging:draftStash",
+    // A held composer's hand-over is dropped too: taking the draft after the reset runs none.
+    mutate: () => {
+      stashDraft(9_003, { content: "probe", replyTo: null, attachments: [] });
+      draftHandedOver = false;
+      holdDraft(9_003, () => {
+        draftHandedOver = true;
+      });
+    },
+    isInitial: () => takeDraft(9_003) === undefined && !draftHandedOver,
+  },
+  {
+    name: "popup-surface",
+    mutate: () => setPopupSurface(9_005),
+    isInitial: () => popupSurfaceId() === null,
+  },
+  {
+    name: "messaging:listSurfaces",
+    mutate: () => void claimListSurface(9_004),
+    isInitial: () => !isListSurfaceHeld(9_004),
   },
   {
     name: "share-inbox",

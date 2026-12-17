@@ -84,7 +84,7 @@ function buildInCallGlyph(channelId: number): HTMLElement {
  *  suppresses it: a mute silences chatter, never something addressed to the
  *  reader directly (see lib/prefs/channelMutes.ts). A muted unread count still
  *  increments; it just stops shouting. */
-function buildCountBadge(counts: {
+export function buildCountBadge(counts: {
   readonly mentionCount: number;
   readonly unreadCount: number;
   readonly muted: boolean;
@@ -315,7 +315,7 @@ export function dmFolderRowModel(dm: DmChannel, activeChannelId: number | null):
 }
 
 /** The shape `buildAvatar` and the member count read, from a folder row's model. */
-function convoOfModel(model: DmFolderRowModel): DmConversation {
+export function convoOfModel(model: DmFolderRowModel): DmConversation {
   return {
     channelId: model.channelId,
     // The avatar and the member count read the channel, name and participants only.

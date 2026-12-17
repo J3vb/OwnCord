@@ -271,14 +271,14 @@ test.describe("Command Deck status bar", () => {
     expect(bar.y + bar.height).toBeLessThanOrEqual(DESKTOP.height);
   });
 
-  test(`in a call at ${DESKTOP.width}x${DESKTOP.height} the call panel sits under the server tree and the bar holds the user bar and the Direct button`, async ({
+  test(`in a call at ${DESKTOP.width}x${DESKTOP.height} the call panel sits under the server tree and the bar holds the user bar, the chat tabs and the Direct button`, async ({
     page,
   }) => {
     await startDeck(page, DESKTOP, { voice: true });
     await enterCall(page, DESKTOP);
     const sidebar = page.getByTestId("unified-sidebar");
     await expect(sidebar.locator("[data-testid='voice-widget']")).toBeVisible();
-    expect(await barContents(page)).toEqual(["user-bar", "deck-direct-dock"]);
+    expect(await barContents(page)).toEqual(["user-bar", "deck-dm-tabs", "deck-direct-dock"]);
     await expectNoSideScroll(page);
     // The panel is the sidebar's last row, inside its frame.
     const side = (await sidebar.boundingBox())!;
@@ -328,7 +328,7 @@ test.describe("Command Deck status bar", () => {
     // Back to a wide window, the panel returns under the tree.
     await page.setViewportSize(DESKTOP);
     await expect(page.getByTestId("unified-sidebar").getByTestId("voice-widget")).toBeVisible();
-    expect(await barContents(page)).toEqual(["user-bar", "deck-direct-dock"]);
+    expect(await barContents(page)).toEqual(["user-bar", "deck-dm-tabs", "deck-direct-dock"]);
   });
 
   for (const size of [MIN_WINDOW, ZOOMED]) {

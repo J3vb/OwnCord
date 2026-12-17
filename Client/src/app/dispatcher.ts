@@ -14,6 +14,7 @@ import { getActivePresenceSender, STATUS_ROLLBACK_CODES } from "../features/pres
 import { handleActivityRefusal } from "@lib/presence/gameActivityBridge";
 import { setConnectionStatus } from "@stores/ui.store";
 import { channelsStore } from "@stores/channels.store";
+import { popupSurfaceId } from "@stores/popupSurface";
 import { serverErrorText } from "@lib/api";
 import { showToast } from "@lib/ui/toast";
 import { connectText } from "../i18n/connect";
@@ -195,6 +196,9 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
       // After the roster and the DM list: the games ride on both.
       applyReadyGameActivities(payload);
       markReadyActiveChannelRead(readyActive);
+      // The expanded popup chat's DM is on screen as well.
+      const popupDm = popupSurfaceId();
+      if (popupDm !== readyActive) markReadyActiveChannelRead(popupDm);
       applyReadyBlocks(api);
       applyReadyDmRequests(api);
       applyReadyEmoji(api);
