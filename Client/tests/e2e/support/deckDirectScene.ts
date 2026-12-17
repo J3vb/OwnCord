@@ -11,6 +11,7 @@ import {
   dmChannel,
   groupDmChannel,
   joinVoiceChannelByName,
+  emitWsMessage,
   navigateToMainPageReady,
   voiceWsHandlers,
 } from "../helpers";
@@ -176,4 +177,35 @@ export async function openInMainChat(page: Page, channelId: number): Promise<voi
   await openPopupFromPanel(page, channelId);
   await page.getByTestId("deck-dm-popup-main").click();
   await expect(dmPopup(page)).toBeHidden();
+}
+
+/** A live message from Mira arrives in her DM. */
+export async function arriveFromMira(page: Page, id: number, content: string): Promise<void> {
+  await emitWsMessage(page, {
+    type: "chat_message",
+    payload: {
+      id,
+      channel_id: MIRA,
+      user: { id: 11, username: "Mira", avatar: "" },
+      content,
+      timestamp: new Date().toISOString(),
+      attachments: [],
+      reply_to: null,
+    },
+  });
+}
+
+/** Puts a 128 px picture in each avatar circle matching `selector`, as the avatar swap does,
+ *  so a test can check the circle keeps its size. */
+export async function putPicturesInAvatars(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel) => {
+    for (const circle of document.querySelectorAll<HTMLElement>(sel)) {
+      const img = document.createElement("img");
+      img.width = 128;
+      img.height = 128;
+      img.style.width = "100%";
+      img.style.height = "100%";
+      circle.prepend(img);
+    }
+  }, selector);
 }

@@ -7,17 +7,19 @@
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { emitWsMessage, joinVoiceChannelByName } from "./helpers";
+import { joinVoiceChannelByName } from "./helpers";
 import { sentFrames } from "./support/invokeLog";
 import {
   CREW,
   MIRA,
   TESS,
+  arriveFromMira,
   dmPopup,
   mainTextarea,
   openInMainChat,
   openPopupFromPanel,
   popupTextarea,
+  putPicturesInAvatars,
   startDirectScene,
 } from "./support/deckDirectScene";
 
@@ -263,18 +265,7 @@ test.describe("Command Deck Direct dock and folder", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(1280);
     // A profile picture keeps the avatar's size in the tab and the popup header
     // (here a 128px picture put in place of the letter, as the avatar swap does).
-    await page.evaluate(() => {
-      for (const circle of document.querySelectorAll<HTMLElement>(
-        ".deck-dm-tab .dm-avatar, .deck-dm-popup-avatar .dm-avatar",
-      )) {
-        const img = document.createElement("img");
-        img.width = 128;
-        img.height = 128;
-        img.style.width = "100%";
-        img.style.height = "100%";
-        circle.prepend(img);
-      }
-    });
+    await putPicturesInAvatars(page, ".deck-dm-tab .dm-avatar, .deck-dm-popup-avatar .dm-avatar");
     const tabAvatar = (await tab.first().locator(".dm-avatar").boundingBox())!;
     const headAvatar = (await dmPopup(page)
       .locator(".deck-dm-popup-avatar .dm-avatar")
@@ -341,19 +332,7 @@ test.describe("Command Deck Direct dock and folder", () => {
         .filter((f) => f.type === "mark_read" && f.payload?.channel_id === MIRA)
         .map((f) => f.payload?.message_id);
     const before = await marks();
-    const arrive = (id: number, content: string) =>
-      emitWsMessage(page, {
-        type: "chat_message",
-        payload: {
-          id,
-          channel_id: MIRA,
-          user: { id: 11, username: "Mira", avatar: "" },
-          content,
-          timestamp: new Date().toISOString(),
-          attachments: [],
-          reply_to: null,
-        },
-      });
+    const arrive = (id: number, content: string) => arriveFromMira(page, id, content);
     await arrive(601, "are you there?");
     await expect(dmPopup(page).getByText("are you there?")).toBeVisible();
     await expect.poll(marks, { timeout: 5_000 }).toEqual([...before, 601]);
@@ -454,5 +433,128 @@ test.describe("Command Deck Direct dock and folder", () => {
     await page.keyboard.press("Enter");
     await expect(sidebar).toHaveClass(/drawer-open/);
     await expect(head(page)).toBeFocused();
+  });
+});
+
+test.describe("Command Deck chat tabs that do not fit", () => {
+  /** The DMs picked in the panel, oldest first: the last one is the leftmost tab. */
+  const PICKED = [MIRA, CREW, TESS, 203, 204, 205, 206];
+  const more = (page: Page) => page.getByTestId("deck-dm-more");
+  const moreMenu = (page: Page) => page.getByTestId("deck-dm-more-menu");
+  const tabIds = (page: Page) =>
+    page
+      .locator(".deck-dm-tab")
+      .evaluateAll((tabs) => tabs.map((t) => Number((t as HTMLElement).dataset.channelId)));
+
+  async function openManyTabs(page: Page, width: number): Promise<void> {
+    await startDirectScene(page, { viewport: { width, height: 800 } });
+    for (const id of PICKED) await openPopupFromPanel(page, id);
+    // Settle on the narrow window: the popup of the last pick stays open.
+    await expect(more(page)).toBeVisible();
+  }
+
+  /** The count after the "+" on the button. */
+  const hiddenCount = async (page: Page): Promise<number> =>
+    Number((await more(page).innerText()).replace(/\D/g, ""));
+
+  test("the tabs that do not fit collapse into +N, its menu lists them, a pick swaps it into the row and opens its popup chat, and x lowers N", async ({
+    page,
+  }) => {
+    await openManyTabs(page, 1000);
+    const visible = (await tabIds(page)).length;
+    const hidden = PICKED.length - visible;
+    expect(visible).toBeGreaterThan(0);
+    expect(hidden).toBeGreaterThan(1);
+    await expect(more(page)).toHaveText(new RegExp(`\\+${hidden}`));
+    await expect(more(page)).toHaveAccessibleName(`${hidden} more chats`);
+    await expect(more(page)).toHaveAttribute("aria-haspopup", "menu");
+    await expect(more(page)).toHaveAttribute("aria-expanded", "false");
+    // It sits right after the last visible tab, left of the Direct button.
+    const lastTab = (await page.getByTestId("deck-dm-tab").last().boundingBox())!;
+    const moreBox = (await more(page).boundingBox())!;
+    const dockBox = (await dockButton(page).boundingBox())!;
+    expect(moreBox.x).toBeGreaterThanOrEqual(lastTab.x + lastTab.width);
+    expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(dockBox.x);
+
+    await more(page).click();
+    await expect(more(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(moreMenu(page)).toHaveAccessibleName(`More open chats · ${hidden}`);
+    const rows = page.getByTestId("deck-dm-more-pick");
+    await expect(rows).toHaveCount(hidden);
+    // Newest first: the oldest picks are the hidden ones, and Mira is the last.
+    await expect(rows.last()).toContainText("Mira");
+    // The picture's circle keeps its size even with a picture in it.
+    await putPicturesInAvatars(page, ".deck-dm-more-pick .dm-avatar");
+    const circle = (await rows.first().locator(".dm-avatar").boundingBox())!;
+    expect(Math.round(circle.width)).toBe(28);
+    expect(Math.round(circle.height)).toBe(28);
+    const menuBox = (await moreMenu(page).boundingBox())!;
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(moreBox.y);
+
+    // Picking Mira swaps her into the row and opens her popup chat.
+    await rows.last().click();
+    await expect(moreMenu(page)).toHaveCount(0);
+    await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(MIRA));
+    expect((await tabIds(page))[0]).toBe(MIRA);
+    expect(await tabIds(page)).toHaveLength(visible);
+    await expect(more(page)).toHaveText(new RegExp(`\\+${hidden}`));
+
+    // x on a hidden row closes that tab and lowers N.
+    await more(page).click();
+    await page.locator(".deck-dm-more-close").first().click();
+    await expect.poll(() => hiddenCount(page)).toBe(hidden - 1);
+    await expect(moreMenu(page)).toBeVisible();
+  });
+
+  test("a message in a hidden chat lights the red dot, and updates its badge in the open menu without closing it or moving the focus", async ({
+    page,
+  }) => {
+    await openManyTabs(page, 1000);
+    const dot = page.locator(".deck-dm-more-dot");
+    await expect(dot).toBeHidden();
+    const arrive = (id: number, content: string) => arriveFromMira(page, id, content);
+    await arrive(701, "hello from the back");
+    await expect(dot).toBeVisible();
+
+    await more(page).click();
+    const mira = page.locator(".deck-dm-more-row[data-channel-id='200'] .deck-dm-more-pick");
+    await mira.focus();
+    await expect(mira.locator(".dm-unread-badge")).toHaveText("1");
+    await arrive(702, "and again");
+    await expect(mira.locator(".dm-unread-badge")).toHaveText("2");
+    await expect(moreMenu(page)).toBeVisible();
+    await expect(mira).toBeFocused();
+  });
+
+  test("the keyboard drives the menu, and a window that grows to fit every tab ends it with the focus kept", async ({
+    page,
+  }) => {
+    await openManyTabs(page, 1000);
+    await more(page).focus();
+    await page.keyboard.press("ArrowUp");
+    const rows = page.getByTestId("deck-dm-more-pick");
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(moreMenu(page)).toHaveCount(0);
+    await expect(more(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(moreMenu(page)).toBeVisible();
+    // Delete closes the focused row's tab, and the focus stays in the menu.
+    const before = await rows.count();
+    await page.keyboard.press("Delete");
+    await expect(rows).toHaveCount(before - 1);
+    await expect(rows.first()).toBeFocused();
+    await page.mouse.click(5, 400);
+    await expect(moreMenu(page)).toHaveCount(0);
+
+    await more(page).click();
+    await expect(rows.first()).toBeFocused();
+    await page.setViewportSize({ width: 1900, height: 800 });
+    await expect(more(page)).toBeHidden();
+    await expect(moreMenu(page)).toHaveCount(0);
+    await expect(page.getByTestId("deck-dm-tab")).toHaveCount(PICKED.length - 1);
+    await expect(page.getByTestId("deck-dm-tab").last()).toBeFocused();
   });
 });

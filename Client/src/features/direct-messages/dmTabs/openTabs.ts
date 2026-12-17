@@ -4,7 +4,8 @@
  * the host the other per-server prefs use (`getChannelMutesHost`), so each
  * server reopens with its own tabs.
  *
- * Picking a conversation opens its tab, and x closes it. A new message in a
+ * Picking a conversation opens its tab, and x closes it. Picking one of the
+ * tabs that did not fit promotes it to the newest, so it swaps into the row. A new message in a
  * conversation without a tab brings the tab back; a conversation that leaves
  * the DM list (left here or on another device) loses it.
  */
@@ -64,6 +65,20 @@ export function openTab(channelId: number): void {
   const { ids } = current();
   if (ids.includes(channelId)) return;
   write([channelId, ...ids]);
+}
+
+/** Make a conversation's tab the newest, opening it when it has none. */
+export function promoteTab(channelId: number): void {
+  const { ids } = current();
+  if (ids[0] === channelId) return;
+  write([channelId, ...ids.filter((id) => id !== channelId)]);
+}
+
+/** Close several tabs in one change; ids without a tab are ignored. */
+export function closeTabs(channelIds: readonly number[]): void {
+  const { ids } = current();
+  const next = ids.filter((id) => !channelIds.includes(id));
+  if (next.length !== ids.length) write(next);
 }
 
 /** Close a conversation's tab; the conversation itself stays in the Direct panel. */

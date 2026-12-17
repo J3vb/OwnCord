@@ -544,8 +544,9 @@ html.layout-deck .requests-compact .requests-username {
   display: none;
 }
 /* Developer mode: the chat tabs fill the bar left of the Direct button. A tab
-   is 200 px wide (TAB_WIDTH in dmTabRow.ts); the panel marks every
-   conversation with a tab, so one that did not fit is still found there. */
+   is 200 px wide (TAB_WIDTH in dmTabRow.ts); tabs that did not fit collapse
+   into the "+N" button (56 px, MORE_WIDTH in dmTabOverflow.ts) and its menu,
+   and the panel marks every conversation with a tab. */
 html.layout-deck .deck-direct-dock.has-tabs {
   flex: 1 1 auto;
   min-width: 0;
@@ -555,6 +556,12 @@ html.layout-deck .deck-dm-tabs {
   display: flex;
   flex: 1 1 auto;
   justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+html.layout-deck .deck-dm-tabs-list {
+  display: flex;
   gap: 4px;
   min-width: 0;
   overflow: hidden;
@@ -669,6 +676,166 @@ html.layout-deck .deck-direct-panel-list .has-tab {
 }
 html.layout-deck .deck-dm-tab.popup-open {
   border-color: var(--border-control);
+}
+/* The "+N" button after the last visible tab, and its menu above it. */
+html.layout-deck .deck-dm-more {
+  display: flex;
+  flex: none;
+}
+html.layout-deck .deck-dm-more[hidden],
+html.layout-deck .deck-dm-more-dot[hidden] {
+  display: none;
+}
+html.layout-deck .deck-dm-more-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 56px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-normal);
+  font-weight: 600;
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-more-btn[aria-expanded="true"] {
+  border-color: var(--border-control);
+  background: var(--bg-primary);
+}
+html.layout-deck .deck-dm-more-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--red);
+}
+html.layout-deck .deck-dm-more-menu {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 16px));
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-dm-more-title {
+  padding: 4px 8px 6px;
+  color: var(--header-primary);
+  font-weight: 700;
+}
+html.layout-deck .deck-dm-more-list {
+  display: flex;
+  flex-direction: column;
+}
+html.layout-deck .deck-dm-more-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+html.layout-deck .deck-dm-more-row:hover,
+html.layout-deck .deck-dm-more-all:hover {
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-more-pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px 6px 8px;
+  border: none;
+  background: none;
+  color: var(--text-normal);
+  text-align: start;
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-more-pick .dm-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+}
+html.layout-deck .deck-dm-more-pick .dm-avatar img {
+  object-fit: cover;
+}
+html.layout-deck .deck-dm-more-pick .dm-avatar .dm-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-secondary);
+  border-radius: var(--radius-circle);
+}
+html.layout-deck .deck-dm-more-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+html.layout-deck .deck-dm-more-name,
+html.layout-deck .deck-dm-more-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-dm-more-name {
+  color: var(--header-primary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+html.layout-deck .deck-dm-more-line {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-dm-more-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-more-close:hover {
+  color: var(--text-normal);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-more-rule {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--border);
+}
+html.layout-deck .deck-dm-more-all {
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-normal);
+  text-align: start;
+  cursor: pointer;
 }
 /* The popup chat above a tab (dmTabs/dmPopup.ts): 380 x 470, POPUP_WIDTH there.
    Minimised it is hidden; its composer stays mounted with the draft. */

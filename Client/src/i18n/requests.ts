@@ -47,6 +47,13 @@ export const requestsText = defineCatalog("requests", {
   "dm.tabPeople": "People",
   "dm.tabRequests": "Requests",
   "dm.tabRequestsWaiting": "Requests, {count} waiting",
+  "dm.moreLabel": { one: "{count} more chat", other: "{count} more chats" },
+  "dm.moreLabelUnread": {
+    one: "{count} more chat, with new messages",
+    other: "{count} more chats, with new messages",
+  },
+  "dm.moreTitle": "More open chats · {count}",
+  "dm.moreCloseAll": "Close these tabs",
   "dm.popupLabel": "Chat with {name}",
   "dm.popupOpenInMain": "Open in the main chat",
   "dm.popupMinimise": "Minimise",
