@@ -443,7 +443,7 @@ describe("video codec", () => {
   it.each([
     ["vp8", "detail"],
     ["h264", "detail"],
-    ["vp9", "detail"],
+    ["vp9", "motion"],
   ])("gives a %s share's video the %j hint before it publishes", async (codec, hint) => {
     if (codec === "vp9") mocks.supportsVP9.value = true;
     prefs({ videoCodec: codec, screenShareQuality: "high" });
@@ -490,7 +490,7 @@ describe("video codec", () => {
         width: 1920,
         height: 1080,
         framerate: 120,
-        bitrate: 5_250_000,
+        bitrate: 12_000_000,
       }),
     });
     expect(rig.publishTrack.mock.calls[0]?.[1]).toMatchObject({ videoCodec: "vp8" });
@@ -505,7 +505,7 @@ describe("video codec", () => {
     expect(encodingInfo).toHaveBeenCalledTimes(1);
     expect(rig.publishTrack.mock.calls[0]?.[1]).toMatchObject({
       videoCodec: "h264",
-      degradationPreference: "maintain-resolution",
+      degradationPreference: "maintain-framerate",
     });
   });
 

@@ -122,6 +122,10 @@ import { isVoiceLeaveOwed, noteVoiceLeave } from "../../src/features/voice/leave
 import { noteJoinSent, takeJoinRefusal } from "../../src/features/voice/joinRequest";
 import { noteWatchSent, takeWatchRefusal } from "../../src/lib/voice/watchRequest";
 import {
+  notifyActiveHostCaptureCursor,
+  registerHostCaptureCursorUpdater,
+} from "../../src/lib/voice/hostCaptureMark";
+import {
   getChannelNotificationDefault,
   getServerNotificationDefault,
   setChannelNotificationDefault,
@@ -243,6 +247,7 @@ function unblockButtonFor5(): HTMLButtonElement | null {
 const mentionChannel: Channel = makeChannel({ id: 77 });
 
 let threadsJobRan = false;
+let hostCaptureCursorCalls = 0;
 
 const PROBES: readonly Probe[] = [
   {
@@ -857,6 +862,23 @@ const PROBES: readonly Probe[] = [
     },
     isInitial: () =>
       threadsStore.getState().byId.size === 0 && threadsStore.getState().focusedThreadId === null,
+  },
+  {
+    name: "voice:host-capture-cursor",
+    mutate: () => {
+      hostCaptureCursorCalls = 0;
+      registerHostCaptureCursorUpdater(() => {
+        hostCaptureCursorCalls += 1;
+        return Promise.resolve();
+      });
+      notifyActiveHostCaptureCursor(true);
+      expect(hostCaptureCursorCalls).toBe(1);
+    },
+    isInitial: () => {
+      hostCaptureCursorCalls = 0;
+      notifyActiveHostCaptureCursor(true);
+      return hostCaptureCursorCalls === 0;
+    },
   },
   // Last: a block makes the media loaders of the probes before it wait.
   {

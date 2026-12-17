@@ -141,7 +141,7 @@ describe("pickScreenSource", () => {
     await expect(pickScreenSource()).resolves.toMatchObject({
       mode: "motion",
       capture: { fps: 60, maxWidth: 0, maxHeight: 0 },
-      maxBitrate: 11_000_000,
+      maxBitrate: 15_000_000,
       maxFramerate: 60,
       degradationPreference: "maintain-framerate",
     });
@@ -383,10 +383,10 @@ describe("shareSettings", () => {
     });
     expect(shareSettings("high", 60, "motion")).toEqual({
       capture: { fps: 60, maxWidth: 1920, maxHeight: 1080 },
-      maxBitrate: 7_500_000,
+      maxBitrate: 9_000_000,
       maxFramerate: 60,
       degradationPreference: "maintain-framerate",
-      simulcast: true,
+      simulcast: false,
     });
   });
 });

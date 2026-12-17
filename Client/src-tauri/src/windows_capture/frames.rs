@@ -218,10 +218,6 @@ impl Ring {
         self.ready = true;
     }
 
-    pub fn is_ready(&self) -> bool {
-        self.ready
-    }
-
     fn reclaim_expired(&mut self, now: Instant) {
         for slot in &mut self.slots {
             if let SlotState::Posted { since, .. } = *slot {
