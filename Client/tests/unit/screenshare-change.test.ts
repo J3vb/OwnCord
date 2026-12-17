@@ -35,10 +35,16 @@ vi.mock("@lib/voice/h264Profile", async (importOriginal) => ({
   setH264GpuProfiles,
   fitGpuH264Share,
 }));
-vi.mock("../../src/features/voice/videoCodec", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/features/voice/videoCodec")>()),
-  h264GpuPublish: (codec: string) => codec === "h264",
-}));
+const resolveCodecChoice = vi.hoisted(() => vi.fn());
+vi.mock("../../src/features/voice/videoCodec", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/features/voice/videoCodec")>();
+  resolveCodecChoice.mockImplementation(real.resolveCodecChoice);
+  return {
+    ...real,
+    h264GpuPublish: (codec: string) => codec === "h264",
+    resolveCodecChoice,
+  };
+});
 
 vi.mock("@lib/prefs/preferences", () => shareRig.fallbackPrefsMock(savePref));
 
@@ -1393,5 +1399,75 @@ describe("setScreenshareMode", () => {
     expect(rig.state.mode).toBe("motion");
     expect(rig.state.fps).toBe(60);
     expect(voiceStore.getState().localShareRev).toBe(1);
+  });
+});
+
+describe("setScreenshareMode: the new mode's codec", () => {
+  function modeRig() {
+    const rig = setup(false);
+    rig.state.quality = "high";
+    rig.state.fps = 30;
+    rig.state.mode = "detail";
+    rig.state.published = "vp9";
+    rig.state.announced = rig.video as unknown as LocalTrack;
+    let pick!: (choice: { preferred: string; codec: string }) => void;
+    resolveCodecChoice.mockImplementationOnce(() => new Promise((resolve) => (pick = resolve)));
+    const switching = setScreenshareMode(rig.state, rig.deps, "motion");
+    return { ...rig, switching, pick: (codec: string) => pick({ preferred: codec, codec }) };
+  }
+
+  async function untilCodecAsked(): Promise<void> {
+    await vi.waitFor(() => expect(resolveCodecChoice).toHaveBeenCalled());
+  }
+
+  beforeEach(() => resolveCodecChoice.mockClear());
+
+  it("holds the change guard while it picks, so a quality pick then is ignored", async () => {
+    const rig = modeRig();
+    await untilCodecAsked();
+    expect(rig.state.changing).toBe(true);
+    const constraintCalls = rig.video.mediaStreamTrack.applyConstraints.mock.calls.length;
+
+    await setScreenshareQuality(rig.state, rig.deps, "low");
+
+    expect(rig.video.mediaStreamTrack.applyConstraints).toHaveBeenCalledTimes(constraintCalls);
+    rig.pick("vp8");
+    await rig.switching;
+    expect(rig.state.quality).toBe("high");
+    expect(rig.state.preferred).toBe("vp8");
+    expect(rig.unpublishTrack).toHaveBeenCalled();
+  });
+
+  it("a share that changes its own quality also picks under the guard", async () => {
+    const rig = nativeRig();
+    rig.state.mode = "detail";
+    rig.state.announced = rig.video as unknown as LocalTrack;
+    let pick!: (choice: { preferred: string; codec: string }) => void;
+    resolveCodecChoice.mockImplementationOnce(() => new Promise((resolve) => (pick = resolve)));
+    const switching = setScreenshareMode(rig.state, rig.deps, "motion");
+    await untilCodecAsked();
+    expect(rig.state.changing).toBe(true);
+
+    await setScreenshareQuality(rig.state, rig.deps, "low");
+
+    expect(rig.setQuality).toHaveBeenCalledTimes(1);
+    pick({ preferred: "vp8", codec: "vp8" });
+    await switching;
+    expect(rig.state.preferred).toBe("vp8");
+    expect(rig.unpublishTrack).toHaveBeenCalled();
+    expect(rig.state.changing).toBe(false);
+  });
+
+  it("a stop while it picks keeps the stopped share's codec and republishes nothing", async () => {
+    const rig = modeRig();
+    await untilCodecAsked();
+    rig.state.generation = 1;
+
+    rig.pick("vp8");
+    await rig.switching;
+
+    expect(rig.state.preferred).toBeUndefined();
+    expect(rig.unpublishTrack).not.toHaveBeenCalled();
+    expect(rig.state.changing).toBe(false);
   });
 });

@@ -257,7 +257,6 @@ struct Session {
     server: JoinHandle<()>,
     window: WebviewWindow,
     started: Instant,
-    src_size: (u32, u32),
     capacity: usize,
 }
 
@@ -391,8 +390,7 @@ pub async fn start_host_capture(
         stop_session(&state, old).await;
     }
     let session = state.next.fetch_add(1, Ordering::Relaxed);
-    let fitted = frames::fit_size(src.0, src.1, max_width, max_height);
-    let capacity = frames::slot_capacity(fitted.0, fitted.1);
+    let capacity = frames::slot_capacity(max_width, max_height);
     let buffers = platform::post_buffers(&window, session, capacity).await?;
     let link = Link::new(session);
     let started = start_server_and_thread(&app, &link, params, buffers).await;
@@ -412,13 +410,12 @@ pub async fn start_host_capture(
             server,
             window,
             started: Instant::now(),
-            src_size: src,
             capacity,
         },
     );
     let (width, height) = match first {
         Some(size) => size,
-        None => fitted,
+        None => frames::fit_size(src.0, src.1, max_width, max_height),
     };
     log::info!(
         "[host_capture] session {session}: {} {}x{} -> {width}x{height} at {} fps",
@@ -449,19 +446,20 @@ fn apply_update(state: &HostCaptureState, session: Option<u32>, next: Reconfigur
     let Some(active) = target else {
         return false;
     };
-    let fitted = frames::fit_size(
-        active.src_size.0,
-        active.src_size.1,
-        next.max_width,
-        next.max_height,
-    );
-    if frames::slot_capacity(fitted.0, fitted.1) > active.capacity {
-        // Resolution upgrade exceeds the allocated shared buffers; let the
-        // caller open a fresh session sized for the higher resolution.
+    if !update_fits(active.capacity, &next) {
+        // A bigger box than the shared buffers were made for: the caller
+        // restarts the capture with buffers for the new box.
         return false;
     }
     active.link.set_reconfigure(next);
     true
+}
+
+/// Whether `next`'s box fits buffers made for `capacity` bytes. Buffers are
+/// sized for the whole box, not the source, so a window that grows within
+/// the box never outgrows them.
+fn update_fits(capacity: usize, next: &Reconfigure) -> bool {
+    frames::slot_capacity(next.max_width, next.max_height) <= capacity
 }
 
 /// Update max dimensions, frame rate, and cursor visibility on the active host
@@ -721,5 +719,50 @@ mod tests {
                 cursor: true,
             }
         ));
+    }
+
+    fn box_update(max_width: u32, max_height: u32) -> Reconfigure {
+        Reconfigure {
+            max_width,
+            max_height,
+            fps: 30,
+            cursor: true,
+        }
+    }
+
+    #[test]
+    fn update_fits_only_boxes_within_the_buffers() {
+        let capacity = frames::slot_capacity(1920, 1080);
+        assert!(update_fits(capacity, &box_update(1920, 1080)));
+        assert!(update_fits(capacity, &box_update(1280, 720)));
+        assert!(!update_fits(capacity, &box_update(2560, 1440)));
+        assert!(
+            !update_fits(capacity, &box_update(0, 0)),
+            "0 means the 4K ceiling"
+        );
+    }
+
+    #[test]
+    fn buffers_for_a_box_hold_any_source_size_fitted_into_it() {
+        // A shared window or screen can grow mid-share; every frame it can
+        // produce under the box must still fit the start-time buffers.
+        for (bw, bh) in [(1280, 720), (1920, 1080), (0, 0)] {
+            let capacity = frames::slot_capacity(bw, bh);
+            for (sw, sh) in [
+                (800, 600),
+                (1280, 700),
+                (1920, 1080),
+                (2560, 1440),
+                (5120, 2880),
+                (3440, 1440),
+                (1080, 1920),
+            ] {
+                let (w, h) = frames::fit_size(sw, sh, bw, bh);
+                assert!(
+                    frames::nv12_bytes(w, h) <= capacity,
+                    "{sw}x{sh} in box {bw}x{bh} -> {w}x{h} overflows {capacity}"
+                );
+            }
+        }
     }
 }

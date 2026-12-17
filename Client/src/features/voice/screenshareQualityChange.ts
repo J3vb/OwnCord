@@ -29,7 +29,7 @@ import type { VoiceRoom } from "@lib/voice/voiceRoom";
 import { bumpLocalShareRev } from "../../stores/voice.store";
 import { voiceText } from "../../i18n/voice";
 import { channelPeerDecode } from "./peerDecode";
-import { h264GpuPublish, resolveCodecChoice } from "./videoCodec";
+import { h264GpuPublish, resolveCodecChoice, type CodecChoice } from "./videoCodec";
 import { liveVideoBudget } from "./videoBudgetNow";
 import {
   disableScreenshare,
@@ -154,31 +154,55 @@ async function applyInPlaceQuality(
     : share.setQuality(quality, fps, codec));
 }
 
-async function refreshInPlaceCodec(
-  state: ScreenTrackState,
-  deps: VideoTrackDeps,
+/** Auto's codec for the share's new mode, or null when it can't be read.
+ *  Runs while the change still holds `state.changing`, so no other change can
+ *  start (or pick a codec for another mode) until the republish below takes over. */
+async function codecForMode(
+  video: MediaStreamTrack,
   quality: StreamQuality,
   fps: number,
-  targetMode: ScreenShareMode,
-  generation: number,
-  tracks: LocalTrack[],
-  room: VoiceRoom,
-  ws: WsClient,
-): Promise<void> {
-  const video = state.manualScreenTracks.find((t) => t.kind === Track.Kind.Video);
-  if (video === undefined) return;
-  const choice = await resolveCodecChoice(
-    video.mediaStreamTrack,
-    getEffectiveScreenShareFps(quality, fps),
-    getScreenShareMaxBitrate(quality, fps, targetMode),
-    () => channelPeerDecode(),
-    { kind: "screen", mode: targetMode },
-  );
-  if (inPlaceStale(state, deps, generation, tracks, room, ws)) return;
-  state.preferred = choice.preferred;
-  if (choice.codec !== state.published) {
-    await republishVideo("screen", state, deps, choice.codec);
+  mode: ScreenShareMode,
+): Promise<CodecChoice | null> {
+  try {
+    return await resolveCodecChoice(
+      video,
+      getEffectiveScreenShareFps(quality, fps),
+      getScreenShareMaxBitrate(quality, fps, mode),
+      () => channelPeerDecode(),
+      { kind: "screen", mode },
+    );
+  } catch (err) {
+    log.debug("Codec choice for the new stream mode unavailable", err);
+    return null;
   }
+}
+
+/** Pick the new mode's codec and record it as preferred, or null when a stop
+ *  or another session took the share meanwhile. */
+async function adoptModeCodec(
+  state: ScreenTrackState,
+  video: MediaStreamTrack,
+  quality: StreamQuality,
+  fps: number,
+  mode: ScreenShareMode,
+  stale: () => boolean,
+): Promise<CodecChoice | null> {
+  const choice = await codecForMode(video, quality, fps, mode);
+  if (choice === null || stale()) return null;
+  state.preferred = choice.preferred;
+  return choice;
+}
+
+/** Republish for the new mode's codec. Call it in the same tick the change
+ *  releases `state.changing`: `republishVideo` takes the flag again before its
+ *  first await, so nothing can start in between. */
+async function republishForMode(
+  state: ScreenTrackState,
+  deps: VideoTrackDeps,
+  choice: CodecChoice | null,
+): Promise<void> {
+  if (choice === null || choice.codec === state.published) return;
+  await republishVideo("screen", state, deps, choice.codec);
 }
 
 async function failInPlaceQuality(
@@ -214,7 +238,8 @@ async function qualityInPlace(
   if (unchangedInPlace(state, share, quality, targetMode, fps)) return;
   const generation = state.generation ?? 0;
   const tracks = state.manualScreenTracks;
-  let applied = false;
+  const video = tracks.find((t) => t.kind === Track.Kind.Video);
+  let choice: CodecChoice | null = null;
   state.changing = true;
   try {
     await applyInPlaceQuality(state, share, quality, fps, targetMode, nextMode !== undefined);
@@ -224,15 +249,17 @@ async function qualityInPlace(
     state.mode = targetMode;
     bumpLocalShareRev();
     log.info("Screenshare quality changed", { quality, fps, inPlace: true });
-    applied = true;
+    if (nextMode !== undefined && video !== undefined) {
+      choice = await adoptModeCodec(state, video.mediaStreamTrack, quality, fps, targetMode, () =>
+        inPlaceStale(state, deps, generation, tracks, room, ws),
+      );
+    }
   } catch (err) {
     await failInPlaceQuality(state, deps, generation, tracks, room, ws, err);
   } finally {
     state.changing = false;
   }
-  if (applied && nextMode !== undefined) {
-    await refreshInPlaceCodec(state, deps, quality, fps, targetMode, generation, tracks, room, ws);
-  }
+  await republishForMode(state, deps, choice);
 }
 
 async function applyLiveShareQuality(
@@ -301,31 +328,6 @@ async function applyLiveShareQuality(
   log.info("Screenshare quality changed", { quality, fps: frameRate, maxBitrate });
 }
 
-async function refreshCodecForMode(
-  state: ScreenTrackState,
-  deps: VideoTrackDeps,
-  live: LiveShare,
-  quality: StreamQuality,
-  mode: ScreenShareMode,
-  fps: number,
-): Promise<void> {
-  if (superseded(state, deps, live)) return;
-  const frameRate = getEffectiveScreenShareFps(quality, fps);
-  const maxBitrate = getScreenShareMaxBitrate(quality, fps, mode);
-  const choice = await resolveCodecChoice(
-    live.video.mediaStreamTrack,
-    frameRate,
-    maxBitrate,
-    () => channelPeerDecode(),
-    { kind: "screen", mode },
-  );
-  if (superseded(state, deps, live)) return;
-  state.preferred = choice.preferred;
-  if (choice.codec !== state.published) {
-    await republishVideo("screen", state, deps, choice.codec);
-  }
-}
-
 /** Change the live share's quality (and optionally stream mode/FPS) without
  *  a new picker: updates contentHint, degradationPreference, constraints, and
  *  sender bitrate/FPS dynamically without restarting the capture. */
@@ -347,11 +349,15 @@ export async function setScreenshareQuality(
   const fps = nextFps ?? live.fps;
   if (live.quality === quality && live.mode === mode && live.fps === fps) return;
   const modeChanged = live.mode !== mode;
-  let applied = false;
+  let choice: CodecChoice | null = null;
   state.changing = true;
   try {
     await applyLiveShareQuality(state, deps, live, quality, mode, fps);
-    applied = true;
+    if (modeChanged && !superseded(state, deps, live)) {
+      choice = await adoptModeCodec(state, live.video.mediaStreamTrack, quality, fps, mode, () =>
+        superseded(state, deps, live),
+      );
+    }
   } catch (err) {
     if (superseded(state, deps, live)) return;
     log.error("Failed to change screenshare quality", err);
@@ -359,9 +365,7 @@ export async function setScreenshareQuality(
   } finally {
     state.changing = false;
   }
-  if (applied && modeChanged) {
-    await refreshCodecForMode(state, deps, live, quality, mode, fps);
-  }
+  await republishForMode(state, deps, choice);
 }
 
 /** Switch live stream mode (`"detail"` Crisp Text vs `"motion"` Smooth Motion)
