@@ -30,11 +30,13 @@ import { authStore } from "../../../src/stores/auth.store";
 import {
   chooseDistributor,
   onReady,
+  pushRetryDelayMs,
   startPushLive,
   type PushApi,
 } from "../../../src/features/push/pushSubscription";
 import { pushStore } from "../../../src/features/push/store";
 import { savePref } from "../../../src/lib/prefs/preferences";
+import { expectConsole } from "../../helpers/console";
 
 const KEYS = { endpoint: "https://ntfy.example/up1", p256dh: "P", auth: "A" };
 
@@ -51,9 +53,19 @@ function makeApi(scope = new SessionScope({ host: "chat.example:8443", generatio
   return { api: api as unknown as PushApi & typeof api, scope };
 }
 
+/** Signs in with the push app's answer to the first registration held back. */
+async function startWithRegisterHeld() {
+  const { api, scope } = makeApi();
+  let answer!: (r: PushRegisterResult) => void;
+  host.register.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  onReady(api);
+  await settle();
+  return { api, scope, answer };
+}
+
 /** Let the attempt's awaits run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+async function settle(ticks = 10): Promise<void> {
+  for (let i = 0; i < ticks; i++) await Promise.resolve();
 }
 
 function lastEventHandler(): (e: PushHostEvent) => void {
@@ -219,11 +231,7 @@ describe("push subscription", () => {
   });
 
   it("an attempt superseded by a sign-out mid-way posts nothing and writes nothing", async () => {
-    const { api, scope } = makeApi();
-    let answer!: (r: PushRegisterResult) => void;
-    host.register.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    onReady(api);
-    await settle();
+    const { api, scope, answer } = await startWithRegisterHeld();
 
     runSessionResets("user");
     scope.dispose();
@@ -234,18 +242,205 @@ describe("push subscription", () => {
     expect(pushStore.getState().setting).toBe("off");
   });
 
-  it("an endpoint the push app moved is sent again; another account's is not", async () => {
+  it("an endpoint the push app moved is sent without asking the push app again; another account's is not", async () => {
     const { api } = makeApi();
     onReady(api);
     await settle();
+    const moved = { ...KEYS, endpoint: "https://ntfy.example/up2" };
 
-    lastEventHandler()({ kind: "endpoint", instance: "other.example#1" });
+    lastEventHandler()({ kind: "endpoint", instance: "other.example#1", keys: moved });
     await settle();
     expect(api.subscribePush).toHaveBeenCalledTimes(1);
 
-    lastEventHandler()({ kind: "endpoint", instance: "chat.example:8443#7" });
+    lastEventHandler()({ kind: "endpoint", instance: "chat.example:8443#7", keys: moved });
     await settle();
     expect(api.subscribePush).toHaveBeenCalledTimes(2);
+    expect(api.subscribePush).toHaveBeenLastCalledWith(
+      expect.objectContaining({ endpoint: "https://ntfy.example/up2" }),
+      expect.any(AbortSignal),
+    );
+    expect(host.register).toHaveBeenCalledTimes(1);
+  });
+
+  it("a push app that answers every registration twice registers and posts once", async () => {
+    const { api } = makeApi();
+    host.register.mockImplementation(async (req) => {
+      // The second answer reaches the page as an event, as PushHub sends it.
+      queueMicrotask(() =>
+        lastEventHandler()({ kind: "endpoint", instance: req.instance, keys: KEYS }),
+      );
+      return { ok: true, keys: KEYS };
+    });
+    onReady(api);
+    await settle(50);
+
+    expect(host.register).toHaveBeenCalledTimes(1);
+    expect(api.getPushVapid).toHaveBeenCalledTimes(1);
+    expect(api.subscribePush).toHaveBeenCalledTimes(1);
+    expect(pushStore.getState().setting).toBe("on");
+  });
+
+  it("a push app that drops every registration it is given is asked again only a few times", async () => {
+    const { api } = makeApi();
+    host.register.mockImplementation(async (req) => {
+      queueMicrotask(() => lastEventHandler()({ kind: "unregistered", instance: req.instance }));
+      return { ok: true, keys: KEYS };
+    });
+    onReady(api);
+    await settle(300);
+
+    // The sign-in's registration and at most five the push app's events start.
+    expect(host.register).toHaveBeenCalledTimes(6);
+    expectConsole("warn", /keeps changing this registration/);
+    expect(api.subscribePush).toHaveBeenCalledTimes(1);
+  });
+
+  it("triggers during a running registration run once after it, never alongside", async () => {
+    const { api, answer } = await startWithRegisterHeld();
+
+    lastEventHandler()({ kind: "unregistered", instance: "chat.example:8443#7" });
+    lastEventHandler()({ kind: "unregistered", instance: "chat.example:8443#7" });
+    savePref("desktopNotifications", true);
+    await settle();
+    expect(host.register).toHaveBeenCalledTimes(1);
+
+    answer({ ok: true, keys: KEYS });
+    await settle();
+    await settle();
+    expect(host.register).toHaveBeenCalledTimes(2);
+    // The second registration got the same keys: the server already has them.
+    expect(api.subscribePush).toHaveBeenCalledTimes(1);
+  });
+
+  it("a run a sign-out left behind does not take the next session's queued work", async () => {
+    const first = makeApi();
+    let answer!: (r: PushRegisterResult) => void;
+    host.register.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    onReady(first.api);
+    await settle();
+
+    runSessionResets("server_switch");
+    const second = makeApi(new SessionScope({ host: "other.example", generation: 2 }));
+    let posted!: () => void;
+    second.api.subscribePush.mockReturnValueOnce(
+      new Promise((resolve) => (posted = () => resolve({ id: 1 }))),
+    );
+    onReady(second.api);
+    await settle();
+    const moved = { ...KEYS, endpoint: "https://ntfy.example/up2" };
+    lastEventHandler()({ kind: "endpoint", instance: "other.example#7", keys: moved });
+
+    answer({ ok: true, keys: KEYS });
+    await settle();
+    posted();
+    await settle();
+    await settle();
+
+    expect(first.api.subscribePush).not.toHaveBeenCalled();
+    expect(second.api.subscribePush).toHaveBeenCalledTimes(2);
+    expect(second.api.subscribePush).toHaveBeenLastCalledWith(
+      expect.objectContaining({ endpoint: "https://ntfy.example/up2" }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("a full registration queued behind a moved endpoint wins over sending it", async () => {
+    const { api, answer } = await startWithRegisterHeld();
+
+    const moved = { ...KEYS, endpoint: "https://ntfy.example/up2" };
+    lastEventHandler()({ kind: "endpoint", instance: "chat.example:8443#7", keys: moved });
+    lastEventHandler()({ kind: "unregistered", instance: "chat.example:8443#7" });
+    lastEventHandler()({ kind: "endpoint", instance: "chat.example:8443#7", keys: moved });
+    answer({ ok: true, keys: KEYS });
+    await settle();
+    await settle();
+
+    // The queued full registration ran; the later keys did not replace it.
+    expect(host.register).toHaveBeenCalledTimes(2);
+    expect(api.subscribePush).toHaveBeenCalledTimes(1);
+  });
+
+  it("the same keys are sent again after the server's VAPID key changed", async () => {
+    savePref("callSounds", true);
+    const { api } = makeApi();
+    onReady(api);
+    await settle();
+    expect(api.subscribePush).toHaveBeenCalledTimes(1);
+
+    api.getPushVapid.mockResolvedValue({ public_key: "VAPID2", key_id: "k2" });
+    savePref("callSounds", false);
+    await settle();
+    expect(host.register).toHaveBeenCalledTimes(2);
+    expect(api.subscribePush).toHaveBeenCalledTimes(2);
+    savePref("callSounds", true);
+  });
+
+  describe("when the server is busy or rate limits", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("waits as long as Retry-After asks before trying again", async () => {
+      const { api } = makeApi();
+      api.subscribePush.mockRejectedValueOnce(
+        new ApiClientError(429, "RATE_LIMITED", "slow down", 3_000),
+      );
+      onReady(api);
+      await settle();
+      expect(api.subscribePush).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(api.subscribePush).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await settle();
+      expect(api.subscribePush).toHaveBeenCalledTimes(2);
+      expect(pushStore.getState().setting).toBe("on");
+      expect(host.register).toHaveBeenCalledTimes(1);
+    });
+
+    it("backs off on 5xx and gives up after four tries", async () => {
+      const { api } = makeApi();
+      api.subscribePush.mockRejectedValue(new ApiClientError(502, "BAD_GATEWAY", "down"));
+      onReady(api);
+      await settle();
+      await vi.advanceTimersByTimeAsync(2_000 + 4_000 + 8_000);
+      await settle();
+
+      expect(api.subscribePush).toHaveBeenCalledTimes(4);
+      expect(pushStore.getState().setting).toBe("failed");
+      expectConsole("warn", /Push registration failed/);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.subscribePush).toHaveBeenCalledTimes(4);
+    });
+
+    it("gives up at once when Retry-After is longer than automatic work waits", async () => {
+      const { api } = makeApi();
+      api.subscribePush.mockRejectedValue(
+        new ApiClientError(429, "RATE_LIMITED", "slow down", 3_600_000),
+      );
+      onReady(api);
+      await settle();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      expect(api.subscribePush).toHaveBeenCalledTimes(1);
+      expect(pushStore.getState().setting).toBe("failed");
+      expectConsole("warn", /Push registration failed/);
+    });
+
+    it("a sign-out during the wait ends it, and nothing more is sent", async () => {
+      const { api } = makeApi();
+      api.subscribePush.mockRejectedValueOnce(new ApiClientError(503, "UNAVAILABLE", "busy"));
+      onReady(api);
+      await settle();
+      runSessionResets("user");
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.subscribePush).toHaveBeenCalledTimes(1);
+      expect(pushStore.getState().setting).toBe("off");
+    });
   });
 
   it("every sign-out drops the push app's registration; a quick switch keeps it", async () => {
@@ -370,5 +565,30 @@ describe("push subscription", () => {
     onReady(api);
     await settle();
     expect(host.follow).toHaveBeenCalledWith(scope.signal, expect.any(Function));
+  });
+});
+
+describe("push retry delay", () => {
+  it.each([
+    [
+      "a 429 with Retry-After waits that long",
+      new ApiClientError(429, "RATE_LIMITED", "", 7_000),
+      1,
+      7_000,
+    ],
+    ["a 429 without it backs off", new ApiClientError(429, "RATE_LIMITED", ""), 2, 4_000],
+    [
+      "a 429 past five minutes gives up",
+      new ApiClientError(429, "RATE_LIMITED", "", 301_000),
+      1,
+      null,
+    ],
+    ["a 5xx backs off", new ApiClientError(500, "INTERNAL", ""), 3, 8_000],
+    ["push off is not retried", new ApiClientError(503, "PUSH_DISABLED", ""), 1, null],
+    ["a refusal is not retried", new ApiClientError(400, "INVALID_INPUT", ""), 1, null],
+    ["an unreachable server backs off", new TypeError("network"), 1, 2_000],
+    ["the fourth try is the last", new ApiClientError(500, "INTERNAL", ""), 4, null],
+  ])("%s", (_name, err, tried, expected) => {
+    expect(pushRetryDelayMs(err, tried)).toBe(expected);
   });
 });
