@@ -313,6 +313,40 @@ html.layout-deck .deck-dm-tab-open {
   text-align: start;
   cursor: pointer;
 }
+/* A tab's and the popup header's avatar keep their size: a picture is drawn
+   at 100% of the circle, so an unsized circle grew to the picture's own size. */
+html.layout-deck .deck-dm-tab .dm-avatar,
+html.layout-deck .deck-dm-popup-avatar .dm-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+}
+html.layout-deck .deck-dm-popup-avatar .dm-avatar {
+  width: 24px;
+  height: 24px;
+}
+html.layout-deck .deck-dm-tab .dm-avatar img,
+html.layout-deck .deck-dm-popup-avatar .dm-avatar img {
+  object-fit: cover;
+}
+html.layout-deck .deck-dm-tab .dm-avatar .dm-status,
+html.layout-deck .deck-dm-popup-avatar .dm-avatar .dm-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-secondary);
+  border-radius: var(--radius-circle);
+}
 html.layout-deck .deck-dm-tab-body {
   display: flex;
   flex: 1 1 auto;

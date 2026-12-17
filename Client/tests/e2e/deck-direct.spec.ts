@@ -176,6 +176,28 @@ test.describe("Command Deck Direct dock and folder", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(1280);
+    // A profile picture keeps the avatar's size in the tab and the popup header
+    // (here a 128px picture put in place of the letter, as the avatar swap does).
+    await page.evaluate(() => {
+      for (const circle of document.querySelectorAll<HTMLElement>(
+        ".deck-dm-tab .dm-avatar, .deck-dm-popup-avatar .dm-avatar",
+      )) {
+        const img = document.createElement("img");
+        img.width = 128;
+        img.height = 128;
+        img.style.width = "100%";
+        img.style.height = "100%";
+        circle.prepend(img);
+      }
+    });
+    const tabAvatar = (await tab.first().locator(".dm-avatar").boundingBox())!;
+    const headAvatar = (await dmPopup(page)
+      .locator(".deck-dm-popup-avatar .dm-avatar")
+      .boundingBox())!;
+    expect(Math.round(tabAvatar.width)).toBe(26);
+    expect(Math.round(tabAvatar.height)).toBe(26);
+    expect(Math.round(headAvatar.width)).toBe(24);
+    expect(Math.round(headAvatar.height)).toBe(24);
     // The panel marks a conversation that has a tab.
     await dockButton(page).click();
     await expect(dm(page, MIRA)).toHaveClass(/has-tab/);
