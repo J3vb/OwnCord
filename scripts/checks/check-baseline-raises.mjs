@@ -23,7 +23,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { INVENTORY } from "./baseline-inventory.mjs";
-import { command, mdCell, oneLine, RAISE_LABEL } from "./workflow-output.mjs";
+import { command, mdCell, oneLine, RAISE_LABEL } from "../../Client/scripts/workflow-output.mjs";
 
 export { RAISE_LABEL };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");

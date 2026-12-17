@@ -28,7 +28,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { command, oneLine } from "./workflow-output.mjs";
+import { command, oneLine } from "../../Client/scripts/workflow-output.mjs";
 
 const ANDROID = "Client/src-tauri/gen/android/";
 
