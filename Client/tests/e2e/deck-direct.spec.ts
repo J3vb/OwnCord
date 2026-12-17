@@ -23,6 +23,18 @@ import {
   startDirectScene,
 } from "./support/deckDirectScene";
 
+/** Presses the mouse at `from`, moves to `to` and releases. */
+async function dragMouse(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+}
+
 const head = (page: Page) => page.locator(".server-tree-direct-head");
 const dm = (page: Page, id: number) =>
   page.locator(`[data-testid=dm-entry][data-channel-id="${id}"]`);
@@ -289,6 +301,98 @@ test.describe("Command Deck Direct dock and folder", () => {
     await tabs.getByRole("button", { name: "Close the Tess tab" }).click();
     await expect(tab).toHaveCount(1);
     await expect(tab.first()).toContainText("Mira");
+  });
+
+  test("dragging the popup chat's top-left corner makes it bigger, up and to the left, and it keeps the bar and the right edge", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    await openPopupFromPanel(page, MIRA);
+    const before = (await dmPopup(page).boundingBox())!;
+    const grip = (await page.getByTestId("deck-dm-popup-grip").boundingBox())!;
+    const from = { x: grip.x + 4, y: grip.y + 4 };
+    await dragMouse(page, from, { x: from.x - 120, y: from.y - 80 });
+    const after = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(after.width)).toBe(Math.round(before.width) + 120);
+    expect(Math.round(after.height)).toBe(Math.round(before.height) + 80);
+    expect(Math.round(after.x + after.width)).toBe(Math.round(before.x + before.width));
+    expect(Math.round(after.y + after.height)).toBe(Math.round(before.y + before.height));
+    // The top edge changes the height only.
+    const edge = (await page.getByTestId("deck-dm-popup-edge").boundingBox())!;
+    const mid = edge.x + edge.width / 2;
+    await dragMouse(page, { x: mid, y: edge.y + 2 }, { x: mid - 50, y: edge.y - 28 });
+    const taller = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(taller.width)).toBe(Math.round(after.width));
+    expect(Math.round(taller.height)).toBe(Math.round(after.height) + 30);
+    // A far drag stops at the page: inside the window and under the top bar's edge.
+    const g = (await page.getByTestId("deck-dm-popup-grip").boundingBox())!;
+    await dragMouse(page, { x: g.x + 4, y: g.y + 4 }, { x: -500, y: -500 });
+    const max = (await dmPopup(page).boundingBox())!;
+    expect(max.x).toBeGreaterThanOrEqual(0);
+    expect(max.y).toBeGreaterThanOrEqual(0);
+    expect(max.x + max.width).toBeLessThanOrEqual(1280);
+    expect(max.height).toBeGreaterThan(taller.height);
+    // Even at the biggest size the right edge and the bar have not moved, and the
+    // left edge stops at the margin.
+    expect(Math.round(max.x + max.width)).toBe(Math.round(before.x + before.width));
+    expect(Math.round(max.y + max.height)).toBe(Math.round(before.y + before.height));
+    expect(Math.round(max.x)).toBe(8);
+    // A double-click on the grip is the default size again.
+    await page.getByTestId("deck-dm-popup-grip").dblclick({ position: { x: 4, y: 4 } });
+    const reset = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(reset.width)).toBe(380);
+    expect(Math.round(reset.height)).toBe(470);
+  });
+
+  test("the popup chat resizes from the keyboard, and keeps its size through minimise and reopen", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    const tab = page.getByTestId("deck-dm-tab");
+    await openPopupFromPanel(page, MIRA);
+    const grip = page.getByTestId("deck-dm-popup-grip");
+    await expect(grip).toHaveAttribute("role", "separator");
+    await grip.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Shift+ArrowUp");
+    let box = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(box.width)).toBe(380 + 16);
+    expect(Math.round(box.height)).toBe(470 + 16 + 64);
+    await page.keyboard.press("ArrowRight");
+    box = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(box.width)).toBe(380);
+    await page.keyboard.press("ArrowLeft");
+    // Minimise and reopen: the size stays.
+    await page.getByTestId("deck-dm-popup-minimise").click();
+    await expect(dmPopup(page)).toBeHidden();
+    await tab.first().click();
+    await expect(dmPopup(page)).toBeVisible();
+    box = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(box.width)).toBe(380 + 16);
+    expect(Math.round(box.height)).toBe(470 + 16 + 64);
+    // Narrowing the window re-draws it inside the page; widening brings the size back.
+    await page.setViewportSize({ width: 820, height: 560 });
+    await expect(async () => {
+      const small = (await dmPopup(page).boundingBox())!;
+      expect(small.x).toBeGreaterThanOrEqual(0);
+      expect(small.x + small.width).toBeLessThanOrEqual(820);
+      expect(small.y).toBeGreaterThanOrEqual(0);
+    }).toPass();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(async () => {
+      const back = (await dmPopup(page).boundingBox())!;
+      expect(Math.round(back.height)).toBe(470 + 16 + 64);
+    }).toPass();
+    // Home is the default size.
+    await page.getByTestId("deck-dm-popup-grip").focus();
+    await page.keyboard.press("Home");
+    box = (await dmPopup(page).boundingBox())!;
+    expect(Math.round(box.width)).toBe(380);
+    expect(Math.round(box.height)).toBe(470);
+    // The expand icon still moves the chat to the main chat.
+    await page.getByTestId("deck-dm-popup-main").click();
+    await expect(dmPopup(page)).toBeHidden();
   });
 
   test("the popup chat keeps a typed draft through a click away, Escape and the tab", async ({

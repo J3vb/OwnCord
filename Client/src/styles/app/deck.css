@@ -838,6 +838,7 @@ html.layout-deck .deck-dm-more-all {
   cursor: pointer;
 }
 /* The popup chat above a tab (dmTabs/dmPopup.ts): 380 x 470, POPUP_WIDTH there.
+/* The popup chat above a tab (dmTabs/dmPopup.ts): 380 x 470 by default, POPUP_WIDTH there.
    Minimised it is hidden; its composer stays mounted with the draft. */
 html.layout-deck .deck-dm-popup {
   position: fixed;
@@ -854,6 +855,42 @@ html.layout-deck .deck-dm-popup {
 }
 html.layout-deck .deck-dm-popup[hidden] {
   display: none;
+}
+/* Resize (dmTabs/dmPopupResize.ts): the popup is anchored bottom-right, so the
+   top edge changes its height and the top-left corner its width and height.
+   The size is drawn inline (width, height); 380 x 470 above is the smallest. */
+html.layout-deck .deck-dm-popup-edge,
+html.layout-deck .deck-dm-popup-grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  touch-action: none;
+}
+html.layout-deck .deck-dm-popup-edge {
+  right: 0;
+  z-index: 1;
+  height: 6px;
+  cursor: ns-resize;
+}
+html.layout-deck .deck-dm-popup-edge:hover {
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-popup-grip {
+  z-index: 2;
+  /* Small enough to stay clear of the header's controls (the first sits right of its name). */
+  width: 14px;
+  height: 14px;
+  border-top-left-radius: 10px;
+  cursor: nwse-resize;
+}
+html.layout-deck .deck-dm-popup-grip:hover {
+  border-top: 2px solid var(--border-control);
+  border-left: 2px solid var(--border-control);
+}
+html.layout-deck .deck-dm-popup-grip:focus-visible {
+  border-top: 2px solid var(--text-normal);
+  border-left: 2px solid var(--text-normal);
 }
 html.layout-deck .deck-dm-popup-head {
   display: flex;
