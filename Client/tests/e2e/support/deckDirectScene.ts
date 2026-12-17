@@ -66,6 +66,13 @@ export interface DirectSceneOptions {
   readonly pending?: number;
   /** Developer mode; on by default. The tabs and popup chat show either way. */
   readonly developerMode?: boolean;
+  /** Extra HTTP mocks, ahead of the scene's own. */
+  readonly routes?: readonly {
+    readonly pattern: string;
+    readonly status: number;
+    readonly body: unknown;
+    readonly method?: string;
+  }[];
 }
 
 /** Boots the signed-in app under Command Deck with the tree scene and the DMs. */
@@ -95,6 +102,7 @@ export async function startDirectScene(
   await page.addInitScript(
     buildTauriMockScript({
       httpRoutes: [
+        ...(options.routes ?? []),
         ...BASE_SESSION_ROUTES,
         { pattern: "/api/v1/dm-requests", status: 200, body: { requests } },
       ],

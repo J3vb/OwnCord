@@ -22,7 +22,7 @@ import { isImeCommit } from "@lib/text/ime";
 import { placePopover } from "@lib/ui/deckPlacement";
 import { displayedDialogs, isDisplayed } from "@lib/ui/dialogOpen";
 import { createDirectButton } from "./directButton";
-import { createDirectPanel, type DirectPanel } from "./directPanel";
+import { createDirectPanel, type DirectPanel, type DirectTab } from "./directPanel";
 import type { DmFolderOptions } from "./dmFolder";
 import { createDmTabRow, type DmTabRow } from "./dmTabs/dmTabRow";
 import { openTab } from "./dmTabs/openTabs";
@@ -82,6 +82,29 @@ export interface DirectDock {
   readonly close: (restoreFocus?: boolean) => void;
   /** Mark the dock on screen or not; off closes the panel. */
   readonly setDocked: (on: boolean) => void;
+  /** Open the panel (or switch the open one) on `tab`. */
+  readonly open: (tab?: DirectTab) => void;
+}
+
+/** The dock on screen, which the full People and Message requests pages give way to. */
+let current: DirectDock | null = null;
+/** Set while the panel itself asks for a full page (People's "full list"), so the
+ *  open that follows is not turned back into the panel. */
+let fullPageAsked = false;
+
+/**
+ * Open the Direct panel on `tab` when the dock is on screen (a wide Command Deck
+ * window); false when it is not, or when the panel itself asked for the full
+ * page, so the caller opens the full page.
+ */
+export function openDirectTab(tab: DirectTab): boolean {
+  if (fullPageAsked) {
+    fullPageAsked = false;
+    return false;
+  }
+  if (current === null) return false;
+  current.open(tab);
+  return true;
 }
 
 export function createDirectDock(input: DirectDockInput): DirectDock {
@@ -230,18 +253,38 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
         close(true);
         opts.onNewDm();
       },
+      // Only People's "full list" asks for a view from inside the panel: the full page.
       onOpenView: (id) => {
         close(focusInside());
-        opts.onOpenView?.(id, button);
+        fullPageAsked = true;
+        try {
+          opts.onOpenView?.(id, button);
+        } finally {
+          fullPageAsked = false;
+        }
+      },
+      // The panel steps aside, so the new DM lands on the page.
+      messageUser: (userId) => {
+        close(focusInside());
+        opts.messageUser?.(userId);
       },
     };
   }
 
   /** Opened from the keyboard, the focus lands in the search box; a pointer open leaves it,
    *  so a touch screen raises no keyboard. */
-  function open(viaKeyboard: boolean): void {
-    if (panel !== null || owner.signal.aborted) return;
-    panel = createDirectPanel(closingActions(), tabs !== null);
+  function open(viaKeyboard: boolean, tab?: DirectTab): void {
+    if (owner.signal.aborted) return;
+    if (panel !== null) {
+      if (tab !== undefined) panel.show(tab);
+      return;
+    }
+    panel = createDirectPanel(closingActions(), {
+      markTabs: tabs !== null,
+      lifetime: owner.signal,
+      onAccepted: () => close(),
+      ...(tab !== undefined && { tab }),
+    });
     element.appendChild(panel.element);
     button.setAttribute("aria-expanded", "true");
     openScope = new Disposable();
@@ -269,6 +312,8 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
       endPopup();
     }
     onScreen = on;
+    if (on) current = dock;
+    else if (current === dock) current = null;
     const self = element;
     docked.setState((s) => {
       if (on) return { on: true, by: self };
@@ -278,5 +323,16 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
   }
 
   owner.addCleanup(() => setDocked(false));
-  return { element, isOpen: () => panel !== null, close, setDocked };
+  const dock: DirectDock = {
+    element,
+    isOpen: () => panel !== null,
+    close,
+    setDocked,
+    open: (tab) => {
+      open(false, tab);
+      // A keyboard or palette caller lands inside the panel, where Escape and arrows work.
+      panel?.focusFirst();
+    },
+  };
+  return dock;
 }

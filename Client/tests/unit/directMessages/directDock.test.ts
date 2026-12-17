@@ -8,6 +8,7 @@ import { createChannelSidebar } from "../../../src/features/channels/ChannelSide
 import {
   createDirectDock,
   directDocked,
+  openDirectTab,
   type DirectDock,
 } from "../../../src/features/direct-messages/directDock";
 import {
@@ -86,6 +87,42 @@ afterEach(() => {
 });
 
 describe("Direct dock", () => {
+  it("lets People's full-list link open the full page instead of the panel", () => {
+    dock.setDocked(true);
+    let routedToPanel: boolean | null = null;
+    onOpenView.mockImplementationOnce((id: "people" | "requests") => {
+      routedToPanel = openDirectTab(id);
+    });
+    expect(openDirectTab("people")).toBe(true);
+    document.querySelector<HTMLElement>("[data-testid=direct-people-full]")!.click();
+    expect(onOpenView).toHaveBeenCalledWith("people", expect.any(HTMLElement));
+    expect(routedToPanel).toBe(false);
+    expect(panel()).toBeNull();
+    // Only that one open: the next caller gets the panel again.
+    expect(openDirectTab("people")).toBe(true);
+  });
+
+  it("opens on a tab for the full pages' callers, and says no while it is off screen", () => {
+    expect(openDirectTab("people")).toBe(false);
+    dock.setDocked(true);
+    expect(openDirectTab("people")).toBe(true);
+    expect(panel()).not.toBeNull();
+    // The focus lands inside, in the shown tab's search box.
+    expect(document.activeElement).toBe(
+      document.querySelector("[data-testid=direct-people-search]"),
+    );
+    expect(
+      document.querySelector("[data-testid=deck-direct-tab-people]")!.getAttribute("aria-selected"),
+    ).toBe("true");
+    // Open already: the tab switches.
+    expect(openDirectTab("chats")).toBe(true);
+    expect(
+      document.querySelector("[data-testid=deck-direct-tab-chats]")!.getAttribute("aria-selected"),
+    ).toBe("true");
+    dock.setDocked(false);
+    expect(openDirectTab("people")).toBe(false);
+  });
+
   it("is a labelled button that opens and closes a dialog holding every DM, pinned first", () => {
     seed(dm(1, { unreadCount: 2 }), dm(2));
     expect(button().textContent).toContain("Direct");
@@ -97,7 +134,12 @@ describe("Direct dock", () => {
     expect(panel()!.getAttribute("role")).toBe("dialog");
     expect(button().getAttribute("aria-expanded")).toBe("true");
     expect(rows().map((r) => r.dataset.channelId)).toEqual(["1", "2"]);
-    expect(document.querySelector("[data-testid=dm-people-entry]")).not.toBeNull();
+    // People and Message requests are tabs now, not rows.
+    expect(document.querySelector("[data-testid=dm-people-entry]")).toBeNull();
+    expect(document.querySelector("[data-testid=dm-requests-entry]")).toBeNull();
+    expect(
+      Array.from(document.querySelectorAll("[role=tab]")).map((t) => t.getAttribute("data-testid")),
+    ).toEqual(["deck-direct-tab-chats", "deck-direct-tab-people"]);
     expect(document.activeElement).toBe(document.querySelector("[data-testid=dm-folder-search]"));
     button().click();
     expect(panel()).toBeNull();
@@ -131,16 +173,12 @@ describe("Direct dock", () => {
     ).toBe(true);
   });
 
-  it("closes before it opens a conversation, People or a new DM", () => {
+  it("closes before it opens a conversation or a new DM", () => {
     seed(dm(1));
     button().click();
     rows()[0]!.click();
     expect(panel()).toBeNull();
     expect(onSelectDm).toHaveBeenCalledTimes(1);
-    button().click();
-    document.querySelector<HTMLElement>("[data-testid=dm-people-entry]")!.click();
-    expect(panel()).toBeNull();
-    expect(onOpenView).toHaveBeenCalledWith("people", button());
     button().click();
     document.querySelector<HTMLElement>("[data-testid=dm-folder-new]")!.click();
     expect(panel()).toBeNull();

@@ -9,6 +9,7 @@ export const peopleHomeText = defineCatalog("peopleHome", {
   "count.online": "Online — {count}",
   "count.all": "All members — {count}",
   "list.label": "People",
+  fullList: "Open the full People list",
   "empty.online": "No one else is online right now.",
   "empty.all": "No one else is on this server yet.",
   "empty.search": "No one matches “{query}”.",

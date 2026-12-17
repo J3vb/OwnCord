@@ -48,9 +48,12 @@ test.describe("Command Deck Direct dock and folder", () => {
     await expect(dockButton(page)).toHaveAttribute("aria-expanded", "true");
     // A pointer open leaves the focus alone (no on-screen keyboard on a touch screen).
     await expect(page.getByTestId("dm-folder-search")).not.toBeFocused();
-    await expect(page.getByTestId("dm-people-entry")).toBeVisible();
-    await expect(page.getByTestId("dm-requests-entry")).toHaveAccessibleName(
-      "Message requests, 1 waiting",
+    // People and Message requests are tabs in the panel, not rows.
+    await expect(page.getByTestId("dm-people-entry")).toHaveCount(0);
+    await expect(page.getByTestId("dm-requests-entry")).toHaveCount(0);
+    await expect(page.getByRole("tab")).toHaveText(["Chats", "People", "Requests1"]);
+    await expect(page.getByTestId("deck-direct-tab-requests")).toHaveAccessibleName(
+      "Requests, 1 waiting",
     );
     await expect(page.locator("[data-testid=dm-entry]")).toHaveCount(10);
     // The panel sits above the status bar, at its right end, inside the window.
@@ -59,6 +62,88 @@ test.describe("Command Deck Direct dock and folder", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  });
+
+  test("Chats rows carry the conversation's picture with the presence dot on it", async ({
+    page,
+  }) => {
+    await startDirectScene(page);
+    await dockButton(page).click();
+    const rows = page.locator("[data-testid=dm-entry]");
+    await expect(rows).toHaveCount(10);
+    for (const row of await rows.all()) {
+      await expect(row.locator(".dm-avatar")).toHaveCount(1);
+      const box = (await row.locator(".dm-avatar").boundingBox())!;
+      expect(box.width).toBe(32);
+      expect(box.height).toBe(32);
+    }
+    await expect(dm(page, MIRA).locator(".dm-avatar .dm-status")).toHaveCount(1);
+    await expect(dm(page, MIRA).locator(".dm-section-status")).toHaveCount(0);
+    // A group keeps its stack of faces, without a dot.
+    await expect(dm(page, CREW).locator(".dm-avatar-stack")).toHaveCount(1);
+    await expect(dm(page, CREW).locator(".dm-status")).toHaveCount(0);
+  });
+
+  test("People tab lists who is online and its Message button opens the DM", async ({ page }) => {
+    await startDirectScene(page);
+    await dockButton(page).click();
+    await page.getByTestId("deck-direct-tab-people").click();
+    await expect(page.getByTestId("deck-direct-people")).toBeVisible();
+    await expect(page.getByTestId("direct-people-chip-online")).toHaveText("Online2");
+    await expect(page.getByTestId("direct-people-list").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("direct-person-2").locator(".mi-status")).toHaveCount(1);
+    await page.getByTestId("direct-people-search").fill("mar");
+    await expect(page.getByTestId("direct-people-list").locator("li")).toHaveCount(1);
+    // Rin has a DM already (the scene's 209): Message opens it and the panel steps aside.
+    await page.getByTestId("direct-people-search").fill("rin");
+    await page.getByTestId("direct-person-message-2").click();
+    await expect(panel(page)).toBeHidden();
+  });
+
+  test("Requests tab shows the pending request and Accept decides it", async ({ page }) => {
+    await startDirectScene(page, {
+      routes: [
+        {
+          pattern: "/api/v1/dm-requests/2/accept",
+          method: "POST",
+          status: 200,
+          body: { id: 2, state: "accepted", decided_at: "2026-09-06T08:00:00Z" },
+        },
+      ],
+    });
+    await dockButton(page).click();
+    await page.getByTestId("deck-direct-tab-requests").click();
+    const item = page.getByTestId("request-item");
+    await expect(item).toHaveCount(1);
+    await expect(item.getByRole("heading", { level: 3 })).toHaveText("A Stranger");
+    await expect(item.getByTestId("request-avatar")).toHaveText("A");
+    await expect(item.getByRole("button")).toHaveText(["Accept", "Decline", "Delete…", "Block…"]);
+    await item.getByTestId("request-accept").click();
+    await expect(item).toHaveCount(0);
+    await expect(page.getByTestId("deck-direct-tab-requests-badge")).toBeHidden();
+    await expect(dockButton(page).locator(".deck-direct-badge")).toHaveText("5");
+  });
+
+  test("the panel remembers its tab, and Direct opens the shown tab's search from the keyboard", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { developerMode: false });
+    await dockButton(page).click();
+    await page.getByTestId("deck-direct-tab-people").click();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(dockButton(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("deck-direct-tab-people")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByTestId("direct-people-search")).toBeFocused();
+    // Arrow keys move along the tabs.
+    await page.getByTestId("deck-direct-tab-people").focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("deck-direct-tab-chats")).toBeFocused();
+    await expect(page.getByTestId("dm-folder-search")).toBeVisible();
   });
 
   test("opening a DM closes the panel and keeps the channel list, and a channel click brings the member column back", async ({

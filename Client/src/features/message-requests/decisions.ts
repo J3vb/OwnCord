@@ -134,6 +134,22 @@ export function openAcceptedConversation(
   }
   // Not the view's signal: entering the conversation closes the view, and the
   // preview must still land.
+  refreshAcceptedConversation(channelId, api, signal);
+}
+
+/**
+ * Bring the accepted conversation's row up to date from GET /dms: add it when
+ * its dm_channel_open was lost, and give it the held message as its last line.
+ * Used on its own when the view that accepted closed before the answer, so the
+ * row is right even though nothing navigates to it.
+ */
+export function refreshAcceptedConversation(
+  channelId: number,
+  api: DecisionApi,
+  signal: AbortSignal,
+): void {
+  const find = (): DmChannel | undefined =>
+    dmStore.getState().channels.find((c) => c.channelId === channelId);
   api.getDmChannels?.().then(
     (r) => {
       const p = r.dm_channels.find((d) => d.channel_id === channelId);

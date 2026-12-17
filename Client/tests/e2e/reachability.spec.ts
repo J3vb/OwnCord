@@ -130,6 +130,14 @@ for (const layout of ["classic", "deck"] as const) {
 
     test("People is reached through Home and opens its view", async ({ page }) => {
       await openDirect(page, layout);
+      if (layout === "deck") {
+        // Command Deck: People is a tab of the Direct panel.
+        const people = page.getByTestId("deck-direct-tab-people");
+        await expectReached(people);
+        await page.keyboard.press("Enter");
+        await expect(page.getByTestId("deck-direct-people")).toBeVisible();
+        return;
+      }
       const people = page.getByTestId("dm-people-entry");
       await expectReached(people);
       await page.keyboard.press("Enter");
@@ -138,6 +146,15 @@ for (const layout of ["classic", "deck"] as const) {
 
     test("Message requests is reached through Home and opens its view", async ({ page }) => {
       await openDirect(page, layout);
+      if (layout === "deck") {
+        // Command Deck: Requests is a tab of the Direct panel.
+        const requests = page.getByTestId("deck-direct-tab-requests");
+        await expect(requests).toHaveAccessibleName("Requests, 1 waiting");
+        await expectReached(requests);
+        await page.keyboard.press("Enter");
+        await expect(page.getByTestId("deck-direct-requests")).toBeVisible();
+        return;
+      }
       const requests = page.getByTestId("dm-requests-entry");
       await expect(requests).toHaveAccessibleName("Message requests, 1 waiting");
       await expectReached(requests);
