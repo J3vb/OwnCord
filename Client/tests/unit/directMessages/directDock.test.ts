@@ -87,6 +87,21 @@ afterEach(() => {
 });
 
 describe("Direct dock", () => {
+  it("lets People's full-list link open the full page instead of the panel", () => {
+    dock.setDocked(true);
+    let routedToPanel: boolean | null = null;
+    onOpenView.mockImplementationOnce((id: "people" | "requests") => {
+      routedToPanel = openDirectTab(id);
+    });
+    expect(openDirectTab("people")).toBe(true);
+    document.querySelector<HTMLElement>("[data-testid=direct-people-full]")!.click();
+    expect(onOpenView).toHaveBeenCalledWith("people", expect.any(HTMLElement));
+    expect(routedToPanel).toBe(false);
+    expect(panel()).toBeNull();
+    // Only that one open: the next caller gets the panel again.
+    expect(openDirectTab("people")).toBe(true);
+  });
+
   it("opens on a tab for the full pages' callers, and says no while it is off screen", () => {
     expect(openDirectTab("people")).toBe(false);
     dock.setDocked(true);

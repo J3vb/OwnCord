@@ -224,6 +224,8 @@ export function createDirectPanel(
   const people = createDirectPeople({
     signal: owner.signal,
     messageUser: opts.messageUser,
+    openFullList:
+      opts.onOpenView === undefined ? undefined : () => opts.onOpenView?.("people", panel),
   });
   const requests = createDirectRequests({
     signal: owner.signal,

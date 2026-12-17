@@ -385,6 +385,21 @@ html.layout-deck .deck-direct-people-list {
   padding: 0;
   list-style: none;
 }
+html.layout-deck .deck-direct-people-full {
+  align-self: flex-start;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+html.layout-deck .deck-direct-people-full:hover {
+  color: var(--header-primary);
+  text-decoration: underline;
+}
 html.layout-deck .deck-direct-person {
   display: flex;
   align-items: center;

@@ -24,6 +24,8 @@ export interface DirectPeopleInput {
   readonly signal: AbortSignal;
   /** Open (or create) the DM with a member; absent, rows carry no Message button. */
   readonly messageUser: ((userId: number) => void) | undefined;
+  /** Open the full People page (voice column, Active now); absent, no link. */
+  readonly openFullList?: (() => void) | undefined;
 }
 
 export interface DirectPeople {
@@ -153,6 +155,16 @@ export function createDirectPeople(input: DirectPeopleInput): DirectPeople {
     "data-testid": "direct-people-empty",
   });
   appendChildren(element, chips, search, list, empty);
+  if (input.openFullList !== undefined) {
+    const openFullList = input.openFullList;
+    const full = createElement(
+      "button",
+      { type: "button", class: "deck-direct-people-full", "data-testid": "direct-people-full" },
+      t("fullList"),
+    );
+    full.addEventListener("click", () => openFullList(), { signal });
+    element.appendChild(full);
+  }
 
   function emptyText(): string {
     if (query.trim() !== "") return t("empty.search", { query: query.trim() });

@@ -1695,16 +1695,12 @@ export async function openPeople(page: Page): Promise<void> {
 }
 
 /**
- * Open the full People page on a Command Deck desktop, where no control leads to it any more
- * (the Direct panel has the People tab): DM mode with no conversation on screen is its home.
- * The dev server only, which serves the store module by path.
+ * Open the full People page on a Command Deck desktop: the Direct panel's People
+ * tab links to it ("Open the full People list").
  */
 export async function openPeopleRoster(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const path = "/src/stores/ui.store.ts";
-    const ui = (await import(/* @vite-ignore */ path)) as { setSidebarMode: (m: string) => void };
-    ui.setSidebarMode("dms");
-  });
+  await openPeople(page);
+  await page.getByTestId("direct-people-full").click();
 }
 
 /**

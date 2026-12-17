@@ -88,12 +88,20 @@ export interface DirectDock {
 
 /** The dock on screen, which the full People and Message requests pages give way to. */
 let current: DirectDock | null = null;
+/** Set while the panel itself asks for a full page (People's "full list"), so the
+ *  open that follows is not turned back into the panel. */
+let fullPageAsked = false;
 
 /**
  * Open the Direct panel on `tab` when the dock is on screen (a wide Command Deck
- * window); false when it is not, so the caller opens the full page.
+ * window); false when it is not, or when the panel itself asked for the full
+ * page, so the caller opens the full page.
  */
 export function openDirectTab(tab: DirectTab): boolean {
+  if (fullPageAsked) {
+    fullPageAsked = false;
+    return false;
+  }
   if (current === null) return false;
   current.open(tab);
   return true;
@@ -245,9 +253,15 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
         close(true);
         opts.onNewDm();
       },
+      // Only People's "full list" asks for a view from inside the panel: the full page.
       onOpenView: (id) => {
         close(focusInside());
-        opts.onOpenView?.(id, button);
+        fullPageAsked = true;
+        try {
+          opts.onOpenView?.(id, button);
+        } finally {
+          fullPageAsked = false;
+        }
       },
       // The panel steps aside, so the new DM lands on the page.
       messageUser: (userId) => {
