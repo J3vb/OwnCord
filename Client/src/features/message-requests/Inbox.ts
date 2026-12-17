@@ -26,7 +26,12 @@ import { pickAvatarColor } from "../profiles/avatar";
 import { formatDate } from "../../i18n/format";
 import { messageRequestsText as t } from "../../i18n/messageRequests";
 import type { MessageRequest } from "./api";
-import { confirmDecision, decide, openAcceptedConversation } from "./decisions";
+import {
+  confirmDecision,
+  decide,
+  openAcceptedConversation,
+  refreshAcceptedConversation,
+} from "./decisions";
 import { messageRequestsStore } from "./store";
 import { loadRequests, requestsApi } from "./sync";
 
@@ -243,8 +248,18 @@ export function renderInbox(
         ? Promise.resolve("failed" as const)
         : decide({ decideDmRequest, listBlocks: api?.listBlocks }, r, decision, decisionSignal);
     void pending.then((result) => {
-      // The view closed while the call was out: the store has the answer, the view nothing to show.
-      if (result === "aborted" || signal.aborted) return;
+      // The view closed while the call was out: the store has the answer, the view nothing to
+      // show, but an accepted conversation's row still needs its last message.
+      if (result === "aborted" || signal.aborted) {
+        if (result === "done" && decision === "accept" && decideDmRequest !== undefined) {
+          refreshAcceptedConversation(
+            r.channelId,
+            { decideDmRequest, getDmChannels: api?.getDmChannels },
+            decisionSignal,
+          );
+        }
+        return;
+      }
       // A decided row stays busy until the store's next render removes it.
       if (result !== "done") setBusy(row, null);
       if (result === "done") {

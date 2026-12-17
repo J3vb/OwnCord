@@ -62,10 +62,11 @@ const pendingFrame = (id: number): DmRequestPayload => ({
 /** A decision call the test settles by hand. */
 function deferredApi() {
   const calls: Array<{ resolve: () => void; signal: AbortSignal | undefined }> = [];
+  const getDmChannels = vi.fn().mockResolvedValue({ dm_channels: [] });
   const api = {
     listBlocks: vi.fn().mockResolvedValue({ blocked_user_ids: [] }),
     listDmRequests: vi.fn().mockResolvedValue({ requests: [] }),
-    getDmChannels: vi.fn().mockResolvedValue({ dm_channels: [] }),
+    getDmChannels,
     decideDmRequest: vi.fn(
       (_id: number, _decision: string, signal?: AbortSignal) =>
         new Promise<void>((resolve) => {
@@ -73,7 +74,7 @@ function deferredApi() {
         }),
     ),
   } as unknown as DispatchApi;
-  return { api, calls };
+  return { api, calls, getDmChannels };
 }
 
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -265,9 +266,10 @@ describe("Requests", () => {
   /** The inbox open on one request, its button clicked, the decision call still out. */
   async function decideInFlight(button = "accept"): Promise<{
     calls: ReturnType<typeof deferredApi>["calls"];
+    getDmChannels: ReturnType<typeof deferredApi>["getDmChannels"];
     onAccepted: () => void;
   }> {
-    const { api, calls } = deferredApi();
+    const { api, calls, getDmChannels } = deferredApi();
     await loadRequests(api);
     handleDmRequest(pendingFrame(1));
     messageRequestsStore.flush();
@@ -281,7 +283,7 @@ describe("Requests", () => {
     await vi.waitFor(() => expect(items()).toHaveLength(1));
     q(`[data-testid=request-${button}]`).focus();
     q(`[data-testid=request-${button}]`).click();
-    return { calls, onAccepted };
+    return { calls, getDmChannels, onAccepted };
   }
 
   it("says Declined, and keeps the focus in the pane when the only request leaves", async () => {
@@ -295,7 +297,8 @@ describe("Requests", () => {
   });
 
   it("lets an Accept finish after the panel closes: the store has the answer, nothing throws", async () => {
-    const { calls, onAccepted } = await decideInFlight();
+    const { calls, getDmChannels, onAccepted } = await decideInFlight();
+    const fetches = getDmChannels.mock.calls.length;
     panel.destroy();
     // The call was not cancelled with the panel.
     expect(calls[0]!.signal!.aborted).toBe(false);
@@ -305,6 +308,8 @@ describe("Requests", () => {
     expect(messageRequestsStore.getState().pending).toHaveLength(0);
     expect(onAccepted).not.toHaveBeenCalled();
     expect(document.querySelector("[data-testid=request-item]")).toBeNull();
+    // Nothing navigates, but the accepted conversation's row still gets its last message.
+    expect(getDmChannels.mock.calls.length).toBe(fetches + 1);
   });
 
   it("closes the panel's host once an Accept lands", async () => {
