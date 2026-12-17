@@ -6,7 +6,7 @@
 
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { RAISE_LABEL } from "../../scripts/checks/workflow-output.mjs";
+import { RAISE_LABEL } from "./workflow-output.mjs";
 import { fetchLabels, judge, measure, report, validateBudgets } from "./bundle-budget.mjs";
 
 const LIMIT = 1024;

@@ -23,7 +23,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { QUARANTINE_PATH, quarantinePattern } from "../../Client/scripts/check-quarantine.mjs";
-import { command, mdCell, oneLine } from "./workflow-output.mjs";
+import { command, mdCell, oneLine } from "../../Client/scripts/workflow-output.mjs";
 
 export const DEFAULT_REPEAT = 3;
 export const MAX_REPEAT = 5;
