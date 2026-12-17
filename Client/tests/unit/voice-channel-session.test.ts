@@ -4,7 +4,7 @@
  * the ticker that keeps the timer current, and the inline status editor.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { makeVoiceUser as user } from "../helpers/voiceUsers";
 import {
   applyVoiceChannelSession,
@@ -203,6 +203,11 @@ describe("voice row session chrome", () => {
   });
 
   it("draws and patches the timer and the line in the order a fresh draw has", () => {
+    // The timer text reads the clock on every draw; a real clock can tick to the
+    // next second between the patch and the fresh draw it is compared with.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(66_000);
+    onTestFinished(() => void vi.useRealTimers());
     const off = voiceChannelChrome(channel(), inputs());
     const on = voiceChannelChrome(
       channel(),
@@ -219,6 +224,7 @@ describe("voice row session chrome", () => {
     const timer = wrapper.querySelector<HTMLElement>(".channel-item > .ch-timer");
     expect(timer?.dataset.startedAt).toBe("1000");
     expect(wrapper.querySelector("button.ch-voice-status")?.textContent).toBe("raid");
+    expect(timer?.textContent).toBe("1:05");
 
     patchVoiceChannelChrome(wrapper, off);
     expect(wrapper.querySelector(".ch-timer")).toBeNull();
