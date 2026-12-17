@@ -5,7 +5,9 @@
  * closes it. Every conversation with a tab is marked in the Direct panel, so one
  * whose tab did not fit is still found there.
  *
- * Arrow keys step between the tabs, so the row is one Tab stop.
+ * Arrow keys step between the tabs, so the row is one Tab stop. Tabs that do
+ * not fit collapse into a "+N" button after the last visible one, with a menu
+ * of them (dmTabOverflow.ts).
  */
 import { Disposable } from "@lib/disposable";
 import { appendChildren, createElement } from "@lib/dom";
@@ -26,6 +28,7 @@ import {
   type DmFolderRowModel,
   watchDmListInputs,
 } from "../sidebarDmRow";
+import { createTabOverflow, MORE_WIDTH } from "./dmTabOverflow";
 import { closeTab, openTabIds, subscribeOpenTabs, watchDmList } from "./openTabs";
 
 /** A tab's width and the gap between tabs, as deck.css draws them. */
@@ -52,11 +55,22 @@ export function tabsThatFit(width: number | null): number {
   return Math.max(0, Math.floor((width + TAB_GAP) / (TAB_WIDTH + TAB_GAP)));
 }
 
+/**
+ * How many of `total` tabs are drawn in `width`: all of them when they fit,
+ * otherwise as many as fit beside the "+N" button.
+ */
+export function visibleTabCount(total: number, width: number | null): number {
+  if (total <= tabsThatFit(width)) return total;
+  return tabsThatFit(width === null ? null : width - MORE_WIDTH - TAB_GAP);
+}
+
 export interface DmTabRowInput {
   /** Opens the conversation, as picking it in the Direct panel does. */
   readonly onSelect: (dm: DmChannel) => void;
   /** A tab opens its chat in the popup chat: it says whether that is expanded. */
   readonly popup?: boolean;
+  /** Where the focus goes when the "+N" button it was in goes away (the Direct button). */
+  readonly focusFallback?: () => HTMLElement | null;
 }
 
 export interface DmTabRow {
@@ -137,12 +151,17 @@ function buildTab(model: DmTabModel, signal: AbortSignal, input: DmTabRowInput):
 export function createDmTabRow(input: DmTabRowInput): DmTabRow {
   const owner = new Disposable();
   const unsubs: Array<() => void> = [];
-  const element = createElement("div", {
-    class: "deck-dm-tabs",
+  const element = createElement("div", { class: "deck-dm-tabs", "data-testid": "deck-dm-tabs" });
+  const list = createElement("div", {
+    class: "deck-dm-tabs-list",
     role: "list",
     "aria-label": requestsText("dm.tabs"),
-    "data-testid": "deck-dm-tabs",
   });
+  const more = createTabOverflow({
+    onSelect: input.onSelect,
+    focusFallback: () => lastTab() ?? input.focusFallback?.() ?? null,
+  });
+  appendChildren(element, list, more.element);
   const rows = createRowOwners<DmTabModel>((model, signal) => buildTab(model, signal, input));
   let width: number | null = null;
 
@@ -152,25 +171,31 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
     const open = openTabIds()
       .map((id) => byId.get(id))
       .filter((dm): dm is DmChannel => dm !== undefined);
-    const shown = open.slice(0, tabsThatFit(width));
+    const visible = visibleTabCount(open.length, width);
+    const shown = open.slice(0, visible);
     const activeId = channelsStore.getState().activeChannelId;
-    reconcileModels<DmChannel, DmTabModel>(element, shown, {
+    reconcileModels<DmChannel, DmTabModel>(list, shown, {
       key: (dm) => String(dm.channelId),
       model: (dm) => tabModel(dm, activeId),
       create: rows.create,
       dispose: rows.dispose,
     });
-    setRovingTabindex(element, TAB);
+    setRovingTabindex(list, TAB);
+    more.update(open.slice(visible));
+  }
+
+  function lastTab(): HTMLElement | null {
+    return Array.from(list.querySelectorAll<HTMLElement>(TAB)).pop() ?? null;
   }
 
   /** A tab closed from the keyboard hands the focus to the tab that takes its place. */
   function refocusAfterClose(): void {
     const active = document.activeElement;
-    const before = Array.from(element.querySelectorAll<HTMLElement>(TAB));
+    const before = Array.from(list.querySelectorAll<HTMLElement>(TAB));
     const index = active instanceof HTMLElement ? before.indexOf(active) : -1;
     render();
-    if (index < 0 || (active !== null && element.contains(active))) return;
-    const after = Array.from(element.querySelectorAll<HTMLElement>(TAB));
+    if (index < 0 || (active !== null && list.contains(active))) return;
+    const after = Array.from(list.querySelectorAll<HTMLElement>(TAB));
     const next = after[Math.min(index, after.length - 1)];
     if (next === undefined) return;
     for (const cell of after) cell.tabIndex = cell === next ? 0 : -1;
@@ -191,7 +216,7 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
   }
 
   render();
-  enableRovingNavigation(element, TAB, owner.signal, "horizontal");
+  enableRovingNavigation(list, TAB, owner.signal, "horizontal");
   watchDmList(owner.signal);
   watchDmListInputs(owner.signal, unsubs, render);
   unsubs.push(subscribeOpenTabs(refocusAfterClose));
@@ -204,6 +229,7 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
     destroy: () => {
       owner.destroy();
       for (const unsub of unsubs) unsub();
+      more.destroy();
       rows.destroyAll();
       element.remove();
     },

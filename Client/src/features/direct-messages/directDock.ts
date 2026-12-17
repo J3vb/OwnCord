@@ -139,6 +139,7 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
           else openChat(dm);
         },
         popup: input.popup !== undefined,
+        focusFallback: () => button,
       });
       element.insertBefore(tabs.element, button);
     } else if (!want && tabs !== null) {

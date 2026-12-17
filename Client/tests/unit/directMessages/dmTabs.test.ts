@@ -12,13 +12,19 @@ import {
   createDmListWatch,
   closeTab,
   MAX_OPEN_TABS,
+  closeTabs,
   openTab,
   openTabIds,
+  promoteTab,
   resetOpenTabs,
+  subscribeOpenTabs,
 } from "../../../src/features/direct-messages/dmTabs/openTabs";
-import { tabsThatFit } from "../../../src/features/direct-messages/dmTabs/dmTabRow";
+import {
+  tabsThatFit,
+  visibleTabCount,
+} from "../../../src/features/direct-messages/dmTabs/dmTabRow";
 import { Disposable } from "../../../src/lib/disposable";
-import { setChannelMutesHost } from "../../../src/lib/prefs/channelMutes";
+import { muteChannel, setChannelMutesHost } from "../../../src/lib/prefs/channelMutes";
 import { savePref } from "../../../src/lib/prefs/preferences";
 import { addDmToChannelsStore, dmStore, type DmChannel } from "../../../src/stores/dm.store";
 import { channelsStore, setActiveChannel } from "../../../src/stores/channels.store";
@@ -130,6 +136,40 @@ describe("open tabs", () => {
   });
 });
 
+describe("promoteTab and closeTabs", () => {
+  it("moves a tab to the front or opens it there, and closes several in one change", () => {
+    for (const id of [1, 2, 3, 4]) openTab(id);
+    expect(openTabIds()).toEqual([4, 3, 2, 1]);
+    promoteTab(2);
+    expect(openTabIds()).toEqual([2, 4, 3, 1]);
+    promoteTab(2);
+    expect(openTabIds()).toEqual([2, 4, 3, 1]);
+    promoteTab(9);
+    expect(openTabIds()).toEqual([9, 2, 4, 3, 1]);
+    const seen = vi.fn();
+    const stop = subscribeOpenTabs(seen);
+    closeTabs([4, 1, 77]);
+    expect(openTabIds()).toEqual([9, 2, 3]);
+    closeTabs([77]);
+    // The store tells its watchers in a microtask: one hop, and the second call (nothing closed) told none.
+    return Promise.resolve().then(() => {
+      stop();
+      expect(seen).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe("visibleTabCount", () => {
+  it("keeps every tab that fits, else leaves room for the +N button", () => {
+    expect(visibleTabCount(4, null)).toBe(4);
+    expect(visibleTabCount(2, 404)).toBe(2);
+    // 812 px holds four tabs, but five leave room for three beside the 56 px button.
+    expect(visibleTabCount(4, 812)).toBe(4);
+    expect(visibleTabCount(5, 812)).toBe(3);
+    expect(visibleTabCount(3, 150)).toBe(0);
+  });
+});
+
 describe("tabsThatFit", () => {
   it("counts whole 200 px tabs with their gaps, and every tab before a measurement", () => {
     expect(tabsThatFit(null)).toBe(Number.POSITIVE_INFINITY);
@@ -229,5 +269,298 @@ describe("the dock's tab row", () => {
     openTab(5);
     await settle();
     expect(tabs()).toHaveLength(1);
+  });
+});
+
+/** A ResizeObserver the test drives: `resizeTabs` reports a width for the tab row. */
+const observers: Array<(width: number) => void> = [];
+class FakeResizeObserver {
+  private readonly callback: ResizeObserverCallback;
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+  }
+  observe(): void {
+    observers.push((width) =>
+      this.callback([{ contentRect: { width } } as ResizeObserverEntry], this),
+    );
+  }
+  unobserve(): void {}
+  disconnect(): void {}
+}
+
+describe("the +N button and its menu", () => {
+  let owner: Disposable;
+  let dock: DirectDock;
+  const ids = (): string[] =>
+    Array.from(
+      dock.element.querySelectorAll<HTMLElement>(".deck-dm-tab"),
+      (t) => t.dataset.channelId!,
+    );
+  const more = (): HTMLButtonElement | null =>
+    dock.element.querySelector<HTMLButtonElement>(
+      ".deck-dm-more:not([hidden]) > .deck-dm-more-btn",
+    );
+  const picks = (): HTMLElement[] =>
+    Array.from(dock.element.querySelectorAll<HTMLElement>("[data-testid=deck-dm-more-pick]"));
+  const menu = (): HTMLElement | null =>
+    dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-more-menu]");
+  const dot = (): HTMLElement => dock.element.querySelector<HTMLElement>(".deck-dm-more-dot")!;
+  /** The menu's chunk loads on the first open: wait for it, then for the microtask that mounts. */
+  const loaded = async (): Promise<void> => {
+    await vi.dynamicImportSettled();
+    await Promise.resolve();
+  };
+  const openMore = async (): Promise<void> => {
+    more()!.click();
+    await loaded();
+  };
+  const key = (target: Element, k: string, init: KeyboardEventInit = {}): void => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
+  };
+  const resizeTabs = async (width: number): Promise<void> => {
+    for (const fire of observers) fire(width);
+    await settle();
+  };
+
+  beforeEach(async () => {
+    observers.length = 0;
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    owner = new Disposable();
+    dock = createDirectDock({ options, base: () => null, owner });
+    document.body.appendChild(dock.element);
+    dock.setDocked(true);
+    seed(...[1, 2, 3, 4, 5, 6].map((id) => dm(id, { lastMessage: `line ${id}` })));
+    for (const id of [1, 2, 3, 4, 5, 6]) openTab(id);
+    await settle();
+    // 1000 px: four 200 px tabs fit, three beside the 56 px button.
+    await resizeTabs(1000);
+  });
+
+  afterEach(() => {
+    owner.destroy();
+    dock.element.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the tabs that fit and a +N button with its count and label", () => {
+    expect(ids()).toEqual(["6", "5", "4", "3"]);
+    const btn = more()!;
+    expect(btn.textContent).toContain("+2");
+    expect(btn.getAttribute("aria-label")).toBe("2 more chats");
+    expect(btn.getAttribute("aria-haspopup")).toBe("menu");
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(dot().hidden).toBe(true);
+  });
+
+  it("opens on click or ArrowUp, lists the hidden chats, and closes on Escape with the focus on the button", async () => {
+    await openMore();
+    expect(more()!.getAttribute("aria-expanded")).toBe("true");
+    expect(menu()!.getAttribute("role")).toBe("menu");
+    expect(dock.element.querySelector(".deck-dm-more-title")!.textContent).toBe(
+      "More open chats · 2",
+    );
+    expect(
+      picks().map((p) => p.closest<HTMLElement>(".deck-dm-more-row")!.dataset.channelId),
+    ).toEqual(["2", "1"]);
+    expect(picks()[0]!.textContent).toContain("User2");
+    expect(document.activeElement).toBe(picks()[0]);
+    picks()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(picks()[1]);
+    picks()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(more());
+
+    more()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    await loaded();
+    expect(menu()).not.toBeNull();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(menu()).toBeNull();
+    await settle();
+  });
+
+  it("picking a hidden chat swaps its tab into the row and opens it", async () => {
+    await openMore();
+    picks()[0]!.click();
+    await settle();
+    expect(onSelectDm).toHaveBeenCalledWith(expect.objectContaining({ channelId: 2 }));
+    expect(openTabIds()).toEqual([2, 6, 5, 4, 3, 1]);
+    expect(ids()).toEqual(["2", "6", "5", "4"]);
+    expect(menu()).toBeNull();
+    // The tab that dropped out is in the menu now.
+    await openMore();
+    expect(
+      picks().map((p) => p.closest<HTMLElement>(".deck-dm-more-row")!.dataset.channelId),
+    ).toEqual(["3", "1"]);
+  });
+
+  it("x closes a hidden tab and lowers N; Close these tabs keeps the visible ones and ends the menu", async () => {
+    await openMore();
+    dock.element.querySelectorAll<HTMLElement>(".deck-dm-more-close")[0]!.click();
+    await settle();
+    expect(openTabIds()).toEqual([6, 5, 4, 3, 1]);
+    expect(more()!.textContent).toContain("+1");
+    expect(menu()).not.toBeNull();
+    // The focus stayed in the menu, on the row that took its place.
+    expect(dock.element.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(picks()[0]);
+
+    dock.element.querySelector<HTMLElement>(".deck-dm-more-all")!.click();
+    await settle();
+    expect(openTabIds()).toEqual([6, 5, 4, 3]);
+    expect(menu()).toBeNull();
+    expect(more()).toBeNull();
+    expect(ids()).toEqual(["6", "5", "4", "3"]);
+  });
+
+  it("a message in a hidden chat lights the dot while closed, and updates its badge in place while open", async () => {
+    expect(dot().hidden).toBe(true);
+    dmStore.setState((s) => ({
+      channels: s.channels.map((c) => (c.channelId === 1 ? { ...c, unreadCount: 2 } : c)),
+    }));
+    await settle();
+    expect(dot().hidden).toBe(false);
+    expect(more()!.getAttribute("aria-label")).toBe("2 more chats, with new messages");
+
+    await openMore();
+    picks()[1]!.focus();
+    expect(picks()[1]!.querySelector(".dm-unread-badge")!.textContent).toBe("2");
+    dmStore.setState((s) => ({
+      channels: s.channels.map((c) => (c.channelId === 1 ? { ...c, unreadCount: 3 } : c)),
+    }));
+    await settle();
+    expect(menu()).not.toBeNull();
+    expect(picks()[1]!.querySelector(".dm-unread-badge")!.textContent).toBe("3");
+    expect(document.activeElement).toBe(picks()[1]);
+    expect(more()!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("a muted unread chat leaves the dot off, and a mention in it lights the dot", async () => {
+    muteChannel(1);
+    dmStore.setState((s) => ({
+      channels: s.channels.map((c) => (c.channelId === 1 ? { ...c, unreadCount: 4 } : c)),
+    }));
+    await settle();
+    expect(dot().hidden).toBe(true);
+    dmStore.setState((s) => ({
+      channels: s.channels.map((c) => (c.channelId === 1 ? { ...c, mentionCount: 1 } : c)),
+    }));
+    await settle();
+    expect(dot().hidden).toBe(false);
+  });
+
+  it("when the window grows to fit every tab, the menu and button go and the focus lands on the last tab", async () => {
+    await openMore();
+    expect(document.activeElement).toBe(picks()[0]);
+    await resizeTabs(1400);
+    expect(menu()).toBeNull();
+    expect(more()).toBeNull();
+    expect(dock.element.querySelector<HTMLElement>(".deck-dm-more")!.hidden).toBe(true);
+    expect(ids()).toEqual(["6", "5", "4", "3", "2", "1"]);
+    const last = Array.from(
+      dock.element.querySelectorAll<HTMLElement>("[data-testid=deck-dm-tab]"),
+    ).at(-1)!;
+    expect(document.activeElement).toBe(last);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("with no tab left at all, the focus goes to the Direct button", async () => {
+    await openMore();
+    closeTabs([1, 2, 3, 4, 5, 6]);
+    await settle();
+    expect(more()).toBeNull();
+    expect(ids()).toEqual([]);
+    expect(document.activeElement).toBe(
+      dock.element.querySelector("[data-testid=deck-direct-dock]"),
+    );
+  });
+
+  it("Delete or Backspace on a row closes its tab, and the focus goes to the nearest row, then the fallback", async () => {
+    await openMore();
+    key(picks()[0]!, "Delete");
+    await settle();
+    expect(openTabIds()).toEqual([6, 5, 4, 3, 1]);
+    expect(picks()).toHaveLength(1);
+    expect(document.activeElement).toBe(picks()[0]);
+    expect(picks()[0]!.getAttribute("aria-keyshortcuts")).toBe("Delete Backspace");
+    // The x is a pointer shortcut: out of the menu's ARIA and the Tab order.
+    const x = dock.element.querySelector<HTMLElement>(".deck-dm-more-close")!;
+    expect(x.getAttribute("aria-hidden")).toBe("true");
+    expect(x.tabIndex).toBe(-1);
+
+    key(picks()[0]!, "Backspace");
+    await settle();
+    expect(openTabIds()).toEqual([6, 5, 4, 3]);
+    expect(menu()).toBeNull();
+    // Four tabs fit again: the focus is on the last one, never on body.
+    expect(document.activeElement).toBe(
+      dock.element.querySelectorAll("[data-testid=deck-dm-tab]")[3],
+    );
+  });
+
+  it("with no tab left after the last hidden row closes, the focus goes to the Direct button", async () => {
+    for (const id of [6, 5, 4, 3]) closeTab(id);
+    await settle();
+    await resizeTabs(100);
+    await openMore();
+    expect(picks()).toHaveLength(2);
+    closeTab(1);
+    await settle();
+    key(picks()[0]!, "Delete");
+    await settle();
+    expect(more()).toBeNull();
+    expect(document.activeElement).toBe(
+      dock.element.querySelector("[data-testid=deck-direct-dock]"),
+    );
+  });
+
+  it("closing a row with the x while the focus is on another keeps the focus there", async () => {
+    await openMore();
+    picks()[1]!.focus();
+    dock.element.querySelectorAll<HTMLElement>(".deck-dm-more-close")[0]!.click();
+    await settle();
+    expect(picks()).toHaveLength(1);
+    expect(document.activeElement).toBe(picks()[0]);
+    expect(picks()[0]!.closest<HTMLElement>(".deck-dm-more-row")!.dataset.channelId).toBe("1");
+  });
+
+  it("Tab from a row closes the menu with the focus on the button, and Shift+Tab from the button closes it too", async () => {
+    await openMore();
+    key(picks()[0]!, "Tab");
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(more());
+
+    await openMore();
+    more()!.focus();
+    const outside = dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-tab]")!;
+    outside.focus();
+    expect(menu()).toBeNull();
+  });
+
+  it("Escape or a focus move while the menu loads cancels the open, so the focus stays put", async () => {
+    more()!.focus();
+    more()!.click();
+    key(more()!, "Escape");
+    await loaded();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(more());
+
+    more()!.click();
+    const outside = dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-tab]")!;
+    outside.focus();
+    await loaded();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("a window resize places the open menu again, as a height-only change moves the bar", async () => {
+    const at = (top: number) =>
+      vi.spyOn(more()!, "getBoundingClientRect").mockReturnValue(new DOMRect(900, top, 56, 32));
+    at(700);
+    await openMore();
+    const panel = dock.element.querySelector<HTMLElement>(".deck-dm-more-menu")!;
+    const tall = parseFloat(panel.style.maxHeight);
+    at(400);
+    window.dispatchEvent(new Event("resize"));
+    expect(parseFloat(panel.style.maxHeight)).toBe(tall - 300);
   });
 });
