@@ -130,6 +130,8 @@ export function createTabMenu(input: TabMenuInput): TabMenu {
     panel.style.maxHeight = `${spot.maxHeight}px`;
   }
 
+  window.addEventListener("resize", place, { signal });
+
   return {
     element: panel,
     render: (hidden) => {

@@ -281,7 +281,7 @@ class FakeResizeObserver {
   }
   observe(): void {
     observers.push((width) =>
-      this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as never),
+      this.callback([{ contentRect: { width } } as ResizeObserverEntry], this),
     );
   }
   unobserve(): void {}
@@ -534,5 +534,33 @@ describe("the +N button and its menu", () => {
     const outside = dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-tab]")!;
     outside.focus();
     expect(menu()).toBeNull();
+  });
+
+  it("Escape or a focus move while the menu loads cancels the open, so the focus stays put", async () => {
+    more()!.focus();
+    more()!.click();
+    key(more()!, "Escape");
+    await loaded();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(more());
+
+    more()!.click();
+    const outside = dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-tab]")!;
+    outside.focus();
+    await loaded();
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("a window resize places the open menu again, as a height-only change moves the bar", async () => {
+    const at = (top: number) =>
+      vi.spyOn(more()!, "getBoundingClientRect").mockReturnValue(new DOMRect(900, top, 56, 32));
+    at(700);
+    await openMore();
+    const panel = dock.element.querySelector<HTMLElement>(".deck-dm-more-menu")!;
+    const tall = parseFloat(panel.style.maxHeight);
+    at(400);
+    window.dispatchEvent(new Event("resize"));
+    expect(parseFloat(panel.style.maxHeight)).toBe(tall - 300);
   });
 });

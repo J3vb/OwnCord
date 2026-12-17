@@ -72,6 +72,8 @@ export function createTabOverflow(input: TabOverflowInput): TabOverflow {
   let scope: Disposable | null = null;
   /** The menu's chunk is loading: a second open waits for it. */
   let loading = false;
+  /** An open asked for while loading; a dismissal before the chunk arrives cancels it. */
+  let wanted = false;
 
   function pickChat(channelId: number): void {
     const dm = dmStore.getState().channels.find((c) => c.channelId === channelId);
@@ -86,7 +88,8 @@ export function createTabOverflow(input: TabOverflowInput): TabOverflow {
   }
 
   function mountMenu(createTabMenu: (input: TabMenuInput) => TabMenu): void {
-    if (menu !== null || owner.signal.aborted || hidden.length === 0) return;
+    if (!wanted || menu !== null || owner.signal.aborted || hidden.length === 0) return;
+    wanted = false;
     scope = new Disposable();
     menu = createTabMenu({
       scope,
@@ -105,6 +108,7 @@ export function createTabOverflow(input: TabOverflowInput): TabOverflow {
   }
 
   function open(): void {
+    wanted = true;
     if (menu !== null || loading) return;
     loading = true;
     void import("./dmTabMenu").then(
@@ -120,6 +124,7 @@ export function createTabOverflow(input: TabOverflowInput): TabOverflow {
   }
 
   function close(restoreFocus: boolean): void {
+    wanted = false;
     scope?.destroy();
     scope = null;
     if (menu === null) return;
@@ -139,7 +144,7 @@ export function createTabOverflow(input: TabOverflowInput): TabOverflow {
       if (e.key === "ArrowUp" && e.target === button && menu === null) {
         e.preventDefault();
         open();
-      } else if (e.key === "Escape" && menu !== null) {
+      } else if (e.key === "Escape" && (menu !== null || wanted)) {
         e.preventDefault();
         e.stopPropagation();
         close(true);
@@ -154,9 +159,9 @@ export function createTabOverflow(input: TabOverflowInput): TabOverflow {
   element.addEventListener(
     "focusout",
     (e) => {
-      if (menu !== null && e.relatedTarget instanceof Node && !element.contains(e.relatedTarget)) {
-        close(false);
-      }
+      const outside = !(e.relatedTarget instanceof Node && element.contains(e.relatedTarget));
+      if (wanted && outside) wanted = false;
+      else if (menu !== null && e.relatedTarget instanceof Node && outside) close(false);
     },
     { signal: owner.signal },
   );
