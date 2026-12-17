@@ -33,9 +33,6 @@ export interface CodecChoiceContext {
   readonly mode?: ScreenShareMode;
 }
 
-const WINDOWS_SOFTWARE_VENDOR = 0x1414;
-const WINDOWS_INTEL_VENDOR = 0x8086;
-
 let cachedWindowsGpu: GpuAdapterState | null | undefined;
 let pendingWindowsGpu: Promise<GpuAdapterState | null> | null = null;
 
@@ -156,15 +153,26 @@ function readWebGlRenderer(): string | null {
   }
 }
 
+const GPU_QUERY_TIMEOUT_MS = 1500;
+
 async function warmWindowsGpuAdapter(): Promise<void> {
   if (!isWindowsDesktop() || cachedWindowsGpu !== undefined) return;
-  pendingWindowsGpu ??= desktop.gpuAdapter
-    .list()
-    .then((s) => (s !== null ? (cachedWindowsGpu = s) : null))
-    .catch(() => null)
-    .finally(() => {
+  pendingWindowsGpu ??= (() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), GPU_QUERY_TIMEOUT_MS);
+    });
+    return Promise.race([
+      desktop.gpuAdapter
+        .list()
+        .then((s) => (s !== null ? (cachedWindowsGpu = s) : null))
+        .catch(() => null),
+      timeout,
+    ]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
       pendingWindowsGpu = null;
     });
+  })();
   await pendingWindowsGpu;
 }
 
@@ -177,26 +185,17 @@ export function resetGpuAdapterCacheForTest(): void {
   pendingWindowsGpu = null;
 }
 
-/** The GPU's name, preferring Windows' configured DXGI adapter (`gpu_adapter.rs`)
- *  when known, or WebGL's unmasked renderer with `powerPreference: "high-performance"`
- *  so hybrid laptops report their discrete GPU rather than integrated graphics. */
+/** The GPU's name. On Windows, uses the DXGI adapter name only when the user
+ *  explicitly chose a specific adapter (`active !== null`); when set to Auto
+ *  (`active === null`), trusts WebGL's actual renderer so hybrid laptops
+ *  running WebView2 on an integrated GPU never misidentify as the discrete GPU. */
 export function gpuRenderer(): string | null {
   const state = isWindowsDesktop() ? cachedWindowsGpu : undefined;
-  if (!state) return readWebGlRenderer();
-  const active = state.active !== null ? state.cards.find((c) => c.id === state.active) : undefined;
-  if (active) return active.name;
-  const webgl = readWebGlRenderer();
-  if (isHardwareNonIntel(webgl)) return webgl;
-  const discrete =
-    state.active === null
-      ? state.cards.find(
-          (c) =>
-            c.vendorId !== WINDOWS_SOFTWARE_VENDOR &&
-            c.vendorId !== WINDOWS_INTEL_VENDOR &&
-            isHardwareNonIntel(c.name),
-        )
-      : undefined;
-  return discrete?.name ?? webgl ?? state.cards[0]?.name ?? null;
+  if (state?.active !== null && state?.active !== undefined) {
+    const active = state.cards.find((c) => c.id === state.active);
+    if (active) return active.name;
+  }
+  return readWebGlRenderer();
 }
 
 /** At this rate a saved VP8 follows Auto's rule too: software VP8 cannot
@@ -239,13 +238,12 @@ export async function resolveCodecChoice(
 /** Linux Auto screen share selection:
  *  - Crisp Desktop/Text ("detail"): VP9 when native VP9 encode is available and
  *    all channel peers decode VP9; else VP8.
- *  - Smooth Game/Motion ("motion"): Hardware NVENC H.264 when libwebrtc reports
- *    NVENC (`h264 && h264Hardware`) and all peers decode H.264; else VP9 if
- *    available and peers decode it; else VP8 (never software OpenH264 in Auto).
+ *  - Smooth Game/Motion ("motion"): VP8 (NVENC H.264 remains selectable
+ *    manually via the H.264 codec setting).
  *
  *  Follow-up hook (AV1 / Linux VA-API H.264):
- *  Keep AV1 and VA-API disabled here until SFrame E2EE bitstream framing is
- *  verified across WebView2 and libwebrtc 0.3.55 peers. Once validated,
+ *  AV1 and VA-API remain disabled here pending cross-peer interoperability
+ *  testing between WebView2 and libwebrtc 0.3.55. Once tested,
  *  `nativeVideoCodecs()` can advertise VA-API via `h264Hardware` and `av1`. */
 const VP8_CHOICE: CodecChoice = { preferred: "vp8", codec: "vp8" };
 const choiceFor = (preferred: PublishCodec, peerLists: PeerDecodeLists): CodecChoice => ({
@@ -259,14 +257,11 @@ async function resolveLinuxAutoScreenChoice(
   peers: () => PeerDecodeLists,
   mode: ScreenShareMode,
 ): Promise<CodecChoice> {
-  const { h264, h264Hardware, vp9 } = await nativeVideoCodecs();
-  const peerLists = peers();
-  if (mode === "detail") return vp9 ? choiceFor("vp9", peerLists) : VP8_CHOICE;
-  return (
-    (h264 && h264Hardware === true ? exactChoice("h264", peerLists) : null) ??
-    (vp9 ? exactChoice("vp9", peerLists) : null) ??
-    VP8_CHOICE
-  );
+  if (mode === "detail") {
+    const { vp9 } = await nativeVideoCodecs();
+    if (vp9) return choiceFor("vp9", peers());
+  }
+  return VP8_CHOICE;
 }
 
 async function hasHardwareH264(
@@ -279,6 +274,16 @@ async function hasHardwareH264(
   return pickAutoCodec(probe, probe === null ? null : gpuRenderer()) === "h264";
 }
 
+async function hasHardwareVp9(
+  track: MediaStreamTrack,
+  fps: number,
+  bitrate: number,
+): Promise<boolean> {
+  if (!canPublishVp9()) return false;
+  const probe = await probeEncoder(track, fps, bitrate, "video/VP9");
+  return probe?.supported === true && probe.powerEfficient;
+}
+
 async function resolveAutoScreenChoice(
   track: MediaStreamTrack,
   fps: number,
@@ -289,35 +294,34 @@ async function resolveAutoScreenChoice(
   await warmWindowsGpuAdapter();
   const peerLists = peers();
   if (mode === "detail") {
-    return choiceFor(
-      canPublishVp9() ? "vp9" : (await hasHardwareH264(track, fps, bitrate)) ? "h264" : "vp8",
-      peerLists,
-    );
+    const hwVp9 = (await hasHardwareVp9(track, fps, bitrate))
+      ? exactChoice("vp9", peerLists)
+      : null;
+    if (hwVp9) return hwVp9;
+    const hwH264 = (await hasHardwareH264(track, fps, bitrate))
+      ? exactChoice("h264", peerLists)
+      : null;
+    if (hwH264) return hwH264;
+    return canPublishVp9() && fps <= 30 ? choiceFor("vp9", peerLists) : VP8_CHOICE;
   }
   const h264 = (await hasHardwareH264(track, fps, bitrate)) ? exactChoice("h264", peerLists) : null;
   if (h264) return h264;
-  const vp9 = canPublishVp9() && fps < HARDWARE_CODEC_FPS ? exactChoice("vp9", peerLists) : null;
-  if (vp9) {
-    const vp9Probe = await probeEncoder(track, fps, bitrate, "video/VP9");
-    if (vp9Probe?.supported === true && vp9Probe.powerEfficient) return vp9;
+  if (fps < HARDWARE_CODEC_FPS && (await hasHardwareVp9(track, fps, bitrate))) {
+    const vp9 = exactChoice("vp9", peerLists);
+    if (vp9) return vp9;
   }
   return VP8_CHOICE;
 }
 
-/** Linux: VP8 unless H.264 or VP9 is chosen and the native encoder has it.
- *  Auto for camera uses NVENC H.264 when available, otherwise VP8; a saved
- *  H.265 is VP8, as the select shows. A saved VP9 on an engine without it is
- *  VP8 too; the pref is left alone. */
+/** Linux: VP8 unless H.264 or VP9 is explicitly chosen and the native encoder
+ *  has it. Auto stays on VP8 for camera (and VP9/VP8 for shares); a saved
+ *  H.265 or unavailable VP9 falls back to VP8 while leaving the pref alone. */
 async function nativePreferredCodec(
   pref: VideoCodecPref,
   _context?: CodecChoiceContext,
 ): Promise<PublishCodec> {
   if (pref === "h264") return (await h264Offered()) ? "h264" : "vp8";
   if (pref === "vp9") return (await vp9Available()) ? "vp9" : "vp8";
-  if (pref === "auto") {
-    const codecs = await nativeVideoCodecs();
-    if (codecs.h264 && codecs.h264Hardware === true) return "h264";
-  }
   return "vp8";
 }
 

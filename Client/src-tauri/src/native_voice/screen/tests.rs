@@ -21,7 +21,6 @@ fn start_result(
         raw: Mutex::new(None),
         source: Mutex::new(None),
         preview: Mutex::new(Arc::new(watch::channel(None).0)),
-        pool: Mutex::new(FramePool::default()),
     };
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let stopper = std::thread::spawn(move || {
@@ -59,7 +58,6 @@ fn a_120_fps_capture_paces_near_one_frame_per_8_ms() {
         raw: Mutex::new(None),
         source: Mutex::new(None),
         preview: Mutex::new(Arc::new(watch::channel(None).0)),
-        pool: Mutex::new(FramePool::default()),
     };
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let stopper = std::thread::spawn(move || {
@@ -256,7 +254,6 @@ fn idle_capture() -> ScreenCapture {
             raw: Mutex::new(None),
             source: Mutex::new(None),
             preview: Mutex::new(Arc::new(watch::channel(None).0)),
-            pool: Mutex::new(FramePool::default()),
         }),
         stop: None,
         thread: None,
@@ -268,38 +265,6 @@ fn source_cap_limits_5k_to_4k_and_preserves_4k() {
     assert_eq!(fit(3840, 2160, 0, 0), None);
     assert_eq!(fit(5120, 2880, 0, 0), Some((3840, 2160)));
     assert_eq!(fit(5120, 1440, 0, 0), Some((3840, 1080)));
-}
-
-#[test]
-fn bgra_to_i420_pooled_pre_downscales_and_reuses_buffers() {
-    let (src_w, src_h) = (8u32, 4u32);
-    let stride = src_w * 4;
-    // Solid bright green in BGRA (B=0, G=255, R=0, A=255).
-    let mut bgra = vec![0u8; (stride * src_h) as usize];
-    for px in bgra.as_chunks_mut::<4>().0 {
-        px.copy_from_slice(&[0, 255, 0, 255]);
-    }
-    let mut scratch = Vec::new();
-    let mut pool = FramePool::default();
-    let opts = CaptureOptions {
-        fps: 30.0,
-        max_width: 4,
-        max_height: 2,
-    };
-    let first = bgra_to_i420_pooled(&bgra, stride, src_w, src_h, opts, &mut scratch, &mut pool)
-        .expect("converted frame");
-    assert_eq!((first.width(), first.height()), (4, 2));
-    assert!(scratch.len() >= 4 * 2 * 4);
-    let (y, _, _) = first.data();
-    assert!(y.iter().all(|&p| p > 100), "green luma preserved: {y:?}");
-
-    // Recycling the buffer lets the next frame reuse it from the pool.
-    pool.recycle(first);
-    assert_eq!(pool.buffers.len(), 1);
-    let second = bgra_to_i420_pooled(&bgra, stride, src_w, src_h, opts, &mut scratch, &mut pool)
-        .expect("reused frame");
-    assert_eq!((second.width(), second.height()), (4, 2));
-    assert_eq!(pool.buffers.len(), 0);
 }
 
 #[test]

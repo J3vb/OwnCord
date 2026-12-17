@@ -669,9 +669,6 @@ struct Shared {
     /// Swapped by `take_over`, so the frame socket's `screen` route keeps
     /// playing across a source change.
     preview: Mutex<Arc<Preview>>,
-    /// Recycled I420 frame buffers shared between the capturer callback and
-    /// delivery loop.
-    pool: Mutex<FramePool>,
 }
 
 pub struct ScreenCapture {
@@ -711,7 +708,6 @@ impl ScreenCapture {
             raw: Mutex::new(None),
             source: Mutex::new(None),
             preview: Mutex::new(Arc::new(watch::channel(None).0)),
-            pool: Mutex::new(FramePool::default()),
         });
         let counted = Counted::new();
         let thread_shared = shared.clone();
@@ -799,152 +795,9 @@ enum Producer {
 
 /// Maximum capture dimensions for `"source"` (uncapped) screen shares on Linux,
 /// matching the Windows D3D11/WGC 4K ceiling so ultra-high-DPI / 5K+ displays
-/// don't burn CPU on full-frame BGRA->I420 conversion.
+/// stay within the encoder budget.
 const MAX_SOURCE_WIDTH: u32 = 3840;
 const MAX_SOURCE_HEIGHT: u32 = 2160;
-
-/// Small reusable pool of I420 buffers so capture frames recycle allocations
-/// instead of allocating fresh planar buffers every frame.
-const I420_POOL_CAP: usize = 3;
-
-#[derive(Default)]
-struct FramePool {
-    buffers: Vec<I420Buffer>,
-}
-
-impl FramePool {
-    fn take(&mut self, width: u32, height: u32) -> I420Buffer {
-        if let Some(pos) = self
-            .buffers
-            .iter()
-            .position(|b| b.width() == width && b.height() == height)
-        {
-            return self.buffers.swap_remove(pos);
-        }
-        I420Buffer::new(width, height)
-    }
-
-    fn recycle(&mut self, buffer: I420Buffer) {
-        if self.buffers.len() >= I420_POOL_CAP {
-            self.buffers.remove(0);
-        }
-        self.buffers.push(buffer);
-    }
-}
-
-/// Fast integer area/bilinear-like box downscaler for packed 32-bit BGRA frames
-/// (`dst_w <= src_w`, `dst_h <= src_h`). Reuses `scratch` across frames so
-/// `argb_to_i420` runs only on the target output resolution rather than 4K+.
-fn downscale_bgra(
-    src: &[u8],
-    src_stride: usize,
-    src_w: usize,
-    src_h: usize,
-    dst_w: usize,
-    dst_h: usize,
-    scratch: &mut Vec<u8>,
-) -> Option<usize> {
-    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 || src_stride < src_w * 4 {
-        return None;
-    }
-    if src.len() < src_stride * (src_h - 1) + src_w * 4 {
-        return None;
-    }
-    let dst_stride = dst_w * 4;
-    let needed = dst_stride * dst_h;
-    if scratch.len() < needed {
-        scratch.resize(needed, 0);
-    }
-    let out = &mut scratch[..needed];
-    for dy in 0..dst_h {
-        let sy0 = dy * src_h / dst_h;
-        let sy1 = (((dy + 1) * src_h).div_ceil(dst_h)).min(src_h).max(sy0 + 1);
-        let row_out = &mut out[dy * dst_stride..(dy + 1) * dst_stride];
-        for dx in 0..dst_w {
-            let sx0 = dx * src_w / dst_w;
-            let sx1 = (((dx + 1) * src_w).div_ceil(dst_w)).min(src_w).max(sx0 + 1);
-            let mut b = 0u32;
-            let mut g = 0u32;
-            let mut r = 0u32;
-            let mut a = 0u32;
-            let mut count = 0u32;
-            for sy in sy0..sy1 {
-                let row_in = &src[sy * src_stride..sy * src_stride + src_w * 4];
-                for sx in sx0..sx1 {
-                    let p = sx * 4;
-                    b += u32::from(row_in[p]);
-                    g += u32::from(row_in[p + 1]);
-                    r += u32::from(row_in[p + 2]);
-                    a += u32::from(row_in[p + 3]);
-                    count += 1;
-                }
-            }
-            let p = dx * 4;
-            row_out[p] = (b / count) as u8;
-            row_out[p + 1] = (g / count) as u8;
-            row_out[p + 2] = (r / count) as u8;
-            row_out[p + 3] = (a / count) as u8;
-        }
-    }
-    Some(dst_stride)
-}
-
-/// Convert raw BGRA pixels into a pooled `I420Buffer` sized to `options`
-/// (pre-downscaling BGRA before YUV conversion whenever scaling is needed).
-fn bgra_to_i420_pooled(
-    data: &[u8],
-    stride: u32,
-    src_w: u32,
-    src_h: u32,
-    options: CaptureOptions,
-    scratch: &mut Vec<u8>,
-    pool: &mut FramePool,
-) -> Option<I420Buffer> {
-    if src_w == 0 || src_h == 0 {
-        return None;
-    }
-    let (dst_w, dst_h) = sized((src_w, src_h), options);
-    let mut out = pool.take(dst_w, dst_h);
-    let (sy, su, sv) = out.strides();
-    let (y, u, v) = out.data_mut();
-    if (dst_w, dst_h) != (src_w, src_h) {
-        let dst_stride = downscale_bgra(
-            data,
-            stride as usize,
-            src_w as usize,
-            src_h as usize,
-            dst_w as usize,
-            dst_h as usize,
-            scratch,
-        )?;
-        yuv_helper::argb_to_i420(
-            &scratch[..dst_stride * dst_h as usize],
-            dst_stride as u32,
-            y,
-            sy,
-            u,
-            su,
-            v,
-            sv,
-            dst_w as i32,
-            dst_h as i32,
-        );
-    } else {
-        yuv_helper::argb_to_i420(
-            data,
-            stride,
-            y,
-            sy,
-            u,
-            su,
-            v,
-            sv,
-            src_w as i32,
-            src_h as i32,
-        );
-    }
-    Some(out)
-}
 
 impl Producer {
     fn new(target: Target, shared: &Arc<Shared>) -> Result<Self, String> {
@@ -975,7 +828,6 @@ impl Producer {
         let slot = Arc::new(Mutex::new(None));
         let out = slot.clone();
         let cb_shared = shared.clone();
-        let mut scratch: Vec<u8> = Vec::new();
         capturer.start_capture(source, move |result| {
             let grab = match result {
                 Ok(frame) => {
@@ -983,29 +835,29 @@ impl Producer {
                     if w <= 0 || h <= 0 {
                         Grab::Pending
                     } else {
-                        let raw = (w as u32, h as u32);
-                        *lock(&cb_shared.raw) = Some(raw);
-                        let options = *lock(&cb_shared.options);
-                        let mut pool = lock(&cb_shared.pool);
-                        bgra_to_i420_pooled(
+                        *lock(&cb_shared.raw) = Some((w as u32, h as u32));
+                        let mut i420 = I420Buffer::new(w as u32, h as u32);
+                        let (sy, su, sv) = i420.strides();
+                        let (y, u, v) = i420.data_mut();
+                        yuv_helper::argb_to_i420(
                             frame.data(),
                             frame.stride(),
-                            raw.0,
-                            raw.1,
-                            options,
-                            &mut scratch,
-                            &mut pool,
-                        )
-                        .map_or(Grab::Pending, Grab::Frame)
+                            y,
+                            sy,
+                            u,
+                            su,
+                            v,
+                            sv,
+                            w,
+                            h,
+                        );
+                        Grab::Frame(i420)
                     }
                 }
                 Err(CaptureError::Temporary) => Grab::Pending,
                 Err(CaptureError::Permanent) => Grab::Failed,
             };
-            let prev = lock(&out).replace(grab);
-            if let Some(Grab::Frame(unused)) = prev {
-                lock(&cb_shared.pool).recycle(unused);
-            }
+            *lock(&out) = Some(grab);
         });
         Ok(Self::Desktop { capturer, slot })
     }
@@ -1191,14 +1043,7 @@ fn deliver(shared: &Shared, buffer: I420Buffer, started: Instant) {
     }
     let preview = lock(&shared.preview).clone();
     if preview.receiver_count() > 0 {
-        let prev = preview.send_replace(Some(Arc::new(frame.buffer)));
-        if let Some(old_arc) = prev {
-            if let Ok(old_buf) = Arc::try_unwrap(old_arc) {
-                lock(&shared.pool).recycle(old_buf);
-            }
-        }
-    } else {
-        lock(&shared.pool).recycle(frame.buffer);
+        let _ = preview.send_replace(Some(Arc::new(frame.buffer)));
     }
 }
 

@@ -22,7 +22,7 @@ import {
   type ScreenShareMode,
 } from "@lib/voice/videoPresets";
 import { notifyActiveHostCaptureCursor } from "@lib/voice/hostCaptureMark";
-import { loadPref, savePref, createToggle } from "../helpers";
+import { savePref, createToggle } from "../helpers";
 import { settingsText as t } from "../../../i18n/settings";
 import type { VoiceTabScope } from "./voiceTabScope";
 
@@ -107,10 +107,7 @@ function buildScreenModeGroup(
 }
 
 /** The "Send a backup copy" switch, read when a share starts. */
-function buildBackupLayerRow(
-  signal: AbortSignal,
-  mode: ScreenShareMode,
-): { row: HTMLDivElement; toggle: HTMLElement } {
+function buildBackupLayerRow(signal: AbortSignal): { row: HTMLDivElement; toggle: HTMLElement } {
   const row = createElement("div", { class: "setting-row", "data-testid": "screen-backup-layer" });
   const info = createElement("div", {});
   appendChildren(
@@ -118,7 +115,7 @@ function buildBackupLayerRow(
     createElement("div", { class: "setting-label" }, t("voiceAudio.screenBackupLayer")),
     createElement("div", { class: "setting-desc" }, t("voiceAudio.screenBackupLayerDesc")),
   );
-  const toggle = createToggle(getScreenShareBackupLayer(mode), {
+  const toggle = createToggle(getScreenShareBackupLayer(), {
     signal,
     label: t("voiceAudio.screenBackupLayer"),
     onChange: (nowOn) => savePref(SCREEN_SHARE_BACKUP_LAYER_PREF, nowOn),
@@ -204,13 +201,12 @@ export function mountScreenShareSettings(sc: VoiceTabScope): void {
   });
   sc.fpsLabels = {
     15: t("voiceAudio.fps.15"),
+    30: t("voiceAudio.fps.30"),
     60: t("voiceAudio.fps.60"),
     120: t("voiceAudio.fps.120"),
   };
-  sc.fpsOptions = [
-    [30, t("voiceAudio.fps.30")],
-    ...SHARE_FPS_OPTIONS.map((fps): [number, string] => [fps, sc.fpsLabels[fps] ?? String(fps)]),
-  ];
+  const allFps = [...new Set([30, ...SHARE_FPS_OPTIONS])].toSorted((a, b) => a - b);
+  sc.fpsOptions = allFps.map((fps): [number, string] => [fps, sc.fpsLabels[fps] ?? String(fps)]);
   sc.savedFps = getScreenShareFps(initialMode);
   for (const [value, label] of sc.fpsOptions) {
     const opt = createElement("option", { value: String(value) }, label);
@@ -237,30 +233,20 @@ export function mountScreenShareSettings(sc: VoiceTabScope): void {
       ]
     : [sc.fpsHeader, sc.fpsDesc, sc.fpsSelect];
 
-  const backup = buildBackupLayerRow(sc.signal, initialMode);
+  const backup = buildBackupLayerRow(sc.signal);
   const qualitySelect = sc.screenQualityGroup.find(
     (el): el is HTMLSelectElement => el.tagName === "SELECT",
   );
   const syncModeDefaults = (nextMode: ScreenShareMode): void => {
     if (qualitySelect !== undefined) qualitySelect.value = getScreenShareQuality(nextMode);
     sc.fpsSelect.value = String(getScreenShareFps(nextMode));
-    if (loadPref<boolean | null>(SCREEN_SHARE_BACKUP_LAYER_PREF, null) === null) {
-      backup.toggle.setAttribute(
-        "aria-checked",
-        String(getScreenShareBackupLayer(nextMode, getScreenShareQuality(nextMode))),
-      );
-    }
   };
 
   if (!sc.android) {
     const modeGroup = buildScreenModeGroup(sc.signal, syncModeDefaults);
-    sc.cameraCard.append(
-      ...modeGroup,
-      ...sc.screenQualityGroup,
-      ...sc.fpsGroup,
-      backup.row,
-      buildScreenCursorRow(sc.signal),
-    );
+    sc.cameraCard.append(...modeGroup, ...sc.screenQualityGroup, ...sc.fpsGroup, backup.row);
+    // On Linux desktop the OS portal/PipeWire controls cursor capture; hide the toggle there.
+    if (!isLinuxDesktop()) sc.cameraCard.appendChild(buildScreenCursorRow(sc.signal));
   }
   if (isWindowsDesktop()) sc.cameraCard.appendChild(buildWindowsPickerRow(sc.signal));
 }

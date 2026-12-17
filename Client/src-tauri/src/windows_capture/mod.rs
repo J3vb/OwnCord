@@ -77,6 +77,7 @@ pub struct Reconfigure {
 /// What a capture's thread and its socket task share.
 pub struct Link {
     pub session: u32,
+    pub bell: Arc<frames::Bell>,
     stop: AtomicBool,
     ring: Mutex<Ring>,
     reconfigure: Mutex<Option<Reconfigure>>,
@@ -89,6 +90,7 @@ impl Link {
     fn new(session: u32) -> Arc<Self> {
         Arc::new(Self {
             session,
+            bell: Arc::new(frames::Bell::default()),
             stop: AtomicBool::new(false),
             ring: Mutex::new(Ring::default()),
             reconfigure: Mutex::new(None),
@@ -104,6 +106,7 @@ impl Link {
 
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::Release);
+        self.bell.ring();
         self.wake.notify_one();
     }
 
@@ -114,7 +117,7 @@ impl Link {
 
     pub fn set_reconfigure(&self, next: Reconfigure) {
         *crate::sync::lock(&self.reconfigure) = Some(next);
-        self.wake.notify_one();
+        self.bell.ring();
     }
 
     pub fn take_reconfigure(&self) -> Option<Reconfigure> {
@@ -254,6 +257,8 @@ struct Session {
     server: JoinHandle<()>,
     window: WebviewWindow,
     started: Instant,
+    src_size: (u32, u32),
+    capacity: usize,
 }
 
 /// Tauri state: the running captures by session id.
@@ -386,9 +391,8 @@ pub async fn start_host_capture(
         stop_session(&state, old).await;
     }
     let session = state.next.fetch_add(1, Ordering::Relaxed);
-    // Size shared slots for up to MAX_WIDTH x MAX_HEIGHT so live quality
-    // upgrades (e.g. 720p -> 1080p/4K) never overflow pre-allocated buffers.
-    let capacity = frames::slot_capacity(frames::MAX_WIDTH, frames::MAX_HEIGHT);
+    let fitted = frames::fit_size(src.0, src.1, max_width, max_height);
+    let capacity = frames::slot_capacity(fitted.0, fitted.1);
     let buffers = platform::post_buffers(&window, session, capacity).await?;
     let link = Link::new(session);
     let started = start_server_and_thread(&app, &link, params, buffers).await;
@@ -408,11 +412,13 @@ pub async fn start_host_capture(
             server,
             window,
             started: Instant::now(),
+            src_size: src,
+            capacity,
         },
     );
     let (width, height) = match first {
         Some(size) => size,
-        None => frames::fit_size(src.0, src.1, max_width, max_height),
+        None => fitted,
     };
     log::info!(
         "[host_capture] session {session}: {} {}x{} -> {width}x{height} at {} fps",
@@ -440,12 +446,22 @@ fn apply_update(state: &HostCaptureState, session: Option<u32>, next: Reconfigur
         Some(id) => sessions.get(&id),
         None => sessions.values().max_by_key(|s| s.started),
     };
-    if let Some(active) = target {
-        active.link.set_reconfigure(next);
-        true
-    } else {
-        false
+    let Some(active) = target else {
+        return false;
+    };
+    let fitted = frames::fit_size(
+        active.src_size.0,
+        active.src_size.1,
+        next.max_width,
+        next.max_height,
+    );
+    if frames::slot_capacity(fitted.0, fitted.1) > active.capacity {
+        // Resolution upgrade exceeds the allocated shared buffers; let the
+        // caller open a fresh session sized for the higher resolution.
+        return false;
     }
+    active.link.set_reconfigure(next);
+    true
 }
 
 /// Update max dimensions, frame rate, and cursor visibility on the active host

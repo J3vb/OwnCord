@@ -90,25 +90,24 @@ describe("publish options under a budget", () => {
     expect(
       screenVideoPublishOptions("vp8", "high", 30, 0, "detail").screenShareEncoding?.maxBitrate,
     ).toBe(3_000_000);
-    // Smooth Game / Motion at 60 fps asks for 7.5 Mbps at 1080p; budget caps it.
+    // Smooth Game / Motion at 60 fps asks for 9 Mbps at 1080p; budget caps it.
     expect(
       screenVideoPublishOptions("vp8", "high", 60, 0, "motion").screenShareEncoding?.maxBitrate,
-    ).toBe(7_500_000);
+    ).toBe(9_000_000);
     expect(
       screenVideoPublishOptions("vp8", "high", 60, 5_000_000, "motion").screenShareEncoding
         ?.maxBitrate,
     ).toBe(5_000_000);
   });
 
-  it("a detail share goes out as one layer by default, whereas >720p motion shares include the 720p backup layer", () => {
+  it("shares go out as one layer by default in both detail and motion modes", () => {
     expect(screenVideoPublishOptions("vp8", "medium", 30, 4_000_000).simulcast).toBe(false);
     expect(
       screenVideoPublishOptions("vp8", "medium", 30, 0, "detail").screenShareSimulcastLayers,
     ).toBeUndefined();
     const motionHigh = screenVideoPublishOptions("vp8", "high", 60, 0, "motion");
-    expect(motionHigh.simulcast).toBe(true);
-    expect(motionHigh.screenShareSimulcastLayers).toHaveLength(1);
-    expect(motionHigh.screenShareSimulcastLayers?.[0]?.width).toBe(1280);
+    expect(motionHigh.simulcast).toBe(false);
+    expect(motionHigh.screenShareSimulcastLayers).toBeUndefined();
   });
 
   it("with the backup copy on, a share under its layer room goes out as one layer, with room as simulcast", () => {

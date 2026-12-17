@@ -190,6 +190,13 @@ export class RemoteTracks {
     }
   }
 
+  /** Forget the cached view for `pub` (called on TrackSubscribed/Unsubscribed
+   *  so a pre-subscribe view request dropped by the native host never suppresses
+   *  the first real tile-size request once the track is live). */
+  clearVideoViewCache(pub: object): void {
+    this.lastViews.delete(pub);
+  }
+
   /** The server's repair switch changed: ask for the new mode on every
    *  received video track now, not at its next tile change. */
   applyVideoFec(): void {

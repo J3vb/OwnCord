@@ -77,6 +77,7 @@ export abstract class SessionReconnect extends SessionTokens {
       isListening: (userId) => this._remoteTracks.isListening(userId),
       musicEnded: (userId) => this._remoteTracks.musicEnded(userId),
       reviewListening: () => this._remoteTracks.reviewListening(),
+      clearVideoViewCache: (pub) => this._remoteTracks.clearVideoViewCache(pub),
       getOnErrorCallback: () => this.onErrorCallback,
       isConnecting: () => this._connecting,
       isReconnecting: () => this._state.type === "reconnecting",

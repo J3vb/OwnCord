@@ -44,6 +44,8 @@ export interface RoomEventDeps {
   musicEnded: (userId: number) => void;
   /** A live room is back: decide the fate of a listened-to sharer whose music is gone. */
   reviewListening: () => void;
+  /** Clear cached remote video view settings for a publication whose subscription changed. */
+  clearVideoViewCache?: (publication: object) => void;
   getOnErrorCallback: () => ((message: string) => void) | null;
   isConnecting: () => boolean;
   isReconnecting: () => boolean;

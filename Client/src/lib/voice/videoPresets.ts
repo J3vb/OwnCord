@@ -222,14 +222,19 @@ export function getScreenShareCaptureOptions(
   return contentHint === undefined ? options : { ...options, contentHint };
 }
 
-/** Apply `contentHint` to `track` across all codecs (VP8, VP9, H.264, H.265)
- *  so encoder quantization and detail/motion adaptation match the share preset. */
+/** Apply `contentHint` to `track`. VP9 screen shares stay on `"motion"`
+ *  (matching livekit-client's own guard) because Chromium's VP9 screencast
+ *  encoder throttles `"detail"` shares down to ~5 fps. */
 export function applyScreenShareContentHint(
   track: MediaStreamTrack,
   options: ScreenShareCaptureOptions,
-  _codec?: PublishCodec,
+  codec?: PublishCodec,
 ): void {
   if (!("contentHint" in track)) return;
+  if (codec === "vp9" && options.contentHint === "detail") {
+    track.contentHint = "motion";
+    return;
+  }
   track.contentHint = options.contentHint ?? "";
 }
 

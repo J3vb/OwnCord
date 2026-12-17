@@ -4,9 +4,19 @@
  * does not load the capture.
  */
 
+import { registerSessionReset } from "../net/sessionRegistry";
+
 const hostTracks = new WeakSet<MediaStreamTrack>();
 type CursorUpdater = (cursor: boolean) => Promise<void>;
-let activeCursorUpdater: CursorUpdater | null = null;
+let cursorUpdaters: readonly CursorUpdater[] = [];
+// App-lifetime reset hook: clears active host-capture cursor updaters on session teardown.
+void registerSessionReset(
+  "voice:host-capture-cursor",
+  () => {
+    cursorUpdaters = [];
+  },
+  { phase: "voice" },
+);
 
 export function markHostCaptureTrack(track: MediaStreamTrack): void {
   hostTracks.add(track);
@@ -17,16 +27,17 @@ export function isHostCaptureTrack(track: MediaStreamTrack | undefined): boolean
   return track !== undefined && hostTracks.has(track);
 }
 
-/** Register a callback that updates cursor capture on the currently running
- *  Windows host capture track (returns an unregister closure). */
+/** Register a per-track callback that updates cursor capture on a running
+ *  Windows host capture track (returns an unregister closure). Supports
+ *  overlapping tracks during Change Source without clobbering each other. */
 export function registerHostCaptureCursorUpdater(fn: CursorUpdater): () => void {
-  activeCursorUpdater = fn;
+  cursorUpdaters = [...cursorUpdaters, fn];
   return () => {
-    if (activeCursorUpdater === fn) activeCursorUpdater = null;
+    cursorUpdaters = cursorUpdaters.filter((entry) => entry !== fn);
   };
 }
 
-/** Push a live cursor preference toggle to the running host capture track, if any. */
+/** Push a live cursor preference toggle to all running host capture tracks. */
 export function notifyActiveHostCaptureCursor(cursor: boolean): void {
-  void activeCursorUpdater?.(cursor).catch(() => undefined);
+  for (const fn of cursorUpdaters) void fn(cursor).catch(() => undefined);
 }

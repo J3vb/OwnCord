@@ -44,7 +44,10 @@ function popoutView(popout: NonNullable<CellEntry["popout"]>): VideoView {
 function miniView(mini: NonNullable<CellEntry["mini"]>): VideoView {
   if (document.hidden) return { enabled: false };
   const box = mini.element.getBoundingClientRect();
-  if (box.width <= 0 || box.height <= 0) return { enabled: true };
+  // Before first layout (0x0), request a small thumbnail layer rather than
+  // omitting `size` (which asks the SFU for the full 1080p/4K top layer).
+  if (box.width <= 0 || box.height <= 0)
+    return { enabled: true, size: { width: 320, height: 180 } };
   const ratio = Math.min(pixelRatioOf(mini.element.ownerDocument), 2);
   return {
     enabled: true,

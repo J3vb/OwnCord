@@ -164,6 +164,27 @@ function createModeSwitch(
     },
     { signal },
   );
+  el.addEventListener(
+    "keydown",
+    (e: KeyboardEvent) => {
+      if (
+        busy ||
+        current === null ||
+        (e.key !== "ArrowLeft" &&
+          e.key !== "ArrowRight" &&
+          e.key !== "ArrowUp" &&
+          e.key !== "ArrowDown")
+      ) {
+        return;
+      }
+      e.preventDefault();
+      const next: ScreenShareMode = current === "detail" ? "motion" : "detail";
+      set(next);
+      buttons[modes.indexOf(next)]?.focus();
+      onPick(next);
+    },
+    { signal },
+  );
   set(null);
   return { el, set, setBusy };
 }

@@ -920,6 +920,7 @@ fn run(
         let started = Instant::now();
         let interval = Duration::from_secs_f64(1.0 / options.fps.clamp(1.0, 120.0));
         let wait_step = interval.min(Duration::from_millis(50));
+        let mut next_due = started;
         loop {
             if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
                 return;
@@ -932,6 +933,12 @@ fn run(
             }
             match producer.grab() {
                 Grab::Frame(mut buffer) => {
+                    let now = Instant::now();
+                    if ready.is_none() && now < next_due {
+                        // Drop early camera frames so a 60 fps sensor respects a 15/30 fps cap.
+                        continue;
+                    }
+                    next_due = (next_due + interval).max(now);
                     if let Some((w, h)) = fit(
                         buffer.width(),
                         buffer.height(),

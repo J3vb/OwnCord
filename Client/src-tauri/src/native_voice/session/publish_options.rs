@@ -10,11 +10,10 @@ use livekit::options::{
 /// Select the explicit libwebrtc encoder backend for Linux publishes.
 ///
 /// Follow-up hook (AV1 / Linux VA-API H.264):
-/// We intentionally pin H.264 to `VideoEncoderBackend::Nvenc` when available
-/// and `VideoEncoderBackend::Software` otherwise—never `Auto` or `Vaapi`—so
-/// mandatory SFrame E2EE stays 100% reliable across WebView2 and libwebrtc
-/// 0.3.55 peers. Once VA-API H.264 / AV1 SFrame framing is verified, add a
-/// gated `VideoEncoderBackend::Vaapi` branch here.
+/// H.264 is pinned to `VideoEncoderBackend::Nvenc` when available and
+/// `VideoEncoderBackend::Software` otherwise—never `Auto` or `Vaapi`—pending
+/// cross-peer interoperability testing between WebView2 and libwebrtc 0.3.55.
+/// Once validated, add a gated `VideoEncoderBackend::Vaapi` branch here.
 pub(super) fn encoder_backend_for(codec: PublishCodec) -> VideoEncoderBackend {
     match codec {
         PublishCodec::H264 if crate::native_voice::codecs::nvenc_available() => {

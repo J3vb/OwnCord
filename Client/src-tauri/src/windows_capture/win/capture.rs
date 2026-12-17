@@ -12,7 +12,7 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use windows::core::{IInspectable, Interface as _};
@@ -31,41 +31,18 @@ use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
 
 use super::gpu::{device_lost, texture_size, ComScope, Gpu, Scaler, NV12};
 use super::{hwnd_of, item_for, monitors, SharedSlot};
-use crate::windows_capture::frames::{fit_size, pack_nv12, Pacer, SourceId};
+use crate::windows_capture::frames::{fit_size, pack_nv12, Bell, Pacer, SourceId};
 use crate::windows_capture::{end_kind, CaptureParams, Link};
 
 /// CPU-readable copies in flight; one more than the page's slots would only
 /// add delay.
 const STAGING: usize = 3;
-/// How long the thread sleeps with nothing to do; a frame or a stop wakes it.
+/// How long the thread sleeps with nothing to do; a frame, reconfigure, or stop wakes it.
 const IDLE_WAIT: Duration = Duration::from_millis(100);
 /// How often a pending copy is looked at again.
 const READBACK_POLL: Duration = Duration::from_millis(2);
 /// A capture whose every frame fails for this long ends as failed.
 const FAILING_LIMIT: Duration = Duration::from_secs(2);
-
-/// Wakes the capture thread: a frame arrived, or the source closed.
-#[derive(Default)]
-struct Bell {
-    rung: Mutex<bool>,
-    cv: Condvar,
-}
-
-impl Bell {
-    fn ring(&self) {
-        *crate::sync::lock(&self.rung) = true;
-        self.cv.notify_one();
-    }
-
-    fn wait(&self, timeout: Duration) {
-        let guard = crate::sync::lock(&self.rung);
-        let (mut rung, _) = self
-            .cv
-            .wait_timeout_while(guard, timeout, |rung| !*rung)
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *rung = false;
-    }
-}
 
 /// A copy waiting to be read: which staging texture, its size and when it was
 /// captured.
@@ -115,7 +92,7 @@ fn win_err(step: &str) -> impl Fn(windows::core::Error) -> String + '_ {
 }
 
 impl Capture {
-    fn open(params: CaptureParams) -> Result<Self, String> {
+    fn open(params: CaptureParams, bell: Arc<Bell>) -> Result<Self, String> {
         let gpu = Gpu::new(monitor_of(params.source))?;
         let item = item_for(params.source)?;
         let size = item.Size().map_err(win_err("capture size"))?;
@@ -126,7 +103,6 @@ impl Capture {
             size,
         )
         .map_err(win_err("frame pool"))?;
-        let bell = Arc::new(Bell::default());
         let closed = Arc::new(AtomicBool::new(false));
         {
             let bell = bell.clone();
@@ -213,14 +189,17 @@ impl Capture {
         &mut self,
         link: &Link,
         frame: &Direct3D11CaptureFrame,
+        announced: bool,
     ) -> Result<Option<(u32, u32)>, String> {
-        let time = frame.SystemRelativeTime().map_err(win_err("frame time"))?;
-        if !self.pacer.accept(time.Duration) {
+        // Once the first frame has validated the pipeline and returned start's
+        // size, skip GPU blit/readback work whenever staging or the page's
+        // shared-buffer ring is full. Check before pacer.accept so a dropped
+        // frame does not consume a pacer tick.
+        if self.pending.len() >= STAGING || (announced && !link.has_free_slot(Instant::now())) {
             return Ok(None);
         }
-        // Check backlog before any D3D11 blit or staging readback work runs so
-        // dropped frames consume zero GPU or PCIe bandwidth.
-        if self.pending.len() >= STAGING || !link.has_free_slot(Instant::now()) {
+        let time = frame.SystemRelativeTime().map_err(win_err("frame time"))?;
+        if !self.pacer.accept(time.Duration) {
             return Ok(None);
         }
         let content = frame.ContentSize().map_err(win_err("frame size"))?;
@@ -365,7 +344,7 @@ impl Capture {
                 }
             }
             if let Some(frame) = latest {
-                let result = self.on_frame(link, &frame);
+                let result = self.on_frame(link, &frame, announced);
                 let _ = frame.Close();
                 match result {
                     Ok(Some(size)) => {
@@ -440,7 +419,7 @@ pub fn run(
     first: &Sender<Result<(u32, u32), String>>,
 ) {
     let _com = ComScope::enter();
-    let mut capture = match Capture::open(params) {
+    let mut capture = match Capture::open(params, link.bell.clone()) {
         Ok(capture) => capture,
         Err(e) => {
             log::warn!("[host_capture] session {} did not start: {e}", link.session);

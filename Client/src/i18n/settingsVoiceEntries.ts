@@ -73,7 +73,7 @@ export const settingsVoiceEntries = {
     "Higher frame rates use more bandwidth and depend on what the capture source and display can deliver. Takes effect the next time you start sharing.",
   "voiceAudio.screenBackupLayer": "Send a backup copy for slow connections",
   "voiceAudio.screenBackupLayerDesc":
-    "At Medium and above (up to 60 FPS), also send a lighter lower layer, so viewers on a weak connection get a softer picture instead of stutters. Takes effect when you next start sharing or change its quality.",
+    "At Medium and High (up to 60 FPS), also send a lighter lower layer, so viewers on a weak connection get a softer picture instead of stutters. Takes effect when you next start sharing or change its quality.",
   "voiceAudio.screenCursor": "Capture mouse cursor",
   "voiceAudio.screenCursorDesc":
     "Show the mouse pointer in shared windows and screens. Updates live on Windows desktop captures and on next share start elsewhere.",
@@ -82,7 +82,7 @@ export const settingsVoiceEntries = {
     "Let Windows ask what to share, in a second window after OwnCord's quality step, instead of picking from OwnCord's own list. Turn it on if sharing from OwnCord's list doesn't work on this computer.",
   "voiceAudio.screenFpsWaylandNote": "On a Wayland desktop, screen sharing is limited to 60 FPS.",
   "voiceAudio.fps.15": "15 FPS",
-  "voiceAudio.fps.30": "30 FPS (default)",
+  "voiceAudio.fps.30": "30 FPS",
   "voiceAudio.fps.60": "60 FPS",
   "voiceAudio.fps.120": "120 FPS",
   "voiceAudio.videoCodec": "Video codec",

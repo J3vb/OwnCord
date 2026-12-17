@@ -234,6 +234,23 @@ function sameRequest(a: HostShareRequest, b: HostShareRequest): boolean {
   );
 }
 
+function evenDim(n: number): number {
+  return Math.max(2, Math.floor(n / 2) * 2);
+}
+
+function fitSize(
+  w: number,
+  h: number,
+  maxW: number,
+  maxH: number,
+): { width: number; height: number } {
+  if (w <= 0 || h <= 0) return { width: w, height: h };
+  const sw = maxW > 0 ? maxW / w : 1;
+  const sh = maxH > 0 ? maxH / h : 1;
+  const scale = Math.min(1, sw, sh);
+  return { width: evenDim(w * scale), height: evenDim(h * scale) };
+}
+
 /**
  * Start capturing `request` and return its track once the capture runs.
  * Rejects with a `HostCaptureError` when the host cannot capture it.
@@ -311,6 +328,7 @@ export async function openHostCaptureTrack(request: HostShareRequest): Promise<M
       });
       if (updated) {
         current = next;
+        size = fitSize(size.width, size.height, next.maxWidth, next.maxHeight);
         return;
       }
     }

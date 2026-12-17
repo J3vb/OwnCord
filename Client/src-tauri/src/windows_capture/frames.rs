@@ -189,9 +189,37 @@ impl Default for Ring {
     }
 }
 
+/// Wakes the capture thread immediately when a frame arrives, the source
+/// closes, or the host sends a live reconfigure or stop request.
+#[derive(Default)]
+pub struct Bell {
+    rung: std::sync::Mutex<bool>,
+    cv: std::sync::Condvar,
+}
+
+impl Bell {
+    pub fn ring(&self) {
+        *crate::sync::lock(&self.rung) = true;
+        self.cv.notify_one();
+    }
+
+    pub fn wait(&self, timeout: Duration) {
+        let guard = crate::sync::lock(&self.rung);
+        let (mut rung, _) = self
+            .cv
+            .wait_timeout_while(guard, timeout, |rung| !*rung)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *rung = false;
+    }
+}
+
 impl Ring {
     pub fn set_ready(&mut self) {
         self.ready = true;
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.ready
     }
 
     fn reclaim_expired(&mut self, now: Instant) {

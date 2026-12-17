@@ -61,7 +61,7 @@ describe("parseI420", () => {
     expect(frame.range).toBe("limited");
   });
 
-  it("parses 12-byte color-tagged headers and defaults legacy HD frames to BT.709 limited", () => {
+  it("parses 12-byte color-tagged headers and defaults untagged legacy frames to BT.601 limited", () => {
     const hd = parseI420(messageWithColor(16, 8, COLOR_MATRIX_BT709, COLOR_RANGE_LIMITED))!;
     expect(hd.matrix).toBe("bt709");
     expect(hd.range).toBe("limited");
@@ -76,7 +76,7 @@ describe("parseI420", () => {
     expect(sd.range).toBe("limited");
 
     const legacyHd = parseI420(message(1280, 720))!;
-    expect(legacyHd.matrix).toBe("bt709");
+    expect(legacyHd.matrix).toBe("bt601");
     expect(legacyHd.range).toBe("limited");
   });
 

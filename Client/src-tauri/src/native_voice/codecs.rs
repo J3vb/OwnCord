@@ -9,14 +9,12 @@ pub struct VideoCodecs {
     /// encoder (OpenH264) is built in.
     pub h264: bool,
     /// NVIDIA NVENC hardware H.264 encoder is reported available by libwebrtc.
-    /// Auto mode on Linux only picks H.264 when this is true (keeping software
-    /// OpenH264 opt-in only).
+    /// Used when H.264 is selected on Linux.
     ///
     /// Follow-up hook (AV1 / Linux VA-API H.264):
-    /// Do NOT advertise VA-API or AV1 here until SFrame E2EE bitstream framing
-    /// (SPS/PPS/OBU header preservation and keyframe synchronization) is verified
-    /// end-to-end across WebView2 and libwebrtc 0.3.55 peers. Once validated,
-    /// widen this check to include `VideoEncoderBackend::Vaapi` and add `av1`.
+    /// VA-API and AV1 remain disabled here pending cross-peer interoperability
+    /// testing between WebView2 and libwebrtc 0.3.55. Once validated, widen
+    /// this check to include `VideoEncoderBackend::Vaapi` and add `av1`.
     pub h264_hardware: bool,
     /// libwebrtc's sender capabilities list `video/VP9`.
     pub vp9: bool,

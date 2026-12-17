@@ -450,16 +450,11 @@ pub const COLOR_RANGE_FULL: u8 = 2;
 /// A decoded frame as the webview renderer reads it: 12-byte header
 /// (`width` u32 LE, `height` u32 LE, `matrix` u8, `range` u8, 2 reserved bytes),
 /// followed by the Y, U and V planes tightly packed.
-/// HD frames (`>= 1280` wide or `>= 720` tall) default to BT.709 limited range
-/// so Windows/HD screen shares and cameras render without red/green color shift.
+/// Defaults to BT.601 limited range unless the source explicitly tags another
+/// matrix via `pack_i420_with_color` (matching libyuv capture output and
+/// avoiding colour shifts on Linux HD shares or simulcast layer switches).
 pub fn pack_i420(buffer: &I420Buffer) -> Vec<u8> {
-    let (w, h) = (buffer.width() as usize, buffer.height() as usize);
-    let matrix = if w >= 1280 || h >= 720 {
-        COLOR_MATRIX_BT709
-    } else {
-        COLOR_MATRIX_BT601
-    };
-    pack_i420_with_color(buffer, matrix, COLOR_RANGE_LIMITED)
+    pack_i420_with_color(buffer, COLOR_MATRIX_BT601, COLOR_RANGE_LIMITED)
 }
 
 pub fn pack_i420_with_color(buffer: &I420Buffer, matrix: u8, range: u8) -> Vec<u8> {
@@ -745,10 +740,11 @@ mod tests {
             first_sent.elapsed()
         );
         assert_eq!(frame_size(&next), (1280, 720), "the newest frame, scaled");
-        assert_eq!(next[8], COLOR_MATRIX_BT709);
+        // Untagged frames keep BT.601 limited range regardless of resolution so
+        // Linux capture colours do not shift and layer switches never flip matrix.
+        assert_eq!(next[8], COLOR_MATRIX_BT601);
         assert_eq!(next[9], COLOR_RANGE_LIMITED);
         assert_eq!(next.len(), 12 + 1280 * 720 * 3 / 2);
-        // SD frames default to BT.601 limited range.
         assert_eq!(first[8], COLOR_MATRIX_BT601);
         assert_eq!(first[9], COLOR_RANGE_LIMITED);
         assert_eq!(first.len(), 12 + 320 * 180 * 3 / 2);

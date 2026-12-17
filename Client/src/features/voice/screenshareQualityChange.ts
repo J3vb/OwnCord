@@ -28,11 +28,13 @@ import { recordSenderLayers, setSenderTop } from "../../lib/voice/senderLayers";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 import { bumpLocalShareRev } from "../../stores/voice.store";
 import { voiceText } from "../../i18n/voice";
-import { h264GpuPublish } from "./videoCodec";
+import { channelPeerDecode } from "./peerDecode";
+import { h264GpuPublish, resolveCodecChoice } from "./videoCodec";
 import { liveVideoBudget } from "./videoBudgetNow";
 import {
   disableScreenshare,
   inPlaceQualityChange,
+  republishVideo,
   type InPlaceQualityChange,
   type ScreenShareMode,
   type ScreenTrackState,
@@ -152,6 +154,48 @@ async function applyInPlaceQuality(
     : share.setQuality(quality, fps, codec));
 }
 
+async function refreshInPlaceCodec(
+  state: ScreenTrackState,
+  deps: VideoTrackDeps,
+  quality: StreamQuality,
+  fps: number,
+  targetMode: ScreenShareMode,
+  generation: number,
+  tracks: LocalTrack[],
+  room: VoiceRoom,
+  ws: WsClient,
+): Promise<void> {
+  const video = state.manualScreenTracks.find((t) => t.kind === Track.Kind.Video);
+  if (video === undefined) return;
+  const choice = await resolveCodecChoice(
+    video.mediaStreamTrack,
+    getEffectiveScreenShareFps(quality, fps),
+    getScreenShareMaxBitrate(quality, fps, targetMode),
+    () => channelPeerDecode(),
+    { kind: "screen", mode: targetMode },
+  );
+  if (inPlaceStale(state, deps, generation, tracks, room, ws)) return;
+  state.preferred = choice.preferred;
+  if (choice.codec !== state.published) {
+    await republishVideo("screen", state, deps, choice.codec);
+  }
+}
+
+async function failInPlaceQuality(
+  state: ScreenTrackState,
+  deps: VideoTrackDeps,
+  generation: number,
+  tracks: LocalTrack[],
+  room: VoiceRoom,
+  ws: WsClient,
+  err: unknown,
+): Promise<void> {
+  if (inPlaceStale(state, deps, generation, tracks, room, ws)) return;
+  log.error("Failed to change screenshare quality", err);
+  if (isPublishFailure(err)) await disableScreenshare(state, deps);
+  deps.onError(voiceText("share.qualityFailed"));
+}
+
 async function qualityInPlace(
   state: ScreenTrackState,
   deps: VideoTrackDeps,
@@ -170,6 +214,7 @@ async function qualityInPlace(
   if (unchangedInPlace(state, share, quality, targetMode, fps)) return;
   const generation = state.generation ?? 0;
   const tracks = state.manualScreenTracks;
+  let applied = false;
   state.changing = true;
   try {
     await applyInPlaceQuality(state, share, quality, fps, targetMode, nextMode !== undefined);
@@ -179,13 +224,14 @@ async function qualityInPlace(
     state.mode = targetMode;
     bumpLocalShareRev();
     log.info("Screenshare quality changed", { quality, fps, inPlace: true });
+    applied = true;
   } catch (err) {
-    if (inPlaceStale(state, deps, generation, tracks, room, ws)) return;
-    log.error("Failed to change screenshare quality", err);
-    if (isPublishFailure(err)) await disableScreenshare(state, deps);
-    deps.onError(voiceText("share.qualityFailed"));
+    await failInPlaceQuality(state, deps, generation, tracks, room, ws, err);
   } finally {
     state.changing = false;
+  }
+  if (applied && nextMode !== undefined) {
+    await refreshInPlaceCodec(state, deps, quality, fps, targetMode, generation, tracks, room, ws);
   }
 }
 
@@ -235,11 +281,49 @@ async function applyLiveShareQuality(
   await setSenderTop(live.video.sender, maxBitrate, frameRate, degradationPreference);
   if (superseded(state, deps, live)) return;
 
+  if (live.mode !== mode && state.stopResolutionRecovery !== undefined) {
+    void import("../../lib/voice/shareResolutionRecovery")
+      .then(({ watchShareResolutionRecovery }) => {
+        if (superseded(state, deps, live)) return;
+        state.stopResolutionRecovery?.();
+        state.stopResolutionRecovery = watchShareResolutionRecovery(
+          live.video,
+          degradationPreference,
+        );
+      })
+      .catch((err: unknown) => log.debug("Share resolution recovery refresh unavailable", err));
+  }
+
   state.quality = quality;
   state.fps = fps;
   state.mode = mode;
   bumpLocalShareRev();
   log.info("Screenshare quality changed", { quality, fps: frameRate, maxBitrate });
+}
+
+async function refreshCodecForMode(
+  state: ScreenTrackState,
+  deps: VideoTrackDeps,
+  live: LiveShare,
+  quality: StreamQuality,
+  mode: ScreenShareMode,
+  fps: number,
+): Promise<void> {
+  if (superseded(state, deps, live)) return;
+  const frameRate = getEffectiveScreenShareFps(quality, fps);
+  const maxBitrate = getScreenShareMaxBitrate(quality, fps, mode);
+  const choice = await resolveCodecChoice(
+    live.video.mediaStreamTrack,
+    frameRate,
+    maxBitrate,
+    () => channelPeerDecode(),
+    { kind: "screen", mode },
+  );
+  if (superseded(state, deps, live)) return;
+  state.preferred = choice.preferred;
+  if (choice.codec !== state.published) {
+    await republishVideo("screen", state, deps, choice.codec);
+  }
 }
 
 /** Change the live share's quality (and optionally stream mode/FPS) without
@@ -262,15 +346,21 @@ export async function setScreenshareQuality(
   const mode = nextMode ?? live.mode;
   const fps = nextFps ?? live.fps;
   if (live.quality === quality && live.mode === mode && live.fps === fps) return;
+  const modeChanged = live.mode !== mode;
+  let applied = false;
   state.changing = true;
   try {
     await applyLiveShareQuality(state, deps, live, quality, mode, fps);
+    applied = true;
   } catch (err) {
     if (superseded(state, deps, live)) return;
     log.error("Failed to change screenshare quality", err);
     deps.onError(voiceText("share.qualityFailed"));
   } finally {
     state.changing = false;
+  }
+  if (applied && modeChanged) {
+    await refreshCodecForMode(state, deps, live, quality, mode, fps);
   }
 }
 

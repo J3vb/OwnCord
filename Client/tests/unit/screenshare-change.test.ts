@@ -1389,7 +1389,7 @@ describe("setScreenshareMode", () => {
     expect(setParameters).toHaveBeenCalledTimes(1);
     expect(rig.video.mediaStreamTrack.contentHint).toBe("motion");
     expect(params.degradationPreference).toBe("maintain-framerate");
-    expect(params.encodings[0]).toMatchObject({ maxBitrate: 7_500_000, maxFramerate: 60 });
+    expect(params.encodings[0]).toMatchObject({ maxBitrate: 9_000_000, maxFramerate: 60 });
     expect(rig.state.mode).toBe("motion");
     expect(rig.state.fps).toBe(60);
     expect(voiceStore.getState().localShareRev).toBe(1);

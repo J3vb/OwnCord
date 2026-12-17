@@ -24,12 +24,14 @@ export const SCREEN_SHARE_CURSOR_PREF = "screenShareCursor";
  *  picker instead of OwnCord's list of screens and windows. */
 export const SCREEN_SHARE_WINDOWS_PICKER_PREF = "screenShareWindowsPicker";
 
-/** Tuned bitrates per quality: [detail@30, motion@30, motion@60, motion@120]. */
+/** Tuned bitrates per quality: [detail@30, motion@30, motion@60, motion@120].
+ *  Smooth Motion preserves dev's bitrate curve (6/9/12 Mbps at 1080p,
+ *  10/15/20 Mbps at Source); Crisp Detail tunes lower for sharp static UI/text. */
 const SHARE_RATES: Record<StreamQuality, readonly [number, number, number, number]> = {
   low: [1_000_000, 1_500_000, 2_250_000, 3_000_000],
   medium: [1_800_000, 3_000_000, 4_500_000, 6_000_000],
-  high: [3_000_000, 5_000_000, 7_500_000, 12_000_000],
-  source: [5_500_000, 10_000_000, 11_000_000, 15_000_000],
+  high: [3_000_000, 6_000_000, 9_000_000, 12_000_000],
+  source: [5_500_000, 10_000_000, 15_000_000, 20_000_000],
 };
 
 /** The screen share's lower backup layer for >720p shares: 720p at 15 fps and
@@ -54,9 +56,15 @@ export function loadQuality(key: string, fallback: StreamQuality): StreamQuality
   return fallback;
 }
 
-/** The saved stream mode (`detail` for Crisp Desktop / Text by default). */
+/** The saved stream mode (`detail` for Crisp Desktop / Text by default).
+ *  Existing users who saved a 60+ fps share rate before stream modes existed
+ *  infer `motion` so they are not downgraded into Crisp mode's lower bitrates. */
 export function getScreenShareMode(): ScreenShareMode {
-  return loadPref<string>(SCREEN_SHARE_MODE_PREF, "detail") === "motion" ? "motion" : "detail";
+  const saved = loadPref<string | null>(SCREEN_SHARE_MODE_PREF, null);
+  if (saved === "motion") return "motion";
+  if (saved === "detail") return "detail";
+  const savedFps = loadPref<number | null>("screenShareFps", null);
+  return typeof savedFps === "number" && savedFps >= 60 ? "motion" : "detail";
 }
 
 /** The camera's quality: 720p by default (half the encode CPU of 1080p, and a
@@ -117,17 +125,10 @@ export function screenShareContentHint(
   return quality === "low" ? undefined : "motion";
 }
 
-/** Whether a screen share sends a lower backup simulcast layer. Defaults on for
- *  >720p (`high` / `source`) Smooth Motion shares so grid/thumbnail viewers do
- *  not need to pull 8-12 Mbps; explicit preference always overrides. */
-export function getScreenShareBackupLayer(
-  mode: ScreenShareMode = getScreenShareMode(),
-  quality?: StreamQuality,
-): boolean {
-  const saved = loadPref<boolean | null>(SCREEN_SHARE_BACKUP_LAYER_PREF, null);
-  if (typeof saved === "boolean") return saved;
-  const effectiveQuality = quality ?? getScreenShareQuality(mode);
-  return mode === "motion" && (effectiveQuality === "high" || effectiveQuality === "source");
+/** Off by default so encoding a second stream does not compete with a game
+ *  for the GPU unless the sharer opts in for viewers on a weak link. */
+export function getScreenShareBackupLayer(): boolean {
+  return loadPref<boolean>(SCREEN_SHARE_BACKUP_LAYER_PREF, false) === true;
 }
 
 /** On by default: whether screen shares include the mouse cursor. */
@@ -144,13 +145,14 @@ export function getUseWindowsSharePicker(): boolean {
   return loadPref<boolean>(SCREEN_SHARE_WINDOWS_PICKER_PREF, false) === true;
 }
 
-/** Whether an H.264/VP8 share at `quality`, `fps`, and `mode` publishes a
- *  lower backup layer. */
+/** Whether a screen share at `quality` and `fps` publishes a lower backup
+ *  layer: only when the sharer turned the backup copy on. Low is already small,
+ *  Source stays single-layer untouched, and High at 120 fps stays single-layer. */
 export function isScreenShareSimulcast(
   quality: StreamQuality,
   fps: number,
-  mode: ScreenShareMode = getScreenShareMode(),
+  _mode: ScreenShareMode = getScreenShareMode(),
 ): boolean {
-  if (!getScreenShareBackupLayer(mode, quality)) return false;
-  return quality === "medium" || ((quality === "high" || quality === "source") && fps !== 120);
+  if (!getScreenShareBackupLayer()) return false;
+  return quality === "medium" || (quality === "high" && fps !== 120);
 }

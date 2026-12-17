@@ -148,11 +148,14 @@ export function buildQualityControls(deps: QualityControlDeps): QualityControlHa
   const defaultFpsLabel = (): string =>
     t("picker.fpsDefault", { fps: getEffectiveScreenShareFps(selectedQuality, 30) });
   const defaultFpsOption = createElement("option", { value: "30" }, defaultFpsLabel());
-  fpsSelect.appendChild(defaultFpsOption);
-
   const maxFps = deps.portal ? 60 : Infinity;
   const fpsOptions = new Map<number, HTMLOptionElement>();
-  for (const fps of SHARE_FPS_OPTIONS) {
+  const orderedFps = [...new Set([30, ...SHARE_FPS_OPTIONS])].toSorted((a, b) => a - b);
+  for (const fps of orderedFps) {
+    if (fps === 30) {
+      fpsSelect.appendChild(defaultFpsOption);
+      continue;
+    }
     const option = createElement("option", { value: String(fps) }, t("picker.fps", { fps }));
     fpsOptions.set(fps, option);
     fpsSelect.appendChild(option);

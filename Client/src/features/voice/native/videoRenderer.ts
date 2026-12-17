@@ -99,7 +99,7 @@ export function parseI420(data: ArrayBuffer): I420Frame | null {
   const payloadSize = ySize + 2 * cSize;
   if (width === 0 || height === 0) return null;
   let offset: number;
-  let matrix: ColorMatrix = width >= 1280 || height >= 720 ? "bt709" : "bt601";
+  let matrix: ColorMatrix = "bt601";
   let range: ColorRange = "limited";
   if (data.byteLength === 12 + payloadSize) {
     offset = 12;

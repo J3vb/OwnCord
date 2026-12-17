@@ -239,8 +239,8 @@ describe("enableScreenshare", () => {
     const videoOpts = firstPublishOptions(rig);
     expect(videoOpts).toMatchObject({
       simulcast: false,
-      screenShareEncoding: { maxBitrate: 5_250_000, maxFramerate: 120 },
-      degradationPreference: "maintain-resolution",
+      screenShareEncoding: { maxBitrate: 12_000_000, maxFramerate: 120 },
+      degradationPreference: "maintain-framerate",
     });
     expect(videoOpts).not.toHaveProperty("screenShareSimulcastLayers");
   });

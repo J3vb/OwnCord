@@ -281,12 +281,26 @@ describe("RemoteTracks", () => {
         enabled: true,
         size: { width: 1280, height: 720 },
       });
-
       expect(publication.updateViewSettings).toHaveBeenCalledTimes(2);
+
+      // Clearing the cache on TrackSubscribed lets the next identical tile-size
+      // request go through so Linux native small tiles do not stay on full layer.
+      tracks.clearVideoViewCache(publication);
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+
+      expect(publication.updateViewSettings).toHaveBeenCalledTimes(3);
       expect(calls).toEqual([
         "batch:start",
         `fec:${String(FEC_MODE_OFF)}`,
         "enabled:false",
+        "batch:end",
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "dims:1280x720",
+        "enabled:true",
         "batch:end",
         "batch:start",
         `fec:${String(FEC_MODE_OFF)}`,

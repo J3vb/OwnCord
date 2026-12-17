@@ -141,7 +141,7 @@ describe("republishVideo", () => {
   it.each([
     ["h264", "detail", "motion", "detail"],
     ["vp8", "motion", "", "motion"],
-    ["vp9", "detail", "", "detail"],
+    ["vp9", "detail", "", "motion"],
   ] as const)(
     "gives a share switched to %s (%s mode) its content hint before the publish",
     async (codec, mode, before, expectedHint) => {

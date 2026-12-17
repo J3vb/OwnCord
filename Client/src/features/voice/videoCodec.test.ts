@@ -859,7 +859,7 @@ describe("hybrid GPU detection & preset-aware Auto selection", () => {
     resetGpuAdapterCacheForTest();
   });
 
-  it("prefers the discrete card from gpuAdapter.list() on Windows hybrid laptops", async () => {
+  it("trusts WebGL on Windows Auto (avoiding Intel H.264 under E2EE) and uses DXGI only when a GPU is explicitly chosen", async () => {
     isWindowsDesktop.mockReturnValue(true);
     stubGpu(INTEL);
     vi.spyOn(desktop.gpuAdapter, "list").mockResolvedValue({
@@ -875,6 +875,24 @@ describe("hybrid GPU detection & preset-aware Auto selection", () => {
     savePref("auto");
     encodingInfo.mockResolvedValue({ supported: true, smooth: false, powerEfficient: false });
 
+    // On Auto (`active: null`), WebView2 is still on Intel iGPU so Auto stays on VP8.
+    await expect(publishCodec(track(), 30, 4_000_000, undefined, { kind: "camera" })).resolves.toBe(
+      "vp8",
+    );
+    expect(gpuRenderer()).toBe(INTEL);
+
+    // Once the user explicitly chooses the discrete card (`active: "dgpu"`), DXGI name applies.
+    resetGpuAdapterCacheForTest();
+    vi.spyOn(desktop.gpuAdapter, "list").mockResolvedValue({
+      cards: [
+        { id: "igpu", name: "Intel(R) UHD Graphics", vendorId: 0x8086, deviceId: 1 },
+        { id: "dgpu", name: "NVIDIA GeForce RTX 4070", vendorId: 0x10de, deviceId: 2 },
+      ],
+      saved: "dgpu",
+      active: "dgpu",
+      notFound: false,
+      resetAfterCrash: false,
+    });
     await expect(publishCodec(track(), 30, 4_000_000, undefined, { kind: "camera" })).resolves.toBe(
       "h264",
     );
@@ -904,7 +922,7 @@ describe("hybrid GPU detection & preset-aware Auto selection", () => {
     await expect(screenCodec("motion")).resolves.toBe("vp9");
   });
 
-  it("uses Linux NVENC hardware H.264 for Smooth Game (motion) and camera Auto, and VP9 for Crisp Desktop", async () => {
+  it("keeps Linux Auto on VP9 for Crisp Desktop and VP8 for Smooth Motion and camera (NVENC H.264 opt-in)", async () => {
     isLinuxDesktop.mockReturnValue(true);
     savePref("auto");
     nativeH264.value = true;
@@ -912,17 +930,14 @@ describe("hybrid GPU detection & preset-aware Auto selection", () => {
     nativeVp9.value = true;
     inChannel({ 2: ["vp8", "h264", "vp9"] });
 
-    await expect(screenCodec("motion")).resolves.toBe("h264");
     await expect(screenCodec("detail")).resolves.toBe("vp9");
-    await expect(
-      publishCodec(track(), 30, 2_500_000, channelPeerDecode, { kind: "camera" }),
-    ).resolves.toBe("h264");
-
-    // Without NVENC (software OpenH264 only), Auto never selects H.264.
-    nativeH264Hardware.value = false;
-    await expect(screenCodec("motion")).resolves.toBe("vp9");
+    await expect(screenCodec("motion")).resolves.toBe("vp8");
     await expect(
       publishCodec(track(), 30, 2_500_000, channelPeerDecode, { kind: "camera" }),
     ).resolves.toBe("vp8");
+
+    // Explicit H.264 choice still selects H.264 when available.
+    savePref("h264");
+    await expect(screenCodec("motion")).resolves.toBe("h264");
   });
 });
