@@ -138,6 +138,7 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **The Android app no longer asks the server for push notifications over and over.** It registers once per sign-in, and again only when the push app gives it a new address. When the server asks it to wait (429), it waits as long as asked, backs off when the server is down, and stops after four tries.
 - **Erasing an account now also removes the stored voice channel status updates it made.** Before, they stayed until the server's normal cleanup of old updates.
 - **The forum post and new-thread dialogs blamed the server when you were timed out.** They said "The server took too long"; they now say "You're timed out", as everywhere else.
 - **The message box stayed open in a voice channel whose text chat is off.** It now closes with the reason, and opens again when chat is turned back on.

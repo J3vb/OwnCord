@@ -118,9 +118,15 @@ export async function setLive(instance: string | null): Promise<void> {
   if (!result.ok) log.warn("Push live server not set", result.error.message);
 }
 
-function readEvent(kind: "endpoint" | "unregistered", payload: unknown): PushHostEvent | null {
+function readEndpointEvent(payload: unknown): PushHostEvent | null {
   return isRecord(payload) && typeof payload.instance === "string"
-    ? { kind, instance: payload.instance }
+    ? { kind: "endpoint", instance: payload.instance, keys: readKeys(payload) }
+    : null;
+}
+
+function readUnregisteredEvent(payload: unknown): PushHostEvent | null {
+  return isRecord(payload) && typeof payload.instance === "string"
+    ? { kind: "unregistered", instance: payload.instance }
     : null;
 }
 
@@ -140,8 +146,8 @@ export function follow(signal: AbortSignal, onEvent: (event: PushHostEvent) => v
     });
   void Promise.allSettled([
     listen("resume", () => ({ kind: "resume" })),
-    listen("endpoint", (p) => readEvent("endpoint", p)),
-    listen("unregistered", (p) => readEvent("unregistered", p)),
+    listen("endpoint", readEndpointEvent),
+    listen("unregistered", readUnregisteredEvent),
   ]).then((settled) => {
     const listeners = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
     if (listeners.length < settled.length) log.warn("Some push events unavailable");

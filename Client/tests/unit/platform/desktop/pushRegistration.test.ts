@@ -110,8 +110,17 @@ describe("push registration on the Android host", () => {
       .filter(([, event]) => event === "endpoint")
       .map(([, , cb]) => cb as (p: unknown) => void);
     for (const cb of endpointCb) cb({ instance: "h#1" });
+    for (const cb of endpointCb)
+      cb({ instance: "h#1", endpoint: "https://up/2", p256dh: "P", auth: "A" });
     expect(seenOld).toEqual([]);
-    expect(seenNew).toEqual([{ kind: "endpoint", instance: "h#1" }]);
+    expect(seenNew).toEqual([
+      { kind: "endpoint", instance: "h#1", keys: null },
+      {
+        kind: "endpoint",
+        instance: "h#1",
+        keys: { endpoint: "https://up/2", p256dh: "P", auth: "A" },
+      },
+    ]);
 
     newer.abort();
     expect(native.unregister).toHaveBeenCalledTimes(3);
