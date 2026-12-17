@@ -14,6 +14,7 @@ import {
   getScreenShareCaptureOptions,
   applyScreenShareContentHint,
   getScreenShareFps,
+  getScreenShareMode,
   screenVideoPublishOptions,
   type StreamQuality,
 } from "../../lib/voice/videoPresets";
@@ -54,14 +55,18 @@ function republishOptions(
   codec: PublishCodec,
   quality: StreamQuality,
 ): TrackPublishOptions {
-  return kind === "camera"
-    ? cameraPublishOptions(codec, quality, liveVideoBudget().camera)
-    : screenVideoPublishOptions(
-        codec,
-        quality,
-        (state as ScreenTrackState).fps ?? getScreenShareFps(),
-        liveVideoBudget().screen,
-      );
+  if (kind === "camera") {
+    return cameraPublishOptions(codec, quality, liveVideoBudget().camera);
+  }
+  const share = state as ScreenTrackState;
+  const mode = share.mode ?? getScreenShareMode();
+  return screenVideoPublishOptions(
+    codec,
+    quality,
+    share.fps ?? getScreenShareFps(mode),
+    liveVideoBudget().screen,
+    mode,
+  );
 }
 
 /** Ready a share for its republish as a first publish does: hint its content
@@ -74,7 +79,8 @@ async function prepareShareRepublish(
   codec: PublishCodec,
   stale: () => boolean,
 ): Promise<boolean> {
-  const capture = getScreenShareCaptureOptions(quality, state.fps ?? getScreenShareFps());
+  const mode = state.mode ?? getScreenShareMode();
+  const capture = getScreenShareCaptureOptions(quality, state.fps ?? getScreenShareFps(mode), mode);
   if (!isLinuxDesktop()) applyScreenShareContentHint(track.mediaStreamTrack, capture, codec);
   if (!h264GpuPublish(codec)) return true;
   await fitGpuH264Share(track, capture.resolution);
@@ -161,10 +167,11 @@ export async function republishVideo(
       return false;
     }
     state.published = codec;
+    const shareState = state as ScreenTrackState;
     void clampPublishedVideo(
       track,
       kind,
-      presetRate(kind, quality, (state as ScreenTrackState).fps ?? getScreenShareFps()),
+      presetRate(kind, quality, shareState.fps ?? getScreenShareFps(), shareState.mode),
     );
     if (kind === "screen") bumpLocalShareRev();
     log.info("Republished with a codec every viewer plays", { kind, codec });

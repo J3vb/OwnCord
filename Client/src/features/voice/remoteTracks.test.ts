@@ -85,6 +85,15 @@ describe("RemoteTracks with music running", () => {
   });
 });
 
+function expectShareStopped(
+  t: RemoteTracks,
+  p: (name: "screen_share" | "screen_share_audio") => unknown,
+): void {
+  expect(t.isWatched(7, "screenshare")).toBe(false);
+  expect(p("screen_share")).toHaveBeenLastCalledWith(false);
+  expect(p("screen_share_audio")).toHaveBeenLastCalledWith(false);
+}
+
 describe("RemoteTracks", () => {
   it("stores and clears both remote-video callbacks", () => {
     const tracks = new RemoteTracks(() => null);
@@ -239,6 +248,67 @@ describe("RemoteTracks", () => {
       ).setRemoteVideoView(7, "camera", { enabled: false });
       expect(setEnabled).not.toHaveBeenCalled();
     });
+
+    it("batches FEC, dimensions and enabled inside updateViewSettings and ignores 0x0 enabled views", () => {
+      const calls: string[] = [];
+      const publication = {
+        isSubscribed: true,
+        setFECProtection: (mode: number) => calls.push(`fec:${String(mode)}`),
+        setEnabled: (on: boolean) => calls.push(`enabled:${String(on)}`),
+        setVideoQuality: (q: VideoQuality) => calls.push(`quality:${String(q)}`),
+        setVideoDimensions: (d: { width: number; height: number }) =>
+          calls.push(`dims:${String(d.width)}x${String(d.height)}`),
+        updateViewSettings: vi.fn((fn: () => void) => {
+          calls.push("batch:start");
+          fn();
+          calls.push("batch:end");
+        }),
+      };
+      const tracks = new RemoteTracks(() =>
+        roomWithPublication("user-7", "screen_share", publication),
+      );
+
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 0, height: 0 },
+      });
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+      // Identical repeat is deduplicated.
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+      expect(publication.updateViewSettings).toHaveBeenCalledTimes(2);
+
+      // Clearing the cache on TrackSubscribed lets the next identical tile-size
+      // request go through so Linux native small tiles do not stay on full layer.
+      tracks.clearVideoViewCache(publication);
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+
+      expect(publication.updateViewSettings).toHaveBeenCalledTimes(3);
+      expect(calls).toEqual([
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "enabled:false",
+        "batch:end",
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "dims:1280x720",
+        "enabled:true",
+        "batch:end",
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "dims:1280x720",
+        "enabled:true",
+        "batch:end",
+      ]);
+    });
   });
 
   describe("watch (opt-in watching)", () => {
@@ -270,9 +340,7 @@ describe("RemoteTracks", () => {
       expect(pub("camera")).not.toHaveBeenCalled();
 
       tracks.watch(7, "screenshare", false);
-      expect(tracks.isWatched(7, "screenshare")).toBe(false);
-      expect(pub("screen_share")).toHaveBeenLastCalledWith(false);
-      expect(pub("screen_share_audio")).toHaveBeenLastCalledWith(false);
+      expectShareStopped(tracks, pub);
     });
 
     it("subscribes only the camera for a camera watch", () => {
@@ -358,9 +426,7 @@ describe("RemoteTracks", () => {
       const tracks = new RemoteTracks(() => room);
       tracks.watch(7, "screenshare", true);
       tracks.forgetWatch(7, "screenshare");
-      expect(tracks.isWatched(7, "screenshare")).toBe(false);
-      expect(pub("screen_share")).toHaveBeenLastCalledWith(false);
-      expect(pub("screen_share_audio")).toHaveBeenLastCalledWith(false);
+      expectShareStopped(tracks, pub);
     });
 
     it("with auto-play off, a camera is opt-in and forgetWatch drops its watch", () => {

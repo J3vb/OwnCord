@@ -471,6 +471,7 @@ pub fn run() {
             windows_capture::host_capture_available,
             windows_capture::list_capture_sources,
             windows_capture::start_host_capture,
+            windows_capture::update_host_capture,
             windows_capture::stop_host_capture,
             #[cfg(desktop)]
             tray::open_log_folder,

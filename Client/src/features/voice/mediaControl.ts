@@ -27,6 +27,7 @@ import {
   type VideoTrackDeps,
   type CameraTrackState,
   type ScreenTrackState,
+  type ScreenShareMode,
   type StreamQuality,
   enableCamera as doEnableCamera,
   disableCamera as doDisableCamera,
@@ -246,45 +247,20 @@ export class MediaControl {
       this.pendingMicrophoneRoom = null;
       // Disable the mic through the SDK; the mic processor stays on the
       // track and resumes on the unmute restart. With stopMicTrackOnMute in the
-      // Room's publishDefaults this stops the underlying capture track, so
-      // the OS microphone in-use indicator goes out. The LiveKit publication
-      // itself is NOT removed — it survives muted, and unmute re-acquires the
-      // device (LocalAudioTrack.unmute -> restart). Only a screen-share track
-      // actually unpublishes on end.
       await room.localParticipant.setMicrophoneEnabled(false);
       log.debug("Mic disabled (muted)");
     } else {
-      // A moderator's server-mute (or the user's own other flag) is not this
-      // call's to lift — setMuted/setDeafened only guard their own flag
-      // before calling here, so this is the one place every re-enable path
-      // (present and future) shares the full policy check. Push-to-talk is
-      // not part of it: the room enables the microphone behind its gate
-      // (AudioPipeline.setPttGated), which stays closed while the key is up.
       if (isMicPolicyGated()) {
         this.pendingMicrophoneRoom = null;
         log.debug("Skipping mic re-publish — still gated (mute/deafen/server-mute)");
         return;
       }
-      // Moderator unmute travels over OwnCord WS; the SFU grant arrives on
-      // LiveKit's separate signal socket. Wait for that grant instead of
-      // misreporting a publish refusal as a missing microphone. The intent
-      // belongs only to this room and is cleared by mute/leave/reconnect.
       if (!this.microphonePublishingAllowed(room)) {
         this.pendingMicrophoneRoom = room;
         return;
       }
       this.pendingMicrophoneRoom = null;
-      // Re-enable mic, publishing a new track if needed. Every caller
-      // (setMuted/setDeafened's unmute branches, ptt.ts, roomEventHandlers)
-      // fires this forgetfully with only a `.catch(e => log.warn(...))`, so a
-      // rejection here (permission revoked, device unplugged) must not
-      // propagate silently: without recovery, setLocalMuted(false) and the
-      // outbound voice_mute{muted:false} frame have already gone out by the
-      // time this runs, leaving the client reporting itself unmuted to the
-      // server and every peer while publishing no audio at all.
-      // Fall back into listen-only + muted so the state matches reality and
-      // the existing "Grant Microphone" affordance (gated on listenOnly)
-      // reappears as the recovery path.
+      // Fall back to listen-only + muted on capture failure so state matches reality.
       try {
         await this.enableMicrophone(room, true);
         if (this._room !== room) return;
@@ -311,7 +287,6 @@ export class MediaControl {
 
   private async startCamera(deps: VideoTrackDeps): Promise<void> {
     await doEnableCamera(this._cameraState, deps);
-    // A viewer may have joined while the enable was in flight.
     this.codecSwitch.kick();
     this.capFollow.kick();
   }
@@ -326,7 +301,6 @@ export class MediaControl {
     this.capFollow.kick();
   }
 
-  /** The session ended or is reconnecting: stop the codec switch and cap follower. */
   stopCodecSwitch(): void {
     this.codecSwitch.stop();
     this.capFollow.stop();
@@ -343,16 +317,11 @@ export class MediaControl {
     });
   }
 
-  /** Stop the camera or share the grant no longer allows (a permission
-   *  removed mid-call): the SFU stops carrying it, so the buttons and the
-   *  server must not keep saying it is on. */
   dropDeniedVideo(room: VoiceRoom): void {
     if (room !== this._room) return;
     dropDenied(room, this, () => this.host.stopMusic());
   }
 
-  /** Share another window or screen without stopping (the web path swaps the
-   *  browser capture; Linux asks the host to swap its own). */
   async changeScreenshareSource(): Promise<void> {
     const { changeScreenshareSource } = await import("./screenshareChange");
     return this.codecSwitch.checkAfterChange("screen", () =>
@@ -360,21 +329,30 @@ export class MediaControl {
     );
   }
 
-  /** The live share's quality for this share only (the web path re-sizes the
-   *  browser capture; Linux has the host re-size and republish its own). */
-  async setScreenshareQuality(quality: StreamQuality): Promise<void> {
+  async setScreenshareQuality(quality: StreamQuality, mode?: ScreenShareMode): Promise<void> {
     const { setScreenshareQuality } = await import("./screenshareChange");
     return this.codecSwitch.checkAfterChange("screen", () =>
-      setScreenshareQuality(this._screenState, this._videoTrackDeps, quality),
+      mode === undefined
+        ? setScreenshareQuality(this._screenState, this._videoTrackDeps, quality)
+        : setScreenshareQuality(this._screenState, this._videoTrackDeps, quality, mode),
     );
   }
 
-  /** The live share's quality, or null while it is not published. */
   getScreenshareQuality(): StreamQuality | null {
     return this._screenState.quality ?? null;
   }
 
-  /** Whether the live share can change source without stopping. */
+  async setScreenshareMode(mode: ScreenShareMode): Promise<void> {
+    const { setScreenshareMode } = await import("./screenshareChange");
+    return this.codecSwitch.checkAfterChange("screen", () =>
+      setScreenshareMode(this._screenState, this._videoTrackDeps, mode),
+    );
+  }
+
+  getScreenshareMode(): ScreenShareMode | null {
+    return this._screenState.mode ?? null;
+  }
+
   canChangeScreenshareSource(): boolean {
     return (
       this._screenState.quality !== undefined || inPlaceSourceChange(this._screenState) !== null

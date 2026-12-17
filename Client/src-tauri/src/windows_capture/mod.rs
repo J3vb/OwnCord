@@ -64,11 +64,23 @@ pub const FIRST_FRAME_WAIT: Duration = Duration::from_secs(3);
 /// stops the oldest.
 const MAX_SESSIONS: usize = 3;
 
+/// Live reconfiguration applied by the capture thread between frames without
+/// restarting the WGC capture session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reconfigure {
+    pub max_width: u32,
+    pub max_height: u32,
+    pub fps: u32,
+    pub cursor: bool,
+}
+
 /// What a capture's thread and its socket task share.
 pub struct Link {
     pub session: u32,
+    pub bell: Arc<frames::Bell>,
     stop: AtomicBool,
     ring: Mutex<Ring>,
+    reconfigure: Mutex<Option<Reconfigure>>,
     outbox: Mutex<VecDeque<[u8; MSG_LEN]>>,
     wake: Notify,
     seq: AtomicU32,
@@ -78,8 +90,10 @@ impl Link {
     fn new(session: u32) -> Arc<Self> {
         Arc::new(Self {
             session,
+            bell: Arc::new(frames::Bell::default()),
             stop: AtomicBool::new(false),
             ring: Mutex::new(Ring::default()),
+            reconfigure: Mutex::new(None),
             outbox: Mutex::new(VecDeque::new()),
             wake: Notify::new(),
             seq: AtomicU32::new(0),
@@ -92,7 +106,22 @@ impl Link {
 
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::Release);
+        self.bell.ring();
         self.wake.notify_one();
+    }
+
+    /// Whether any ring buffer slot is available right now, without claiming it.
+    pub fn has_free_slot(&self, now: Instant) -> bool {
+        crate::sync::lock(&self.ring).has_free(now)
+    }
+
+    pub fn set_reconfigure(&self, next: Reconfigure) {
+        *crate::sync::lock(&self.reconfigure) = Some(next);
+        self.bell.ring();
+    }
+
+    pub fn take_reconfigure(&self) -> Option<Reconfigure> {
+        crate::sync::lock(&self.reconfigure).take()
     }
 
     /// A free slot to write the next frame into, or None (skip the frame).
@@ -228,6 +257,7 @@ struct Session {
     server: JoinHandle<()>,
     window: WebviewWindow,
     started: Instant,
+    capacity: usize,
 }
 
 /// Tauri state: the running captures by session id.
@@ -304,6 +334,7 @@ pub struct CaptureParams {
     pub fps: u32,
     pub max_width: u32,
     pub max_height: u32,
+    pub cursor: bool,
 }
 
 /// Whether this PC can share through OwnCord's own picker (Windows 10 2004 or
@@ -330,6 +361,7 @@ pub async fn list_capture_sources(thumbnails: bool) -> Result<Vec<CaptureSource>
 /// the frame socket. Other captures keep running until stopped, so a Change
 /// source can swap without a gap.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_host_capture(
     app: AppHandle,
     window: WebviewWindow,
@@ -338,6 +370,7 @@ pub async fn start_host_capture(
     fps: u32,
     max_width: u32,
     max_height: u32,
+    cursor: Option<bool>,
 ) -> Result<StartedHostCapture, String> {
     if !platform::available() {
         return Err("unavailable".into());
@@ -348,6 +381,7 @@ pub async fn start_host_capture(
         fps: fps.clamp(1, 240),
         max_width,
         max_height,
+        cursor: cursor.unwrap_or(true),
     };
     let src = tauri::async_runtime::spawn_blocking(move || platform::source_size(id))
         .await
@@ -376,6 +410,7 @@ pub async fn start_host_capture(
             server,
             window,
             started: Instant::now(),
+            capacity,
         },
     );
     let (width, height) = match first {
@@ -400,6 +435,54 @@ pub async fn start_host_capture(
         height,
         capacity,
     })
+}
+
+fn apply_update(state: &HostCaptureState, session: Option<u32>, next: Reconfigure) -> bool {
+    let sessions = crate::sync::lock(&state.sessions);
+    let target = match session {
+        Some(id) => sessions.get(&id),
+        None => sessions.values().max_by_key(|s| s.started),
+    };
+    let Some(active) = target else {
+        return false;
+    };
+    if !update_fits(active.capacity, &next) {
+        // A bigger box than the shared buffers were made for: the caller
+        // restarts the capture with buffers for the new box.
+        return false;
+    }
+    active.link.set_reconfigure(next);
+    true
+}
+
+/// Whether `next`'s box fits buffers made for `capacity` bytes. Buffers are
+/// sized for the whole box, not the source, so a window that grows within
+/// the box never outgrows them.
+fn update_fits(capacity: usize, next: &Reconfigure) -> bool {
+    frames::slot_capacity(next.max_width, next.max_height) <= capacity
+}
+
+/// Update max dimensions, frame rate, and cursor visibility on the active host
+/// capture session in-place without recreating WGC or shared buffers.
+#[tauri::command]
+pub fn update_host_capture(
+    state: State<'_, HostCaptureState>,
+    session: Option<u32>,
+    fps: u32,
+    max_width: u32,
+    max_height: u32,
+    cursor: Option<bool>,
+) -> Result<bool, String> {
+    if !platform::available() {
+        return Ok(false);
+    }
+    let next = Reconfigure {
+        max_width,
+        max_height,
+        fps: fps.clamp(1, 240),
+        cursor: cursor.unwrap_or(true),
+    };
+    Ok(apply_update(&state, session, next))
 }
 
 type Started = (
@@ -577,5 +660,109 @@ mod tests {
     fn end_kinds() {
         assert_eq!(end_kind(true), MSG_FAILED);
         assert_eq!(end_kind(false), MSG_ENDED);
+    }
+
+    #[test]
+    fn link_reconfigure_replaces_and_consumes_and_reports_free_slots() {
+        let link = Link::new(7);
+        let now = Instant::now();
+        assert!(!link.has_free_slot(now));
+        link.on_page_message(&[frames::ACK_READY, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(link.has_free_slot(now));
+
+        let a = link.take_slot().unwrap();
+        let b = link.take_slot().unwrap();
+        let c = link.take_slot().unwrap();
+        assert!(!link.has_free_slot(now));
+        link.abandon_slot(a);
+        assert!(link.has_free_slot(now));
+        assert_eq!(link.take_slot(), Some(a));
+        link.abandon_slot(a);
+        link.abandon_slot(b);
+        link.abandon_slot(c);
+
+        assert_eq!(link.take_reconfigure(), None);
+        link.set_reconfigure(Reconfigure {
+            max_width: 1280,
+            max_height: 720,
+            fps: 15,
+            cursor: true,
+        });
+        link.set_reconfigure(Reconfigure {
+            max_width: 1920,
+            max_height: 1080,
+            fps: 60,
+            cursor: false,
+        });
+        assert_eq!(
+            link.take_reconfigure(),
+            Some(Reconfigure {
+                max_width: 1920,
+                max_height: 1080,
+                fps: 60,
+                cursor: false,
+            })
+        );
+        assert_eq!(link.take_reconfigure(), None);
+    }
+
+    #[test]
+    fn apply_update_returns_false_without_sessions() {
+        let state = HostCaptureState::new();
+        assert!(!apply_update(
+            &state,
+            None,
+            Reconfigure {
+                max_width: 1920,
+                max_height: 1080,
+                fps: 30,
+                cursor: true,
+            }
+        ));
+    }
+
+    fn box_update(max_width: u32, max_height: u32) -> Reconfigure {
+        Reconfigure {
+            max_width,
+            max_height,
+            fps: 30,
+            cursor: true,
+        }
+    }
+
+    #[test]
+    fn update_fits_only_boxes_within_the_buffers() {
+        let capacity = frames::slot_capacity(1920, 1080);
+        assert!(update_fits(capacity, &box_update(1920, 1080)));
+        assert!(update_fits(capacity, &box_update(1280, 720)));
+        assert!(!update_fits(capacity, &box_update(2560, 1440)));
+        assert!(
+            !update_fits(capacity, &box_update(0, 0)),
+            "0 means the 4K ceiling"
+        );
+    }
+
+    #[test]
+    fn buffers_for_a_box_hold_any_source_size_fitted_into_it() {
+        // A shared window or screen can grow mid-share; every frame it can
+        // produce under the box must still fit the start-time buffers.
+        for (bw, bh) in [(1280, 720), (1920, 1080), (0, 0)] {
+            let capacity = frames::slot_capacity(bw, bh);
+            for (sw, sh) in [
+                (800, 600),
+                (1280, 700),
+                (1920, 1080),
+                (2560, 1440),
+                (5120, 2880),
+                (3440, 1440),
+                (1080, 1920),
+            ] {
+                let (w, h) = frames::fit_size(sw, sh, bw, bh);
+                assert!(
+                    frames::nv12_bytes(w, h) <= capacity,
+                    "{sw}x{sh} in box {bw}x{bh} -> {w}x{h} overflows {capacity}"
+                );
+            }
+        }
     }
 }

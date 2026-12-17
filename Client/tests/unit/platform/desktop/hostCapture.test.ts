@@ -168,4 +168,18 @@ describe("hostCapture", () => {
     const late = post(30, 1);
     expect(releaseBuffer).toHaveBeenLastCalledWith(late);
   });
+
+  it("updates an active capture in-place and returns false on unavailable/error", async () => {
+    const capture = await service();
+    const updateReq = { session: 4, fps: 60, maxWidth: 1920, maxHeight: 1080, cursor: false };
+    host.tryInvoke.mockReturnValueOnce(ok(true));
+    await expect(capture.update(updateReq)).resolves.toBe(true);
+    expect(host.tryInvoke).toHaveBeenCalledWith("update_host_capture", updateReq);
+
+    host.tryInvoke.mockReturnValueOnce(ok(false));
+    await expect(capture.update(updateReq)).resolves.toBe(false);
+
+    host.tryInvoke.mockReturnValueOnce(refused("internal"));
+    await expect(capture.update(updateReq)).resolves.toBe(false);
+  });
 });

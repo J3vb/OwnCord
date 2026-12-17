@@ -495,20 +495,58 @@ describe("VoiceAudioTab UI structure", () => {
     ac.abort();
   });
 
-  it("screen share quality select defaults to medium and saves its own pref", () => {
+  it("screen share quality select defaults to high and saves its own pref", () => {
     stubNavigator();
     const { ac, el } = mountTab();
 
     const qualitySelect = el.querySelector(
       'select[aria-label="Screen share quality"]',
     ) as HTMLSelectElement;
-    expect(qualitySelect.value).toBe("medium");
-    qualitySelect.value = "high";
+    expect(qualitySelect.value).toBe("high");
+    qualitySelect.value = "medium";
     qualitySelect.dispatchEvent(new Event("change"));
 
-    expect(localStorage.getItem("owncord:settings:screenShareQuality")).toBe('"high"');
+    expect(localStorage.getItem("owncord:settings:screenShareQuality")).toBe('"medium"');
     expect(localStorage.getItem("owncord:settings:streamQuality")).toBeNull();
     ac.abort();
+  });
+
+  it("screen share mode radiogroup defaults to detail and saves motion on click", () => {
+    stubNavigator();
+    const { ac, el } = mountTab();
+
+    const modeGroup = el.querySelector<HTMLElement>('[data-testid="screen-share-mode"]')!;
+    const detailBtn = modeGroup.querySelector<HTMLButtonElement>('[data-mode="detail"]')!;
+    const motionBtn = modeGroup.querySelector<HTMLButtonElement>('[data-mode="motion"]')!;
+    expect(detailBtn.getAttribute("aria-checked")).toBe("true");
+    expect(motionBtn.getAttribute("aria-checked")).toBe("false");
+
+    motionBtn.click();
+    expect(detailBtn.getAttribute("aria-checked")).toBe("false");
+    expect(motionBtn.getAttribute("aria-checked")).toBe("true");
+    expect(localStorage.getItem("owncord:settings:screenShareMode")).toBe('"motion"');
+    ac.abort();
+  });
+
+  it("capture mouse cursor toggle defaults to on, lives under Camera & screen share, and persists", () => {
+    stubNavigator();
+    const { ac, el } = mountTab();
+    try {
+      const row = el.querySelector<HTMLElement>('[data-testid="screen-share-cursor"]')!;
+      const toggle = row.querySelector<HTMLButtonElement>(".toggle")!;
+      expect(
+        row.closest("section.settings-section")?.querySelector(".settings-section-head h2")
+          ?.textContent,
+      ).toBe("Camera & screen share");
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
+      expect(localStorage.getItem("owncord:settings:screenShareCursor")).toBeNull();
+
+      toggle.click();
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      expect(localStorage.getItem("owncord:settings:screenShareCursor")).toBe("false");
+    } finally {
+      ac.abort();
+    }
   });
 
   it("screen share fps select persists the preference as a number", () => {

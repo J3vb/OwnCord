@@ -11,5 +11,6 @@ export const hostCapture: HostCapture = {
   available: async () => (await service()).available(),
   sources: async (thumbnails) => (await service()).sources(thumbnails),
   start: async (request) => (await service()).start(request),
+  update: async (request) => (await service()).update(request),
   stop: async (capture) => (await service()).stop(capture),
 };

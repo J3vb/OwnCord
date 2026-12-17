@@ -275,23 +275,28 @@ const lastCounters = new WeakMap<object, PreviousCounters>();
 /** One sample of the track's sender, or null where it has none to read. */
 export async function readSenderSample(
   track: SenderStatsTrack | undefined,
+  prefetched?: { report?: Promise<RTCStatsReport>; layers?: Promise<readonly OutboundLayer[]> },
 ): Promise<ShareSenderSample | null> {
   if (track === undefined) return null;
   const sender = track.sender;
-  if (sender !== undefined && typeof sender.getStats === "function") {
-    const opened = track.mediaStreamTrack?.getSettings?.().frameRate;
-    const { sample, counters } = senderSampleFromReport(
-      await sender.getStats(),
-      opened,
-      lastCounters.get(sender),
-    );
-    lastCounters.set(sender, counters);
-    return sample;
+  if (sender !== undefined) {
+    const reportPromise = prefetched?.report ?? sender.getStats?.();
+    if (reportPromise !== undefined) {
+      const opened = track.mediaStreamTrack?.getSettings?.().frameRate;
+      const { sample, counters } = senderSampleFromReport(
+        await reportPromise,
+        opened,
+        lastCounters.get(sender),
+      );
+      lastCounters.set(sender, counters);
+      return sample;
+    }
   }
   // A native track: its mediaStreamTrack is the preview canvas, whose rate
   // says nothing about the capture.
-  if (typeof track.getSenderStats === "function") {
-    return senderSample(await track.getSenderStats(), new Map(), undefined);
+  const layersPromise = prefetched?.layers ?? track.getSenderStats?.();
+  if (layersPromise !== undefined) {
+    return senderSample(await layersPromise, new Map(), undefined);
   }
   return null;
 }

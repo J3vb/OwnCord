@@ -8,10 +8,16 @@ vi.mock("../../lib/hostOs", () => ({
 }));
 
 const nativeH264 = vi.hoisted(() => ({ value: false }));
+const nativeH264Hardware = vi.hoisted(() => ({ value: false }));
 const nativeVp9 = vi.hoisted(() => ({ value: false }));
 vi.mock("./native/videoCodecs", () => ({
   nativeVideoCodecs: () =>
-    Promise.resolve({ h264: nativeH264.value, vp9: nativeVp9.value, decode: [] }),
+    Promise.resolve({
+      h264: nativeH264.value,
+      h264Hardware: nativeH264Hardware.value,
+      vp9: nativeVp9.value,
+      decode: [],
+    }),
 }));
 
 const supportsVP9 = vi.hoisted(() => vi.fn(() => true));
@@ -29,10 +35,12 @@ const {
   h264Offered,
   h265Offered,
   pickAutoCodec,
+  resetGpuAdapterCacheForTest,
   resolveCodecChoice,
   vp9Available,
   vp9Offered,
 } = await import("./videoCodec");
+const { desktop } = await import("../../platform/desktop");
 const { voiceStore, resetVoiceStore } = await import("../../stores/voice.store");
 const { channelPeerDecode } = await import("./peerDecode");
 const { authStore } = await import("../../stores/auth.store");
@@ -84,6 +92,7 @@ beforeEach(() => {
   isLinuxDesktop.mockReturnValue(false);
   isWindowsDesktop.mockReturnValue(false);
   nativeH264.value = false;
+  nativeH264Hardware.value = false;
   nativeVp9.value = false;
   supportsVP9.mockReset();
   supportsVP9.mockReturnValue(true);
@@ -132,11 +141,11 @@ describe("pickAutoCodec", () => {
 });
 
 describe("gpuRenderer", () => {
-  it("names the GPU from WebGL's unmasked renderer, asking for the low-power one", () => {
+  it("names the GPU from WebGL's unmasked renderer, asking for the high-performance one", () => {
     const getContext = stubGpu(INTEL);
     expect(gpuRenderer()).toBe(INTEL);
-    // A laptop with two GPUs names its integrated one, the likelier encoder.
-    expect(getContext).toHaveBeenCalledWith("webgl", { powerPreference: "low-power" });
+    // Querying high-performance surfaces the discrete GPU on hybrid laptops.
+    expect(getContext).toHaveBeenCalledWith("webgl", { powerPreference: "high-performance" });
   });
 
   it("is null without the debug renderer extension", () => {
@@ -828,5 +837,107 @@ describe("codec choice details", () => {
     await expect(publishCodec(track(), 30, 1_700_000)).resolves.toBe("vp8");
 
     expect(getContext).not.toHaveBeenCalled();
+  });
+});
+
+const screenCodec = (mode: "detail" | "motion", fps = mode === "motion" ? 60 : 30) =>
+  publishCodec(
+    track(1920, 1080),
+    fps,
+    mode === "motion" ? 7_500_000 : 3_000_000,
+    channelPeerDecode,
+    { kind: "screen", mode },
+  );
+
+describe("hybrid GPU detection & preset-aware Auto selection", () => {
+  beforeEach(() => {
+    resetGpuAdapterCacheForTest();
+    resetVoiceStore();
+  });
+
+  afterEach(() => {
+    resetGpuAdapterCacheForTest();
+  });
+
+  it("trusts WebGL on Windows Auto (avoiding Intel H.264 under E2EE) and uses DXGI only when a GPU is explicitly chosen", async () => {
+    isWindowsDesktop.mockReturnValue(true);
+    stubGpu(INTEL);
+    vi.spyOn(desktop.gpuAdapter, "list").mockResolvedValue({
+      cards: [
+        { id: "igpu", name: "Intel(R) UHD Graphics", vendorId: 0x8086, deviceId: 1 },
+        { id: "dgpu", name: "NVIDIA GeForce RTX 4070", vendorId: 0x10de, deviceId: 2 },
+      ],
+      saved: "auto",
+      active: null,
+      notFound: false,
+      resetAfterCrash: false,
+    });
+    savePref("auto");
+    encodingInfo.mockResolvedValue({ supported: true, smooth: false, powerEfficient: false });
+
+    // On Auto (`active: null`), WebView2 is still on Intel iGPU so Auto stays on VP8.
+    await expect(publishCodec(track(), 30, 4_000_000, undefined, { kind: "camera" })).resolves.toBe(
+      "vp8",
+    );
+    expect(gpuRenderer()).toBe(INTEL);
+
+    // Once the user explicitly chooses the discrete card (`active: "dgpu"`), DXGI name applies.
+    resetGpuAdapterCacheForTest();
+    vi.spyOn(desktop.gpuAdapter, "list").mockResolvedValue({
+      cards: [
+        { id: "igpu", name: "Intel(R) UHD Graphics", vendorId: 0x8086, deviceId: 1 },
+        { id: "dgpu", name: "NVIDIA GeForce RTX 4070", vendorId: 0x10de, deviceId: 2 },
+      ],
+      saved: "dgpu",
+      active: "dgpu",
+      notFound: false,
+      resetAfterCrash: false,
+    });
+    await expect(publishCodec(track(), 30, 4_000_000, undefined, { kind: "camera" })).resolves.toBe(
+      "h264",
+    );
+    expect(gpuRenderer()).toBe("NVIDIA GeForce RTX 4070");
+  });
+
+  it("prefers VP9 for Crisp Desktop (detail) screen shares on Auto when all peers decode VP9", async () => {
+    savePref("auto");
+    supportsVP9.mockReturnValue(true);
+    inChannel({ 2: ["vp8", "h264", "vp9"] });
+    await expect(screenCodec("detail")).resolves.toBe("vp9");
+  });
+
+  it("prefers hardware H.264 for Smooth Game (motion) screen shares on Auto and falls back to VP9 then VP8", async () => {
+    savePref("auto");
+    inChannel({ 2: ["vp8", "h264", "vp9"] });
+    encodingInfo.mockResolvedValue(HARDWARE);
+    await expect(screenCodec("motion")).resolves.toBe("h264");
+
+    // Without HW H.264 below 120 fps, Auto tries HW VP9 next and falls back to VP8.
+    encodingInfo.mockImplementation(async (cfg: MediaEncodingConfiguration) => {
+      const ct = cfg.video?.contentType;
+      return ct === "video/VP9"
+        ? HARDWARE
+        : { supported: true, smooth: true, powerEfficient: false };
+    });
+    await expect(screenCodec("motion")).resolves.toBe("vp9");
+  });
+
+  it("keeps Linux Auto on VP9 for Crisp Desktop and VP8 for Smooth Motion and camera (NVENC H.264 opt-in)", async () => {
+    isLinuxDesktop.mockReturnValue(true);
+    savePref("auto");
+    nativeH264.value = true;
+    nativeH264Hardware.value = true;
+    nativeVp9.value = true;
+    inChannel({ 2: ["vp8", "h264", "vp9"] });
+
+    await expect(screenCodec("detail")).resolves.toBe("vp9");
+    await expect(screenCodec("motion")).resolves.toBe("vp8");
+    await expect(
+      publishCodec(track(), 30, 2_500_000, channelPeerDecode, { kind: "camera" }),
+    ).resolves.toBe("vp8");
+
+    // Explicit H.264 choice still selects H.264 when available.
+    savePref("h264");
+    await expect(screenCodec("motion")).resolves.toBe("h264");
   });
 });

@@ -12,6 +12,7 @@ import type {
   HostCaptureSession,
   HostCaptureSource,
   HostCaptureStart,
+  HostCaptureUpdate,
 } from "../contracts/hostCapture";
 import { tryInvoke } from "./nativeInvoke";
 
@@ -189,4 +190,13 @@ async function sources(thumbnails: boolean): Promise<readonly HostCaptureSource[
   return Array.isArray(res.value) ? res.value : null;
 }
 
-export const hostCapture: HostCapture = { available, sources, start, stop };
+async function update(request: HostCaptureUpdate): Promise<boolean> {
+  const res = await tryInvoke<boolean>("update_host_capture", { ...request });
+  if (!res.ok) {
+    log.debug("update_host_capture failed", res.error.message);
+    return false;
+  }
+  return res.value === true;
+}
+
+export const hostCapture: HostCapture = { available, sources, start, update, stop };

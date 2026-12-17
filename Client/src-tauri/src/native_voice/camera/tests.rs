@@ -267,7 +267,7 @@ fn an_appsink_sample_converts_to_i420_for_the_published_source() {
         .property("num-buffers", 30i32)
         .build()
         .expect("videotestsrc");
-    let (pipeline, sink) = build_pipeline(source, None).expect("pipeline");
+    let (pipeline, sink) = build_pipeline(source, None, None).expect("pipeline");
     pipeline.set_state(gst::State::Playing).unwrap();
     let sample = (0..100)
         .find_map(|_| {
@@ -457,10 +457,43 @@ fn a_pinned_mode_reaches_the_appsink() {
         height: 180,
         fps: gst::Fraction::new(30, 1),
     };
-    let (pipeline, sink) = play(build_pipeline(source, Some(&mode.caps())).unwrap()).unwrap();
+    let (pipeline, sink) = play(build_pipeline(source, Some(&mode.caps()), None).unwrap()).unwrap();
     let sample = sink
         .try_pull_sample(gst::ClockTime::from_seconds(5))
         .expect("a sample");
+    pipeline.set_state(gst::State::Null).ok();
+    let info = VideoInfo::from_caps(sample.caps().unwrap()).unwrap();
+    assert_eq!((info.width(), info.height()), (320, 180));
+}
+
+#[test]
+fn pipeline_scales_downstream_of_videoscale_when_target_size_is_set() {
+    if gst::init().is_err() {
+        return;
+    }
+    let source = gst::ElementFactory::make("videotestsrc")
+        .property("is-live", true)
+        .property("num-buffers", 10i32)
+        .build()
+        .expect("videotestsrc");
+    let src_mode = Mode {
+        jpeg: false,
+        width: 640,
+        height: 360,
+        fps: gst::Fraction::new(30, 1),
+    };
+    let opts = CaptureOptions {
+        fps: 30.0,
+        max_width: 320,
+        max_height: 180,
+    };
+    let out = target_output_size(Some(src_mode), &opts);
+    assert_eq!(out, Some((320, 180)));
+    let (pipeline, sink) =
+        play(build_pipeline(source, Some(&src_mode.caps()), out).unwrap()).unwrap();
+    let sample = sink
+        .try_pull_sample(gst::ClockTime::from_seconds(5))
+        .expect("a scaled sample");
     pipeline.set_state(gst::State::Null).ok();
     let info = VideoInfo::from_caps(sample.caps().unwrap()).unwrap();
     assert_eq!((info.width(), info.height()), (320, 180));

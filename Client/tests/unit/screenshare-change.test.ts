@@ -35,10 +35,16 @@ vi.mock("@lib/voice/h264Profile", async (importOriginal) => ({
   setH264GpuProfiles,
   fitGpuH264Share,
 }));
-vi.mock("../../src/features/voice/videoCodec", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/features/voice/videoCodec")>()),
-  h264GpuPublish: (codec: string) => codec === "h264",
-}));
+const resolveCodecChoice = vi.hoisted(() => vi.fn());
+vi.mock("../../src/features/voice/videoCodec", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/features/voice/videoCodec")>();
+  resolveCodecChoice.mockImplementation(real.resolveCodecChoice);
+  return {
+    ...real,
+    h264GpuPublish: (codec: string) => codec === "h264",
+    resolveCodecChoice,
+  };
+});
 
 vi.mock("@lib/prefs/preferences", () => shareRig.fallbackPrefsMock(savePref));
 
@@ -46,7 +52,7 @@ const createHostChangeTracks = vi.hoisted(() => vi.fn());
 vi.mock("../../src/features/voice/hostShare", () => ({ createHostChangeTracks }));
 
 const { watchScreenEnded } = await import("../../src/features/voice/screenShare");
-const { changeScreenshareSource, setScreenshareQuality } =
+const { changeScreenshareSource, setScreenshareMode, setScreenshareQuality } =
   await import("../../src/features/voice/screenshareChange");
 const { voiceStore } = await import("@stores/voice.store");
 
@@ -167,7 +173,7 @@ beforeEach(() => {
 });
 
 describe("changeScreenshareSource", () => {
-  it("applies the motion hint before replacing a VP8 source", async () => {
+  it("applies the detail hint before replacing a VP8 source", async () => {
     const rig = setup(true);
     rig.state.published = "vp8";
     const [video, audio] = picked(true);
@@ -181,11 +187,11 @@ describe("changeScreenshareSource", () => {
     await changeScreenshareSource(rig.state, rig.deps);
 
     expect(rig.video.replaceTrack).toHaveBeenCalledWith(video!.mediaStreamTrack, expect.anything());
-    expect(hintAtReplace).toBe("motion");
+    expect(hintAtReplace).toBe("detail");
     expect(audio!.mediaStreamTrack.contentHint).toBe("");
   });
 
-  it("leaves an H.264 source at the browser's default hint", async () => {
+  it("applies the detail hint to an H.264 source too", async () => {
     const rig = setup(true);
     rig.state.published = "h264";
     const [video] = picked(true);
@@ -193,7 +199,7 @@ describe("changeScreenshareSource", () => {
     await changeScreenshareSource(rig.state, rig.deps);
 
     expect(rig.video.replaceTrack).toHaveBeenCalledWith(video!.mediaStreamTrack, expect.anything());
-    expect(video!.mediaStreamTrack.contentHint).toBe("");
+    expect(video!.mediaStreamTrack.contentHint).toBe("detail");
   });
 
   it("replaces a source that does not support content hints", async () => {
@@ -543,10 +549,10 @@ describe("setScreenshareQuality", () => {
       frameRate: 30,
     });
     expect(setParameters).toHaveBeenCalledTimes(1);
-    expect(params.encodings[1]).toMatchObject({ maxBitrate: 6_000_000, maxFramerate: 30 });
+    expect(params.encodings[1]).toMatchObject({ maxBitrate: 3_000_000, maxFramerate: 30 });
     expect(params.encodings[0]!.maxBitrate).toBe(1_200_000);
     expect(rig.video.publishOptions).toMatchObject({
-      screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30 },
+      screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
     });
     expect(rig.state.quality).toBe("high");
     expect(savePref).not.toHaveBeenCalled();
@@ -563,19 +569,19 @@ describe("setScreenshareQuality", () => {
       expect.objectContaining({ frameRate: 60 }),
     );
     expect(rig.video.publishOptions).toMatchObject({
-      screenShareEncoding: { maxBitrate: 9_000_000, maxFramerate: 60 },
+      screenShareEncoding: { maxBitrate: 4_050_000, maxFramerate: 60 },
     });
   });
 
-  it("a quality change on a 120 fps share keeps balanced degradation", async () => {
+  it("a quality change on a 120 fps share applies mode degradationPreference", async () => {
     const rig = setup(false);
     rig.state.fps = 120;
-    rig.video.publishOptions = { ...rig.video.publishOptions, degradationPreference: "balanced" };
+    rig.state.mode = "detail";
 
     await setScreenshareQuality(rig.state, rig.deps, "high");
 
     expect(rig.video.publishOptions).toMatchObject({
-      degradationPreference: "balanced",
+      degradationPreference: "maintain-resolution",
       screenShareEncoding: { maxFramerate: 120 },
     });
   });
@@ -1166,7 +1172,7 @@ describe("setScreenshareQuality on the web", () => {
     });
     expect(voiceStore.getState().localShareRev).toBe(1);
     expect(logs.find("Screenshare quality changed").map((e) => e.data)).toEqual([
-      { quality: "high", fps: 30, maxBitrate: 6_000_000 },
+      { quality: "high", fps: 30, maxBitrate: 3_000_000 },
     ]);
   });
 
@@ -1183,7 +1189,7 @@ describe("setScreenshareQuality on the web", () => {
 
     await setScreenshareQuality(rig.state, rig.deps, "high");
 
-    expect(params.encodings[0]).toMatchObject({ maxBitrate: 6_000_000, maxFramerate: 30 });
+    expect(params.encodings[0]).toMatchObject({ maxBitrate: 3_000_000, maxFramerate: 30 });
     expect(params.encodings[1]).not.toHaveProperty("maxBitrate");
   });
 
@@ -1200,7 +1206,7 @@ describe("setScreenshareQuality on the web", () => {
     await setScreenshareQuality(rig.state, rig.deps, "high");
 
     expect(params.encodings[0]).not.toHaveProperty("maxBitrate");
-    expect(params.encodings[1]).toMatchObject({ maxBitrate: 6_000_000 });
+    expect(params.encodings[1]).toMatchObject({ maxBitrate: 3_000_000 });
   });
 
   it("holds the new quality's layers under the server's video cap", async () => {
@@ -1367,5 +1373,101 @@ describe("setScreenshareQuality on a share that changes its own quality: guards"
 
     expect(rig.state.quality).toBe("medium");
     expect(voiceStore.getState().localShareRev).toBe(0);
+  });
+});
+
+describe("setScreenshareMode", () => {
+  it("switches dynamically between detail and motion via single setParameters without capture restart", async () => {
+    const rig = setup(false);
+    rig.state.quality = "high";
+    rig.state.fps = 30;
+    rig.state.mode = "detail";
+    const setParameters = vi.fn().mockResolvedValue(undefined);
+    const params = {
+      degradationPreference: "maintain-resolution" as RTCDegradationPreference,
+      encodings: [{ rid: "h", scaleResolutionDownBy: 1, maxBitrate: 3_000_000 }],
+    } as unknown as RTCRtpSendParameters;
+    rig.video.sender = { getParameters: () => params, setParameters };
+
+    await setScreenshareMode(rig.state, rig.deps, "motion");
+
+    expect(createLocalScreenTracks).not.toHaveBeenCalled();
+    expect(setParameters).toHaveBeenCalledTimes(1);
+    expect(rig.video.mediaStreamTrack.contentHint).toBe("motion");
+    expect(params.degradationPreference).toBe("maintain-framerate");
+    expect(params.encodings[0]).toMatchObject({ maxBitrate: 9_000_000, maxFramerate: 60 });
+    expect(rig.state.mode).toBe("motion");
+    expect(rig.state.fps).toBe(60);
+    expect(voiceStore.getState().localShareRev).toBe(1);
+  });
+});
+
+describe("setScreenshareMode: the new mode's codec", () => {
+  function modeRig() {
+    const rig = setup(false);
+    rig.state.quality = "high";
+    rig.state.fps = 30;
+    rig.state.mode = "detail";
+    rig.state.published = "vp9";
+    rig.state.announced = rig.video as unknown as LocalTrack;
+    let pick!: (choice: { preferred: string; codec: string }) => void;
+    resolveCodecChoice.mockImplementationOnce(() => new Promise((resolve) => (pick = resolve)));
+    const switching = setScreenshareMode(rig.state, rig.deps, "motion");
+    return { ...rig, switching, pick: (codec: string) => pick({ preferred: codec, codec }) };
+  }
+
+  async function untilCodecAsked(): Promise<void> {
+    await vi.waitFor(() => expect(resolveCodecChoice).toHaveBeenCalled());
+  }
+
+  beforeEach(() => resolveCodecChoice.mockClear());
+
+  it("holds the change guard while it picks, so a quality pick then is ignored", async () => {
+    const rig = modeRig();
+    await untilCodecAsked();
+    expect(rig.state.changing).toBe(true);
+    const constraintCalls = rig.video.mediaStreamTrack.applyConstraints.mock.calls.length;
+
+    await setScreenshareQuality(rig.state, rig.deps, "low");
+
+    expect(rig.video.mediaStreamTrack.applyConstraints).toHaveBeenCalledTimes(constraintCalls);
+    rig.pick("vp8");
+    await rig.switching;
+    expect(rig.state.quality).toBe("high");
+    expect(rig.state.preferred).toBe("vp8");
+    expect(rig.unpublishTrack).toHaveBeenCalled();
+  });
+
+  it("a share that changes its own quality also picks under the guard", async () => {
+    const rig = nativeRig();
+    rig.state.mode = "detail";
+    rig.state.announced = rig.video as unknown as LocalTrack;
+    let pick!: (choice: { preferred: string; codec: string }) => void;
+    resolveCodecChoice.mockImplementationOnce(() => new Promise((resolve) => (pick = resolve)));
+    const switching = setScreenshareMode(rig.state, rig.deps, "motion");
+    await untilCodecAsked();
+    expect(rig.state.changing).toBe(true);
+
+    await setScreenshareQuality(rig.state, rig.deps, "low");
+
+    expect(rig.setQuality).toHaveBeenCalledTimes(1);
+    pick({ preferred: "vp8", codec: "vp8" });
+    await switching;
+    expect(rig.state.preferred).toBe("vp8");
+    expect(rig.unpublishTrack).toHaveBeenCalled();
+    expect(rig.state.changing).toBe(false);
+  });
+
+  it("a stop while it picks keeps the stopped share's codec and republishes nothing", async () => {
+    const rig = modeRig();
+    await untilCodecAsked();
+    rig.state.generation = 1;
+
+    rig.pick("vp8");
+    await rig.switching;
+
+    expect(rig.state.preferred).toBeUndefined();
+    expect(rig.unpublishTrack).not.toHaveBeenCalled();
+    expect(rig.state.changing).toBe(false);
   });
 });

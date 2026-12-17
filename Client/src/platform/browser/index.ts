@@ -88,6 +88,7 @@ const hostCapture: HostCapture = {
   available: async () => false,
   sources: async () => null,
   start: async () => ({ ok: false, code: "unavailable" }),
+  update: async () => false,
   stop: async () => undefined,
 };
 

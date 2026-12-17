@@ -68,7 +68,7 @@ func TestGenerateConfig_NewKeysFollowTheLiveKitVersion(t *testing.T) {
 			t.Parallel()
 			cfg := tc.cfg(t)
 			cfg.LiveKitAPIKey, cfg.LiveKitAPISecret, cfg.LiveKitURL = "k", "s", "ws://localhost:7880"
-			path, err := New(cfg, &config.TLSConfig{}, t.TempDir()).GenerateConfigForTest()
+			path, err := New(cfg, t.TempDir()).GenerateConfigForTest()
 			mustDo(t, "generateConfig", err)
 			content, err := os.ReadFile(path)
 			mustDo(t, "ReadFile", err)

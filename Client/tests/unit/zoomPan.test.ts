@@ -195,9 +195,18 @@ describe("bindVideoZoom", () => {
   it("drops its variables and class back at 1x", () => {
     const { el, zp } = host();
     zp.setScale(2);
+    expect(el.classList.contains("video-zoomed")).toBe(true);
+    expect(el.classList.contains("video-zoomed-pixel")).toBe(false);
+    zp.setScale(3);
+    expect(el.classList.contains("video-zoomed-pixel")).toBe(true);
+    zp.setScale(2.5);
+    expect(el.classList.contains("video-zoomed-pixel")).toBe(false);
+    zp.setScale(4);
+    expect(el.classList.contains("video-zoomed-pixel")).toBe(true);
     zp.reset();
     expect(el.style.getPropertyValue("--video-scale")).toBe("");
     expect(el.style.getPropertyValue("--video-pan")).toBe("");
+    expect(el.classList.contains("video-zoomed-pixel")).toBe(false);
     expect(el.classList.contains("video-zoomed")).toBe(false);
   });
 

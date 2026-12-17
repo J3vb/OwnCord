@@ -85,7 +85,14 @@ a track the worker set up as encrypted stays on the decrypting path, as it did
 before 2.26.3. Whether a track is accepted at all is still decided by the app
 when it is published and subscribed (`features/voice/mediaEncryption.ts`).
 
-Only `dist/livekit-client.esm.mjs` is patched. Vite and vitest resolve the
+The patch also adds `RemoteTrackPublication.updateViewSettings(fn)`
+(`dist/livekit-client.esm.mjs` and
+`dist/src/room/track/RemoteTrackPublication.d.ts`) to batch `setEnabled`,
+`setVideoDimensions` and `setFECProtection` into at most one
+`TrackEvent.UpdateSettings` emission per sync pass.
+
+Only `dist/livekit-client.esm.mjs` (and the matching `RemoteTrackPublication`
+type declarations) is patched. Vite and vitest resolve the
 package's `import` condition, and the `require` entry is not bundled. The E2E
 specs that load `livekit-client.umd.js` as a stand-in peer run it unpatched. The
 package is pinned to 2.26.3 for the same install check described above. 2.23.0,
@@ -107,4 +114,4 @@ npm exec patch-package -- livekit-client
 **Tests and removal.** `tests/unit/livekit-e2ee-enable-ack.test.ts` and
 `tests/unit/livekit-e2ee-track-update.test.ts` drive the installed SDK's real
 `Room` and `E2EEManager` with a stand-in worker. Remove this patch when an
-upstream release passes both unchanged.
+upstream release passes both (and exposes SVC/contentHint/batching parity) unchanged.

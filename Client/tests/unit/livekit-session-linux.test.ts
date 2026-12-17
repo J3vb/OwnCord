@@ -791,9 +791,9 @@ describe("LiveKitSession on the Linux native backend", () => {
     // Wayland here: the portal picks, so no source list is shown.
     expect(host.commands).toEqual([
       ["screenSources", []],
-      // The default (medium) share: 3 Mbps at 30 fps as one layer (the
-      // backup copy is off by default), its capture held to 720p.
-      ["startScreen", [1, "portal", { fps: 30, maxWidth: 1280, maxHeight: 720 }]],
+      // The default (high in Crisp Desktop) share: 3 Mbps at 30 fps as one layer
+      // (the backup copy is off by default), its capture held to 1080p.
+      ["startScreen", [1, "portal", { fps: 30, maxWidth: 1920, maxHeight: 1080 }]],
       [
         "publishScreen",
         [
@@ -805,6 +805,7 @@ describe("LiveKitSession on the Linux native backend", () => {
             maxBitrate: 3_000_000,
             maxFramerate: 30,
             simulcast: false,
+            degradationPreference: "maintain-resolution",
             codec: "vp8",
           },
         ],
@@ -835,13 +836,18 @@ describe("LiveKitSession on the Linux native backend", () => {
     await sharing;
     host.commands.length = 0;
 
-    await session.setScreenshareQuality("high");
+    await session.setScreenshareQuality("medium");
 
     expect(host.commands[0]?.[0]).toBe("setScreenQuality");
-    expect(host.commands[0]?.[1][3]).toMatchObject({ maxBitrate: 6_000_000, simulcast: false });
+    expect(host.commands[0]?.[1][3]).toMatchObject({
+      maxBitrate: 1_800_000,
+      simulcast: false,
+      degradationPreference: "maintain-resolution",
+    });
   });
 
   it("a Linux share shows its picked quality and changes it live through the host", async () => {
+    prefs.set("screenShareQuality", "medium");
     prefs.set("screenShareBackupLayer", true);
     const ws = { send: vi.fn(() => "req-1"), on: vi.fn() };
     session.setWsClient(ws as never);
@@ -849,8 +855,7 @@ describe("LiveKitSession on the Linux native backend", () => {
     const sharing = session.enableScreenshare();
     await pressGoLive();
     await sharing;
-    // The stream card's Quality select reads this: the dialog's pick (the
-    // default, medium), not nothing.
+    // The stream card's Quality select reads this: the dialog's pick (medium), not nothing.
     expect(session.getScreenshareQuality()).toBe("medium");
     expect(session.canChangeScreenshareSource()).toBe(true);
     host.commands.length = 0;
@@ -868,9 +873,10 @@ describe("LiveKitSession on the Linux native backend", () => {
           {
             width: 1920,
             height: 1080,
-            maxBitrate: 6_000_000,
+            maxBitrate: 3_000_000,
             maxFramerate: 30,
             simulcast: true,
+            degradationPreference: "maintain-resolution",
             codec: "vp8",
           },
         ],
@@ -894,13 +900,13 @@ describe("LiveKitSession on the Linux native backend", () => {
     host.screenQuality = () =>
       Promise.resolve({ ok: false, stage: "refused", message: "a source change is pending" });
     try {
-      await session.setScreenshareQuality("high");
+      await session.setScreenshareQuality("medium");
     } finally {
       host.screenQuality = () =>
-        Promise.resolve({ ok: true, sid: "TR_screen2", width: 1920, height: 1080 });
+        Promise.resolve({ ok: true, sid: "TR_screen2", width: 1280, height: 720 });
     }
 
-    expect(session.getScreenshareQuality()).toBe("medium");
+    expect(session.getScreenshareQuality()).toBe("high");
     expect(onError).toHaveBeenCalledWith("Couldn't change the stream quality");
     expect(nativeCounters.screenTracks).toBe(1);
     expect(ws.send).toHaveBeenCalledTimes(announced);

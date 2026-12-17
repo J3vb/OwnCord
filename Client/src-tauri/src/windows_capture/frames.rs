@@ -123,6 +123,15 @@ impl Pacer {
         }
     }
 
+    /// Update the target pacing rate in-place for live stream mode/FPS changes.
+    pub fn set_fps(&mut self, fps: u32) {
+        let interval = 10_000_000 / i64::from(fps.clamp(1, 240));
+        if self.interval != interval {
+            self.interval = interval;
+            self.next = None;
+        }
+    }
+
     /// Whether a frame stamped `t` goes out. A frame up to a quarter interval
     /// early still counts, so a 60 Hz source is not halved by jitter on a
     /// 60 fps share.
@@ -180,9 +189,53 @@ impl Default for Ring {
     }
 }
 
+/// Wakes the capture thread immediately when a frame arrives, the source
+/// closes, or the host sends a live reconfigure or stop request.
+#[derive(Default)]
+pub struct Bell {
+    rung: std::sync::Mutex<bool>,
+    cv: std::sync::Condvar,
+}
+
+impl Bell {
+    pub fn ring(&self) {
+        *crate::sync::lock(&self.rung) = true;
+        self.cv.notify_one();
+    }
+
+    pub fn wait(&self, timeout: Duration) {
+        let guard = crate::sync::lock(&self.rung);
+        let (mut rung, _) = self
+            .cv
+            .wait_timeout_while(guard, timeout, |rung| !*rung)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *rung = false;
+    }
+}
+
 impl Ring {
     pub fn set_ready(&mut self) {
         self.ready = true;
+    }
+
+    fn reclaim_expired(&mut self, now: Instant) {
+        for slot in &mut self.slots {
+            if let SlotState::Posted { since, .. } = *slot {
+                if now.saturating_duration_since(since) >= RECLAIM_AFTER {
+                    *slot = SlotState::Free;
+                }
+            }
+        }
+    }
+
+    /// Whether a free slot is currently available (without consuming it), so
+    /// the capture thread can skip GPU work when all slots are backlogged.
+    pub fn has_free(&mut self, now: Instant) -> bool {
+        if !self.ready {
+            return false;
+        }
+        self.reclaim_expired(now);
+        self.slots.contains(&SlotState::Free)
     }
 
     /// A free slot to write the next frame into, oldest first. Slots the page
@@ -191,13 +244,7 @@ impl Ring {
         if !self.ready {
             return None;
         }
-        for slot in &mut self.slots {
-            if let SlotState::Posted { since, .. } = *slot {
-                if now.saturating_duration_since(since) >= RECLAIM_AFTER {
-                    *slot = SlotState::Free;
-                }
-            }
-        }
+        self.reclaim_expired(now);
         for i in 0..SLOTS {
             let k = (self.next + i) % SLOTS;
             if self.slots[k] == SlotState::Free {
@@ -306,8 +353,16 @@ pub fn pack_nv12(src: &[u8], pitch: usize, width: u32, height: u32, out: &mut [u
         return false;
     }
     let rows = h + h / 2;
+    if rows == 0 {
+        return true;
+    }
     if src.len() < pitch * (rows - 1) + w {
         return false;
+    }
+    if pitch == w {
+        let total = w * rows;
+        out[..total].copy_from_slice(&src[..total]);
+        return true;
     }
     for row in 0..rows {
         let from = row * pitch;
@@ -522,5 +577,48 @@ mod tests {
         let mut small = vec![0u8; 4];
         assert!(!pack_nv12(&src, pitch, w, h, &mut small));
         assert!(!pack_nv12(&src[..10], pitch, w, h, &mut out));
+    }
+
+    #[test]
+    fn nv12_packs_tight_pitch_with_single_copy() {
+        let (w, h) = (4u32, 2u32);
+        let src: Vec<u8> = (0..12u8).collect();
+        let mut out = vec![0u8; nv12_bytes(w, h)];
+        assert!(pack_nv12(&src, w as usize, w, h, &mut out));
+        assert_eq!(out, src);
+    }
+
+    #[test]
+    fn pacer_set_fps_changes_rate_and_resets_phase() {
+        let mut p = Pacer::new(30);
+        assert!(p.accept(0));
+        // Next expected tick at ~333_333; 166_667 is too early for 30 fps.
+        assert!(!p.accept(166_667));
+        p.set_fps(60);
+        // Phase reset allows immediate frame at new 60 fps interval.
+        assert!(p.accept(166_667));
+        assert!(!p.accept(200_000));
+        assert!(p.accept(333_333));
+    }
+
+    #[test]
+    fn ring_has_free_checks_without_consuming_and_reclaims_expired() {
+        let mut r = Ring::default();
+        let t0 = Instant::now();
+        assert!(!r.has_free(t0));
+        r.set_ready();
+        assert!(r.has_free(t0));
+        // Calling has_free twice does not claim a slot.
+        let s0 = r.take(t0).unwrap();
+        let s1 = r.take(t0).unwrap();
+        let s2 = r.take(t0).unwrap();
+        r.post(s0, 1, t0);
+        r.post(s1, 2, t0);
+        r.post(s2, 3, t0);
+        assert!(!r.has_free(t0));
+        // After RECLAIM_AFTER elapses, has_free reclaims expired posted slots.
+        let t_later = t0 + RECLAIM_AFTER;
+        assert!(r.has_free(t_later));
+        assert!(r.take(t_later).is_some());
     }
 }

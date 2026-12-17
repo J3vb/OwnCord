@@ -11,6 +11,8 @@ export const loadPref = vi.fn();
 // hardware rule) keeps its coverage.
 export const offer120 = { value: false };
 
+export const supportsVP9 = { value: false };
+
 export const setH264GpuProfiles = vi.fn();
 
 export const fitGpuH264Share = vi.fn(() => Promise.resolve());
@@ -52,6 +54,7 @@ export async function livekitClientMock(importOriginal: <T>() => Promise<T>) {
   const actual = await importOriginal<typeof import("livekit-client")>();
   return {
     ...actual,
+    supportsVP9: () => supportsVP9.value,
     createLocalVideoTrack: (...args: unknown[]) => createLocalVideoTrack(...args) as unknown,
     createLocalScreenTracks: (...args: unknown[]) => createLocalScreenTracks(...args) as unknown,
   };

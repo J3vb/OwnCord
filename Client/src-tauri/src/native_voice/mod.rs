@@ -1354,6 +1354,7 @@ pub async fn native_voice_set_subscribed(
 /// `quality` ("low", "medium" or "high"). The lock is held only for the
 /// lookup, not across the settle wait.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn native_voice_set_video_view(
     state: tauri::State<'_, NativeVoiceState>,
     session: u64,
@@ -1361,6 +1362,8 @@ pub async fn native_voice_set_video_view(
     sid: String,
     enabled: bool,
     quality: String,
+    width: Option<u32>,
+    height: Option<u32>,
 ) -> Result<(), String> {
     let quality = session::video_quality(&quality)?;
     let publication = state
@@ -1369,7 +1372,7 @@ pub async fn native_voice_set_video_view(
         .await
         .current(session)?
         .remote_publication(&identity, &sid)?;
-    session::set_video_view(&publication, enabled, quality).await;
+    session::set_video_view(&publication, enabled, quality, width.zip(height)).await;
     Ok(())
 }
 

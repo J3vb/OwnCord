@@ -91,8 +91,10 @@ export function loadPref<T>(key: string, fallback: T): T {
     if (raw === null) return fallback;
     const parsed: unknown = JSON.parse(raw);
     // Basic typeof guard against corrupted localStorage (covers boolean,
-    // number, string fallbacks used by current call sites).
-    if (parsed === null || typeof parsed !== typeof fallback) return fallback;
+    // number, string fallbacks used by current call sites). Skip when the
+    // caller explicitly uses `null` to mean "unset".
+    if (parsed === null || (fallback !== null && typeof parsed !== typeof fallback))
+      return fallback;
     return parsed as T;
   } catch {
     return fallback;

@@ -38,6 +38,8 @@ export interface MiniPlayerOptions {
   /** The player is gone: the video is the caller's to put back. Called once.
    *  `hadFocus`: focus was inside it, so it is the caller's to move. */
   readonly onClosed: (hadFocus: boolean) => void;
+  /** The mini-player dimensions changed (used by `syncViews`). */
+  readonly onResize?: () => void;
 }
 
 export interface MiniPlayer {
@@ -261,9 +263,15 @@ export function openMiniPlayer(opts: MiniPlayerOptions): MiniPlayer {
     () => {
       safe = readSafeArea();
       place(root.offsetLeft, root.offsetTop);
+      opts.onResize?.();
     },
     { signal },
   );
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => opts.onResize?.());
+    ro.observe(root);
+    signal.addEventListener("abort", () => ro.disconnect(), { once: true });
+  }
 
   return {
     element: root,

@@ -77,6 +77,7 @@ describe("showScreenSharePicker", () => {
       source: "window:9",
       quality: "high",
       fps: 30,
+      mode: "detail",
     });
   });
 
@@ -307,6 +308,7 @@ describe("showScreenSharePicker", () => {
       source: "portal",
       quality: "medium",
       fps: 60,
+      mode: "detail",
     });
   });
 
@@ -464,7 +466,12 @@ describe("showScreenSharePicker", () => {
     const goLive = root.querySelector<HTMLButtonElement>('[data-testid="screen-share-go-live"]')!;
     expect(goLive.disabled).toBe(false);
     goLive.click();
-    await expect(picking).resolves.toEqual({ source: "os", quality: "source", fps: 60 });
+    await expect(picking).resolves.toEqual({
+      source: "os",
+      quality: "source",
+      fps: 60,
+      mode: "detail",
+    });
   });
 
   it("opens nothing on Windows when the share was cancelled while the app-sound probe ran", async () => {
@@ -539,5 +546,35 @@ describe("showScreenSharePicker", () => {
       .find((b) => b.textContent === "Cancel")!
       .click();
     await expect(picking).resolves.toBeNull();
+  });
+
+  it("lets the user switch between Crisp Text & UI and Smooth Game & Motion before going live", async () => {
+    const picking = showScreenSharePicker({
+      sources,
+      portal: false,
+      defaultQuality: "high",
+      defaultFps: 30,
+      defaultMode: "detail",
+    });
+    const root = await mounted();
+    const modeGroup = root.querySelector<HTMLElement>('[data-testid="screen-share-mode"]')!;
+    const detailBtn = modeGroup.querySelector<HTMLButtonElement>('[data-mode="detail"]')!;
+    const motionBtn = modeGroup.querySelector<HTMLButtonElement>('[data-mode="motion"]')!;
+    expect(detailBtn.getAttribute("aria-checked")).toBe("true");
+    expect(motionBtn.getAttribute("aria-checked")).toBe("false");
+
+    motionBtn.click();
+    expect(motionBtn.getAttribute("aria-checked")).toBe("true");
+    const [quality, fps] = root.querySelectorAll<HTMLSelectElement>(".ssp-select");
+    expect(quality!.value).toBe("high");
+    expect(fps!.value).toBe("60");
+
+    root.querySelector<HTMLButtonElement>('[data-testid="screen-share-go-live"]')!.click();
+    await expect(picking).resolves.toEqual({
+      source: "screen:1",
+      quality: "high",
+      fps: 60,
+      mode: "motion",
+    });
   });
 });

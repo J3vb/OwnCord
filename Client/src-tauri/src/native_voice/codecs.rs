@@ -8,12 +8,27 @@ pub struct VideoCodecs {
     /// libwebrtc's sender capabilities list `video/H264`: its software
     /// encoder (OpenH264) is built in.
     pub h264: bool,
+    /// NVIDIA NVENC hardware H.264 encoder is reported available by libwebrtc.
+    /// Used when H.264 is selected on Linux.
+    ///
+    /// Follow-up hook (AV1 / Linux VA-API H.264):
+    /// VA-API and AV1 remain disabled here pending cross-peer interoperability
+    /// testing between WebView2 and libwebrtc 0.3.55. Once validated, widen
+    /// this check to include `VideoEncoderBackend::Vaapi` and add `av1`.
+    pub h264_hardware: bool,
     /// libwebrtc's sender capabilities list `video/VP9`.
     pub vp9: bool,
     /// The lowercased codec subtypes (`vp8`, `h264`, `vp9`, ...) libwebrtc's
     /// receiver capabilities list, without the rtx, red and fec entries. The
     /// webview intersects it with what it can decrypt before announcing it.
     pub decode: Vec<String>,
+}
+
+/// Whether libwebrtc reports NVIDIA NVENC hardware encoding as available.
+pub(super) fn nvenc_available() -> bool {
+    livekit::options::VideoEncoderBackend::list_available()
+        .into_iter()
+        .any(|b| b == livekit::options::VideoEncoderBackend::Nvenc)
 }
 
 /// Whether a sender-capability mime type is H.264, ignoring case.
@@ -60,8 +75,10 @@ pub fn probe_video_codecs() -> VideoCodecs {
     let factory = runtime.pc_factory();
     let send = factory.get_rtp_sender_capabilities(livekit::webrtc::MediaType::Video);
     let receive = factory.get_rtp_receiver_capabilities(livekit::webrtc::MediaType::Video);
+    let h264 = send.codecs.iter().any(|c| is_h264_mime(&c.mime_type));
     VideoCodecs {
-        h264: send.codecs.iter().any(|c| is_h264_mime(&c.mime_type)),
+        h264,
+        h264_hardware: h264 && nvenc_available(),
         vp9: send.codecs.iter().any(|c| is_vp9_mime(&c.mime_type)),
         decode: decode_names(receive.codecs.iter().map(|c| c.mime_type.as_str())),
     }

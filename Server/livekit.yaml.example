@@ -26,8 +26,21 @@ rtc:
   # uncomment this so LiveKit also advertises the internal address — clients on
   # the local network then connect via LAN while remote clients use the public
   # address.
+  # WARNING: Do NOT enable advertise_internal_ip when running LiveKit on a
+  # Docker `bridge` network (such as docker-compose.yml's default owncord-net).
+  # Inside a bridge container, LiveKit only sees the container's private
+  # 172.x.x.x bridge IP, advertising an unreachable ICE candidate that delays
+  # or breaks connections. Use it only with bare-metal or host-network setups.
   # It only works alongside use_external_ip, which overwrites node_ip.
   # advertise_internal_ip: true
+
+  # Bound keyframe (PLI) requests so a single lossy viewer cannot stall an
+  # entire room's video encoder with continuous keyframes. Matches OwnCord's
+  # generated livekit.yaml.
+  pli_throttle:
+    low_quality: 500ms
+    mid_quality: 1s
+    high_quality: 1s
 
   # Lets members' apps ask for repair packets on the video they receive, so a
   # lost packet can be rebuilt instead of freezing the picture. They ask only
@@ -36,6 +49,19 @@ rtc:
   # Needs LiveKit 1.14.0 or later: an older release refuses to start with it.
   flexfec:
     downstream_enabled: true
+
+# Optional: built-in TURN/TLS relay for clients behind restrictive corporate or
+# mobile firewalls that block UDP 7882 and TCP 7881. Uncomment and mount a valid
+# TLS certificate for `domain`, then publish tls_port (443 or 5349/tcp) in
+# docker-compose.yml (and udp_port 3478/udp if you also want TURN/UDP).
+# turn:
+#   enabled: true
+#   domain: turn.example.com
+#   tls_port: 5349          # or 443 if dedicated to TURN/TLS
+#   udp_port: 3478          # set to 0 to disable TURN/UDP
+#   cert_file: /etc/livekit/certs/fullchain.pem
+#   key_file: /etc/livekit/certs/privkey.pem
+#   external_tls: false     # set true only if a TLS proxy terminates before LiveKit
 
 # Turn away someone OwnCord removed from a call (kick, ban, leave): LiveKit
 # refuses the voice pass they had before the removal. OwnCord's passes last

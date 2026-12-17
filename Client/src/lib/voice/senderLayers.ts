@@ -53,13 +53,14 @@ export function recordSenderLayers(sender: RTCRtpSender | undefined): void {
   layersBySender.set(sender, { original, applied: encodings.map((e) => e.maxBitrate) });
 }
 
-/** Set the sender's top layer to `top` bits per second (and `maxFramerate`
- *  when given), with every lower layer held under it, in one setParameters.
- *  The first call on a sender records its layers. */
+/** Set the sender's top layer to `top` bits per second (and `maxFramerate` /
+ *  `degradationPreference` when given), with every lower layer held under it,
+ *  in one `setParameters` call. The first call on a sender records its layers. */
 export async function setSenderTop(
   sender: RTCRtpSender | undefined,
   top: number,
   maxFramerate?: number,
+  degradationPreference?: RTCDegradationPreference,
 ): Promise<void> {
   if (sender === undefined) return;
   if (!layersBySender.has(sender)) recordSenderLayers(sender);
@@ -83,6 +84,7 @@ export async function setSenderTop(
   const topEncoding = encodings[topAt];
   if (topEncoding !== undefined && maxFramerate !== undefined)
     topEncoding.maxFramerate = maxFramerate;
+  if (degradationPreference !== undefined) params.degradationPreference = degradationPreference;
   await sender.setParameters(params);
   layersBySender.set(sender, { original, applied: next });
 }

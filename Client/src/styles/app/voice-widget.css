@@ -306,6 +306,38 @@
 .vw-quality[aria-busy="true"] .vw-quality-seg {
   cursor: progress;
 }
+.vw-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+.vw-mode-seg {
+  min-width: 0;
+  padding: 5px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.vw-mode-seg:hover {
+  background: var(--bg-hover);
+  color: var(--text-normal);
+}
+.vw-mode-seg[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+.vw-mode[aria-busy="true"] .vw-mode-seg {
+  cursor: progress;
+}
 .vw-quality-res {
   font-size: var(--font-size-xxs);
   opacity: 0.8;

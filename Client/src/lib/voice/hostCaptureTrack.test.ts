@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const host = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+const host = vi.hoisted(() => ({ start: vi.fn(), update: vi.fn(), stop: vi.fn() }));
 vi.mock("../../platform/desktop", () => ({ desktop: { hostCapture: host } }));
 
 const { openHostCaptureTrack, HostCaptureError, canBuildHostTrack } =
   await import("./hostCaptureTrack");
-const { isHostCaptureTrack } = await import("./hostCaptureMark");
+const { isHostCaptureTrack, notifyActiveHostCaptureCursor } = await import("./hostCaptureMark");
 
 class FakeGenerator extends EventTarget {
   readyState = "live";
@@ -110,6 +110,7 @@ const request = {
 beforeEach(() => {
   FakeSocket.all = [];
   host.start.mockReset().mockResolvedValueOnce(capture(1)).mockResolvedValueOnce(capture(2));
+  host.update.mockReset().mockResolvedValue(false);
   host.stop.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal("MediaStreamTrackGenerator", FakeGenerator);
   vi.stubGlobal("VideoFrame", FakeFrame);
@@ -298,5 +299,36 @@ describe("a host capture track", () => {
     await track.applyConstraints({ width: { max: 1920 }, height: { max: 1080 }, frameRate: 60 });
 
     expect(host.start).toHaveBeenCalledOnce();
+  });
+
+  it("updates active capture in-place when host.update succeeds, avoiding WGC restart", async () => {
+    host.update.mockResolvedValue(true);
+    const track = await openHostCaptureTrack({ ...request, cursor: true });
+
+    await track.applyConstraints({ width: { max: 1280 }, height: { max: 720 }, frameRate: 30 });
+
+    expect(host.update).toHaveBeenCalledWith({
+      session: 1,
+      fps: 30,
+      maxWidth: 1280,
+      maxHeight: 720,
+      cursor: true,
+    });
+    expect(host.start).toHaveBeenCalledOnce();
+    expect(host.stop).not.toHaveBeenCalled();
+    expect(track.getSettings()).toMatchObject({ frameRate: 30 });
+
+    notifyActiveHostCaptureCursor(false);
+    await vi.waitFor(() =>
+      expect(host.update).toHaveBeenCalledWith({
+        session: 1,
+        fps: 30,
+        maxWidth: 1280,
+        maxHeight: 720,
+        cursor: false,
+      }),
+    );
+    expect(host.start).toHaveBeenCalledOnce();
+    track.stop();
   });
 });

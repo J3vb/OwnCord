@@ -1137,6 +1137,7 @@ export function buildTauriMockScript(opts: {
         if (cmd === "host_capture_available") return false;
         if (cmd === "list_capture_sources") throw "unavailable";
         if (cmd === "start_host_capture") throw "unavailable";
+        if (cmd === "update_host_capture") return false;
         if (cmd === "stop_host_capture") return null;
         // Music share host: no apps to list, nothing to capture.
         if (cmd === "list_audio_apps") return ${JSON.stringify(opts.musicApps ?? [])};

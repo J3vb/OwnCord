@@ -139,24 +139,24 @@ describe("republishVideo", () => {
   });
 
   it.each([
-    ["h264", "motion", ""],
-    ["vp8", "", "motion"],
-  ])(
-    "gives a share switched to %s its content hint before the publish",
-    async (codec, before, after) => {
+    ["h264", "detail", "motion", "detail"],
+    ["vp8", "motion", "", "motion"],
+    ["vp9", "detail", "", "motion"],
+  ] as const)(
+    "gives a share switched to %s (%s mode) its content hint before the publish",
+    async (codec, mode, before, expectedHint) => {
       const r = rig();
       const { state, video } = liveShare();
+      state.mode = mode;
       video.mediaStreamTrack.contentHint = before;
       let hintAtPublish: string | undefined;
       r.publishTrack.mockImplementationOnce(async () => {
         hintAtPublish = video.mediaStreamTrack.contentHint;
       });
 
-      await expect(republishVideo("screen", state, r.deps, codec as "h264" | "vp8")).resolves.toBe(
-        true,
-      );
+      await expect(republishVideo("screen", state, r.deps, codec)).resolves.toBe(true);
 
-      expect(hintAtPublish).toBe(after);
+      expect(hintAtPublish).toBe(expectedHint);
     },
   );
 
@@ -253,7 +253,7 @@ describe("republishVideo", () => {
       videoCodec: "vp8",
       // One layer: the backup copy is off by default.
       simulcast: false,
-      degradationPreference: "maintain-framerate",
+      degradationPreference: "maintain-resolution",
     });
     expect(audio.stop).not.toHaveBeenCalled();
     expect(state.published).toBe("vp8");
@@ -261,7 +261,7 @@ describe("republishVideo", () => {
     expect(r.wsSend).not.toHaveBeenCalled();
   });
 
-  it("publishes VP9 without simulcast layers", async () => {
+  it("publishes VP9 with L1T3 temporal SVC and no backup layers in detail mode", async () => {
     const r = rig();
     const { state } = liveShare();
     state.published = "vp8";
@@ -271,6 +271,7 @@ describe("republishVideo", () => {
     const options = r.publishTrack.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(options.videoCodec).toBe("vp9");
     expect(options.simulcast).toBe(false);
+    expect(options.scalabilityMode).toBe("L1T3");
     expect(options).not.toHaveProperty("screenShareSimulcastLayers");
   });
 

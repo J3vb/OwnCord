@@ -43,9 +43,11 @@ import {
   screenShareDegradation,
   getScreenShareFps,
   getScreenShareMaxBitrate,
+  getScreenShareMode,
   getScreenShareQuality,
   SCREENSHARE_AUDIO_PUBLISH,
   screenVideoPublishOptions,
+  type ScreenShareMode,
   type StreamQuality,
 } from "../../lib/voice/videoPresets";
 import {
@@ -83,12 +85,13 @@ async function pickHostShareSettings(
 ): Promise<ShareSettings | null | undefined> {
   const m = await import("./hostShare");
   if (!(await m.hostShareWanted())) return undefined;
-  const pick = await m.pickHostShare(defaults.quality, defaults.fps, cancelled);
+  const pick = await m.pickHostShare(defaults.quality, defaults.fps, cancelled, defaults.mode);
   if (pick === "unavailable") return undefined;
   if (pick === null) return null;
   return {
     quality: pick.quality,
     fps: pick.fps,
+    mode: pick.mode ?? defaults.mode,
     appAudioOn: pick.audio,
     host: { source: pick.source, surface: pick.surface },
   };
@@ -110,12 +113,15 @@ async function pickShareSettings(
     });
     if (host !== undefined) return acceptSharePick(state, generation, host);
   }
-  const pick = await pickWebShareQuality(showPicker, defaults.quality, defaults.fps, cancelled);
-  return acceptSharePick(
-    state,
-    generation,
-    pick === null ? null : { quality: pick.quality, fps: pick.fps, appAudioOn: pick.appAudio },
-  );
+  const { quality, fps, mode } = defaults;
+  const pick = await pickWebShareQuality(showPicker, quality, fps, cancelled, mode);
+  const next = pick && {
+    quality: pick.quality,
+    fps: pick.fps,
+    mode: pick.mode ?? mode,
+    appAudioOn: pick.appAudio,
+  };
+  return acceptSharePick(state, generation, next);
 }
 
 /** A disableScreenshare ran to completion while a publish was in flight —
@@ -183,6 +189,14 @@ function startShareRecovery(
     .catch((err: unknown) => log.warn("Share resolution recovery unavailable", err));
 }
 
+interface ShareSendMeta {
+  quality: StreamQuality;
+  fps: number;
+  effectiveFps: number;
+  maxBitrate: number;
+  mode: ScreenShareMode;
+}
+
 /** Tell the server the share is on, and record what went out. */
 function announceShare(
   state: ScreenTrackState,
@@ -190,33 +204,27 @@ function announceShare(
   deps: VideoTrackDeps,
   videoTrack: LocalTrack | undefined,
   choice: CodecChoice,
-  sent: { quality: StreamQuality; fps: number; effectiveFps: number; maxBitrate: number },
+  sent: ShareSendMeta,
 ): void {
   const sendId = ws.send({ type: "voice_screenshare", payload: { enabled: true } });
   registerPendingVideoEnable(sendId, "screen");
   state.announced = videoTrack;
   state.preferred = choice.preferred;
   state.published = choice.codec;
-  // The Linux native capture carries the quality and frame rate its own
-  // picker chose, not the saved prefs.
   const nativeQuality = isLinuxDesktop() ? qualityOf(videoTrack) : null;
-  if (nativeQuality !== null) {
-    state.quality = nativeQuality.quality;
-    state.fps = nativeQuality.fps;
-  } else if (!isLinuxDesktop()) {
-    state.quality = sent.quality;
-    state.fps = sent.fps;
+  if (nativeQuality !== null || !isLinuxDesktop()) {
+    state.quality = nativeQuality?.quality ?? sent.quality;
+    state.fps = nativeQuality?.fps ?? sent.fps;
+    state.mode = nativeQuality?.mode ?? sent.mode;
   }
   bumpLocalShareRev();
   deps.reapplyAudioPipeline();
-  // The Linux native track carries the dialog's per-share encoding, which
-  // replaces the saved prefs.
   const picked = (
     videoTrack as { publishEncoding?: { maxBitrate: number; maxFramerate: number } } | undefined
   )?.publishEncoding;
   log.info(
     "Screenshare enabled",
-    picked !== undefined
+    picked
       ? { fps: picked.maxFramerate, maxBitrate: picked.maxBitrate, codec: choice.codec }
       : {
           quality: sent.quality,
@@ -235,29 +243,13 @@ function failShareEnable(
   err: unknown,
 ): void {
   if ((state.generation ?? 0) !== generation) {
-    // A disableScreenshare (and possibly a newer enableScreenshare) already
-    // ran to completion while this attempt's capture/publish was in
-    // flight. This attempt's own tracks, if any, were already released by
-    // that disable — calling stopManualScreenTracks now would unpublish
-    // and stop tracks that belong to a newer, successful enable.
     log.warn("Superseded screenshare enable failed — leaving newer attempt's state alone", err);
     return;
   }
-  // Release every created
-  // track, not just stop() it — a track already published before a later
-  // one in the batch fails (all quality presets request audio alongside
-  // video) needs unpublishing too, or it stays orphaned in the room:
-  // track.stop() is programmatic and never fires the DOM "ended" event, so
-  // LiveKit's ended-driven auto-unpublish never runs. stopManualScreenTracks
-  // does both and no-ops when nothing was created.
   stopManualScreenTracks(state, room);
   setLocalScreenshare(false);
   log.error("Failed to enable screenshare", err);
   if (err instanceof DOMException && err.name === "NotAllowedError") {
-    // The user closed the picker: not a failure and not a denial — stay
-    // silent rather than reporting "permission denied".
-    // The desktop portal cannot say whether the user cancelled or a
-    // permission refused, so that case gets a soft notice covering both.
     if (err.message === PORTAL_NOT_STARTED) showToast(voiceText("share.screenNotStarted"), "info");
     else if (err.message !== PICKER_DISMISSED) deps.onError(voiceText("share.screenDenied"));
   } else {
@@ -286,7 +278,6 @@ async function createWebOrHostTracks(
   try {
     return await m.createHostShareTracks(m.hostRequest(host.source, host.surface, captureOptions));
   } catch (err) {
-    // A stop meanwhile: no notice and no Windows picker for a share that ended.
     if (stale()) throw new DOMException(PICKER_DISMISSED, "NotAllowedError");
     log.warn("OwnCord's capture did not start; Windows' picker asks instead", err);
     showToast(voiceText("share.hostCaptureFallback"), "info");
@@ -305,29 +296,20 @@ async function captureShare(
   ended: { remove?: () => void },
 ): Promise<CapturedShare | null> {
   stopManualScreenTracks(state, room);
-  const captureOptions = getScreenShareCaptureOptions(settings.quality, settings.fps);
-  // Linux captures in the native backend (no getDisplayMedia behind a
-  // WebRTC-less webview): its room's picker-and-capture stands in and sets
-  // the capture from the picker's per-share quality.
+  const mode = settings.mode ?? getScreenShareMode();
+  const captureOptions = getScreenShareCaptureOptions(settings.quality, settings.fps, mode);
   const screenTracks = isLinuxDesktop()
-    ? // The native tracks stand in for LocalTrack, as the camera's do (createCameraTrack).
-      ((await room.localParticipant.createScreenTracks()) as LocalTrack[])
+    ? ((await room.localParticipant.createScreenTracks()) as LocalTrack[])
     : await createWebOrHostTracks(
         settings,
         captureOptions,
         () => (state.generation ?? 0) !== generation,
       );
   if ((state.generation ?? 0) !== generation) {
-    // A disableScreenshare ran to completion while the OS picker was still
-    // up — it already reset localScreenshare and sent voice_screenshare
-    // (false). Publishing now would resurrect a share the user just ended.
     stopTracks(screenTracks);
     return null;
   }
   state.manualScreenTracks = screenTracks;
-  // The OS may stop capture while a publication is still awaiting the
-  // server. Observe it before publishing, so remaining tracks (including
-  // screen audio) cannot start after the user has already stopped sharing.
   const videoTrack = screenTracks.find((t) => t.kind === Track.Kind.Video);
   if (videoTrack !== undefined) {
     ended.remove = watchScreenEnded(state, deps, videoTrack, screenTracks, generation);
@@ -344,6 +326,7 @@ async function prepareShareCodec(
   captured: CapturedShare,
   effectiveFps: number,
   maxBitrate: number,
+  mode: ScreenShareMode,
 ): Promise<CodecChoice> {
   const { videoTrack, captureOptions } = captured;
   if (videoTrack === undefined) return { preferred: "vp8", codec: "vp8" };
@@ -352,6 +335,7 @@ async function prepareShareCodec(
     effectiveFps,
     maxBitrate,
     channelPeerDecode,
+    { kind: "screen", mode },
   );
   if (!isLinuxDesktop())
     applyScreenShareContentHint(videoTrack.mediaStreamTrack, captureOptions, choice.codec);
@@ -376,8 +360,6 @@ async function publishShareTracks(
     await room.localParticipant.publishTrack(track, sharePublishOptions(track, videoOptions));
     if ((state.generation ?? 0) !== generation) {
       ended.remove?.();
-      // Stay silent: announcing voice_screenshare(true) now would
-      // override the disable's final word on the server.
       undoSupersededShare(state, room, screenTracks);
       return false;
     }
@@ -398,6 +380,50 @@ function wantsAppAudio(
   );
 }
 
+async function publishCapturedShare(
+  state: ScreenTrackState,
+  deps: VideoTrackDeps,
+  room: VoiceRoom,
+  ws: WsClient,
+  captured: CapturedShare,
+  choice: CodecChoice,
+  sent: ShareSendMeta,
+  appAudioOn: boolean,
+  generation: number,
+  ended: { remove?: () => void },
+): Promise<void> {
+  const { screenTracks, videoTrack } = captured;
+  const stale = (): boolean => (state.generation ?? 0) !== generation;
+  if (videoTrack !== undefined)
+    setH264GpuProfiles(videoTrack.mediaStreamTrack, h264GpuPublish(choice.codec));
+  const { quality, fps, mode } = sent;
+  const videoOptions = screenVideoPublishOptions(
+    choice.codec,
+    quality,
+    fps,
+    liveVideoBudget().screen,
+    mode,
+  );
+  if (!(await publishShareTracks(state, room, screenTracks, videoOptions, generation, ended)))
+    return;
+  if (stale()) {
+    ended.remove?.();
+    undoSupersededShare(state, room, screenTracks);
+    return;
+  }
+  state.appAudioOn = appAudioOn;
+  if (wantsAppAudio(appAudioOn, videoTrack, screenTracks)) {
+    const outcome = await publishShareAppAudio(state, room, screenTracks, videoTrack, generation);
+    if (outcome === "stale" || stale()) {
+      ended.remove?.();
+      return;
+    }
+  }
+  startShareRecovery(state, videoTrack, screenTracks, videoOptions, generation);
+  announceShare(state, ws, deps, videoTrack, choice, sent);
+  void clampPublishedVideo(videoTrack, "screen", sent.maxBitrate);
+}
+
 /** Capture, publish and announce the share at `settings`. */
 async function startShare(
   state: ScreenTrackState,
@@ -408,51 +434,35 @@ async function startShare(
   generation: number,
 ): Promise<void> {
   const { quality, fps, appAudioOn } = settings;
-  const stale = (): boolean => (state.generation ?? 0) !== generation;
+  const mode = settings.mode ?? getScreenShareMode();
   const effectiveFps = getEffectiveScreenShareFps(quality, fps);
-  const maxBitrate = getScreenShareMaxBitrate(quality, fps);
+  const maxBitrate = getScreenShareMaxBitrate(quality, fps, mode);
   const ended: { remove?: () => void } = {};
   try {
     const captured = await captureShare(state, deps, room, settings, generation, ended);
     if (captured === null) return;
-    const { screenTracks, videoTrack } = captured;
-    const choice = await prepareShareCodec(captured, effectiveFps, maxBitrate);
-    if (stale() || state.manualScreenTracks !== screenTracks) {
-      // A disableScreenshare (or the OS stop-sharing button) ran to
-      // completion while Auto's probe or the GPU fit was pending: it already stopped these
-      // tracks and sent voice_screenshare(false). Nothing is published yet.
+    const choice = await prepareShareCodec(captured, effectiveFps, maxBitrate, mode);
+    if (
+      (state.generation ?? 0) !== generation ||
+      state.manualScreenTracks !== captured.screenTracks
+    ) {
       ended.remove?.();
-      stopTracks(screenTracks);
+      stopTracks(captured.screenTracks);
       return;
     }
-    if (videoTrack !== undefined)
-      setH264GpuProfiles(videoTrack.mediaStreamTrack, h264GpuPublish(choice.codec));
-    const videoOptions = screenVideoPublishOptions(
-      choice.codec,
-      quality,
-      fps,
-      liveVideoBudget().screen,
+    const sent = { quality, fps, effectiveFps, maxBitrate, mode };
+    await publishCapturedShare(
+      state,
+      deps,
+      room,
+      ws,
+      captured,
+      choice,
+      sent,
+      appAudioOn,
+      generation,
+      ended,
     );
-    if (!(await publishShareTracks(state, room, screenTracks, videoOptions, generation, ended)))
-      return;
-    // The publish step resolves a tick after its own check: a stop in that
-    // tick has released the tracks, and nothing may be announced.
-    if (stale()) {
-      ended.remove?.();
-      undoSupersededShare(state, room, screenTracks);
-      return;
-    }
-    state.appAudioOn = appAudioOn;
-    if (wantsAppAudio(appAudioOn, videoTrack, screenTracks)) {
-      const outcome = await publishShareAppAudio(state, room, screenTracks, videoTrack, generation);
-      if (outcome === "stale" || stale()) {
-        ended.remove?.();
-        return;
-      }
-    }
-    startShareRecovery(state, videoTrack, screenTracks, videoOptions, generation);
-    announceShare(state, ws, deps, videoTrack, choice, { quality, fps, effectiveFps, maxBitrate });
-    void clampPublishedVideo(videoTrack, "screen", maxBitrate);
   } catch (err) {
     ended.remove?.();
     failShareEnable(state, room, generation, deps, err);
@@ -472,13 +482,9 @@ export async function enableScreenshare(
   }
   setLocalScreenshare(true);
   const generation = state.generation ?? 0;
-  let settings: ShareSettings = {
-    quality: getScreenShareQuality(),
-    fps: getScreenShareFps(),
-    appAudioOn: false,
-  };
-  // Linux picks inside its own capture; a headless run (no dialog registered)
-  // keeps the saved defaults.
+  const mode = getScreenShareMode();
+  const quality = getScreenShareQuality(mode);
+  let settings: ShareSettings = { quality, fps: getScreenShareFps(mode), mode, appAudioOn: false };
   const showPicker = isLinuxDesktop() ? null : getScreenSourcePicker();
   if (showPicker !== null) {
     const accepted = await pickShareSettings(state, generation, showPicker, settings);

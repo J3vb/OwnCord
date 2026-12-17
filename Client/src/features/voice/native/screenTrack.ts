@@ -20,7 +20,7 @@ import type {
   NativeVoiceStats,
 } from "../../../platform/contracts/nativeVoice";
 import type { PublishCodec } from "../videoCodec";
-import type { StreamQuality } from "../screenShare";
+import type { ScreenShareMode, StreamQuality } from "../screenShare";
 import { PICKER_DISMISSED, PORTAL_NOT_STARTED } from "@lib/hostOs";
 import { describeShareTrack } from "@lib/voice/shareTrackInfo";
 import { nativeCounters } from "./counters";
@@ -88,6 +88,7 @@ export interface ScreenPublishEncoding {
   readonly maxBitrate: number;
   readonly maxFramerate: number;
   readonly simulcast: boolean;
+  readonly degradationPreference?: RTCDegradationPreference;
 }
 
 /** What a track carries after a live quality change: the choice and the
@@ -95,6 +96,7 @@ export interface ScreenPublishEncoding {
 export interface ScreenQualitySettings {
   readonly quality: StreamQuality;
   readonly fps: number;
+  readonly mode?: ScreenShareMode;
   readonly capture: NativeVoiceScreenCapture;
   readonly encoding: ScreenPublishEncoding;
 }
@@ -111,19 +113,12 @@ export class NativeScreenTrack {
   /** The X11 source being captured, or null for the portal's pick. */
   private picked: Pick<NativeVoiceScreenSource, "kind" | "title"> | null = null;
 
-  /** `previewUrl`: the frame socket's `/screen` route. `onStop` stops the
-   *  host capture. `publishEncoding` is the per-share quality the picker
-   *  chose and `captureRequest` its capture pacing and size; a Change source
-   *  (`onChangeSource`) keeps both, and a live quality change
-   *  (`onSetQuality`) replaces them (`retargetQuality`). */
   constructor(
     started: NativeVoiceScreenStarted,
     previewUrl: string,
     private readonly onStop: (track: NativeScreenTrack) => void,
     public publishEncoding: ScreenPublishEncoding,
     public captureRequest: NativeVoiceScreenCapture,
-    /** The quality and frame-rate choice behind both; the stream card's
-     *  Quality menu shows `quality`. */
     public quality: StreamQuality,
     public fps: number,
     private readonly onChangeSource: (track: NativeScreenTrack) => Promise<void>,
@@ -132,9 +127,11 @@ export class NativeScreenTrack {
       quality: StreamQuality,
       fps: number,
       published: PublishCodec,
+      mode?: ScreenShareMode,
     ) => Promise<void>,
     private readonly senderStats: () => Promise<NativeVoiceStats | null> = () =>
       Promise.resolve(null),
+    public mode?: ScreenShareMode,
   ) {
     this.capture = started.capture;
     this.width = started.width;
@@ -144,8 +141,6 @@ export class NativeScreenTrack {
     this.describe();
   }
 
-  /** The preview track carries neither the kind of source nor the capture's
-   *  size: tell the share card and tile what is going out. */
   private describe(): void {
     const source = this.picked;
     describeShareTrack(this.mediaStreamTrack, {
@@ -156,7 +151,6 @@ export class NativeScreenTrack {
     });
   }
 
-  /** The share now captures `source` (null: one the portal picked). */
   describeSource(source: Pick<NativeVoiceScreenSource, "kind" | "title"> | null): void {
     this.picked = source;
     this.describe();
@@ -166,9 +160,6 @@ export class NativeScreenTrack {
     return this.renderer.mediaStreamTrack;
   }
 
-  /** The share's encoder layers (shareSenderStats.ts's native seam). Rejects
-   *  when the host has no sample, so the tile keeps "sender stats unavailable"
-   *  instead of an empty readout. */
   async getSenderStats(): Promise<readonly NativeVoiceSenderLayer[]> {
     const layers = (await this.senderStats())?.localVideo.screen_share;
     if (this.stopped || layers === undefined || layers.length === 0) {
@@ -178,40 +169,31 @@ export class NativeScreenTrack {
     return layers;
   }
 
-  /** The host capture ended on its own: do what a browser capture track
-   *  does when the OS stops it (readyState "ended", then the `ended` event),
-   *  so the shared code disables the share, even before it listens. */
   end(): void {
     if (this.stopped) return;
     this.mediaStreamTrack.stop();
     this.mediaStreamTrack.dispatchEvent(new Event("ended"));
   }
 
-  /** Share another screen or window under the same publication: the picker
-   *  opens and the host swaps the capture once the new one runs. Rejects
-   *  with a `NotAllowedError` when the pick is cancelled; the old source
-   *  keeps going on any rejection. */
   changeSource(): Promise<void> {
     return this.onChangeSource(this);
   }
 
-  /** Run this share at `quality` and `fps` without stopping it: the host
-   *  re-sizes the running capture and republishes it, which gives viewers a
-   *  new publication. `published` is the codec the share goes out with now.
-   *  Rejects with a `ScreenQualityError` and leaves the share as it was
-   *  (stage "refused") or unpublished (stage "publish"). */
-  setQuality(quality: StreamQuality, fps: number, published: PublishCodec): Promise<void> {
-    return this.onSetQuality(this, quality, fps, published);
+  setQuality(
+    quality: StreamQuality,
+    fps: number,
+    published: PublishCodec,
+    mode?: ScreenShareMode,
+  ): Promise<void> {
+    return this.onSetQuality(this, quality, fps, published, mode);
   }
 
-  /** The host republished this share at `settings`, delivering `size`. The
-   *  encoding and capture request a codec republish and a Change source
-   *  reuse follow. */
   retargetQuality(size: { width: number; height: number }, settings: ScreenQualitySettings): void {
     this.width = size.width;
     this.height = size.height;
     this.quality = settings.quality;
     this.fps = settings.fps;
+    if (settings.mode !== undefined) this.mode = settings.mode;
     this.captureRequest = settings.capture;
     this.publishEncoding = settings.encoding;
     this.describe();

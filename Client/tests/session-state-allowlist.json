@@ -710,12 +710,6 @@
       "reason": "Streamer mode change listeners, each removed when its owner's signal aborts (the settings tab, the open invite manager); streamer mode is a device setting, not per-server state, so a session reset has nothing to clear"
     },
     {
-      "file": "lib/voice/hostCaptureMark.ts",
-      "binding": "hostTracks",
-      "category": "app-lifetime",
-      "reason": "A WeakSet marking tracks made by the Windows host capture; it holds no track alive and outlives no track, so a session change has nothing to clear"
-    },
-    {
       "file": "platform/desktop/hostCaptureService.ts",
       "binding": "arrived",
       "category": "transient",

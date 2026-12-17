@@ -440,16 +440,32 @@ async fn send_acked<S: futures_util::Stream + Unpin>(
     }
 }
 
-/// A decoded frame as the webview renderer reads it: width and height
-/// (little-endian u32), then the Y, U and V planes tightly packed.
+/// Color matrix tags carried in byte 8 of the loopback video frame header.
+pub const COLOR_MATRIX_BT601: u8 = 1;
+pub const COLOR_MATRIX_BT709: u8 = 2;
+/// Color range tags carried in byte 9 of the loopback video frame header.
+pub const COLOR_RANGE_LIMITED: u8 = 1;
+pub const COLOR_RANGE_FULL: u8 = 2;
+
+/// A decoded frame as the webview renderer reads it: 12-byte header
+/// (`width` u32 LE, `height` u32 LE, `matrix` u8, `range` u8, 2 reserved bytes),
+/// followed by the Y, U and V planes tightly packed.
+/// Defaults to BT.601 limited range unless the source explicitly tags another
+/// matrix via `pack_i420_with_color` (matching libyuv capture output and
+/// avoiding colour shifts on Linux HD shares or simulcast layer switches).
 pub fn pack_i420(buffer: &I420Buffer) -> Vec<u8> {
+    pack_i420_with_color(buffer, COLOR_MATRIX_BT601, COLOR_RANGE_LIMITED)
+}
+
+pub fn pack_i420_with_color(buffer: &I420Buffer, matrix: u8, range: u8) -> Vec<u8> {
     let (w, h) = (buffer.width() as usize, buffer.height() as usize);
     let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
     let (sy, su, sv) = buffer.strides();
     let (y, u, v) = buffer.data();
-    let mut out = Vec::with_capacity(8 + w * h + 2 * cw * ch);
+    let mut out = Vec::with_capacity(12 + w * h + 2 * cw * ch);
     out.extend_from_slice(&(w as u32).to_le_bytes());
     out.extend_from_slice(&(h as u32).to_le_bytes());
+    out.extend_from_slice(&[matrix, range, 0, 0]);
     for (plane, stride, width, rows) in [
         (y, sy as usize, w, h),
         (u, su as usize, cw, ch),
@@ -724,7 +740,14 @@ mod tests {
             first_sent.elapsed()
         );
         assert_eq!(frame_size(&next), (1280, 720), "the newest frame, scaled");
-        assert_eq!(next.len(), 8 + 1280 * 720 * 3 / 2);
+        // Untagged frames keep BT.601 limited range regardless of resolution so
+        // Linux capture colours do not shift and layer switches never flip matrix.
+        assert_eq!(next[8], COLOR_MATRIX_BT601);
+        assert_eq!(next[9], COLOR_RANGE_LIMITED);
+        assert_eq!(next.len(), 12 + 1280 * 720 * 3 / 2);
+        assert_eq!(first[8], COLOR_MATRIX_BT601);
+        assert_eq!(first[9], COLOR_RANGE_LIMITED);
+        assert_eq!(first.len(), 12 + 320 * 180 * 3 / 2);
         server.abort();
     }
 

@@ -5,8 +5,8 @@
 // session lifecycle. Everything stays one object per room.
 import { RoomEvent } from "livekit-client";
 import { createLogger } from "../../../lib/logger";
-import { voiceStore } from "../../../stores/voice.store";
 import { desktop } from "../../../platform/desktop";
+import { voiceStore } from "../../../stores/voice.store";
 import type {
   NativeVoiceEvent,
   NativeVoiceParticipant,
@@ -160,11 +160,25 @@ export abstract class NativeRoomRemote implements NativeRoomOps {
     sid: string,
     enabled: boolean,
     quality: NativeVideoQuality,
+    width?: number,
+    height?: number,
   ): Promise<void> {
     if (this.sessionId === null) return;
-    await desktop.nativeVoice
-      .setVideoView(this.sessionId, identity, sid, enabled, quality)
-      .catch((err) => log.warn("native setVideoView failed", { identity, sid, enabled, err }));
+    const call =
+      width !== undefined && height !== undefined
+        ? desktop.nativeVoice.setVideoView(
+            this.sessionId,
+            identity,
+            sid,
+            enabled,
+            quality,
+            width,
+            height,
+          )
+        : desktop.nativeVoice.setVideoView(this.sessionId, identity, sid, enabled, quality);
+    await call.catch((err) =>
+      log.warn("native setVideoView failed", { identity, sid, enabled, err }),
+    );
   }
 
   /** Per-user volume: forwarded from the participant model. */
@@ -241,25 +255,21 @@ export abstract class NativeRoomRemote implements NativeRoomOps {
     return p;
   }
 
-  /** The backend auto-subscribes every track, so a voice track that appears
-   *  while deafened is unsubscribed here — the native counterpart of
-   *  AudioElements.handleTrackSubscribedAudio's guard, which never runs on
-   *  Linux because no TrackSubscribed is raised. Stream audio stays
-   *  subscribed; deafen silences it through its gain instead. */
+  /** Record a remote publication (`isSubscribed` starts false because native
+   *  connects with `auto_subscribe: false`; `roomEventHandlers` subscribes
+   *  audio and watched video tracks explicitly). */
   protected addPublication(identity: string, track: NativeVoiceTrack): void {
     const p = this.participant(identity);
     if (p.trackPublications.has(track.sid)) return;
     const pub = new NativeRemotePublication(this, identity, track);
     p.trackPublications.set(track.sid, pub);
     if (
+      voiceStore.getState().localDeafened &&
       pub.kind === "audio" &&
-      pub.source !== "screen_share_audio" &&
-      voiceStore.getState().localDeafened
-    )
+      pub.source === "microphone"
+    ) {
       pub.setSubscribed(false);
-    // shortcut: the backend auto-subscribes, so an unwatched stream flows until
-    // this event's handler unsubscribes it (opt-in watching); connect the native
-    // session with auto_subscribe off if that first moment of video matters.
+    }
     if (this.announcing) this.emit(RoomEvent.TrackPublished, pub, p);
   }
 
@@ -337,9 +347,12 @@ export abstract class NativeRoomRemote implements NativeRoomOps {
   protected onTrackSubscribed(identity: string, track: NativeVoiceTrack): void {
     this.addPublication(identity, track);
     const pub = this.participant(identity).trackPublications.get(track.sid)!;
-    // The backend auto-subscribes: one already unsubscribed (not watched)
-    // was on its way, and raises nothing.
-    if (pub.kind === "video" && pub.isSubscribed) this.subscribeVideo(identity, pub);
+    if (pub.desiredSubscribed === false) {
+      if (pub.isSubscribed) this.setSubscribed(identity, track.sid, false);
+      return;
+    }
+    pub.markSubscribed(true);
+    if (pub.kind === "video") this.subscribeVideo(identity, pub);
   }
 
   protected onTrackUnpublished(identity: string, sid: string): void {

@@ -21,8 +21,8 @@ import {
   openHostCaptureTrack,
   type HostShareRequest,
 } from "@lib/voice/hostCaptureTrack";
-import { getUseWindowsSharePicker } from "@lib/voice/videoPresets";
-import type { StreamQuality } from "@lib/voice/videoPresets";
+import { getScreenShareCursor, getUseWindowsSharePicker } from "@lib/voice/videoPresets";
+import type { ScreenShareMode, StreamQuality } from "@lib/voice/videoPresets";
 import { getScreenSourcePicker } from "./native/screenPickerSlot";
 
 /** A source picked in OwnCord's dialog. */
@@ -31,6 +31,7 @@ export interface HostSharePick {
   readonly surface: "monitor" | "window";
   readonly quality: StreamQuality;
   readonly fps: number;
+  readonly mode?: ScreenShareMode;
   /** The Share audio switch: a screen's sound, or a window's app's sound. */
   readonly audio: boolean;
 }
@@ -63,6 +64,7 @@ export async function pickHostShare(
   quality: StreamQuality,
   fps: number,
   cancelled: () => boolean,
+  mode?: ScreenShareMode,
 ): Promise<HostSharePick | null | "unavailable"> {
   const showPicker = getScreenSourcePicker();
   if (showPicker === null) return "unavailable";
@@ -78,6 +80,7 @@ export async function pickHostShare(
     refresh: relist,
     defaultQuality: quality,
     defaultFps: fps,
+    ...(mode === undefined ? {} : { defaultMode: mode }),
   });
   if (pick === null) return null;
   return {
@@ -85,6 +88,7 @@ export async function pickHostShare(
     surface: surfaceOf(pick.source, listed),
     quality: pick.quality,
     fps: pick.fps,
+    ...(pick.mode === undefined ? {} : { mode: pick.mode }),
     audio: pick.audio === true,
   };
 }
@@ -124,6 +128,7 @@ export function hostRequest(
     fps: resolution.frameRate ?? 30,
     maxWidth: resolution.width,
     maxHeight: resolution.height,
+    cursor: getScreenShareCursor(),
   };
 }
 

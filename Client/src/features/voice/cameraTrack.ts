@@ -228,6 +228,7 @@ export async function enableCamera(state: CameraTrackState, deps: VideoTrackDeps
       cameraMaxFramerate(quality),
       CAMERA_PUBLISH_BITRATES[quality],
       channelPeerDecode,
+      { kind: "camera" },
     );
     const videoCodec = choice.codec;
     if (stale() || state.manualCameraTrack !== videoTrack) {

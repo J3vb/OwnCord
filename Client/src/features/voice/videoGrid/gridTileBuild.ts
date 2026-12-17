@@ -329,7 +329,7 @@ export function createGridTileBuild(st: GridState, api: GridApi, menus: GridMenu
     const { el: cell, config } = entry;
     // Your own screen share shows its cover, not the picture: nothing to zoom.
     if (config?.isSelf !== true || !config.isScreenshare) {
-      entry.zoom = bindVideoZoom(cell, entry.listeners.signal);
+      entry.zoom = bindVideoZoom(cell, entry.listeners.signal, () => api.scheduleViewSync());
     }
     bindFullscreenKeys(cell, userId, entry.listeners.signal);
     api.watchTileShape(entry);

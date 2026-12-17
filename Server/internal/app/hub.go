@@ -163,7 +163,7 @@ func buildVoice(cfg *config.Config) (*ws.LiveKitClient, *livekitproc.Process, bo
 	// managed, don't check", so a failed launch must fail joins closed rather
 	// than wave them through with no SFU running.
 	if cfg.Voice.LiveKitBinaryPath != "" || cfg.Voice.AutoDownloadLiveKit {
-		return lk, livekitproc.New(&cfg.Voice, &cfg.TLS, cfg.Server.DataDir), true
+		return lk, livekitproc.New(&cfg.Voice, cfg.Server.DataDir), true
 	}
 
 	// No webhook warning: the generated livekit.yaml sets no `webhook:` block,

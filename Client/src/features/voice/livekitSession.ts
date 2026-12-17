@@ -6,7 +6,7 @@ import type { VoiceRoom } from "@lib/voice/voiceRoom";
 export { LiveKitSession } from "./voiceSession";
 
 // Re-export StreamQuality so existing consumers don't break
-export type { StreamQuality } from "./screenShare";
+export type { ScreenShareMode, StreamQuality } from "./screenShare";
 
 // --- Push-to-talk liveness (cross-module signal, no instance state) ---
 
@@ -73,6 +73,8 @@ export const reconcileVideoFlags = session.reconcileVideoFlags.bind(session);
 export const changeScreenshareSource = session.changeScreenshareSource.bind(session);
 export const setScreenshareQuality = session.setScreenshareQuality.bind(session);
 export const getScreenshareQuality = session.getScreenshareQuality.bind(session);
+export const setScreenshareMode = session.setScreenshareMode.bind(session);
+export const getScreenshareMode = session.getScreenshareMode.bind(session);
 export const canChangeScreenshareSource = session.canChangeScreenshareSource.bind(session);
 export const switchInputDevice = session.switchInputDevice.bind(session);
 export const switchOutputDevice = session.switchOutputDevice.bind(session);

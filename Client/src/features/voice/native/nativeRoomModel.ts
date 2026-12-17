@@ -18,6 +18,8 @@ export interface NativeRoomOps {
     sid: string,
     enabled: boolean,
     quality: NativeVideoQuality,
+    width?: number,
+    height?: number,
   ): Promise<void>;
   setVolume(identity: string, volume: number): void;
   readStats(): Promise<NativeVoiceStats | null>;
@@ -96,11 +98,15 @@ export class NativeRemotePublication {
   readonly source: string;
   /** The track's name; a music share's is "music". Empty from an older host. */
   readonly trackName: string;
-  isSubscribed = true;
+  isSubscribed = false;
+  private desired: boolean | undefined = undefined;
   /** Video: whether the SFU sends it, and at which layer. A fresh
    *  subscription comes at the top one. */
   isEnabled = true;
   private quality: NativeVideoQuality = "high";
+  private dimensions: { readonly width: number; readonly height: number } | undefined = undefined;
+  private batchDepth = 0;
+  private batchDirty = false;
   /** The host's last view update: the next one waits for it. */
   private viewSent: Promise<void> = Promise.resolve();
   isMuted: boolean;
@@ -121,40 +127,86 @@ export class NativeRemotePublication {
     this.isMuted = info.muted;
     this.trackInfo = { encryption: info.encrypted ? 1 : 0 };
   }
+  get desiredSubscribed(): boolean | undefined {
+    return this.desired;
+  }
+  /** Mark subscription state when a host trackSubscribed event arrives. */
+  markSubscribed(subscribed: boolean): void {
+    this.isSubscribed = subscribed;
+  }
   setSubscribed(subscribed: boolean): void {
-    if (this.isSubscribed === subscribed) return;
+    if (this.desired === subscribed && this.isSubscribed === subscribed) return;
+    this.desired = subscribed;
     this.isSubscribed = subscribed;
     this.room.setSubscribed(this.identity, this.trackSid, subscribed);
+  }
+  /** Batch setEnabled / setVideoDimensions / setVideoQuality into a single host call. */
+  updateViewSettings(fn: () => void): void {
+    this.batchDepth++;
+    try {
+      fn();
+    } finally {
+      this.batchDepth--;
+      if (this.batchDepth === 0 && this.batchDirty) {
+        this.batchDirty = false;
+        this.flushVideoView();
+      }
+    }
   }
   /** livekit-client's layer controls, which RemoteTracks drives: the layer
    *  first, then whether it is sent. */
   setEnabled(enabled: boolean): void {
-    this.setVideoView(enabled, this.quality);
+    this.setVideoView(enabled, this.quality, enabled ? this.dimensions : undefined);
   }
   setVideoQuality(quality: VideoQuality): void {
-    this.setVideoView(this.isEnabled, (["low", "medium", "high"] as const)[quality] ?? "high");
+    this.setVideoView(
+      this.isEnabled,
+      (["low", "medium", "high"] as const)[quality] ?? "high",
+      undefined,
+    );
   }
-  /** Maps the size to a quality by choice (livekit 0.10.0's
-   *  update_video_dimensions exists but is not used): the smallest of the
-   *  usual 180p/360p/720p layers that covers the tile. */
+  /** Store exact physical tile dimensions (passed to the host's
+   *  update_video_dimensions) and quantize fallback quality tier so medium tiles
+   *  (<= 1280px) do not pull 1080p/4K top layers. */
   setVideoDimensions({ width, height }: { width: number; height: number }): void {
     const side = Math.max(width, height);
-    this.setVideoView(this.isEnabled, side <= 320 ? "low" : side <= 640 ? "medium" : "high");
+    const tier: NativeVideoQuality = side <= 480 ? "low" : side <= 1280 ? "medium" : "high";
+    this.setVideoView(this.isEnabled, tier, { width, height });
   }
   /** A new subscription starts enabled at the top layer again. */
   resetVideoView(): void {
     this.isEnabled = true;
     this.quality = "high";
+    this.dimensions = undefined;
   }
   /** A layer asked for while hidden goes out with the enable. */
-  private setVideoView(enabled: boolean, quality: NativeVideoQuality): void {
-    if (enabled === this.isEnabled && quality === this.quality) return;
+  private setVideoView(
+    enabled: boolean,
+    quality: NativeVideoQuality,
+    dimensions: { readonly width: number; readonly height: number } | undefined,
+  ): void {
+    const sameDims =
+      dimensions?.width === this.dimensions?.width &&
+      dimensions?.height === this.dimensions?.height;
+    if (enabled === this.isEnabled && quality === this.quality && sameDims) return;
     const send = enabled || this.isEnabled;
     this.isEnabled = enabled;
     this.quality = quality;
+    this.dimensions = dimensions;
     if (!send) return;
+    if (this.batchDepth > 0) {
+      this.batchDirty = true;
+      return;
+    }
+    this.flushVideoView();
+  }
+  private flushVideoView(): void {
+    const enabled = this.isEnabled;
+    const quality = this.quality;
+    const width = this.dimensions?.width;
+    const height = this.dimensions?.height;
     this.viewSent = this.viewSent.then(() =>
-      this.room.setVideoView(this.identity, this.trackSid, enabled, quality),
+      this.room.setVideoView(this.identity, this.trackSid, enabled, quality, width, height),
     );
   }
 }

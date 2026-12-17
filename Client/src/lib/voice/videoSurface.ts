@@ -15,13 +15,24 @@
  *  <video> showing it gets no `resize` of its own. */
 export const SURFACE_RESIZE_EVENT = "videosurfaceresize";
 
-const surfaces = new WeakMap<MediaStreamTrack, HTMLCanvasElement>();
+interface SurfaceEntry {
+  readonly canvas: HTMLCanvasElement;
+  readonly redraw?: () => void;
+}
+
+const surfaces = new WeakMap<MediaStreamTrack, SurfaceEntry>();
 /** The surface each <video> last showed, to take down when its stream goes. */
 const shown = new WeakMap<HTMLVideoElement, HTMLCanvasElement>();
 
-/** `canvas` is the picture of `track`, for every <video> given it. */
-export function registerVideoSurface(track: MediaStreamTrack, canvas: HTMLCanvasElement): void {
-  surfaces.set(track, canvas);
+/** `canvas` is the picture of `track`, for every <video> given it. Optional
+ *  `redraw` repaints the last uploaded frame on demand (for minimap snapshots
+ *  of non-preserving WebGL2 canvases). */
+export function registerVideoSurface(
+  track: MediaStreamTrack,
+  canvas: HTMLCanvasElement,
+  redraw?: () => void,
+): void {
+  surfaces.set(track, redraw === undefined ? { canvas } : { canvas, redraw });
 }
 
 /** Whether our own code draws `track`'s picture (a <video> alone shows none of it). */
@@ -29,14 +40,26 @@ export function hasVideoSurface(track: MediaStreamTrack): boolean {
   return surfaces.has(track);
 }
 
-/** The canvas drawing `video`'s stream, or null when the <video> plays it. */
-export function videoSurfaceOf(video: HTMLVideoElement): HTMLCanvasElement | null {
+function surfaceEntryOf(video: HTMLVideoElement): SurfaceEntry | null {
   // Duck-typed: a <video> in a pop-out window holds the opener's MediaStream,
   // which fails an `instanceof` against the window's own.
   const stream = video.srcObject as MediaStream | null;
   if (typeof stream?.getVideoTracks !== "function") return null;
   const track = stream.getVideoTracks()[0];
   return track === undefined ? null : (surfaces.get(track) ?? null);
+}
+
+/** The canvas drawing `video`'s stream, or null when the <video> plays it. */
+export function videoSurfaceOf(video: HTMLVideoElement): HTMLCanvasElement | null {
+  return surfaceEntryOf(video)?.canvas ?? null;
+}
+
+/** Re-render the latest frame onto `video`'s WebGL2 surface before a 2D
+ *  snapshot (`ctx.drawImage`) so static frames never read back black. */
+export function prepareVideoSurface(video: HTMLVideoElement): HTMLCanvasElement | null {
+  const entry = surfaceEntryOf(video);
+  entry?.redraw?.();
+  return entry?.canvas ?? null;
 }
 
 /** Show `video`'s surface right after it, or take down the one it showed. */

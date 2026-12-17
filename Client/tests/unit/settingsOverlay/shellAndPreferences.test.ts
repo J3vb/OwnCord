@@ -528,12 +528,12 @@ describe("SettingsOverlay", () => {
     expect(sliders.length).toBeGreaterThanOrEqual(1);
 
     const toggles = container.querySelectorAll(".toggle");
-    // 10 toggles: automatic input sensitivity, remember muted streams,
-    // automatically play cameras,
-    // mirror my camera preview, send a screen share backup copy, echo
-    // cancellation, noise suppression, auto gain control, enhanced noise
-    // suppression (RNNoise), let more soft speech through
-    expect(toggles.length).toBe(10);
+    // 11 toggles: automatic input sensitivity, remember muted streams,
+    // automatically play cameras, mirror my camera preview, send a screen share
+    // backup copy, capture mouse cursor, echo cancellation, noise suppression,
+    // auto gain control, enhanced noise suppression (RNNoise), let more soft
+    // speech through
+    expect(toggles.length).toBe(11);
 
     overlay.destroy?.();
   });

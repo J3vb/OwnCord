@@ -5,7 +5,7 @@ import type { MediaControl } from "./mediaControl";
 import type { AudioPipeline } from "@lib/voice/audioPipeline";
 import { isMicPolicyGated } from "./deviceManager";
 import { createLogger } from "@lib/logger";
-import type { StreamQuality } from "./screenShare";
+import type { ScreenShareMode, StreamQuality } from "./screenShare";
 import { voiceStore, setPttGated as setPttGatedState } from "@stores/voice.store";
 import { SessionShare } from "./sessionShare";
 
@@ -71,12 +71,20 @@ export abstract class SessionMedia extends SessionShare {
     return this._media.changeScreenshareSource();
   }
 
-  setScreenshareQuality(quality: StreamQuality): Promise<void> {
-    return this._media.setScreenshareQuality(quality);
+  setScreenshareQuality(quality: StreamQuality, mode?: ScreenShareMode): Promise<void> {
+    return this._media.setScreenshareQuality(quality, mode);
   }
 
   getScreenshareQuality(): StreamQuality | null {
     return this._media.getScreenshareQuality();
+  }
+
+  setScreenshareMode(mode: ScreenShareMode): Promise<void> {
+    return this._media.setScreenshareMode(mode);
+  }
+
+  getScreenshareMode(): ScreenShareMode | null {
+    return this._media.getScreenshareMode();
   }
 
   canChangeScreenshareSource(): boolean {

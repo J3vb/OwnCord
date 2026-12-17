@@ -5,25 +5,51 @@ vi.mock("../../../lib/logger", () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: logError }),
 }));
 
-import { NativeVideoRenderer, parseI420 } from "./videoRenderer";
+import {
+  COLOR_MATRIX_BT601,
+  COLOR_MATRIX_BT709,
+  COLOR_RANGE_FULL,
+  COLOR_RANGE_LIMITED,
+  NativeVideoRenderer,
+  parseI420,
+} from "./videoRenderer";
 import { nativeCounters } from "./counters";
 import {
+  prepareVideoSurface,
   SURFACE_RESIZE_EVENT,
   syncVideoSurface,
   videoSurfaceOf,
 } from "../../../lib/voice/videoSurface";
 
-/** One frame-socket message, as `video.rs`'s `pack_i420` writes it. */
-function message(width: number, height: number, fill = 0): ArrayBuffer {
+/** One frame-socket message: 8-byte legacy header, or 12-byte color-tagged header
+ *  when `color` (`[matrix, range]`) is supplied. */
+function message(
+  width: number,
+  height: number,
+  fill = 0,
+  color?: readonly [number, number],
+): ArrayBuffer {
+  const headerSize = color === undefined ? 8 : 12;
   const cw = Math.ceil(width / 2);
   const ch = Math.ceil(height / 2);
-  const buffer = new ArrayBuffer(8 + width * height + 2 * cw * ch);
+  const buffer = new ArrayBuffer(headerSize + width * height + 2 * cw * ch);
   const view = new DataView(buffer);
   view.setUint32(0, width, true);
   view.setUint32(4, height, true);
-  new Uint8Array(buffer, 8).fill(fill);
+  if (color !== undefined) {
+    view.setUint8(8, color[0]);
+    view.setUint8(9, color[1]);
+  }
+  new Uint8Array(buffer, headerSize).fill(fill);
   return buffer;
 }
+
+const messageWithColor = (
+  width: number,
+  height: number,
+  matrix: number,
+  range: number,
+): ArrayBuffer => message(width, height, 0, [matrix, range]);
 
 describe("parseI420", () => {
   it("splits the planes, rounding odd chroma sizes up", () => {
@@ -31,6 +57,27 @@ describe("parseI420", () => {
     expect([frame.width, frame.height]).toEqual([5, 3]);
     expect([frame.y.length, frame.u.length, frame.v.length]).toEqual([15, 6, 6]);
     expect(frame.v.byteOffset).toBe(8 + 15 + 6);
+    expect(frame.matrix).toBe("bt601");
+    expect(frame.range).toBe("limited");
+  });
+
+  it("parses 12-byte color-tagged headers and defaults untagged legacy frames to BT.601 limited", () => {
+    const hd = parseI420(messageWithColor(16, 8, COLOR_MATRIX_BT709, COLOR_RANGE_LIMITED))!;
+    expect(hd.matrix).toBe("bt709");
+    expect(hd.range).toBe("limited");
+    expect(hd.y.byteOffset).toBe(12);
+
+    const full = parseI420(messageWithColor(16, 8, COLOR_MATRIX_BT709, COLOR_RANGE_FULL))!;
+    expect(full.matrix).toBe("bt709");
+    expect(full.range).toBe("full");
+
+    const sd = parseI420(messageWithColor(1920, 1080, COLOR_MATRIX_BT601, COLOR_RANGE_LIMITED))!;
+    expect(sd.matrix).toBe("bt601");
+    expect(sd.range).toBe("limited");
+
+    const legacyHd = parseI420(message(1280, 720))!;
+    expect(legacyHd.matrix).toBe("bt601");
+    expect(legacyHd.range).toBe("limited");
   });
 
   it("rejects short, empty and mis-sized messages", () => {
@@ -88,6 +135,7 @@ describe("NativeVideoRenderer", () => {
   const captures: Array<number | undefined> = [];
   const gl = {
     uploads: [] as Array<[number, number]>,
+    subUploads: [] as Array<[number, number]>,
     draws: 0,
     lost: 0,
     programs: 0,
@@ -108,6 +156,7 @@ describe("NativeVideoRenderer", () => {
     vi.stubGlobal("WebSocket", FakeSocket);
     FakeSocket.instances = [];
     gl.uploads.length = 0;
+    gl.subUploads.length = 0;
     gl.draws = 0;
     gl.lost = 0;
     gl.programs = 0;
@@ -154,6 +203,8 @@ describe("NativeVideoRenderer", () => {
       uniform1i: (loc: { name: string }, unit: number) =>
         gl.log.push(["uniform1i", loc.name, unit]),
       texImage2D: (...args: unknown[]) => gl.uploads.push([args[3] as number, args[4] as number]),
+      texSubImage2D: (...args: unknown[]) =>
+        gl.subUploads.push([args[4] as number, args[5] as number]),
       viewport: note("viewport"),
       drawArrays: (...args: unknown[]) => (gl.log.push(["drawArrays", ...args]), gl.draws++),
       getExtension: (name: string) =>
@@ -317,6 +368,7 @@ describe("NativeVideoRenderer", () => {
       ["uniform1i", "u", 1],
       ...texCalls(2),
       ["uniform1i", "v", 2],
+      ["uniform1i", "u_colorSpace", 0],
     ]);
     expect(logError).not.toHaveBeenCalled();
     renderer.dispose();
@@ -333,6 +385,76 @@ describe("NativeVideoRenderer", () => {
       ["viewport", 0, 0, 6, 4],
       ["drawArrays", undefined, 0, 4],
     ]);
+    renderer.dispose();
+  });
+
+  it("switches u_colorSpace for BT.709 limited and full-range 12-byte frames", () => {
+    const renderer = new NativeVideoRenderer("ws://x");
+    gl.log.length = 0;
+    FakeSocket.last.deliver!({
+      data: messageWithColor(16, 8, COLOR_MATRIX_BT709, COLOR_RANGE_LIMITED),
+    });
+    expect(gl.log).toContainEqual(["uniform1i", "u_colorSpace", 1]);
+
+    gl.log.length = 0;
+    FakeSocket.last.deliver!({
+      data: messageWithColor(16, 8, COLOR_MATRIX_BT709, COLOR_RANGE_FULL),
+    });
+    expect(gl.log).toContainEqual(["uniform1i", "u_colorSpace", 3]);
+
+    // Same color space again does not re-set the uniform.
+    gl.log.length = 0;
+    FakeSocket.last.deliver!({
+      data: messageWithColor(16, 8, COLOR_MATRIX_BT709, COLOR_RANGE_FULL),
+    });
+    expect(gl.log.filter((c) => c[0] === "uniform1i")).toEqual([]);
+    renderer.dispose();
+  });
+
+  it("reuses textures via texSubImage2D when frame dimensions are unchanged", () => {
+    const renderer = new NativeVideoRenderer("ws://x");
+    const socket = FakeSocket.last;
+    socket.deliver!({ data: message(8, 4) });
+    expect(gl.uploads).toEqual([
+      [8, 4],
+      [4, 2],
+      [4, 2],
+    ]);
+    expect(gl.subUploads).toEqual([]);
+
+    socket.deliver!({ data: message(8, 4) });
+    expect(gl.uploads).toHaveLength(3);
+    expect(gl.subUploads).toEqual([
+      [8, 4],
+      [4, 2],
+      [4, 2],
+    ]);
+
+    // Dimension change reallocates via texImage2D.
+    socket.deliver!({ data: message(10, 6) });
+    expect(gl.uploads).toHaveLength(6);
+    expect(gl.uploads.slice(3)).toEqual([
+      [10, 6],
+      [5, 3],
+      [5, 3],
+    ]);
+    renderer.dispose();
+  });
+
+  it("redraws the last uploaded frame on demand when prepareVideoSurface is called", () => {
+    const renderer = new NativeVideoRenderer("ws://x");
+    const video = document.createElement("video");
+    video.srcObject = {
+      getVideoTracks: () => [renderer.mediaStreamTrack],
+    } as unknown as MediaStream;
+    // Before any frame, prepareVideoSurface returns the canvas without issuing a draw.
+    expect(prepareVideoSurface(video)).toBe(renderer.canvas);
+    expect(gl.draws).toBe(0);
+
+    FakeSocket.last.deliver!({ data: message(8, 4) });
+    expect(gl.draws).toBe(1);
+    expect(prepareVideoSurface(video)).toBe(renderer.canvas);
+    expect(gl.draws).toBe(2);
     renderer.dispose();
   });
 

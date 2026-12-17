@@ -531,6 +531,7 @@ mod linux {
                     max_framerate: 15.0,
                     simulcast: false,
                     codec,
+                    degradation_preference: None,
                 },
             )
             .await
@@ -620,6 +621,7 @@ mod linux {
 
         let mut session =
             NativeSession::connect(&url, &token, shared_key_material(&key), sink()).await?;
+        session.subscribe_all_remote();
         let mut room_events = session.subscribe_room_events();
         let mut pending_events = std::collections::VecDeque::new();
         emit(
@@ -785,6 +787,7 @@ mod linux {
                             max_framerate: 15.0,
                             simulcast: false,
                             codec: PublishCodec::default(),
+                            degradation_preference: None,
                         },
                     )
                     .await
@@ -841,6 +844,9 @@ mod linux {
                         let url = format!("{frames_url}/remote/{}", publication.sid());
                         meters.push(tokio::spawn(watch(participant.identity().to_string(), url)));
                         meters.push(tokio::spawn(receive_stats(participant.identity().to_string(), track)));
+                    }
+                    Some(RoomEvent::TrackPublished { publication, .. }) => {
+                        publication.set_subscribed(true);
                     }
                     Some(_) => {}
                     None => break,

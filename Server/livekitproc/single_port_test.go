@@ -15,6 +15,7 @@ import (
 // than ten thousand. voice.udp_port selects it; 0 keeps the shipped range.
 
 type generatedRTC struct {
+	TCPPort        int    `yaml:"tcp_port"`
 	UDPPort        int    `yaml:"udp_port"`
 	PortRangeStart int    `yaml:"port_range_start"`
 	PortRangeEnd   int    `yaml:"port_range_end"`
@@ -23,7 +24,7 @@ type generatedRTC struct {
 
 func generateFor(t *testing.T, cfg *config.VoiceConfig) generatedRTC {
 	t.Helper()
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, t.TempDir())
+	proc := livekitproc.New(cfg, t.TempDir())
 	cfgPath, err := proc.GenerateConfigForTest()
 	mustDo(t, "generateConfig", err)
 	content, err := os.ReadFile(cfgPath)
@@ -51,6 +52,9 @@ func TestGenerateConfig_SinglePortUDP(t *testing.T) {
 		UDPPort:          7882,
 	})
 
+	if rtc.TCPPort != 7881 {
+		t.Errorf("tcp_port = %d, want 7881", rtc.TCPPort)
+	}
 	if rtc.UDPPort != 7882 {
 		t.Errorf("udp_port = %d, want 7882", rtc.UDPPort)
 	}
@@ -71,6 +75,9 @@ func TestGenerateConfig_DefaultKeepsPortRange(t *testing.T) {
 		UDPPort:          0,
 	})
 
+	if rtc.TCPPort != 7881 {
+		t.Errorf("tcp_port = %d, want 7881", rtc.TCPPort)
+	}
 	if rtc.PortRangeStart != 50000 || rtc.PortRangeEnd != 60000 {
 		t.Errorf("range = %d-%d, want 50000-60000", rtc.PortRangeStart, rtc.PortRangeEnd)
 	}
