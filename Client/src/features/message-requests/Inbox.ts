@@ -22,6 +22,7 @@ import type { ModalInstance } from "@lib/ui/modalFactory";
 import { parseTimestamp } from "../messaging/formatting";
 import { idMentionsToNames } from "@lib/text/mentionNames";
 import { uiStore } from "@stores/ui.store";
+import { pickAvatarColor } from "../profiles/avatar";
 import { formatDate } from "../../i18n/format";
 import { messageRequestsText as t } from "../../i18n/messageRequests";
 import type { MessageRequest } from "./api";
@@ -37,8 +38,43 @@ const DECISIONS = {
   block: { action: "action.block", working: "working.block", done: "done.block" },
 } as const satisfies Record<DmRequestDecision, unknown>;
 
+/** The labels of one decision's button, its working state and its outcome line. */
+type Verb = "accept" | "ignore" | "decline" | "delete" | "block";
+interface DecisionCopy {
+  readonly action: `action.${Verb}`;
+  readonly working: `working.${Verb}`;
+  readonly done: `done.${Verb}`;
+}
+
+/** The compact list calls Ignore "Decline". */
+const COMPACT_COPY: Readonly<Record<DmRequestDecision, DecisionCopy>> = {
+  ...DECISIONS,
+  ignore: { action: "action.decline", working: "working.decline", done: "done.decline" },
+};
+
+/** The compact list's buttons: Accept and Decline lead, Delete and Block are the second line. */
+const COMPACT_DECISIONS: readonly DmRequestDecision[] = ["accept", "ignore", "delete", "block"];
+
+/** How the inbox is drawn and what outlives it. */
+export interface InboxOptions {
+  /** The Direct panel's list: no intro, the sender's initial, "Decline" for Ignore. */
+  readonly compact?: boolean;
+  /**
+   * What a decision's server call runs on, when that must outlive the view (the
+   * panel closes while it is in flight): the decision still lands in the store,
+   * and the view, gone by then, shows nothing of it. Defaults to the view's signal.
+   */
+  readonly decisionSignal?: AbortSignal;
+  /** An accepted request's conversation is opening: the compact list's host steps aside. */
+  readonly onAccepted?: () => void;
+}
+
 interface Row {
   readonly li: HTMLLIElement;
+  /** What this row's buttons say. */
+  readonly copy: Readonly<Record<DmRequestDecision, DecisionCopy>>;
+  /** The compact row's picture: the sender's initial; no image is ever fetched for a request. */
+  readonly avatar: HTMLElement | null;
   /** The latest store copy; its shown fields are refreshed in place. */
   request: MessageRequest;
   head: HTMLElement;
@@ -93,7 +129,7 @@ function setBusy(row: Row, decision: DmRequestDecision | null): void {
   for (const [d, b] of row.buttons) {
     // aria-disabled, not disabled: a disabled button drops focus to <body>.
     b.setAttribute("aria-disabled", String(row.busy));
-    setText(b, d === decision ? t(DECISIONS[d].working) : t(DECISIONS[d].action));
+    setText(b, d === decision ? t(row.copy[d].working) : t(row.copy[d].action));
   }
 }
 
@@ -107,8 +143,31 @@ function statusMessage(connected: boolean, state: RequestsState, pendingCount: n
   return pendingCount === 0 ? t("empty") : "";
 }
 
+/** The compact row's picture: a coloured circle with the sender's initial. */
+function buildSenderAvatar(r: MessageRequest): HTMLElement {
+  const name = senderName(r);
+  const avatar = createElement("span", {
+    class: "requests-avatar",
+    "aria-hidden": "true",
+    "data-testid": "request-avatar",
+  });
+  avatar.style.background = pickAvatarColor(r.sender.username || name);
+  setText(avatar, name.charAt(0).toUpperCase());
+  return avatar;
+}
+
 /** Fill the inbox view's root (view.ts loads this module on first open). */
-export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
+export function renderInbox(
+  root: HTMLElement,
+  signal: AbortSignal,
+  options: InboxOptions = {},
+): void {
+  const compact = options.compact === true;
+  const decisionSignal = options.decisionSignal ?? signal;
+  const copy: Readonly<Record<DmRequestDecision, DecisionCopy>> = compact
+    ? COMPACT_COPY
+    : DECISIONS;
+  const kinds = compact ? COMPACT_DECISIONS : (Object.keys(DECISIONS) as DmRequestDecision[]);
   const intro = createElement("p", { class: "requests-intro" }, t("intro"));
   const help = createElement("p", { class: "requests-intro" }, t("decisionsHelp"));
   const status = createElement("p", {
@@ -142,7 +201,9 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
     tabindex: "0",
     "data-testid": "requests-list",
   });
-  root.append(intro, help, status, retry, outcome, list);
+  if (compact) root.classList.add("requests-compact");
+  else root.append(intro, help);
+  root.append(status, retry, outcome, list);
 
   const rows = new Map<number, Row>();
   const say = (message: string): void => setText(outcome, message);
@@ -180,19 +241,21 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
     const pending =
       decideDmRequest === undefined
         ? Promise.resolve("failed" as const)
-        : decide({ decideDmRequest, listBlocks: api?.listBlocks }, r, decision, signal);
+        : decide({ decideDmRequest, listBlocks: api?.listBlocks }, r, decision, decisionSignal);
     void pending.then((result) => {
-      if (result === "aborted") return;
+      // The view closed while the call was out: the store has the answer, the view nothing to show.
+      if (result === "aborted" || signal.aborted) return;
       // A decided row stays busy until the store's next render removes it.
       if (result !== "done") setBusy(row, null);
       if (result === "done") {
-        say(t(DECISIONS[decision].done, { name }));
+        say(t(copy[decision].done, { name }));
         if (decision === "accept" && decideDmRequest !== undefined) {
           openAcceptedConversation(
             r.channelId,
             { decideDmRequest, getDmChannels: api?.getDmChannels },
-            signal,
+            decisionSignal,
           );
+          options.onAccepted?.();
         }
       } else if (result === "stale") {
         say(t("stale", { name }));
@@ -223,8 +286,11 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
       "data-testid": "request-error",
     });
     error.hidden = true;
+    const avatar = compact ? buildSenderAvatar(r) : null;
     const row: Row = {
       li,
+      copy,
+      avatar,
       request: r,
       head,
       text,
@@ -234,7 +300,7 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
       busy: false,
       dialog: null,
     };
-    for (const d of Object.keys(DECISIONS) as DmRequestDecision[]) {
+    for (const d of kinds) {
       const b = createElement(
         "button",
         {
@@ -243,7 +309,7 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
           "data-testid": `request-${d}`,
           "aria-disabled": "false",
         },
-        t(DECISIONS[d].action),
+        t(copy[d].action),
       );
       b.addEventListener(
         "click",
@@ -265,6 +331,7 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
       buttons.set(d, b);
       actions.appendChild(b);
     }
+    if (avatar !== null) li.append(avatar);
     li.append(head, text, actions, error);
     return row;
   };
@@ -279,6 +346,11 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
     row.text.replaceWith(text);
     row.head = head;
     row.text = text;
+    if (row.avatar !== null) {
+      const fresh = buildSenderAvatar(r);
+      row.avatar.style.background = fresh.style.background;
+      setText(row.avatar, fresh.textContent ?? "");
+    }
     row.actions.setAttribute("aria-label", t("actions.label", { name: senderName(r) }));
   };
 
@@ -287,7 +359,9 @@ export function renderInbox(root: HTMLElement, signal: AbortSignal): void {
     const next = pending[index] ?? pending[index - 1];
     const target =
       (next !== undefined ? rows.get(next.id)?.li : undefined) ??
-      root.closest(".feature-view")?.querySelector<HTMLElement>(".feature-view-title");
+      root.closest(".feature-view")?.querySelector<HTMLElement>(".feature-view-title") ??
+      // A hidden list cannot take focus: the pane (a tab stop of its own) keeps it.
+      (list.hidden ? root : list);
     target?.focus();
   };
 

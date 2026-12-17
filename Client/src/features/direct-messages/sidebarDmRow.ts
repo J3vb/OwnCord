@@ -16,6 +16,7 @@ import { dmConversationOf, dmPreviewText, isDmInCall } from "./SidebarDmHelpers"
 import { watchBlockedPreviews } from "./blockedPreviewText";
 import type { DmConversation } from "./dmConversation";
 import { buildAvatar } from "./dmAvatars";
+import type { DmAvatarFields } from "./dmRowPicture";
 import { buildMemberCount, buildPinGlyph } from "./dmRow";
 import { rowActivity, type RowActivity } from "../members/listeningLine";
 import { createIcon } from "@lib/icons";
@@ -200,12 +201,29 @@ export function dmPreviewRowModel(dm: DmChannel): DmPreviewRowModel {
   };
 }
 
-/** One preview row drawn from its model; `fallback` answers a click on a DM already gone. */
+/** The marker in front of a preview row's text: the presence dot. A group has no presence of
+ *  its own, so it gets a neutral square rather than the first member's dot. */
+function buildStatusDot(model: DmPreviewRowModel): HTMLElement {
+  const statusDot = createElement("span", {
+    class: model.isGroup ? "dm-section-status dm-section-status-group" : "dm-section-status",
+    "aria-hidden": "true",
+  });
+  if (model.isGroup) statusDot.style.background = "var(--text-micro)";
+  else applyStatusIndicator(statusDot, model.status, model.mobile);
+  return statusDot;
+}
+
+/**
+ * One preview row drawn from its model; `fallback` answers a click on a DM already gone.
+ * `picture` (a model that also carries the avatar fields) draws the conversation's profile
+ * picture, with the presence dot on its corner, in place of the separate status dot.
+ */
 export function buildDmPreviewRow(
   model: DmPreviewRowModel,
   signal: AbortSignal,
   ctx: BuildDmRowContext,
   fallback: DmChannel | null = null,
+  picture: (DmPreviewRowModel & DmAvatarFields) | null = null,
 ): HTMLDivElement {
   const dmItem = createElement("div", {
     class: model.muted ? "channel-item muted" : "channel-item",
@@ -215,14 +233,7 @@ export function buildDmPreviewRow(
     tabindex: "-1",
   });
   dmItem.dataset.channelId = String(model.channelId);
-  // A group has no presence of its own, so it gets a neutral marker rather
-  // than the first member's dot dressed up as the conversation's state.
-  const statusDot = createElement("span", {
-    class: model.isGroup ? "dm-section-status dm-section-status-group" : "dm-section-status",
-    "aria-hidden": "true",
-  });
-  if (model.isGroup) statusDot.style.background = "var(--text-micro)";
-  else applyStatusIndicator(statusDot, model.status, model.mobile);
+  const lead = picture !== null ? buildAvatar(convoOfModel(picture)) : buildStatusDot(model);
   const name = createElement("span", { class: "ch-name" }, model.name);
   // Discord's DM list shows the last line and when it arrived. An empty
   // timestamp means the DM was never messaged, so no time is drawn.
@@ -246,7 +257,7 @@ export function buildDmPreviewRow(
     appendChildren(body, name, preview);
   }
   const time = createElement("span", { class: "dm-preview-time" }, model.time);
-  const parts: Element[] = [statusDot, body, time];
+  const parts: Element[] = [lead, body, time];
   // A live call is visible without opening the DM, as in the full list.
   if (model.inCall) parts.push(buildInCallGlyph(model.channelId));
   if (model.pinned) parts.push(buildPinGlyph(model.channelId));
@@ -315,7 +326,21 @@ export function dmFolderRowModel(dm: DmChannel, activeChannelId: number | null):
 }
 
 /** The shape `buildAvatar` and the member count read, from a folder row's model. */
-export function convoOfModel(model: DmFolderRowModel): DmConversation {
+export function convoOfModel(
+  model: Pick<
+    DmFolderRowModel,
+    | "channelId"
+    | "name"
+    | "isGroup"
+    | "status"
+    | "mobile"
+    | "avatar"
+    | "avatarColor"
+    | "icon"
+    | "participants"
+    | "preview"
+  >,
+): DmConversation {
   return {
     channelId: model.channelId,
     // The avatar and the member count read the channel, name and participants only.

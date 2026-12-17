@@ -28,6 +28,7 @@ import { setChatHeaderCallChat } from "./ChatHeader";
 import { createCallChat } from "../../features/voice/callChat";
 import { createVideoModeController } from "../../features/voice/VideoModeController";
 import { mountDeckFrame } from "../../features/deck/mountDeckFrame";
+import { openDirectTab } from "../../features/direct-messages/directDock";
 import { attachTitleBar } from "../../features/window-frame/titleBar";
 import { showToast } from "@lib/ui/toast";
 import { createSidebarArea } from "./SidebarArea";
@@ -121,7 +122,11 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
     },
     onOpenCall: () => st.callChat?.openVoiceCall(),
     destinations: NAVIGATION_DESTINATIONS,
-    onOpenView: (id, opener) => st.contentNav?.open(id, opener),
+    onOpenView: (id, opener) => {
+      // A wide Command Deck window has these in the Direct panel; the full pages are for the rest.
+      if ((id === "people" || id === "requests") && openDirectTab(id)) return;
+      st.contentNav?.open(id, opener);
+    },
     // The member list's profile popup Call action opens the DM then starts
     // its call through this, the same startCall the DM header uses.
     onStartCall: () => pg.startCall(),

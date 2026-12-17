@@ -156,10 +156,19 @@ test.describe("DM System — People home", () => {
     await navigateToMainPageWithDms(page);
   });
 
-  test("Home replaces the channel on screen with People", async ({ page }) => {
+  test("Home replaces the channel on screen with People", async ({ page, screenLayout }) => {
     await expect(page.getByTestId("chat-area")).toBeVisible();
     await openPeople(page);
 
+    if (screenLayout === "deck") {
+      // Command Deck: People is the Direct panel's tab, and the channel stays on screen.
+      await expect(page.getByTestId("deck-direct-people")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByTestId("chat-area")).toBeVisible();
+      await expect(page.getByTestId("direct-person-2")).toBeVisible();
+      await expect(page.getByTestId("direct-person-3")).toBeVisible();
+      await expect(page.getByTestId("direct-person-1")).toHaveCount(0);
+      return;
+    }
     const view = page.getByTestId("feature-view");
     await expect(view.getByRole("heading", { name: "People" })).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId("chat-area")).toBeHidden();
@@ -172,11 +181,15 @@ test.describe("DM System — People home", () => {
   });
 
   test("Message on People opens that DM", async ({ page, screenLayout }) => {
-    test.skip(
-      screenLayout === "deck",
-      "asserts Classic's active row class; Deck's row state is covered by deck-direct",
-    );
     await openHome(page);
+    if (screenLayout === "deck") {
+      await page.getByTestId("deck-direct-tab-people").click();
+      await page.getByTestId("direct-person-message-2").click();
+      // The panel steps aside for the DM.
+      await expect(page.getByTestId("deck-direct-panel")).toBeHidden({ timeout: 5_000 });
+      await expect(page.getByTestId("chat-area")).toBeVisible();
+      return;
+    }
     await page.getByTestId("people-message-2").click();
 
     await expect(page.getByTestId("feature-view")).toBeHidden({ timeout: 5_000 });
@@ -184,8 +197,17 @@ test.describe("DM System — People home", () => {
     await expect(dmRows(page).first()).toHaveClass(/active/);
   });
 
-  test("Back to Server from People shows the channel again", async ({ page }) => {
+  test("Back to Server from People shows the channel again", async ({ page, screenLayout }) => {
     await openPeople(page);
+    if (screenLayout === "deck") {
+      // Command Deck has no People page to leave: closing the panel is the way back.
+      await expect(page.getByTestId("deck-direct-people")).toBeVisible({ timeout: 5_000 });
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("deck-direct-panel")).toBeHidden();
+      await expect(page.getByTestId("chat-area")).toBeVisible();
+      await expect(page.locator(".channel-item").filter({ visible: true }).first()).toBeVisible();
+      return;
+    }
     await expect(page.getByTestId("people-home")).toBeVisible({ timeout: 5_000 });
     await leaveDmMode(page);
 

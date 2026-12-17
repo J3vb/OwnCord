@@ -1680,12 +1680,31 @@ export function dmRows(page: Page) {
 }
 
 /**
- * Open the People view. Classic: Home shows it. Command Deck: the Direct
- * folder's People entry.
+ * Open the People view. Classic: Home shows it. Command Deck in a wide window: the Direct
+ * panel's People tab (the full page is no longer reached from there). Folded, the Direct
+ * folder's People entry opens the page.
  */
 export async function openPeople(page: Page): Promise<void> {
   await openHome(page);
-  if (await isDeckLayout(page)) await page.getByTestId("dm-people-entry").click();
+  if (!(await isDeckLayout(page))) return;
+  if (await page.getByTestId("deck-direct-dock").isVisible()) {
+    await page.getByTestId("deck-direct-tab-people").click();
+    return;
+  }
+  await page.getByTestId("dm-people-entry").click();
+}
+
+/**
+ * Open the full People page on a Command Deck desktop, where no control leads to it any more
+ * (the Direct panel has the People tab): DM mode with no conversation on screen is its home.
+ * The dev server only, which serves the store module by path.
+ */
+export async function openPeopleRoster(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const path = "/src/stores/ui.store.ts";
+    const ui = (await import(/* @vite-ignore */ path)) as { setSidebarMode: (m: string) => void };
+    ui.setSidebarMode("dms");
+  });
 }
 
 /**
@@ -1724,7 +1743,7 @@ export async function expectDirectReachable(page: Page): Promise<void> {
  */
 export async function expectDmMode(page: Page): Promise<void> {
   const marker = (await isDeckLayout(page))
-    ? page.getByTestId("dm-requests-entry")
+    ? page.locator("[data-testid=dm-requests-entry], [data-testid=deck-direct-tab-requests]")
     : page.getByTestId("dm-back-header");
   await expect(marker).toBeVisible();
 }

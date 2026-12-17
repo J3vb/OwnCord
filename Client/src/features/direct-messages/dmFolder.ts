@@ -53,6 +53,8 @@ export interface DmFolderOptions {
   readonly menu: DmMenuActions | undefined;
   readonly destinations: NavigationDestinations | undefined;
   readonly onOpenView: ((id: ContentViewId, opener: HTMLElement) => void) | undefined;
+  /** Open (or create) the 1:1 DM with a member, as People's Message button does. */
+  readonly messageUser?: ((userId: number) => void) | undefined;
 }
 
 const LABEL_ID = "server-tree-direct-label";
