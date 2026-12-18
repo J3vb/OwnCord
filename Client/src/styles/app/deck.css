@@ -978,6 +978,17 @@ html.layout-deck .deck-dm-popup-call-slot .dcp-row-text {
 html.layout-deck .deck-dm-popup-call-slot .dcp-controls--compact {
   margin-inline-start: auto;
 }
+/* The call's video above that row (the shared grid, moved in by VideoModeController):
+   the popup is a size container, so the video follows the drag-resized box with no
+   script: a bigger popup gets a taller video. No floor: a clamp's minimum would beat its maximum in a
+   short popup (240 px at the least) and push the composer out, so there the video gives way. */
+html.layout-deck .deck-dm-popup {
+  container-type: size;
+}
+html.layout-deck .deck-dm-popup-call-slot .dcp-video {
+  flex: none;
+  height: min(42cqh, max(0px, calc(100cqh - 260px)));
+}
 
 /* In a call the voice widget needs the room, so your row keeps its old width. */
 html.layout-deck .deck-status-bar:has(.voice-widget.visible) .user-bar {

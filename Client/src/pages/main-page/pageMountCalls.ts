@@ -106,26 +106,13 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
   st.popupCallKit = callAlerts().then((m) => {
     if (st.tornDown) return null;
     st.unsubscribers.push(m.followCallActions(st, pg, ms.voiceKeybindActions));
-    const base = m.callPanelBase(st, pg, ms.voiceKeybindActions);
-    const panel = m.createDmCallPanel({
-      ...base,
-      onVideoHostChange: () => st.videoModeCtrl?.checkVideoMode(),
-      videoGrid: ms.chatAreaResult.videoGrid,
-    });
-    const kit = m.createPopupCallKit(st, pg, base, m.createDmCallPanel);
-    // Published before mount: mounting reports whether it can host video,
-    // and the video controller reads the panel through callPanelHost.
-    st.callPanel = panel;
-    st.callPanelHost = {
-      ownsCall: (channelId) => panel.ownsCall(channelId),
-      element: () => panel.videoElement(),
-      setActive: (active) => panel.setVideoActive(active),
-    };
-    panel.mount(ms.chatAreaResult.callPanelSlot);
-    st.children.push(panel);
-    panel.setOutgoing(st.outgoingCall?.current() ?? null);
-    pg.syncRingSurfaces();
-    return kit;
+    return m.mountCallPanels(
+      st,
+      pg,
+      ms.chatAreaResult,
+      m.callPanelBase(st, pg, ms.voiceKeybindActions),
+      m.createDmCallPanel,
+    );
   });
 
   // The ring's surface depends on what is on screen.
@@ -258,6 +245,7 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
     st.callPanel = null;
     st.callPanelHost = null;
     st.popupCallPanel = null;
+    st.popupCallHost = null;
     st.popupCallKit = Promise.resolve(null);
     st.outgoingCall?.destroy();
     st.outgoingCall = null;

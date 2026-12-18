@@ -200,8 +200,8 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
     slots: ms.chatAreaResult.slots,
     videoGrid: ms.chatAreaResult.videoGrid,
     getCurrentUserId,
-    // The DM call panel hosts the video of its own call (chat stays up).
-    panelHost: () => st.callPanelHost,
+    // The DM call panel hosts the video of its own call (chat stays up); the main chat's first.
+    panelHosts: () => [st.callPanelHost, st.popupCallHost ?? null],
     chatColumn: ms.chatAreaResult.chatArea,
     onGridChange: () => {
       st.callChat?.refresh();

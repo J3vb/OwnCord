@@ -45,3 +45,31 @@ describe("the popup's call strip slot", () => {
     expect(rulesFor(`${slot} .dcp-controls--compact`)).toHaveLength(1);
   });
 });
+
+describe("the popup's call video follows its resized box with CSS only", () => {
+  const POPUP = "html.layout-deck .deck-dm-popup";
+  const VIDEO = "html.layout-deck .deck-dm-popup-call-slot .dcp-video";
+
+  it("the popup is a size container, so cqh units read its drawn height", () => {
+    const rules = rulesFor(POPUP).filter((r) => r.media === null);
+    const container = rules
+      .flatMap((r) => r.declarations)
+      .find((d) => d.property === "container-type");
+    expect(JSON.stringify(container?.value)).toContain("size");
+    // Its size is still inline (the resize draws width and height), not a rule of this one.
+    expect(JSON.stringify(container?.value)).not.toContain("inline-size");
+  });
+
+  it("the video's height is a share of the popup's, never given a floor, so the composer keeps room", () => {
+    const height = declarationOf(VIDEO, "height");
+    const text = JSON.stringify(height?.value);
+    expect(text).toContain("cqh");
+    expect(text).toContain("min");
+    expect(text).toContain("max");
+    // No floor: a clamp's minimum would beat its maximum in a 240 px popup and clip the composer.
+    expect(text).not.toContain("clamp");
+    // Layout only: no colour, no spacing token.
+    expect(height?.vars).toEqual([]);
+    expect(declarationOf(VIDEO, "flex")).toBeDefined();
+  });
+});

@@ -9,6 +9,7 @@ import type {
   DmCallPanelComponent,
   DmCallPanelOptions,
 } from "../../../src/features/direct-messages/DmCallPanel";
+import type { VideoPanelHost } from "../../../src/features/voice/VideoModeController";
 import type { PageApi, PageState } from "../../../src/pages/main-page/pageState";
 import { setConnectionStatus } from "../../../src/stores/ui.store";
 
@@ -16,9 +17,21 @@ const showToast = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/lib/ui/toast", () => ({ showToast }));
 
 const strip = (_options?: DmCallPanelOptions): DmCallPanelComponent =>
-  ({ setOutgoing: vi.fn() }) as unknown as DmCallPanelComponent;
+  ({
+    setOutgoing: vi.fn(),
+    ownsCall: vi.fn(() => false),
+    videoElement: vi.fn(() => null),
+    setVideoActive: vi.fn(),
+  }) as unknown as DmCallPanelComponent;
 
-let st: { popupCallPanel: DmCallPanelComponent | null; outgoingCall: unknown; ringCtrl: unknown };
+let st: {
+  popupCallPanel: DmCallPanelComponent | null;
+  popupCallHost: unknown;
+  outgoingCall: unknown;
+  ringCtrl: unknown;
+  videoModeCtrl: { checkVideoMode: ReturnType<typeof vi.fn> };
+};
+const grid = { setPeople: vi.fn() };
 let pg: { syncRingSurfaces: ReturnType<typeof vi.fn>; ringCallees: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
@@ -26,6 +39,8 @@ beforeEach(() => {
   setConnectionStatus("connected");
   st = {
     popupCallPanel: null,
+    popupCallHost: null,
+    videoModeCtrl: { checkVideoMode: vi.fn() },
     outgoingCall: { current: () => ({ channelId: 50, phase: "ringing", pending: [10] }) },
     ringCtrl: { decline: vi.fn() },
   };
@@ -42,23 +57,32 @@ const base = (): ReturnType<typeof callPanelBase> =>
   });
 
 const kitOf = (create = vi.fn(strip)) =>
-  createPopupCallKit(st as unknown as PageState, pg as unknown as PageApi, base(), create);
+  createPopupCallKit(st as unknown as PageState, pg as unknown as PageApi, base(), create, grid);
 
 describe("the popup call kit", () => {
-  it("makes a popup strip with its own test id and none of the main chat's video wiring", () => {
+  it("makes a popup strip with its own test id, the shared grid and the video controller's re-check", () => {
     const create = vi.fn(strip);
     kitOf(create).create();
     const options = create.mock.calls[0]![0]!;
     expect(options.surface).toBe("popup");
     expect(options.testId).toBe(POPUP_CALL_TEST_ID);
-    expect(options.videoGrid).toBeUndefined();
-    expect(options.onVideoHostChange).toBeUndefined();
+    // The grid is the page's own.
+    options.videoGrid!.setPeople([]);
+    expect(grid.setPeople).toHaveBeenCalledWith([]);
+    options.onVideoHostChange!();
+    expect(st.videoModeCtrl.checkVideoMode).toHaveBeenCalledTimes(1);
   });
 
   it("attaching publishes the strip, tells it the call going out, and re-decides the ring's surface", () => {
     const panel = strip();
     kitOf().attach(panel);
     expect(st.popupCallPanel).toBe(panel);
+    // The video controller reads the strip as a host, whose calls reach the strip.
+    const host = st.popupCallHost as VideoPanelHost;
+    expect(host.ownsCall(50)).toBe(false);
+    expect(panel.ownsCall).toHaveBeenCalledWith(50);
+    host.setActive(true);
+    expect(panel.setVideoActive).toHaveBeenCalledWith(true);
     expect(panel.setOutgoing).toHaveBeenCalledWith({
       channelId: 50,
       phase: "ringing",
@@ -75,8 +99,10 @@ describe("the popup call kit", () => {
     kit.attach(next);
     kit.detach(old);
     expect(st.popupCallPanel).toBe(next);
+    expect(st.popupCallHost).not.toBeNull();
     kit.detach(next);
     expect(st.popupCallPanel).toBeNull();
+    expect(st.popupCallHost).toBeNull();
     // Each detach hands the ring back to whoever should answer it.
     expect(pg.syncRingSurfaces).toHaveBeenCalledTimes(4);
   });
