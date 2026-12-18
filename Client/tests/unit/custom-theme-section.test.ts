@@ -1,29 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { showToast, pickSaveLocation, writeFile, shareSheet, prepareBackground } = vi.hoisted(
-  () => ({
-    prepareBackground: vi.fn<(file: File) => Promise<PreparedBackground>>(),
-    showToast: vi.fn(),
-    pickSaveLocation: vi.fn<(name: string) => Promise<string | null>>(),
-    writeFile: vi.fn<(path: string, data: Uint8Array) => Promise<null>>(),
-    shareSheet: {
-      available: false,
-      shareFile: vi.fn<(name: string, data: Uint8Array) => Promise<void>>(),
-    },
-  }),
-);
+const load = vi.hoisted(() => import("../helpers/customThemeSectionMocks"));
 
-vi.mock("@lib/ui/toast", () => ({ showToast }));
-vi.mock("../../src/features/custom-themes/themeBackground", async (original) => ({
-  ...(await original<typeof import("../../src/features/custom-themes/themeBackground")>()),
-  prepareBackground,
-}));
-vi.mock("../../src/platform/desktop", () => ({
-  desktop: { fileSaver: { pickSaveLocation, writeFile }, shareSheet },
-}));
+vi.mock("@lib/ui/toast", async () => (await load).toastModule());
+const { showToast, pickSaveLocation, writeFile, shareSheet, prepareBackground } = (await load)
+  .mocks;
+vi.mock("../../src/features/custom-themes/themeBackground", async (original) =>
+  (await load).backgroundModule(await original()),
+);
+vi.mock("../../src/platform/desktop", async () => (await load).desktopModule());
 
 import type { PreparedBackground } from "../../src/features/custom-themes/themeBackground";
 import { expectConsole } from "../helpers/console";
+import {
+  buttonByText,
+  chooseBackground,
+  clickSave,
+  endSectionTest,
+  q,
+  savedPreviewHidden,
+  settle,
+  startSectionTest,
+} from "../helpers/customThemeSectionHarness";
 import {
   buildCustomThemeSection,
   themeFileName,
@@ -37,18 +35,6 @@ import {
   saveThemeBackground,
   setActiveCustomTheme,
 } from "../../src/features/custom-themes/customTheme";
-
-function q<T extends Element>(root: ParentNode, selector: string): T {
-  const el = root.querySelector<T>(selector);
-  if (el === null) throw new Error(`missing ${selector}`);
-  return el;
-}
-
-function buttonByText(root: ParentNode, text: string): HTMLButtonElement {
-  const btn = [...root.querySelectorAll("button")].find((b) => b.textContent === text);
-  if (btn === undefined) throw new Error(`no button ${text}`);
-  return btn;
-}
 
 function painted(): HTMLStyleElement | null {
   return document.getElementById("owncord-custom-theme") as HTMLStyleElement | null;
@@ -64,15 +50,11 @@ describe("custom theme section", () => {
   }
 
   beforeEach(() => {
-    localStorage.clear();
-    vi.clearAllMocks();
-    owner = new AbortController();
+    owner = startSectionTest();
   });
 
   afterEach(() => {
-    setActiveCustomTheme(null);
-    owner.abort();
-    section.remove();
+    endSectionTest(owner, section);
     painted()?.remove();
     document
       .querySelectorAll("[data-testid='custom-theme-delete-dialog']")
@@ -281,40 +263,23 @@ describe("custom theme background picture", () => {
   }
 
   function choose(result: PreparedBackground | Promise<PreparedBackground>): void {
-    prepareBackground.mockReturnValueOnce(Promise.resolve(result));
-    const input = q<HTMLInputElement>(section, "[data-testid='custom-theme-bg-file']");
-    Object.defineProperty(input, "files", {
-      configurable: true,
-      value: [new File(["x"], "pic.png", { type: "image/png" })],
-    });
-    input.dispatchEvent(new Event("change"));
-  }
-
-  async function settle(): Promise<void> {
-    for (let i = 0; i < 4; i++) await Promise.resolve();
+    chooseBackground(section, prepareBackground, result);
   }
 
   function save(): void {
-    q<HTMLButtonElement>(section, "[data-testid='custom-theme-save']").click();
+    clickSave(section);
   }
 
   function previewHidden(): boolean {
-    return q<HTMLElement>(section, "[data-testid='custom-theme-bg-preview']").hasAttribute(
-      "hidden",
-    );
+    return savedPreviewHidden(section);
   }
 
   beforeEach(() => {
-    localStorage.clear();
-    vi.clearAllMocks();
-    owner = new AbortController();
+    owner = startSectionTest();
   });
 
   afterEach(() => {
-    setActiveCustomTheme(null);
-    owner.abort();
-    section.remove();
-    vi.restoreAllMocks();
+    endSectionTest(owner, section);
   });
 
   it("saves a picked picture with its dim and blur, and paints it on the active theme", async () => {
