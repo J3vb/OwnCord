@@ -67,6 +67,8 @@ export interface DirectSceneOptions {
   readonly pending?: number;
   /** Developer mode; on by default. The tabs and popup chat show either way. */
   readonly developerMode?: boolean;
+  /** The mock server's WebSocket handlers; the voice ones without a token by default. */
+  readonly wsHandlers?: Array<{ type: string; handler: string }>;
   /** Extra HTTP mocks, ahead of the scene's own. */
   readonly routes?: readonly {
     readonly pattern: string;
@@ -108,7 +110,7 @@ export async function startDirectScene(
         { pattern: "/api/v1/dm-requests", status: 200, body: { requests } },
       ],
       simulateWsFlow: true,
-      wsHandlers: voiceWsHandlers(),
+      wsHandlers: options.wsHandlers ?? voiceWsHandlers(),
       readyOverrides: {
         channels: SCENE_CHANNELS,
         dm_channels: DMS,

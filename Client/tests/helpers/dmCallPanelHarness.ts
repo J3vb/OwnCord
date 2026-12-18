@@ -19,6 +19,7 @@ import { membersStore } from "../../src/stores/members.store";
 import { authStore } from "../../src/stores/auth.store";
 import { setConnectionStatus } from "../../src/stores/ui.store";
 import type { RingState } from "../../src/lib/voice/callRing";
+import { resetCallClock } from "../../src/features/direct-messages/callClock";
 import { makeChannelRow, signInAs } from "./storeSeeds";
 
 export const SELF = 1;
@@ -68,7 +69,7 @@ export function patchVoice(patch: Partial<ReturnType<typeof voiceStore.getState>
 }
 
 export type MockedOptions = {
-  [K in keyof DmCallPanelOptions]-?: K extends "videoGrid"
+  [K in Exclude<keyof DmCallPanelOptions, "surface" | "testId">]-?: K extends "videoGrid"
     ? { setPeople: ReturnType<typeof vi.fn> }
     : ReturnType<typeof vi.fn>;
 };
@@ -120,6 +121,8 @@ export const anyShield = (root: HTMLElement) => root.querySelector<HTMLElement>(
 export const timer = (root: HTMLElement) => root.querySelector(".dcp-timer")!.textContent;
 
 beforeEach(() => {
+  // The call's start is module state shared by every panel, so each test starts a new session.
+  resetCallClock();
   host = document.createElement("div");
   document.body.appendChild(host);
   signInAs(

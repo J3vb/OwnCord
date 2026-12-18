@@ -677,6 +677,29 @@ html.layout-deck .deck-direct-panel-list .has-tab {
 html.layout-deck .deck-dm-tab.popup-open {
   border-color: var(--border-control);
 }
+/* A tab in a call: a bar along its top edge (green in a call or calling out,
+   yellow while it rings you), its call line in the normal text colour. A fill,
+   not a tinted tab: text stays on the tab's own background in every theme. */
+html.layout-deck .deck-dm-tab.in-call::before,
+html.layout-deck .deck-dm-tab.calling::before,
+html.layout-deck .deck-dm-tab.ringing::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--green);
+}
+html.layout-deck .deck-dm-tab.ringing::before {
+  background: var(--yellow);
+}
+html.layout-deck .deck-dm-tab.in-call .deck-dm-tab-line,
+html.layout-deck .deck-dm-tab.calling .deck-dm-tab-line,
+html.layout-deck .deck-dm-tab.ringing .deck-dm-tab-line {
+  color: var(--text-normal);
+}
 /* The "+N" button after the last visible tab, and its menu above it. */
 html.layout-deck .deck-dm-more {
   display: flex;
@@ -943,6 +966,17 @@ html.layout-deck .deck-dm-popup-messages {
 html.layout-deck .deck-dm-popup-typing,
 html.layout-deck .deck-dm-popup-input {
   flex: none;
+}
+/* The call strip under the header (the DM call panel, mounted by dmTabs/dmPopup.ts):
+   one row, its controls wrapping under the status when the window is narrow. */
+html.layout-deck .deck-dm-popup-call-slot {
+  flex: none;
+}
+html.layout-deck .deck-dm-popup-call-slot .dcp-row-text {
+  flex: 1 1 120px;
+}
+html.layout-deck .deck-dm-popup-call-slot .dcp-controls--compact {
+  margin-inline-start: auto;
 }
 
 /* In a call the voice widget needs the room, so your row keeps its old width. */

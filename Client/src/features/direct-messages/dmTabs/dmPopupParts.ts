@@ -112,6 +112,8 @@ export function popupComposerReason(channelId: number): string | null {
 
 export interface ChatSlots {
   readonly root: HTMLElement;
+  /** Under the header: the call strip, when a call is to show. */
+  readonly call: HTMLElement;
   readonly messages: HTMLElement;
   readonly typing: HTMLElement;
   readonly input: HTMLElement;
@@ -125,14 +127,15 @@ export function buildSlots(dm: DmChannel, header: DmPopupHeader): ChatSlots {
     "data-testid": "deck-dm-popup",
     "data-channel-id": String(dm.channelId),
   });
+  const call = createElement("div", { class: "deck-dm-popup-call-slot" });
   const messages = createElement("div", {
     class: "deck-dm-popup-messages",
     "data-testid": "deck-dm-popup-messages",
   });
   const typing = createElement("div", { class: "deck-dm-popup-typing" });
   const input = createElement("div", { class: "deck-dm-popup-input" });
-  root.append(header.element, messages, typing, input);
-  return { root, messages, typing, input };
+  root.append(header.element, call, messages, typing, input);
+  return { root, call, messages, typing, input };
 }
 
 export interface PopupDrafts {
