@@ -383,7 +383,7 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
 }
 
 /** The Command Deck bars (a no-op in Classic), after the toasts so a failed bar can say so. */
-export function mountDeck(st: PageState, ms: MountScope): void {
+export function mountDeck(st: PageState, pg: PageApi, ms: MountScope): void {
   const teardown = mountDeckFrame({
     root: st.root!,
     slots: ms.sidebar.frameSlots,
@@ -402,6 +402,9 @@ export function mountDeck(st: PageState, ms: MountScope): void {
             msgCtrl: st.msgCtrl,
             typingLimiter: st.limiters.typing,
             showToast,
+            // The strip's code is in the call panel's chunk, which the page loads at mount.
+            calls: () => st.popupCallKit,
+            startCall: (channelId) => pg.startCallIn(channelId),
           },
   });
   st.unsubscribers.push(teardown ?? attachTitleBar({ serverHost: st.api.getConfig().host ?? "" }));

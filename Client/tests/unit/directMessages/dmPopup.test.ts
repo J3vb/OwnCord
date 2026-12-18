@@ -4,6 +4,7 @@
  * marks nothing read; closed it stashes the draft; the main chat opening its
  * DM displaces it and takes the draft; a full ready reloads its tail once.
  */
+import { expectConsole } from "../../helpers/console";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDmPopup, type DmPopup } from "../../../src/features/direct-messages/dmTabs/dmPopup";
 import type { DmPopupDeps } from "../../../src/features/direct-messages/dmTabs/dmPopupDeps";
@@ -28,7 +29,8 @@ import { messagesStore, resetMessagesStore } from "../../../src/stores/messages.
 import { popupSurfaceId } from "../../../src/stores/popupSurface";
 import { noteMessageSeen, setMarkReadSender } from "../../../src/stores/readState";
 import { dmRecipient, makeDm } from "../../helpers/dmHarness";
-import { makePopup, mountPopupPage, popupDeps } from "../../helpers/dmPopupHarness";
+import { fakeCallKit, makePopup, mountPopupPage, popupDeps } from "../../helpers/dmPopupHarness";
+import type { PopupCallKit } from "../../../src/features/direct-messages/callPanelWiring";
 import { makeOpts, signInAs } from "../../helpers/message-actions-fixtures";
 import { resetChannelsState } from "../../helpers/storeSeeds";
 import "../../helpers/resizeObserverStub";
@@ -409,5 +411,181 @@ describe("the dock with the popup chat", () => {
       dockOwner.destroy();
       dock.element.remove();
     }
+  });
+});
+
+describe("Call in the popup's header", () => {
+  it("starts the call in the popup's DM through the page's startCall, leaving the main chat on its channel", async () => {
+    const dockOwner = new Disposable();
+    const popupInputs = deps();
+    const dock = createDirectDock({
+      // The menu's Call would select the DM in the main chat; the popup's must not.
+      options: () => ({
+        destinations: undefined,
+        onOpenView: undefined,
+        onNewDm: () => {},
+        onSelectDm: vi.fn(),
+        menu: { onCall: vi.fn() },
+      }),
+      base: () => statusBar,
+      owner: dockOwner,
+      popup: () => popupInputs,
+    });
+    statusBar.appendChild(dock.element);
+    dock.setDocked(true);
+    try {
+      // A button that cannot place a call (the socket is down) is disabled.
+      setConnectionStatus("connected");
+      setActiveChannel(TESS);
+      channelsStore.flush();
+      openTab(MIRA);
+      dmStore.flush();
+      await Promise.resolve();
+      dock.element.querySelector<HTMLElement>("[data-testid=deck-dm-tab]")!.click();
+      await vi.dynamicImportSettled();
+      dock.element.querySelector<HTMLButtonElement>("[data-testid=deck-dm-popup-call]")!.click();
+      expect(popupInputs.startCall).toHaveBeenCalledExactlyOnceWith(MIRA);
+      expect(channelsStore.getState().activeChannelId).toBe(TESS);
+    } finally {
+      dockOwner.destroy();
+      dock.element.remove();
+    }
+  });
+});
+
+describe("the call strip", () => {
+  const rootOf = (): HTMLElement => root()!;
+  const slot = (): HTMLElement => rootOf().querySelector<HTMLElement>(".deck-dm-popup-call-slot")!;
+
+  /** A popup whose page has the call kit ready, with `resolveKit` to hold or release it. */
+  function popupWithKit(kitReady: Promise<PopupCallKit | null>): DmPopup {
+    const d = deps();
+    (d as { calls: DmPopupDeps["calls"] }).calls = () => kitReady;
+    return makePopup({ page, chatArea, statusBar, host }, owner, onOpenInMain, d);
+  }
+
+  it("sits between the header and the messages, and mounts once the page's kit resolves", async () => {
+    const fake = fakeCallKit();
+    popup = popupWithKit(Promise.resolve(fake.kit));
+    open(mira);
+    await Promise.resolve();
+    const parts = Array.from(rootOf().children).map((el) => el.className);
+    expect(parts.indexOf("deck-dm-popup-call-slot")).toBe(parts.indexOf("deck-dm-popup-head") + 1);
+    expect(parts.indexOf("deck-dm-popup-messages")).toBe(
+      parts.indexOf("deck-dm-popup-call-slot") + 1,
+    );
+    expect(slot().querySelector("[data-testid=fake-call-strip]")).not.toBeNull();
+    // Attached, then told which DM it shows; the ring surface is re-decided.
+    expect(fake.log).toEqual(["attach", `showDm:${MIRA}`, "syncRing"]);
+  });
+
+  it("shows no strip when the page has no kit yet", async () => {
+    popup = popupWithKit(Promise.resolve(null));
+    open(mira);
+    await Promise.resolve();
+    expect(slot().childElementCount).toBe(0);
+    popup.minimise();
+    open(mira);
+    expect(slot().childElementCount).toBe(0);
+  });
+
+  /** A popup whose kit is not there yet; the returned function hands it over. */
+  function popupWithDeferredKit(): (kit: PopupCallKit | null) => void {
+    let release: (kit: PopupCallKit | null) => void = () => {};
+    popup = popupWithKit(new Promise((resolve) => (release = resolve)));
+    return release;
+  }
+
+  it("a chat opened before the page has the kit still gets its strip when it arrives", async () => {
+    const fake = fakeCallKit();
+    const release = popupWithDeferredKit();
+    open(mira);
+    expect(slot().childElementCount).toBe(0);
+    release(fake.kit);
+    await vi.waitFor(() => expect(fake.log).toContain(`showDm:${MIRA}`));
+    expect(slot().childElementCount).toBe(1);
+  });
+
+  it("a kit that fails to load leaves the chat without a strip, logs it, and raises nothing unhandled", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      popup = popupWithKit(Promise.reject(new Error("chunk failed")));
+      open(mira);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(slot().childElementCount).toBe(0);
+      expect(root()?.hidden).toBe(false);
+      expect(unhandled).not.toHaveBeenCalled();
+      expectConsole("warn", /call strip failed to load/);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
+  it("a chat closed before the kit resolves mounts nothing", async () => {
+    const fake = fakeCallKit();
+    const release = popupWithDeferredKit();
+    open(mira);
+    root()!.querySelector<HTMLButtonElement>("[data-testid=deck-dm-popup-close]")!.click();
+    expect(root()).toBeNull();
+    release(fake.kit);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fake.panels).toHaveLength(0);
+    expect(fake.log).toEqual([]);
+  });
+
+  it("minimising tells the strip to show nothing before the chat hides or lets go of its surface", async () => {
+    const fake = fakeCallKit();
+    popup = popupWithKit(Promise.resolve(fake.kit));
+    open(mira);
+    await Promise.resolve();
+    fake.log.length = 0;
+    const seen: Array<{ hidden: boolean; surface: number | null }> = [];
+    const panel = fake.panels[0]!;
+    const showDm = panel.showDm;
+    (panel as { showDm: typeof showDm }).showDm = (id) => {
+      if (id === null) seen.push({ hidden: rootOf().hidden === true, surface: popupSurfaceId() });
+      showDm(id);
+    };
+    popup.minimise();
+    expect(seen).toEqual([{ hidden: false, surface: MIRA }]);
+    expect(fake.log).toEqual(["showDm:null", "syncRing"]);
+    // The strip stays mounted for the next expand, which shows the DM again.
+    open(mira);
+    expect(fake.log.slice(-2)).toEqual([`showDm:${MIRA}`, "syncRing"]);
+  });
+
+  it("close lets the strip go before its chat's root is removed: nothing shown, detached, destroyed", async () => {
+    const fake = fakeCallKit();
+    popup = popupWithKit(Promise.resolve(fake.kit));
+    open(mira);
+    await Promise.resolve();
+    fake.log.length = 0;
+    root()!.querySelector<HTMLButtonElement>("[data-testid=deck-dm-popup-close]")!.click();
+    expect(root()).toBeNull();
+    expect(fake.log.filter((step) => step !== "syncRing")).toEqual([
+      "showDm:null",
+      "detach",
+      "destroy",
+    ]);
+    // Still in the document at "destroy": a strip hosting video must be emptied while its root is there.
+    expect(fake.connected.get("destroy")).toBe(true);
+    expect(fake.connected.get("detach")).toBe(true);
+  });
+
+  it("closing a chat that never expanded again, and swapping chats, each let go of exactly one strip", async () => {
+    const fake = fakeCallKit();
+    popup = popupWithKit(Promise.resolve(fake.kit));
+    open(mira);
+    await Promise.resolve();
+    open(tess);
+    await Promise.resolve();
+    expect(fake.panels).toHaveLength(2);
+    expect(fake.log.filter((step) => step === "destroy")).toHaveLength(1);
+    owner.destroy();
+    expect(fake.log.filter((step) => step === "destroy")).toHaveLength(2);
+    expect(fake.log.filter((step) => step === "detach")).toHaveLength(2);
   });
 });

@@ -19,6 +19,7 @@ import type { GroupMemberPanelController } from "../../features/direct-messages/
 import type { IncomingCallBannerComponent } from "../../features/direct-messages/IncomingCallBanner";
 import type { RingController, OutgoingCall } from "@lib/voice/callRing";
 import type { DmCallPanelComponent } from "../../features/direct-messages/DmCallPanel";
+import type { PopupCallKit } from "../../features/direct-messages/callPanelWiring";
 import type { SidebarDrawer } from "./SidebarDrawer";
 import type { MemberColumn } from "../../features/members/memberColumn";
 import type { ContentNavigator } from "../../features/navigation/contentView";
@@ -104,6 +105,9 @@ export interface PageState {
   // The caller's side of a ring, and the in-DM panel that draws both sides.
   outgoingCall: OutgoingCall | null;
   callPanel: DmCallPanelComponent | null;
+  /** The Deck popup chat's call strip and the kit it is made from; both null until the panel's chunk loads. */
+  popupCallPanel: DmCallPanelComponent | null;
+  popupCallKit: Promise<PopupCallKit | null>;
   /** The loaded panel as the video controller's host: one object per panel,
    *  since the controller tells hosts apart by identity. */
   callPanelHost: VideoPanelHost | null;
@@ -138,6 +142,7 @@ export interface PageApi {
   closeDmProfile(): void;
   joinDmCall(channelId: number): void;
   startCall(withVideo?: boolean): void;
+  startCallIn(channelId: number, withVideo?: boolean): void;
   cancelPendingRing(): void;
   ringAfterJoin(channelId: number): void;
   ringCallees(channelId: number, inCall?: boolean): void;

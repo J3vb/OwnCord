@@ -153,6 +153,8 @@ export function createMainPage(options: MainPageOptions): MountableComponent {
     ringCtrl: null,
     outgoingCall: null,
     callPanel: null,
+    popupCallPanel: null,
+    popupCallKit: Promise.resolve(null),
     callPanelHost: null,
     cameraOnJoin: null,
     sidebarDrawer: null,
@@ -243,7 +245,7 @@ export function createMainPage(options: MainPageOptions): MountableComponent {
     st.toast.anchorTo(ms.chatAreaResult.slots.inputSlot);
     st.children.push(st.toast);
     initToast(st.toast);
-    mountDeck(st, ms);
+    mountDeck(st, pg, ms);
     mountCalls(st, pg, ms);
 
     // Message loading controller

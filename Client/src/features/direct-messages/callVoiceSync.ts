@@ -4,6 +4,7 @@ import { createLogger } from "@lib/logger";
 import { enableCamera } from "../voice/livekitSession";
 import type { OutgoingCall, RingController } from "@lib/voice/callRing";
 import type { VoiceState } from "@stores/voice.store";
+import { readCallClock } from "./callClock";
 
 const log = createLogger("main-page");
 
@@ -66,6 +67,8 @@ export function syncCallsWithVoice(
   host: CallVoiceHost,
   selfId: () => number,
 ): void {
+  // Stamp the call's start while the room fills, whoever is looking.
+  readCallClock(state, selfId());
   cancelAnsweredRing(state, host, selfId);
   clearFinishedOutgoing(state, host, selfId);
   enableCameraOnJoin(state, host);

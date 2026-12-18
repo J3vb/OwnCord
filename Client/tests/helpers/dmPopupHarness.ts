@@ -1,6 +1,8 @@
 // What the Deck's popup chat tests share: the REST client and the page deps it takes.
 import { vi } from "vitest";
 import { createDmPopup, type DmPopup } from "../../src/features/direct-messages/dmTabs/dmPopup";
+import type { DmCallPanelComponent } from "../../src/features/direct-messages/DmCallPanel";
+import type { PopupCallKit } from "../../src/features/direct-messages/callPanelWiring";
 import type { DmPopupDeps } from "../../src/features/direct-messages/dmTabs/dmPopupDeps";
 import type { ApiClient } from "../../src/lib/api";
 import type { Disposable } from "../../src/lib/disposable";
@@ -29,6 +31,8 @@ export function popupDeps(
     },
     typingLimiter: { tryConsume: () => true },
     showToast: vi.fn(),
+    calls: vi.fn(async () => null),
+    startCall: vi.fn(),
   };
 }
 
@@ -68,4 +72,60 @@ export function makePopup(
     onOpenInMain,
     onCall: undefined,
   });
+}
+
+/** What the page's call kit did, in order, with the strip it handed out. */
+export interface FakeCallKit {
+  readonly kit: PopupCallKit;
+  /** Each step the popup took with the strip, e.g. "showDm:50", "detach", "destroy". */
+  readonly log: string[];
+  /** Whether the strip was still inside the document when each step (its last occurrence) ran. */
+  readonly connected: Map<string, boolean>;
+  readonly panels: DmCallPanelComponent[];
+}
+
+/** A call kit whose strips are bare elements that write every call they get to a log. */
+export function fakeCallKit(): FakeCallKit {
+  const log: string[] = [];
+  const connected = new Map<string, boolean>();
+  const panels: DmCallPanelComponent[] = [];
+  const els = new Map<DmCallPanelComponent, HTMLElement>();
+  const note = (panel: DmCallPanelComponent, step: string): void => {
+    log.push(step);
+    connected.set(step, els.get(panel)?.isConnected ?? false);
+  };
+  const create = (): DmCallPanelComponent => {
+    const el = document.createElement("section");
+    el.dataset.testid = "fake-call-strip";
+    let shown: number | null = null;
+    const panel: DmCallPanelComponent = {
+      mount: (container: Element) => void container.appendChild(el),
+      destroy: () => {
+        note(panel, "destroy");
+        el.remove();
+      },
+      // As the real panel: showing what it already shows is no change.
+      showDm: (id: number | null) => {
+        if (id === shown) return;
+        shown = id;
+        note(panel, `showDm:${String(id)}`);
+      },
+      setIncoming: vi.fn(),
+      setOutgoing: vi.fn(),
+      showsRingFor: () => false,
+      ownsCall: () => false,
+      videoElement: () => null,
+      setVideoActive: vi.fn(),
+    };
+    els.set(panel, el);
+    panels.push(panel);
+    return panel;
+  };
+  const kit: PopupCallKit = {
+    create,
+    attach: (panel) => note(panel, "attach"),
+    detach: (panel) => note(panel, "detach"),
+    syncRing: () => log.push("syncRing"),
+  };
+  return { kit, log, connected, panels };
 }

@@ -21,6 +21,9 @@ import { pollCardState } from "../../src/features/messaging/message-list/pollCar
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
 import { holdDraft, stashDraft, takeDraft } from "../../src/features/messaging/draftStash";
 import { popupSurfaceId, setPopupSurface } from "../../src/stores/popupSurface";
+import { readCallClock, resetCallClock } from "../../src/features/direct-messages/callClock";
+import { callSurfaces, noteRinging } from "../../src/features/direct-messages/callSurfaces";
+import type { VoiceState } from "../../src/stores/voice.store";
 import { claimListSurface, isListSurfaceHeld } from "../../src/features/messaging/listSurfaces";
 import { createMockWsClient } from "../helpers/mock-ws";
 import type { ApiClient } from "../../src/lib/api";
@@ -253,6 +256,19 @@ const mentionChannel: Channel = makeChannel({ id: 77 });
 let threadsJobRan = false;
 let hostCaptureCursorCalls = 0;
 let draftHandedOver = false;
+
+/** A voice state in call room `id`: you (user 1) alone, or with someone else (user 2). */
+function callRoom(id: number, withPeer = true): VoiceState {
+  const roster = new Map<number, unknown>(
+    withPeer
+      ? [
+          [1, {}],
+          [2, {}],
+        ]
+      : [[1, {}]],
+  );
+  return { currentChannelId: id, voiceUsers: new Map([[id, roster]]) } as unknown as VoiceState;
+}
 
 const PROBES: readonly Probe[] = [
   {
@@ -855,6 +871,19 @@ const PROBES: readonly Probe[] = [
       });
     },
     isInitial: () => takeDraft(9_003) === undefined && !draftHandedOver,
+  },
+  {
+    name: "callClock:stamp",
+    mutate: () => {
+      resetCallClock();
+      readCallClock(callRoom(9_006), 1);
+    },
+    isInitial: () => readCallClock(callRoom(9_006, false), 1) === null,
+  },
+  {
+    name: "callSurfaces:ringing",
+    mutate: () => noteRinging(9_006),
+    isInitial: () => callSurfaces.getState().ringingChannelId === null,
   },
   {
     name: "popup-surface",

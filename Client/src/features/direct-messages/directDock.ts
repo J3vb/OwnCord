@@ -193,7 +193,8 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
             popup?.minimise();
             input.options().onSelectDm(picked);
           },
-          onCall: input.options().menu?.onCall,
+          // The popup's Call starts the call where it is; the menu's pulls the chat into the main one.
+          onCall: deps.startCall,
         });
         popup.open(dm);
       },

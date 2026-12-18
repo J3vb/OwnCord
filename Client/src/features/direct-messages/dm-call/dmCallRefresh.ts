@@ -12,6 +12,7 @@ import { currentUserId, resolvePerson, voiceUser, type AvatarRef } from "../DmCa
 import { connectedStatus } from "./dmCallRender";
 import type { DmCallState, DmCallApi } from "./dmCallState";
 import { formatDuration } from "@lib/text/duration";
+import { readCallClock } from "../callClock";
 
 /** Why camera and share are inert now, if they are. */
 interface MediaLock {
@@ -155,8 +156,8 @@ export function createDmCallRefresh(
   }
 
   function tick(): void {
-    const text =
-      st.answeredAt === null ? "00:00" : formatDuration(Date.now() - st.answeredAt, true);
+    const since = readCallClock(voiceStore.getState(), currentUserId());
+    const text = since === null ? "00:00" : formatDuration(Date.now() - since, true);
     for (const el of st.timerEls) if (el.textContent !== text) setText(el, text);
   }
 

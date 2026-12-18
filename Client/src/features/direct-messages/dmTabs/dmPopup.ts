@@ -49,6 +49,7 @@ import { safetyStore } from "../../safety/store";
 import { newMemberWaitStore } from "../../safety/newMemberWait";
 import { currentUserId } from "../../threads/threadSender";
 import { createThreadJump } from "../../threads/threadJump";
+import { createPopupCall, type PopupCall } from "./dmPopupCall";
 import type { DmPopupDeps } from "./dmPopupDeps";
 import { createDmPopupHeader, type DmPopupHeader } from "./dmPopupHeader";
 import { createPopupResize, type PopupResize } from "./dmPopupResize";
@@ -111,6 +112,8 @@ interface Chat {
   readonly resize: PopupResize;
   readonly slots: ChatSlots;
   readonly typing: MountableComponent;
+  /** The call strip under the header, once the page's call code has loaded. */
+  readonly call: PopupCall;
   /** Scrolls the list to a message, loading the window around it when it is not loaded. */
   readonly jump: (messageId: number) => Promise<void>;
   /** The mounted composer's lifetime; null while no composer is mounted. */
@@ -263,6 +266,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
     if (c.composer === null) mountComposer(c, dm);
     else c.pane.remountList();
     c.slots.root.hidden = false;
+    c.call.show(c.id);
     c.resize.reload();
     place(c);
     paint(c);
@@ -274,6 +278,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
   /** Back to the tab: nothing on screen any more, so the list goes. */
   function collapse(c: Chat, leave: boolean): void {
     if (c.expanded === null) return;
+    c.call.show(null);
     c.resize.cancelDrag();
     c.expanded.destroy();
     c.expanded = null;
@@ -421,6 +426,9 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
       resize,
       slots,
       typing,
+      call: createPopupCall(deps.calls, slots.call, scope.signal, () =>
+        c.expanded === null ? null : c.id,
+      ),
       jump: createThreadJump({
         api: deps.api,
         threadId: dm.channelId,
@@ -446,6 +454,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
     if (c === null) return;
     chat = null;
     collapse(c, true);
+    c.call.end();
     dropComposer(c, mode);
     // A stashed draft for a DM that is gone would only hold its uploads.
     if (mode === "drop") takeDraft(c.id)?.uploads?.forEach((u) => u.owner.destroy());

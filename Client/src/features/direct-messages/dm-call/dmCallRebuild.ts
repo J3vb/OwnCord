@@ -27,6 +27,10 @@ export function createDmCallRebuild(st: DmCallState, dc: DmCallApi, applyHeight:
   }
 
   function renderView(): void {
+    if (st.surface === "popup") {
+      dc.renderPopup(st.view);
+      return;
+    }
     switch (st.view.kind) {
       case "none":
         break;

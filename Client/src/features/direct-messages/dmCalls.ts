@@ -5,6 +5,7 @@ import { showToast } from "@lib/ui/toast";
 import { accountText as account } from "../../i18n/account";
 import { shellText } from "../../i18n/shell";
 import { noteRingSent } from "./pendingRequests";
+import { noteRinging } from "./callSurfaces";
 import { joinBackoffText } from "../voice/joinBackoffText";
 import { switchWaiting } from "../voice/joinClick";
 import { uiStore } from "@stores/ui.store";
@@ -49,6 +50,11 @@ export function createDmCalls(st: PageState, _pg: PageApi, deps: DmCallsDeps) {
   function startCall(withVideo = false): void {
     const active = getActiveChannel();
     if (active === null || active.type !== "dm") return;
+    startCallIn(active.id, withVideo);
+  }
+
+  /** The same, for a DM that is not the open channel (the Deck popup chat's Call). */
+  function startCallIn(channelId: number, withVideo = false): void {
     // onVoiceJoin silently refuses to join when the socket is down
     // (VoiceCallbacks.ts's socketLive() guard) — without this check the ring
     // and "Calling…" toast fire anyway, promising a call nobody can hear.
@@ -57,10 +63,10 @@ export function createDmCalls(st: PageState, _pg: PageApi, deps: DmCallsDeps) {
       return;
     }
     st.cameraOnJoin = null;
-    sidebarVoice(st.ws).onVoiceJoin(active.id);
+    sidebarVoice(st.ws).onVoiceJoin(channelId);
     if (withVideo) {
       const v = voiceStore.getState();
-      if (v.currentChannelId === active.id && v.voiceStatus === "connected") {
+      if (v.currentChannelId === channelId && v.voiceStatus === "connected") {
         // Already in this call: the join was a no-op, so there is no
         // "connected" to wait for.
         if (!v.localCamera) {
@@ -68,14 +74,14 @@ export function createDmCalls(st: PageState, _pg: PageApi, deps: DmCallsDeps) {
             log.error("Camera on call start failed", { error: String(err) });
           });
         }
-      } else if (v.currentChannelId === active.id || v.switchingTo === active.id) {
+      } else if (v.currentChannelId === channelId || v.switchingTo === channelId) {
         // The join started (out of another call it first waits for the
         // server); the voiceStore subscriber turns the camera on once
         // connected. A refused join (backoff) leaves nothing armed.
-        st.cameraOnJoin = active.id;
+        st.cameraOnJoin = channelId;
       }
     }
-    ringAfterJoin(active.id);
+    ringAfterJoin(channelId);
   }
 
   /** The server allows one call_ring per user per 3s (Server/ws/handlers_call.go);
@@ -173,15 +179,19 @@ export function createDmCalls(st: PageState, _pg: PageApi, deps: DmCallsDeps) {
    */
   function syncRingSurfaces(): void {
     const ring = st.ringCtrl?.current() ?? null;
-    // setIncoming re-derives the panel from the live stores first, so the
+    // setIncoming re-derives each panel from the live stores first, so the
     // check below never reads a panel one channel switch behind.
     st.callPanel?.setIncoming(ring);
+    st.popupCallPanel?.setIncoming(ring);
+    noteRinging(ring?.channelId ?? null);
     const ui = uiStore.getState();
+    // The popup chat's strip is on screen whenever it shows the ring; the main
+    // chat's panel only while the chat column is.
     const panelAnswers =
       ring !== null &&
-      st.callPanel?.showsRingFor(ring.channelId) === true &&
-      ui.activeView === null &&
-      !ui.settingsOpen;
+      !ui.settingsOpen &&
+      (st.popupCallPanel?.showsRingFor(ring.channelId) === true ||
+        (st.callPanel?.showsRingFor(ring.channelId) === true && ui.activeView === null));
     st.callBanner?.setRing(panelAnswers ? null : ring, panelAnswers);
     refreshLockedCall();
   }
@@ -216,6 +226,7 @@ export function createDmCalls(st: PageState, _pg: PageApi, deps: DmCallsDeps) {
   return {
     joinDmCall,
     startCall,
+    startCallIn,
     cancelPendingRing,
     ringAfterJoin,
     ringCallees,
