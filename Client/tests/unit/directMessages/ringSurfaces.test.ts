@@ -79,7 +79,7 @@ afterEach(() => {
   voiceStore.flush();
   uiStore.setState((prev) => ({ ...prev, settingsOpen: false, activeView: null }));
   uiStore.flush();
-  callSurfaces.setState(() => ({ ringingChannelId: null }));
+  callSurfaces.setState((s) => ({ ...s, ringingChannelId: null }));
   callSurfaces.flush();
 });
 
@@ -113,7 +113,7 @@ describe("where the ring is answered", () => {
     mainShows.add(MIRA);
     calls.syncRingSurfaces();
     expect(setRing).toHaveBeenLastCalledWith(null, true);
-    uiStore.setState((prev) => ({ ...prev, activeView: "people" as never }));
+    uiStore.setState((prev) => ({ ...prev, activeView: "people" }));
     uiStore.flush();
     calls.syncRingSurfaces();
     expect(setRing).toHaveBeenLastCalledWith(ring, false);

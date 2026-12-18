@@ -42,8 +42,12 @@ export const TAB_GAP = 4;
 
 const TAB = "[data-testid='deck-dm-tab']";
 
-/** A tab's call: you are in its room with someone else (in-call) or alone (calling), or it rings. */
-type TabCall = "none" | "ringing" | "calling" | "in-call";
+/**
+ * A tab's call: it rings; you are in its room and your ring is going out
+ * (calling); someone else has been in the room (in-call, with its time); or
+ * you are in it alone with no ring going out (joined: In call, no time).
+ */
+type TabCall = "none" | "ringing" | "calling" | "in-call" | "joined";
 
 interface DmTabModel extends DmFolderRowModel {
   readonly typing: boolean;
@@ -59,7 +63,9 @@ function tabCall(channelId: number): TabCall {
     return callSurfaces.getState().ringingChannelId === channelId ? "ringing" : "none";
   }
   // Once someone else has been in the room it is a call, even after they leave.
-  return readCallClock(voice, authStore.getState().user?.id ?? 0) === null ? "calling" : "in-call";
+  if (readCallClock(voice, authStore.getState().user?.id ?? 0) !== null) return "in-call";
+  // Alone: ringing only while the ring really goes out; after a decline, a timeout or an offline callee you are just in the room.
+  return callSurfaces.getState().callingChannelId === channelId ? "calling" : "joined";
 }
 
 function tabModel(dm: DmChannel, activeId: number | null): DmTabModel {
@@ -95,6 +101,8 @@ function lineOf(model: DmTabModel): (Element | string)[] {
       return [requestsText("dm.tabIncoming")];
     case "calling":
       return [requestsText("dm.tabCalling")];
+    case "joined":
+      return [requestsText("dm.tabInCall")];
     default:
       return [model.typing ? requestsText("dm.tabTyping") : model.preview];
   }
@@ -131,7 +139,7 @@ export interface DmTabRow {
 
 function buildTab(model: DmTabModel, signal: AbortSignal, input: DmTabRowInput): HTMLElement {
   const item = createElement("div", {
-    class: `deck-dm-tab${model.active ? " active" : ""}${model.expanded ? " popup-open" : ""}${model.call === "none" ? "" : ` ${model.call}`}`,
+    class: `deck-dm-tab${model.active ? " active" : ""}${model.expanded ? " popup-open" : ""}${model.call === "none" ? "" : ` ${model.call === "joined" ? "in-call" : model.call}`}`,
     role: "listitem",
   });
   item.dataset.channelId = String(model.channelId);
@@ -296,7 +304,7 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
   owner.onStoreChange(membersStore, (s) => s.typingUsers, render);
   owner.onStoreChange(popupSurfaceStore, (s) => s.channelId, render);
   owner.onStoreChange(voiceStore, callRoom, render);
-  owner.onStoreChange(callSurfaces, (s) => s.ringingChannelId, render);
+  owner.onStoreChange(callSurfaces, (s) => `${s.ringingChannelId}:${s.callingChannelId}`, render);
 
   return {
     element,

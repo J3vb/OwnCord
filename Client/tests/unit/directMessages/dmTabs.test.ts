@@ -23,7 +23,11 @@ import {
   tabsThatFit,
   visibleTabCount,
 } from "../../../src/features/direct-messages/dmTabs/dmTabRow";
-import { callSurfaces, noteRinging } from "../../../src/features/direct-messages/callSurfaces";
+import {
+  callSurfaces,
+  noteOutgoing,
+  noteRinging,
+} from "../../../src/features/direct-messages/callSurfaces";
 import { readCallClock, resetCallClock } from "../../../src/features/direct-messages/callClock";
 import { Disposable } from "../../../src/lib/disposable";
 import { voiceStore } from "../../../src/stores/voice.store";
@@ -311,6 +315,16 @@ describe("a tab in a call", () => {
     await settle();
   }
 
+  /** Your own ring to `channelId` is in `phase`; null is none. */
+  async function outgoing(
+    channelId: number | null,
+    phase: "ringing" | "no-answer" | "declined" | "offline" = "ringing",
+  ): Promise<void> {
+    noteOutgoing(channelId === null ? null : { channelId, phase, pending: [11] });
+    callSurfaces.flush();
+    await settle();
+  }
+
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-15T10:00:00Z"));
@@ -329,6 +343,7 @@ describe("a tab in a call", () => {
   afterEach(async () => {
     await setRoom(null);
     await ring(null);
+    await outgoing(null);
     owner.destroy();
     dock.element.remove();
     vi.useRealTimers();
@@ -348,6 +363,7 @@ describe("a tab in a call", () => {
 
   it("calling out says Calling… until someone else is in the room", async () => {
     await setRoom(1);
+    await outgoing(1);
     expect(open(1).classList.contains("calling")).toBe(true);
     expect(open(1).querySelector(".deck-dm-tab-line")!.textContent).toBe("Calling…");
     expect(timerOf(1)).toBeNull();
@@ -356,8 +372,29 @@ describe("a tab in a call", () => {
     expect(open(1).classList.contains("calling")).toBe(false);
   });
 
+  it.each(["no-answer", "declined", "offline"] as const)(
+    "stops saying Calling… once the ring ends %s, and shows In call with no time",
+    async (phase) => {
+      await setRoom(1);
+      await outgoing(1);
+      expect(open(1).querySelector(".deck-dm-tab-line")!.textContent).toBe("Calling…");
+      await outgoing(1, phase);
+      expect(open(1).classList.contains("calling")).toBe(false);
+      expect(open(1).classList.contains("in-call")).toBe(true);
+      expect(open(1).querySelector(".deck-dm-tab-line")!.textContent).toBe("In call");
+      expect(timerOf(1)).toBeNull();
+      // Ringing again puts it back; someone answering turns it into the call.
+      await outgoing(1);
+      expect(open(1).classList.contains("calling")).toBe(true);
+      await setRoom(1, [11]);
+      await outgoing(null);
+      expect(open(1).querySelector(".deck-dm-tab-line")!.textContent).toBe("In call · 00:00");
+    },
+  );
+
   it("stays In call, with its time, after the other person leaves; Calling… only before anyone came", async () => {
     await setRoom(1);
+    await outgoing(1);
     expect(open(1).classList.contains("calling")).toBe(true);
     await setRoom(1, [11]);
     vi.advanceTimersByTime(5_000);

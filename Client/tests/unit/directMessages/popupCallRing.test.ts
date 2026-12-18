@@ -137,7 +137,7 @@ afterEach(() => {
   takeDraft(TESS);
   resetOpenTabs();
   setChannelMutesHost(null);
-  callSurfaces.setState(() => ({ ringingChannelId: null }));
+  callSurfaces.setState((s) => ({ ...s, ringingChannelId: null }));
   vi.restoreAllMocks();
 });
 

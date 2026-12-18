@@ -8,6 +8,7 @@ import {
   syncGridCallState,
   type GridSyncDeps,
 } from "../../features/voice/videoGridSync";
+import { noteOutgoing } from "../../features/direct-messages/callSurfaces";
 import { toastOutgoingCallOutcome } from "../../features/direct-messages/outgoingCallFeedback";
 import {
   inRoomOnAnyDevice,
@@ -91,6 +92,7 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
     onChange: (state) => {
       st.callPanel?.setOutgoing(state);
       st.popupCallPanel?.setOutgoing(state);
+      noteOutgoing(state);
       toastOutgoingCallOutcome(state);
     },
     onRingback: (playing) => (playing ? startRingback() : stopRingback()),
