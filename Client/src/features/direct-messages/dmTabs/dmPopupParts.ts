@@ -6,6 +6,7 @@
 import { createElement, setOwnedTimeout } from "@lib/dom";
 import type { ApiClient } from "@lib/api";
 import { loadSavedDraft, saveDraft } from "@lib/prefs/savedDrafts";
+import { EDGE, GAP, placePopover } from "@lib/ui/deckPlacement";
 import { displayedDialogs, isDisplayed } from "@lib/ui/dialogOpen";
 import { blocksStore, dmComposerBlockReason } from "@stores/blocks.store";
 import { dmDisplayName, dmStore, type DmChannel } from "@stores/dm.store";
@@ -18,6 +19,56 @@ import type { ComposerDraft, MessageInputComponent } from "../../messaging/Messa
 import { canSendLock, restrictionLock } from "../../safety/postingGate";
 import { currentUserId } from "../../threads/threadSender";
 import type { DmPopupHeader } from "./dmPopupHeader";
+import { FLOOR, POPUP_DEFAULT, type PopupBounds, type PopupSize } from "./popupSize";
+
+/** The popup's default width, as deck.css draws it; its right edge is where it stays anchored. */
+const POPUP_WIDTH = POPUP_DEFAULT.width;
+
+/** A custom property as `el` inherits it, in px; 0 when unset. */
+function inheritedPx(el: Element, name: string): number {
+  const v = parseFloat(getComputedStyle(el).getPropertyValue(name));
+  return Number.isFinite(v) ? v : 0;
+}
+
+/**
+ * The bottom of the Deck's top bar and its frame, as deck.css's --deck-above-header.
+ * The Deck frame measures its bars onto the page root, not <html>, so read them
+ * through `base` (the status bar), which inherits them.
+ */
+function topBarBottom(base: Element): number {
+  const measured = inheritedPx(base, "--deck-top-measured");
+  return measured === 0 ? 0 : measured + inheritedPx(base, "--deck-gap") + 1;
+}
+
+function spotOf(anchor: Element, base: Element): ReturnType<typeof placePopover> {
+  return placePopover(
+    anchor.getBoundingClientRect(),
+    POPUP_WIDTH,
+    { width: window.innerWidth, height: window.innerHeight },
+    base.getBoundingClientRect().top,
+  );
+}
+
+/**
+ * The largest the popup gets. The right edge is fixed (the default box's), so
+ * the width stops at the left margin; the height at the top bar's bottom, less
+ * the margin, above the status bar (`base`).
+ */
+export function popupBounds(anchor: Element, base: Element): PopupBounds {
+  const room = base.getBoundingClientRect().top - GAP - EDGE - topBarBottom(base);
+  const rightEdge = spotOf(anchor, base).left + POPUP_WIDTH;
+  return { maxWidth: rightEdge - EDGE, maxHeight: Math.max(0, room) };
+}
+
+/** Draw the popup at `size` above `base`, its default box centred on `anchor`, right edge fixed. */
+export function placeChat(el: HTMLElement, anchor: Element, base: Element, size: PopupSize): void {
+  const spot = spotOf(anchor, base);
+  el.style.width = `${size.width}px`;
+  el.style.height = `${size.height}px`;
+  el.style.left = `${spot.left + POPUP_WIDTH - size.width}px`;
+  el.style.bottom = `${spot.bottom}px`;
+  el.style.maxHeight = `${Math.max(FLOOR, popupBounds(anchor, base).maxHeight)}px`;
+}
 
 /** How long a typed draft waits before it is saved to disk, as in the main chat. */
 const DRAFT_SAVE_MS = 750;

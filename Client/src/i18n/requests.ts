@@ -58,6 +58,10 @@ export const requestsText = defineCatalog("requests", {
   "dm.popupOpenInMain": "Open in the main chat",
   "dm.popupMinimise": "Minimise",
   "dm.popupClose": "Close the chat",
+  "dm.popupResize": "Resize the chat window",
+  "dm.popupResizeHint":
+    "Drag, or use the arrow keys (Shift for bigger steps). Double-click or Home resets the size.",
+  "dm.popupResizeValue": "{width} by {height} pixels",
   "dm.emptyStart": "Start one",
   "dm.showProfile": "Show User Profile",
   "dm.requestPending": "Waiting for {name} to accept your message request.",

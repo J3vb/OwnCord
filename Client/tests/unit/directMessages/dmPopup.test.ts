@@ -21,7 +21,6 @@ import { canMention, mentionInComposer } from "../../../src/features/messaging/a
 import { setActiveTimeout } from "../../../src/features/safety/store";
 import { setConnectionStatus } from "../../../src/stores/ui.store";
 import { Disposable } from "../../../src/lib/disposable";
-import type { ApiClient } from "../../../src/lib/api";
 import { setChannelMutesHost } from "../../../src/lib/prefs/channelMutes";
 import { channelsStore, setActiveChannel } from "../../../src/stores/channels.store";
 import { dmStore, type DmChannel } from "../../../src/stores/dm.store";
@@ -29,7 +28,7 @@ import { messagesStore, resetMessagesStore } from "../../../src/stores/messages.
 import { popupSurfaceId } from "../../../src/stores/popupSurface";
 import { noteMessageSeen, setMarkReadSender } from "../../../src/stores/readState";
 import { dmRecipient, makeDm } from "../../helpers/dmHarness";
-import { createMockWsClient } from "../../helpers/mock-ws";
+import { makePopup, mountPopupPage, popupDeps } from "../../helpers/dmPopupHarness";
 import { makeOpts, signInAs } from "../../helpers/message-actions-fixtures";
 import { resetChannelsState } from "../../helpers/storeSeeds";
 import "../../helpers/resizeObserverStub";
@@ -43,26 +42,7 @@ const tess = makeDm({ channelId: TESS, recipient: dmRecipient(11, "Tess") });
 const loadMessages = vi.fn<(channelId: number, signal: AbortSignal) => Promise<void>>(
   async () => {},
 );
-const fakeApi = {
-  getConfig: () => ({ host: "popup.example" }),
-  uploadFile: vi.fn(),
-  discardUpload: vi.fn(async () => {}),
-  getMessagesAround: vi.fn(async () => ({ messages: [] })),
-} as unknown as ApiClient;
-
-function deps(): DmPopupDeps {
-  return {
-    ws: createMockWsClient(),
-    api: fakeApi,
-    msgCtrl: {
-      loadMessages,
-      loadOlderMessages: vi.fn(async () => {}),
-      loadNewerMessages: vi.fn(async () => {}),
-    },
-    typingLimiter: { tryConsume: () => true },
-    showToast: vi.fn(),
-  };
-}
+const deps = (): DmPopupDeps => popupDeps(loadMessages);
 
 /** The page: a chat area beside a status bar that holds the dock. */
 let page: HTMLElement;
@@ -106,24 +86,9 @@ beforeEach(() => {
   setMarkReadSender((c, m) => marks.push([c, m]));
   loadMessages.mockClear();
   onOpenInMain.mockClear();
-  page = document.createElement("div");
-  chatArea = document.createElement("div");
-  statusBar = document.createElement("div");
-  host = document.createElement("div");
-  statusBar.appendChild(host);
-  page.append(chatArea, statusBar);
-  document.body.appendChild(page);
+  ({ page, chatArea, statusBar, host } = mountPopupPage());
   owner = new Disposable();
-  popup = createDmPopup({
-    deps: deps(),
-    host,
-    owner,
-    anchor: () => null,
-    base: () => statusBar,
-    tabs: () => null,
-    onOpenInMain,
-    onCall: undefined,
-  });
+  popup = makePopup({ page, chatArea, statusBar, host }, owner, onOpenInMain, deps());
 });
 
 afterEach(() => {

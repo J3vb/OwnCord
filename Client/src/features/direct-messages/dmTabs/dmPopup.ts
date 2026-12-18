@@ -26,7 +26,6 @@ import { setOwnedTimeout } from "@lib/dom";
 import { isImeCommit } from "@lib/text/ime";
 import type { MountableComponent } from "@lib/text/safeRender";
 import { RateLimiter } from "@lib/net/rateLimiter";
-import { placePopover } from "@lib/ui/deckPlacement";
 import { blocksStore } from "@stores/blocks.store";
 import { channelsStore, clearUnread, noteChannelOpened } from "@stores/channels.store";
 import {
@@ -52,19 +51,19 @@ import { currentUserId } from "../../threads/threadSender";
 import { createThreadJump } from "../../threads/threadJump";
 import type { DmPopupDeps } from "./dmPopupDeps";
 import { createDmPopupHeader, type DmPopupHeader } from "./dmPopupHeader";
+import { createPopupResize, type PopupResize } from "./dmPopupResize";
 import {
   buildSlots,
   createPopupDrafts,
   layerOnScreen,
   liveDm,
+  placeChat,
+  popupBounds,
   popupComposerReason,
   POPUP_LAYERS,
   type ChatSlots,
 } from "./dmPopupParts";
 import { closeTab, openTabIds, subscribeOpenTabs } from "./openTabs";
-
-/** The popup's size, as deck.css draws it. */
-export const POPUP_WIDTH = 380;
 
 export interface DmPopupInput {
   readonly deps: DmPopupDeps;
@@ -109,6 +108,7 @@ interface Chat {
   readonly scope: Disposable;
   readonly pane: ConversationPane;
   readonly header: DmPopupHeader;
+  readonly resize: PopupResize;
   readonly slots: ChatSlots;
   readonly typing: MountableComponent;
   /** Scrolls the list to a message, loading the window around it when it is not loaded. */
@@ -217,19 +217,11 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
 
   // ── Expand and minimise ───────────────────────────────────────────────────
 
+  /** Bottom-right anchored: the default box's right edge and the bar's top stay put, the rest grows. */
   function place(c: Chat): void {
     const anchor = input.anchor(c.id) ?? input.host;
     const base = input.base() ?? anchor;
-    const spot = placePopover(
-      anchor.getBoundingClientRect(),
-      POPUP_WIDTH,
-      { width: window.innerWidth, height: window.innerHeight },
-      base.getBoundingClientRect().top,
-    );
-    const el = c.slots.root;
-    el.style.left = `${spot.left}px`;
-    el.style.bottom = `${spot.bottom}px`;
-    el.style.maxHeight = `${spot.maxHeight}px`;
+    placeChat(c.slots.root, anchor, base, c.resize.apply());
   }
 
   function onPointerDown(c: Chat, e: Event): void {
@@ -271,6 +263,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
     if (c.composer === null) mountComposer(c, dm);
     else c.pane.remountList();
     c.slots.root.hidden = false;
+    c.resize.reload();
     place(c);
     paint(c);
     listen(c, scope);
@@ -281,6 +274,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
   /** Back to the tab: nothing on screen any more, so the list goes. */
   function collapse(c: Chat, leave: boolean): void {
     if (c.expanded === null) return;
+    c.resize.cancelDrag();
     c.expanded.destroy();
     c.expanded = null;
     setPopupSurface(null);
@@ -401,6 +395,19 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
       scope.signal,
     );
     const slots = buildSlots(dm, header);
+    const resize = createPopupResize(
+      {
+        bounds: () => {
+          const anchor = input.anchor(dm.channelId) ?? input.host;
+          return popupBounds(anchor, input.base() ?? anchor);
+        },
+        redraw: () => {
+          if (chat?.scope === scope && chat.expanded !== null) place(chat);
+        },
+      },
+      scope,
+    );
+    slots.root.prepend(resize.edge, resize.grip);
     const typing = createTypingIndicator({
       channelId: dm.channelId,
       currentUserId: currentUserId(),
@@ -411,6 +418,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
       scope,
       pane,
       header,
+      resize,
       slots,
       typing,
       jump: createThreadJump({
