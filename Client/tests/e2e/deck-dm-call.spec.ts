@@ -4,7 +4,10 @@
  * along, a ring for that DM is answered in the window instead of on the banner,
  * and the tab shows the call (a bar and "In call · 04:12", "Calling…" or
  * "Incoming call…"). The voice join is the same mock as dm-calls.spec.ts: the
- * session parks in "securing", so no real LiveKit.
+ * session parks in "securing", so no real LiveKit. A remote camera arrives
+ * through the RemoteTracks hook (stream-mini-player.spec.ts's): the call's one
+ * video grid shows above the popup's strip, and follows the call to the main
+ * chat and back, with exactly one `<video>` on the track throughout.
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
@@ -16,6 +19,13 @@ import {
 } from "./helpers";
 import { sentFrames, sentTo, waitForSent } from "./support/invokeLog";
 import { MIRA, dmPopup, openPopupFromPanel, startDirectScene } from "./support/deckDirectScene";
+import { requireDevGraph } from "./support/devGraph";
+import {
+  deliverRemoteStream,
+  hookRemoteVideo,
+  isPlaying,
+  videosCarrying,
+} from "./support/remoteVideo";
 
 const MIRA_USER = 11;
 
@@ -39,7 +49,7 @@ async function miraRings(page: Page): Promise<void> {
 }
 
 /** Mira joins the call's voice room, as the server tells everyone in it. */
-async function miraJoins(page: Page): Promise<void> {
+async function miraJoins(page: Page, camera = false): Promise<void> {
   await emitWsMessage(page, {
     type: "voice_state",
     payload: {
@@ -49,7 +59,7 @@ async function miraJoins(page: Page): Promise<void> {
       muted: false,
       deafened: false,
       speaking: false,
-      camera: false,
+      camera,
       screenshare: false,
     },
   });
@@ -174,6 +184,130 @@ test.describe("Command Deck calls in the popup chat", () => {
     await expect(tab(page).locator("[data-call-timer]")).toHaveCount(0);
     await expect(strip(page).getByTestId("dcp-leave")).toHaveCount(0);
     // Joined and left: the other person is still in the room, so it is a call to join.
+    await expect(strip(page)).toHaveAttribute("data-state", "live");
+  });
+});
+
+test.describe("Command Deck call video in the popup chat", { tag: "@dev-graph" }, () => {
+  /** Boots with the remote-video hook in place, starts the call from the popup and has Mira join with her camera. */
+  async function inVideoCall(page: Page): Promise<string> {
+    let hooked = false;
+    await parkLiveKitSocket(page);
+    await startDirectScene(page, {
+      wsHandlers: voiceJoinWithTokenHandlers(),
+      afterLoad: async (p) => {
+        hooked = await hookRemoteVideo(p);
+      },
+    });
+    await requireDevGraph(page, hooked);
+    await startCallFromPopup(page);
+    await miraJoins(page, true);
+    return deliverRemoteStream(page, MIRA_USER);
+  }
+
+  const popupVideo = (page: Page) => strip(page).getByTestId("dcp-video");
+
+  /** Where every `<video>` on the track is, and that none is paused or detached. */
+  async function attached(page: Page, track: string): Promise<string[]> {
+    const videos = await videosCarrying(page, track);
+    for (const v of videos) expect(v.connected).toBe(true);
+    return videos.map((v) => v.inside);
+  }
+
+  test("a camera in the call shows above the strip with its controls under it, and the chat column keeps its chat", async ({
+    page,
+  }) => {
+    const track = await inVideoCall(page);
+
+    await expect(popupVideo(page).locator(".video-cell video")).toHaveCount(1);
+    await expect.poll(() => attached(page, track)).toEqual(["deck-dm-popup-callstrip"]);
+    // The video is above the strip's row, whose controls are all still there.
+    const video = (await popupVideo(page).boundingBox())!;
+    const controls = (await strip(page).getByTestId("dcp-leave").boundingBox())!;
+    expect(video.y + video.height).toBeLessThanOrEqual(controls.y + 1);
+    for (const id of ["dcp-mute", "dcp-deafen", "dcp-camera", "dcp-share", "dcp-leave"]) {
+      await expect(strip(page).getByTestId(id)).toBeVisible();
+    }
+    // The popup's video never takes the main chat's column.
+    await expect(page.getByTestId("messages-slot")).toBeVisible();
+    await expect(page.getByTestId("video-grid-slot")).toBeVisible();
+    await expect.poll(() => isPlaying(page, track)).toBe(true);
+  });
+
+  test("the popup's video follows its drag-resized box: a taller popup gets a taller video", async ({
+    page,
+  }) => {
+    await inVideoCall(page);
+    await expect(popupVideo(page).locator(".video-cell video")).toHaveCount(1);
+    const before = (await popupVideo(page).boundingBox())!;
+
+    const grip = page.getByTestId("deck-dm-popup-grip");
+    await grip.focus();
+    await page.keyboard.press("Shift+ArrowUp");
+    await page.keyboard.press("Shift+ArrowUp");
+
+    await expect
+      .poll(async () => (await popupVideo(page).boundingBox())!.height)
+      .toBeGreaterThan(before.height + 20);
+    // The composer keeps its room.
+    await expect(dmPopup(page).getByTestId("msg-textarea")).toBeVisible();
+  });
+
+  test("minimising hands the video back to the chat column, and opening the chat again takes it", async ({
+    page,
+  }) => {
+    const track = await inVideoCall(page);
+    await expect.poll(() => attached(page, track)).toEqual(["deck-dm-popup-callstrip"]);
+
+    await dmPopup(page).getByTestId("deck-dm-popup-minimise").click();
+    await expect(dmPopup(page)).toBeHidden();
+    // One element still carries the track, in the chat column and not shown.
+    await expect.poll(() => attached(page, track)).toEqual(["chat-area"]);
+    await expect(page.getByTestId("video-grid-slot")).toBeHidden();
+    await expect(tab(page)).toHaveClass(/in-call/);
+
+    await tab(page).getByTestId("deck-dm-tab").click();
+    await expect.poll(() => attached(page, track)).toEqual(["deck-dm-popup-callstrip"]);
+    await expect.poll(() => isPlaying(page, track)).toBe(true);
+  });
+
+  test("Open in main chat moves the call's video to the main panel: exactly one video carries the track throughout", async ({
+    page,
+  }) => {
+    const track = await inVideoCall(page);
+    await expect.poll(() => attached(page, track)).toEqual(["deck-dm-popup-callstrip"]);
+
+    await page.getByTestId("deck-dm-popup-main").click();
+    await expect(dmPopup(page)).toBeHidden();
+    await expect(mainChatName(page)).toHaveText("Mira");
+    await expect(mainPanel(page).getByTestId("dcp-video").locator(".video-cell video")).toHaveCount(
+      1,
+    );
+    await expect.poll(() => attached(page, track)).toEqual(["dm-call-panel"]);
+    // The popup's strip has none left, and nothing else on the page does.
+    await expect(page.locator("video")).toHaveCount(1);
+    await expect.poll(() => isPlaying(page, track)).toBe(true);
+  });
+
+  test("closing the window while it holds the video gives it back to the chat column, still attached", async ({
+    page,
+  }) => {
+    const track = await inVideoCall(page);
+    await expect.poll(() => attached(page, track)).toEqual(["deck-dm-popup-callstrip"]);
+
+    await dmPopup(page).getByTestId("deck-dm-popup-close").click();
+    await expect(dmPopup(page)).toHaveCount(0);
+    await expect.poll(() => attached(page, track)).toEqual(["chat-area"]);
+  });
+
+  test("the call ending removes the video and leaves the strip on its Join row", async ({
+    page,
+  }) => {
+    await inVideoCall(page);
+    await expect(popupVideo(page)).toBeVisible();
+    await strip(page).getByTestId("dcp-leave").click();
+    await waitForSent(page, "voice_leave");
+    await expect(popupVideo(page)).toHaveCount(0);
     await expect(strip(page)).toHaveAttribute("data-state", "live");
   });
 });

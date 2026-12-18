@@ -111,6 +111,8 @@ export interface PageState {
   /** The loaded panel as the video controller's host: one object per panel,
    *  since the controller tells hosts apart by identity. */
   callPanelHost: VideoPanelHost | null;
+  /** The popup strip as a host; unset until a strip attaches (MainPage's line cap leaves no room to initialise it). */
+  popupCallHost?: VideoPanelHost | null;
   /** "Join with video": turn the camera on once this call is connected. */
   cameraOnJoin: number | null;
   // The narrow-width sidebar drawer (WCAG 1.4.10). Null above 800px in

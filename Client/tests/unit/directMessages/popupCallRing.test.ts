@@ -121,7 +121,7 @@ beforeEach(() => {
   main = createDmCallPanel(base);
   main.mount(mainSlot);
   (st as { callPanel: DmCallPanelComponent }).callPanel = main;
-  const kit = createPopupCallKit(st, pg, base, createDmCallPanel);
+  const kit = createPopupCallKit(st, pg, base, createDmCallPanel, { setPeople: vi.fn() });
   (st as unknown as { popupCallKit: Promise<typeof kit> }).popupCallKit = Promise.resolve(kit);
 
   const deps = popupDeps();

@@ -57,6 +57,15 @@ function mountStrip(opts: MockedOptions = options()): {
   return { opts, root: host.querySelector<HTMLElement>(`[data-testid='${TEST_ID}']`)!, strip };
 }
 
+/** A connected call with Otto, shown by a fresh strip. */
+function connectedStrip(): ReturnType<typeof mountStrip> {
+  setVoice(DM, [vu(SELF), vu(OTTO)]);
+  patchVoice({ voiceStatus: "connected" });
+  const mounted = mountStrip();
+  mounted.strip.showDm(DM);
+  return mounted;
+}
+
 afterEach(() => {
   strip?.destroy?.();
   strip = null;
@@ -87,10 +96,7 @@ describe("DmCallPanel popup surface", () => {
   });
 
   it("a voice call is mute, deafen, camera, share and leave on one row, with no collapse or resizer", () => {
-    setVoice(DM, [vu(SELF), vu(OTTO)]);
-    patchVoice({ voiceStatus: "connected" });
-    const { opts, root, strip: s } = mountStrip();
-    s.showDm(DM);
+    const { opts, root } = connectedStrip();
     for (const id of ["dcp-mute", "dcp-deafen", "dcp-camera", "dcp-share", "dcp-leave"]) {
       expect(q(root, id), id).not.toBeNull();
     }
@@ -160,20 +166,81 @@ describe("DmCallPanel popup surface", () => {
     expect(root.querySelector(`[data-testid='${TEST_ID}-live']`)).not.toBeNull();
   });
 
-  it("never hosts the video grid, claims Back, or touches the shared grid's tiles", () => {
-    // On a phone the main chat's call view claims Back; the popup's strip has no view to collapse.
+  it("never claims Back, video or not: the strip has no view to collapse", () => {
+    // On a phone the main chat's call view claims Back.
     usePhone();
-    setVoice(DM, [vu(SELF), vu(OTTO)]);
-    patchVoice({ voiceStatus: "connected" });
-    const { opts, strip: s } = mountStrip();
+    const { strip: s } = connectedStrip();
+    s.setVideoActive(true);
+    expect(claimBack).not.toHaveBeenCalled();
+  });
+
+  it("a voice call keeps just the strip: no video element in the row, no avatar tiles handed over", () => {
+    const { opts, root } = connectedStrip();
+    expect(root.querySelector(".dcp-video")).toBeNull();
+    expect(root.classList.contains("dm-call-panel--video")).toBe(false);
+    expect(opts.videoGrid.setPeople).not.toHaveBeenCalled();
+  });
+
+  it("video on shows the stage above the compact controls, and hands the grid its tiles", () => {
+    const { opts, root, strip: s } = connectedStrip();
+    s.setVideoActive(true);
+
+    const video = s.videoElement();
+    expect(video).not.toBeNull();
+    expect(root.classList.contains("dm-call-panel--video")).toBe(true);
+    // The stage is the first thing in the body, the one row (status, timer, controls) after it.
+    const [first, second] = Array.from(root.querySelector(".dcp-body")!.children);
+    expect(first).toBe(video);
+    expect(second!.classList.contains("dcp-row")).toBe(true);
+    for (const id of ["dcp-mute", "dcp-deafen", "dcp-camera", "dcp-share", "dcp-leave"]) {
+      expect(second!.querySelector(`[data-testid='${id}']`), id).not.toBeNull();
+    }
+    expect(q(root, "dcp-collapse")).toBeNull();
+    const people = opts.videoGrid.setPeople.mock.calls.at(-1)![0] as { userId: number }[];
+    expect(people.map((p) => p.userId)).toEqual([SELF, OTTO]);
+
+    // Video off again: the stage goes, the people are taken back.
+    s.setVideoActive(false);
+    expect(root.querySelector(".dcp-video")).toBeNull();
+    expect(opts.videoGrid.setPeople).toHaveBeenLastCalledWith([]);
+  });
+
+  it("video while calling out or unanswered shows the stage too, with the ringing tile", () => {
+    setVoice(DM, [vu(SELF)]);
+    const { opts, root, strip: s } = mountStrip();
     s.showDm(DM);
     s.setVideoActive(true);
-    expect(s.videoElement()).toBeNull();
+    s.setOutgoing({ channelId: DM, phase: "ringing", pending: [OTTO] });
+    expect(root.dataset.state).toBe("outgoing");
+    expect(root.querySelector(".dcp-video")).not.toBeNull();
+    const people = opts.videoGrid.setPeople.mock.calls.at(-1)![0] as { userId: number }[];
+    expect(people.map((p) => p.userId)).toEqual([SELF, OTTO]);
+
+    s.setOutgoing({ channelId: DM, phase: "no-answer", pending: [] });
+    expect(root.dataset.state).toBe("unanswered");
+    expect(root.querySelector(".dcp-video")).not.toBeNull();
+    expect(q(root, "dcp-ring-again")).not.toBeNull();
+  });
+
+  it("showDm(null) tells the owner it can no longer host, and then has no video element", () => {
+    const { opts, strip: s } = connectedStrip();
+    s.setVideoActive(true);
+    expect(s.ownsCall(DM)).toBe(true);
+    opts.onVideoHostChange.mockClear();
+
     s.showDm(null);
+    expect(opts.onVideoHostChange).toHaveBeenCalledTimes(1);
+    expect(s.videoElement()).toBeNull();
+    expect(s.ownsCall(DM)).toBe(false);
+  });
+
+  it("destroy gives the people back, once", () => {
+    const { opts, strip: s } = connectedStrip();
+    s.setVideoActive(true);
+    opts.videoGrid.setPeople.mockClear();
     s.destroy?.();
     strip = null;
-    expect(opts.videoGrid.setPeople).not.toHaveBeenCalled();
-    expect(claimBack).not.toHaveBeenCalled();
+    expect(opts.videoGrid.setPeople).toHaveBeenCalledExactlyOnceWith([]);
   });
 
   it("times the call from the shared clock, not from when the strip was made", () => {

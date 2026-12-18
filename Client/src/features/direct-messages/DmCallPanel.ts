@@ -80,8 +80,8 @@ export interface DmCallPanelOptions {
   /** The shared video grid, which draws the panel's avatar tiles. */
   readonly videoGrid?: Pick<VideoGridComponent, "setPeople">;
   /** "popup" is the Deck popup chat's call strip: it shows the call of the DM
-   *  it is given (`showDm`) rather than the open channel's, has no resizer,
-   *  never claims Back and never hosts the video grid. */
+   *  it is given (`showDm`) rather than the open channel's, has no resizer and
+   *  never claims Back. It hosts the video grid above its row while video is on. */
   readonly surface?: "chat" | "popup";
   /** The root's test id; a second panel on the page needs its own. */
   readonly testId?: string;
@@ -116,7 +116,7 @@ export {
 } from "./callAlerts";
 export { followCallActions } from "./callNotificationActions";
 // The page's callbacks for the panel and the kit the popup chat's strip comes from.
-export { callPanelBase, createPopupCallKit } from "./callPanelWiring";
+export { callPanelBase, mountCallPanels } from "./callPanelWiring";
 
 /** Outgoing and connected are the call view; the rest never collapse. */
 const isCallView = (kind: DmCallView["kind"]): boolean =>
@@ -337,9 +337,9 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
   /** Collapsed, the panel shows no video (only ringing and connected
    *  collapse); a stream never expands it on its own. */
   function videoElement(): HTMLElement | null {
-    // The popup's strip shows no video: the call's grid stays with the main chat.
-    if (popup || inCallChannel() === null) return null;
-    return st.collapsed && st.view.kind !== "unanswered" ? null : st.videoEl;
+    if (inCallChannel() === null) return null;
+    // The popup's strip has no collapsed state: its row is always under the video.
+    return !popup && st.collapsed && st.view.kind !== "unanswered" ? null : st.videoEl;
   }
 
   return {

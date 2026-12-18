@@ -69,6 +69,8 @@ export interface DirectSceneOptions {
   readonly developerMode?: boolean;
   /** The mock server's WebSocket handlers; the voice ones without a token by default. */
   readonly wsHandlers?: Array<{ type: string; handler: string }>;
+  /** Runs once the page has loaded and before the main page mounts: for a hook on a module the mount uses. */
+  readonly afterLoad?: (page: Page) => Promise<void>;
   /** Extra HTTP mocks, ahead of the scene's own. */
   readonly routes?: readonly {
     readonly pattern: string;
@@ -124,6 +126,7 @@ export async function startDirectScene(
   );
   await page.setViewportSize(options.viewport ?? DECK_VIEWPORT);
   await page.goto("/");
+  await options.afterLoad?.(page);
   await navigateToMainPageReady(page);
   if (options.layout === "classic") return;
   await expect(page.locator("html")).toHaveClass(/layout-deck/);
