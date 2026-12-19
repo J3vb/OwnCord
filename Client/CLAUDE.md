@@ -15,14 +15,10 @@ Rust backend in `src-tauri/` for native APIs only. LiveKit handles voice/video.
   - `pages/` is wiring only. Screens and feature logic live in `features/`
     (new or extracted code goes there, with relative imports); shared UI lives
     in `lib/ui/`.
-  - `stores/` holds observable stores. `features/messaging/` holds
-    `stores/messages.store.ts`'s pure reducers and model: import its mutators
-    from `@stores/messages.store`, never from the reducer modules. The pieces
-    of a store split by concern (`channelModel`/`channelGroups`,
-    `voiceModel`/`voiceRoster`/`voicePeers`/`voiceSelfPrefs`) stay in
-    `stores/`, and pieces of a `lib/` module that other `lib/` or `stores/`
-    code imports (`lib/text/markdownScan.ts`) stay in `lib/`, so neither adds
-    an upward import.
+  - `stores/` holds observable stores. `messages.store`'s reducers live in
+    `features/messaging/`: import its mutators from `@stores/messages.store`,
+    never from the reducer modules. A store or `lib/` module split by concern
+    keeps its pieces in its own layer, so no split adds an upward import.
 - `features/voice/livekitSession.ts` and `livekitE2EE.ts` are facades over the
   modules beside them (the `e2ee*.ts` files are `E2EEManager`'s).
 - `features/navigation/destinations.ts` is the destination map: a feature
@@ -59,28 +55,22 @@ Rust backend in `src-tauri/` for native APIs only. LiveKit handles voice/video.
   error in `eslint.config.js`, and `src/` has no use left — never add an
   `eslint-disable` for this rule.
 - **Every Tauri `invoke()` is wrapped in `try/catch`** where it is called, in
-  `src/platform/desktop/`. The `catch` turns the rejection into a typed result
-  or a user-visible error; never let it reach the caller unhandled or `void` it
-  away. The webview keeps working when the Rust side fails. `nativeInvoke.ts`
-  holds the shared door (`tryInvoke` returns a result, `invokeOrThrow` rejects
-  with a `NativeCallError` that keeps the host's reason), and
-  `local/invoke-needs-try-catch` fails a bare `invoke` everywhere else there.
+  `src/platform/desktop/`, and the `catch` yields a typed result or a
+  user-visible error, never an unhandled or `void`ed rejection. Use
+  `nativeInvoke.ts` (`tryInvoke`, or `invokeOrThrow` with a `NativeCallError`);
+  `local/invoke-needs-try-catch` fails a bare `invoke`.
 - **WebSocket state stays isolated per connection attempt.** `src/lib/ws.ts`
   tags each `connect()` with a generation counter so a stale socket's events
   cannot touch the live connection. A handler checks it still owns the attempt
   before acting, and reconnect cleanup touches only its own attempt's
   resources.
 - **Server events reach stores only through `src/app/dispatcher.ts`.** Its
-  `ws.on(...)` subscriptions call handler bodies in
-  `src/features/*/wsHandlers.ts`, plain functions that only `dispatcher.ts` may
-  import and that never subscribe themselves
-  (`src/features/dispatcherDoor.test.ts`). Other modules (`main.ts`,
-  `MainPage.ts`, `ChannelController.ts`) may register `ws.on(...)` for
-  page-local UI as long as they only _read_ store state.
-  `local/no-store-write-in-ws-on` flags the common form of a write (a named
-  mutator imported from `stores/` or a `features/*/store.ts`); it is a lint
-  guard, not the whole invariant. Every custom rule has a canary in
-  `tests/unit/eslint-rules-canary.test.ts`.
+  `ws.on(...)` subscriptions call the plain handler functions in
+  `src/features/*/wsHandlers.ts`, which only `dispatcher.ts` imports
+  (`src/features/dispatcherDoor.test.ts`). Other modules may register
+  `ws.on(...)` for page-local UI that only _reads_ store state;
+  `local/no-store-write-in-ws-on` catches the common write, not every one.
+  Every custom lint rule has a canary in `tests/unit/eslint-rules-canary.test.ts`.
 
 ## Gotchas
 
@@ -90,30 +80,27 @@ Rust backend in `src-tauri/` for native APIs only. LiveKit handles voice/video.
   `lib/api.ts` reading the NSFW consent gate
   (`features/content-consent/nsfw.ts`, `channels.store`) so every
   channel-content call passes it, and `platform/desktop/pushToTalkService.ts`
-  reading `voice.store` for its key-edge checks. Older ones are listed in the
-  shrink-only `scripts/layer-baseline.json`: when you remove one, delete its
-  entry and lower the cap in `tests/unit/layer-baseline.test.ts`. `src/pages/`
-  has a shrink-only line cap (`PAGES_LINE_CAP` in
-  `tests/unit/pages-size-ratchet.test.ts`). Rank list and aliases:
-  [docs/code-style.md](../docs/code-style.md).
+  reading `voice.store` for its key-edge checks. Older ones sit in the
+  shrink-only `scripts/layer-baseline.json` (lower the cap in
+  `tests/unit/layer-baseline.test.ts` when you remove one); `src/pages/` has a
+  shrink-only line cap (`tests/unit/pages-size-ratchet.test.ts`). Rank list and
+  aliases: [docs/code-style.md](../docs/code-style.md).
 - **No function over complexity 15 or nesting depth 4** (errors, no baseline):
   split with named helpers, lookup tables and early returns.
 - **No import cycles** (`npm run lint:cycles` at `--max-warnings=0`). Invert
   the edge instead of importing upward: a lower module exposes a register hook
-  (`registerVoiceLogoutTeardown`, or `registerSessionReset` in
-  `lib/net/sessionRegistry.ts`, which every per-server reset registers with).
-  `auth.store` and the push-to-talk service reach the voice facade only through
-  `lib/voice/voiceSessionLoader.ts`, whose loader `main.ts` registers at boot.
-  In `features/messaging/content/`, `attachments.ts` is the leaf every renderer
-  imports, so it must not import a sibling renderer.
+  (`registerSessionReset` in `lib/net/sessionRegistry.ts` for per-server
+  resets; `lib/voice/voiceSessionLoader.ts` is the only way from `auth.store`
+  or push-to-talk to the voice facade). `features/messaging/content/attachments.ts`
+  is the leaf every renderer imports: it never imports a sibling renderer.
 - Voice sessions are superseded, not cancelled. `LiveKitSession` re-entry
   points check whether a newer attempt owns the shared state before tearing
   anything down, so cleanup in an aborted path must be scoped to that attempt's
   own room — a global `leaveVoice()` there kills the live session.
 - Voice E2EE is key-holder based with TOFU identity pinning. Anything touching
-  `livekitE2EE.ts`, its `features/voice/e2ee*.ts` modules or `identity.ts`
-  must preserve the epoch/keypair staleness guards and must never report an
-  unverified peer as verified.
+  `livekitE2EE.ts`, its `features/voice/e2ee*.ts` modules or
+  `features/connection/identity.ts` must preserve the epoch/keypair staleness
+  guards and must never report an unverified peer as verified.
 - **Linux voice/video runs in the Rust backend** (`src-tauri/src/native_voice/`,
   LiveKit's Rust SDK; WebKitGTK has no WebRTC) behind the `livekitSession`
   facade. `isLinuxDesktop()` (`lib/hostOs.ts`) is the only switch; keep
@@ -127,15 +114,12 @@ Rust backend in `src-tauri/` for native APIs only. LiveKit handles voice/video.
 - **Lifecycle ownership is enforced.** `Disposable` (`src/lib/disposable.ts`)
   owns component, overlay and render lifetimes; `SessionScope`
   (`src/lib/net/sessionScope.ts`) owns session-bound async work.
-  `tests/unit/lifecycle-ownership.test.ts` fails on an unowned site not on its
-  exact, shrink-only allowlist: R1 a long-lived-target listener needs
-  `signal`/`once`; R2 an interval keeps its handle and clears it in-file; R3 a
-  `setTimeout` keeps its handle or uses `setOwnedTimeout(signal, fn, ms)` from
-  `src/lib/dom.ts`; R4 `new AbortController` only in the primitives and named
-  cancellation tokens. `tests/helpers/lifecycle.ts` fails a unit test that
-  leaves a bare `window`/`document` listener or a real interval alive, unless
-  its file is on `tests/lifecycle-guard-baseline.json` with a reason. Soak
-  bars and the native-voice IPC rules:
+  `tests/unit/lifecycle-ownership.test.ts` (rules R1-R4: listeners take a
+  `signal`, timers keep a handle or use `setOwnedTimeout` from `src/lib/dom.ts`,
+  `new AbortController` only in the primitives)
+  and `tests/helpers/lifecycle.ts` (no listener or interval left alive by a
+  test) fail on new unowned sites; both baselines only shrink. Soak bars and
+  the native-voice IPC rules:
   [docs/architecture/client.md](../docs/architecture/client.md#lifecycle-ownership).
 - The unit suite runs in vitest's `vmForks` pool with a 2 s budget per test:
   wait on fake timers, never on the real clock. A file that needs Node's realm
@@ -150,5 +134,3 @@ Rust backend in `src-tauri/` for native APIs only. LiveKit handles voice/video.
   `tests/e2e/helpers.ts`, or the parity e2e fails with "Unexpected IPC
   command". No unit test catches it.
 - Do not run `npm run tauri build` locally; the desktop build is CI-only.
-- Formatting is prettier-enforced; match the surrounding code rather than
-  reasoning about style.
