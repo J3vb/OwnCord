@@ -25,6 +25,8 @@ CI fails on drift, and the next generator run silently discards your edit.
   `Server/migrations/` and `Server/config/`:
   `cd Server && go run -tags otel,wazero ./cmd/gendocs`.
 
+`npm run generate` (repo root) runs all four in order.
+
 ## Verify and ship
 
 - **Verify with the `ci-check` skill** (`node .claude/skills/ci-check/scripts/verify.mjs`),
@@ -35,6 +37,8 @@ CI fails on drift, and the next generator run silently discards your edit.
 - Branch from `dev` and PR to `dev` — `dev` is the integration branch and is
   PR-only; `main` carries releases. Squash merge, conventional commit subjects.
   Full model: [docs/contributing.md](docs/contributing.md#branch-and-pr-model).
+- A change a server owner or user would notice adds a `CHANGELOG.md` line under
+  `## Unreleased` in the same PR, written per that file's "How to write an entry".
 - `dev` does not require an up-to-date branch, and every merge of `dev` into a
   PR branch re-runs full CI. Merge it in only for a conflict or a change in the
   same area, once. Stacked PRs: merge the bottom one, then retarget the next.
