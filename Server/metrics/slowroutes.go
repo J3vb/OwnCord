@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/syncutil"
@@ -54,15 +53,15 @@ type SlowRoutes struct {
 	// mu guards the routes map, not the rings: leaf lock, taken before a ring's lock and released before the
 	// ring is written.
 	mu     syncutil.RWMutex
-	routes map[string]*routeRing
+	routes map[slowRouteKey]*routeRing
 }
 
 // NewSlowRoutes returns an empty tracker.
 func NewSlowRoutes(now func() time.Time) *SlowRoutes {
-	return &SlowRoutes{now: now, routes: make(map[string]*routeRing)}
+	return &SlowRoutes{now: now, routes: make(map[slowRouteKey]*routeRing)}
 }
 
-func slowRouteKey(method, pattern string) string { return method + " " + pattern }
+type slowRouteKey struct{ method, pattern string }
 
 func slowRoutePeriod(t time.Time) int64 { return t.Unix() / int64(SlowRouteSlot/time.Second) }
 
@@ -98,7 +97,7 @@ func (s *SlowRoutes) Observe(method, pattern string, d time.Duration) {
 }
 
 func (s *SlowRoutes) ring(method, pattern string) *routeRing {
-	key := slowRouteKey(method, pattern)
+	key := slowRouteKey{method, pattern}
 	s.mu.RLock()
 	ring := s.routes[key]
 	s.mu.RUnlock()
@@ -127,7 +126,7 @@ func (s *SlowRoutes) Slowest(n int) []RouteTiming {
 		return out
 	}
 	s.mu.RLock()
-	keys := make([]string, 0, len(s.routes))
+	keys := make([]slowRouteKey, 0, len(s.routes))
 	rings := make([]*routeRing, 0, len(s.routes))
 	for k, r := range s.routes {
 		keys = append(keys, k)
@@ -155,10 +154,9 @@ func (s *SlowRoutes) Slowest(n int) []RouteTiming {
 		if count == 0 {
 			continue
 		}
-		method, route, _ := strings.Cut(keys[i], " ")
 		out = append(out, RouteTiming{
-			Method: method,
-			Route:  route,
+			Method: keys[i].method,
+			Route:  keys[i].pattern,
 			Count:  count,
 			P50:    quantile(&buckets, count, maxMicros, 0.50),
 			P95:    quantile(&buckets, count, maxMicros, 0.95),
@@ -173,7 +171,7 @@ func (s *SlowRoutes) Slowest(n int) []RouteTiming {
 		if x.Max != y.Max {
 			return x.Max > y.Max
 		}
-		return slowRouteKey(x.Method, x.Route) < slowRouteKey(y.Method, y.Route)
+		return x.Method+" "+x.Route < y.Method+" "+y.Route
 	})
 	if len(out) > n {
 		out = out[:n]
