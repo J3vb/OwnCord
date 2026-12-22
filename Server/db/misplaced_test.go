@@ -340,6 +340,20 @@ func TestOpen_RemembersTheConfiguredDatabase(t *testing.T) {
 			writeOldDatabase(t, filepath.Join(root, "my"), "later", nil, nil)
 		}
 	}
+
+	// A restore that crashed mid-swap leaves the database parked beside its path.
+	moveDatabase(t, path, path+restoreRollbackSuffix)
+	d, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open after an interrupted restore: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !hasContent(path) {
+		t.Fatal("the parked database was not put back")
+	}
+
 	if err := removeAll(path); err != nil {
 		t.Fatal(err)
 	}

@@ -79,9 +79,10 @@ func refuseMisplacedDatabase(path string) error {
 		return nil
 	}
 	oldAbs, pathAbs := absOrSame(old), absOrSame(path)
-	info, err := os.Stat(path)
-	inUse := err == nil && info.Size() > 0
-	confirm := sidecarBase(path) + pathConfirmedSuffix
+	base := sidecarBase(path)
+	// A restore interrupted mid-swap has parked the configured database; the apply puts it back.
+	inUse := hasContent(path) || hasContent(base+restoreRollbackSuffix)
+	confirm := base + pathConfirmedSuffix
 	if inUse && fileExists(confirm) {
 		slog.Warn("db: another file lies where an earlier version would have kept this database; it is not used",
 			"path", pathAbs, "last_changed", lastWrite(path), "other_file", oldAbs, "other_last_changed", lastWrite(old))
@@ -129,6 +130,11 @@ func sidecarBase(path string) string {
 		return resolved
 	}
 	return resolveDangling(p)
+}
+
+func hasContent(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Size() > 0
 }
 
 // misplacedFile is the SQLite file at the unescaped target of path; "" when there is none or path
@@ -300,8 +306,8 @@ func carriedMarkerFiles(base string) ([]string, error) {
 // other failure means the restore must not go on.
 func CarryMarkersForRestore(ctx context.Context, dbPath string) error {
 	base := sidecarBase(dbPath)
-	if info, err := os.Stat(base); err != nil || info.Size() == 0 {
-		return nil //nolint:nilerr // no live database, so no markers in it
+	if !hasContent(base) {
+		return nil
 	}
 	inside, err := hasTable(base, "deletion_markers")
 	if err == nil && !inside {
