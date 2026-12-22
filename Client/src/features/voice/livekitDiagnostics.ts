@@ -26,8 +26,8 @@ export function installLivekitLogging(): void {
 }
 
 /** Attach lightweight diagnostic-only event listeners to a Room. */
-export function attachDiagnosticListeners(room: VoiceRoom): void {
-  attachVoiceEventLog(room, onRoom);
+export function attachDiagnosticListeners(room: VoiceRoom, boostedVoices: () => number): void {
+  attachVoiceEventLog(room, onRoom, boostedVoices);
   onRoom(room, RoomEvent.Reconnecting, () => {
     log.warn("LiveKit room reconnecting");
   });

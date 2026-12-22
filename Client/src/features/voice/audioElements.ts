@@ -441,6 +441,8 @@ export class AudioElements extends MusicAudioState {
     return getSavedUserVolume(userId);
   }
 
+  /** Voices a gain node plays now, their element silent (diagnostics). */
+  boostedVoices = (): number => this.micGraphs.size;
   /** The gain a participant's voice plays at right now (diagnostics): their
    *  gain node's when they have one, else LiveKit's element volume. */
   getPlayingVolume(participant: VoiceRemoteParticipant): number {
@@ -471,8 +473,6 @@ export class AudioElements extends MusicAudioState {
     this.applyScreenshareVolumes();
     this.applyMusicVolumes();
   }
-
-  // --- Screenshare audio ---
 
   // --- Cleanup ---
 

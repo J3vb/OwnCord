@@ -175,6 +175,27 @@ sleep: the app cannot record anything while the computer sleeps, so there is no
 "going to sleep" event. Hangs and recoveries stay in the native log as
 `[hang]` lines, which the bundle carries.
 
+Your microphone closing and opening: `mic.muted` and `mic.unmuted` come from
+your mute, and also from a deafen, a moderator mute, a phone call's hold or a
+microphone switch. The first unmute of a call, and joining unmuted, record
+`mic.unmuted` too. A push-to-talk key records nothing. They carry a count of
+the tracks received (`voices`, `voice_tracks`, `other_tracks` for stream sound
+and music) and of the players on the page (`playbackCount.ts`). When someone is
+heard twice, read the line of the mute that made it stop:
+
+- `players_audible` plus `players_silent` above `voice_tracks` plus
+  `other_tracks`: the app left an extra player on the page.
+- `voice_tracks` above `voices`: that person's voice arrives twice.
+- `players_audible` above the tracks minus `boosted`: a voice above 100% volume
+  may play through its gain node and its player at once. A muted user or stream
+  lowers `players_audible` and can hide this.
+- Otherwise there is no extra player on the page. Look at stream sound
+  (`other_tracks`) and the browser engine's own output next.
+
+"Audible" means the player itself is not silenced; a stream the server paused
+still counts. The Linux desktop app records neither event: its host owns the
+microphone and the playback.
+
 Screen shares: `share.started` and `share.stopped` follow the share's
 publication (`voiceEventLog.ts`); `share.ended` is the browser or OS ending the
 capture (its "Stop sharing" bar); `share.source_changed` and `track.replaced`
@@ -279,13 +300,15 @@ twice across two starts.
 
 ### `mic`
 
-| Code                   | Label                              | Fields                                                                                                 | Emitted by                       |
-| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| `mic.started`          | Microphone started                 | `device` (hash)<br>`sample_rate` (int)                                                                 | `src/lib/voice/voiceEventLog.ts` |
-| `mic.stopped`          | Microphone stopped                 | `reason` (user / ended / error / left_voice / replaced / unknown)                                      | `src/lib/voice/voiceEventLog.ts` |
-| `mic.device_changed`   | Microphone device changed          | `device` (hash)                                                                                        | `src/lib/voice/voiceEventLog.ts` |
-| `mic.ended`            | Browser ended the microphone track | none                                                                                                   | `src/lib/voice/voiceEventLog.ts` |
-| `mic.permission_error` | Microphone could not open          | `error` (not_allowed / not_found / not_readable / overconstrained / abort / security / type / unknown) | `src/lib/voice/voiceEventLog.ts` |
+| Code                   | Label                              | Fields                                                                                                                                 | Emitted by                       |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `mic.started`          | Microphone started                 | `device` (hash)<br>`sample_rate` (int)                                                                                                 | `src/lib/voice/voiceEventLog.ts` |
+| `mic.stopped`          | Microphone stopped                 | `reason` (user / ended / error / left_voice / replaced / unknown)                                                                      | `src/lib/voice/voiceEventLog.ts` |
+| `mic.muted`            | Microphone muted                   | `voices` (int)<br>`voice_tracks` (int)<br>`other_tracks` (int)<br>`players_audible` (int)<br>`players_silent` (int)<br>`boosted` (int) | `src/lib/voice/voiceEventLog.ts` |
+| `mic.unmuted`          | Microphone unmuted                 | `voices` (int)<br>`voice_tracks` (int)<br>`other_tracks` (int)<br>`players_audible` (int)<br>`players_silent` (int)<br>`boosted` (int) | `src/lib/voice/voiceEventLog.ts` |
+| `mic.device_changed`   | Microphone device changed          | `device` (hash)                                                                                                                        | `src/lib/voice/voiceEventLog.ts` |
+| `mic.ended`            | Browser ended the microphone track | none                                                                                                                                   | `src/lib/voice/voiceEventLog.ts` |
+| `mic.permission_error` | Microphone could not open          | `error` (not_allowed / not_found / not_readable / overconstrained / abort / security / type / unknown)                                 | `src/lib/voice/voiceEventLog.ts` |
 
 ### `track`
 
