@@ -78,6 +78,7 @@ function setup(initial: SessionState = { type: "idle" }) {
     getScreenshareGain: (userId: number) => userId / 20,
     setScreenshareGainListener: vi.fn(),
     setMusicGainListener: vi.fn(),
+    boostedVoices: vi.fn(() => 3),
   };
   const deviceManager = {
     setRoom: vi.fn(),
@@ -349,7 +350,8 @@ describe("RoomLifecycle on the Linux native backend", () => {
     // The same sixteen handlers the web room gets (RoomEvent is stubbed empty
     // here, so count the registrations rather than name them).
     expect(nativeRoom.on).toHaveBeenCalledTimes(16);
-    expect(attach).toHaveBeenCalledWith(nativeRoom);
+    expect(attach).toHaveBeenCalledWith(nativeRoom, expect.any(Function));
+    expect(vi.mocked(attach).mock.lastCall![1]()).toBe(3);
     vi.doUnmock("../../lib/hostOs");
     vi.doUnmock("./native/nativeRoom");
   });

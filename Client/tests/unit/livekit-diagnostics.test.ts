@@ -117,7 +117,7 @@ describe("attachDiagnosticListeners", () => {
   it("registers every diagnostic room event", () => {
     const { room, handlers } = fakeRoom();
 
-    attachDiagnosticListeners(room);
+    attachDiagnosticListeners(room, () => 0);
 
     for (const event of [
       RoomEvent.Reconnecting,
@@ -132,7 +132,7 @@ describe("attachDiagnosticListeners", () => {
 
   it("handlers run without throwing", () => {
     const { room, handlers } = fakeRoom();
-    attachDiagnosticListeners(room);
+    attachDiagnosticListeners(room, () => 0);
 
     expect(() => {
       handlers.get(RoomEvent.Reconnecting)?.();
@@ -627,7 +627,7 @@ describe("room event logging", () => {
   it("logs each reconnect stage at its own level", () => {
     const logs = captureLogs();
     const { room, handlers } = fakeRoom();
-    attachDiagnosticListeners(room);
+    attachDiagnosticListeners(room, () => 0);
 
     handlers.get(RoomEvent.Reconnecting)?.();
     handlers.get(RoomEvent.Reconnected)?.();
@@ -644,7 +644,7 @@ describe("room event logging", () => {
   it("logs a media device failure with its reason", () => {
     const logs = captureLogs();
     const { room, handlers } = fakeRoom();
-    attachDiagnosticListeners(room);
+    attachDiagnosticListeners(room, () => 0);
 
     handlers.get(RoomEvent.MediaDevicesError)?.(new Error("no mic"));
 
@@ -655,7 +655,7 @@ describe("room event logging", () => {
   it("logs the quality of the local connection only", () => {
     const logs = captureLogs();
     const { room, handlers } = fakeRoom();
-    attachDiagnosticListeners(room);
+    attachDiagnosticListeners(room, () => 0);
 
     handlers.get(RoomEvent.ConnectionQualityChanged)?.("poor", { isLocal: false });
     expect(logs.entries).toHaveLength(0);

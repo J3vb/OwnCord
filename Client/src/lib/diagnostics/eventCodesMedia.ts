@@ -17,6 +17,16 @@ import {
   CAMERA_STATS,
 } from "./eventCodesShared";
 
+/** What the client received and played at that moment (playbackCount.ts). */
+const PLAYBACK_COUNT = {
+  voices: INT,
+  voice_tracks: INT,
+  other_tracks: INT,
+  players_audible: INT,
+  players_silent: INT,
+  boosted: INT,
+} as const;
+
 export const MEDIA_EVENT_CODES = {
   "camera.started": {
     label: "Camera started", // i18n-exempt: support bundle text, never shown in the app
@@ -93,6 +103,18 @@ export const MEDIA_EVENT_CODES = {
     owners: [VOICE_LOG],
     dataClasses: [],
     fields: { reason: STOP_REASONS },
+  },
+  "mic.muted": {
+    label: "Microphone muted", // i18n-exempt: support bundle text, never shown in the app
+    owners: [VOICE_LOG],
+    dataClasses: [],
+    fields: PLAYBACK_COUNT,
+  },
+  "mic.unmuted": {
+    label: "Microphone unmuted", // i18n-exempt: support bundle text, never shown in the app
+    owners: [VOICE_LOG],
+    dataClasses: [],
+    fields: PLAYBACK_COUNT,
   },
   "mic.device_changed": {
     label: "Microphone device changed", // i18n-exempt: support bundle text, never shown in the app

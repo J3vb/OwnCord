@@ -293,7 +293,7 @@ export class RoomLifecycle {
 
   private wireRoomEvents(newRoom: VoiceRoom): void {
     // Diagnostics first, so they have seen an event before the app reacts to it.
-    attachDiagnosticListeners(newRoom);
+    attachDiagnosticListeners(newRoom, () => this._audioElements.boostedVoices());
     onRoom(newRoom, RoomEvent.TrackSubscribed, this._eventHandlers.handleTrackSubscribed);
     onRoom(newRoom, RoomEvent.TrackUnsubscribed, this._eventHandlers.handleTrackUnsubscribed);
     onRoom(newRoom, RoomEvent.TrackPublished, this._eventHandlers.handleTrackPublished);
