@@ -23,9 +23,9 @@ ARG TARGETARCH
 # with livekitproc.DefaultVersion and the livekit image in docker-compose.yml
 # (digests: the release's checksums.txt; TestDockerfileBundlesPinnedLiveKit
 # pins the version match).
-ARG LIVEKIT_VERSION=1.14.0
-ARG LIVEKIT_SHA256_AMD64=9e1e8fccab70d0b5c0c9a507e94d0935fa8aead7aeef9bb4140a1127a1af793b
-ARG LIVEKIT_SHA256_ARM64=30938fd4ffbee4d9e828e5c411342d7d3c9babe4dc0313b6046400ef7c4908c5
+ARG LIVEKIT_VERSION=1.14.1
+ARG LIVEKIT_SHA256_AMD64=29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54
+ARG LIVEKIT_SHA256_ARM64=b1c0e69aee187f43b31bf819abd269458a1d592cea10a6b2e7b839739740d21b
 RUN set -eu; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       amd64) sha="${LIVEKIT_SHA256_AMD64}" ;; \

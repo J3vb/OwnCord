@@ -155,10 +155,10 @@ Everything else is the shipped default. The non-defaults are:
 | `voice.livekit_binary`                         | mounted SFU | Pins the SFU version and removes the container's need for egress and a CA bundle                                   |
 | `voice.advertise_internal_ip`                  | `true`      | See above — single-machine ICE, not a deployment setting                                                           |
 
-The SFU is **livekit-server 1.14.0**, the release the server itself downloads
+The SFU is **livekit-server 1.14.1**, the release the server itself downloads
 (`livekitproc.DefaultVersion`). Measuring a different SFU release than the product
 ships would measure something no owner ever runs. The qualifying runs recorded
-below predate the 1.14.0 pin and were measured against **1.13.5**,
+below predate the 1.14.1 pin and were measured against **1.13.5**,
 **1.13.7** or **1.13.11**; the blocks name the release each was run on.
 
 ## Latency budgets

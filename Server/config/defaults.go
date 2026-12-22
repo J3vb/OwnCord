@@ -215,7 +215,7 @@ voice:
   auto_download_livekit: true # download and run livekit-server automatically when
                               # no livekit_binary is set (verified against the
                               # official LiveKit release checksums; stored in data/livekit/)
-  # livekit_version: ""            # override the pinned livekit-server version (e.g. "1.14.0")
+  # livekit_version: ""            # override the pinned livekit-server version (e.g. "1.14.1")
   # livekit_metrics_url: ""        # LiveKit's stats page for the admin Dashboard card, e.g.
   #                                # "http://livekit:6789/metrics" (needs prometheus: port: 6789
   #                                # in livekit.yaml); optional, empty = found by itself

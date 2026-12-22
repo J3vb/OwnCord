@@ -63,29 +63,29 @@ reason = "chrono unmaintained, no patched version; reached only via livekit 0.10
 [[IgnoredVulns]]
 id = "GO-2026-7037"
 effectiveUntil = "2027-01-31T00:00:00Z"
-reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
 
 [[IgnoredVulns]]
 id = "GO-2026-7038"
 effectiveUntil = "2027-01-31T00:00:00Z"
-reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
 
 [[IgnoredVulns]]
 id = "GO-2026-7039"
 effectiveUntil = "2027-01-31T00:00:00Z"
-reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
 
 [[IgnoredVulns]]
 id = "GO-2026-7049"
 effectiveUntil = "2027-01-31T00:00:00Z"
-reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+reason = "Server image only: Go stdlib 1.27.4 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
 
 [[IgnoredVulns]]
 id = "GO-2026-7051"
 effectiveUntil = "2027-01-31T00:00:00Z"
-reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
 
 [[IgnoredVulns]]
 id = "GO-2026-7052"
 effectiveUntil = "2027-01-31T00:00:00Z"
-reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.0; waits on the next LiveKit release"
+reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"

@@ -261,7 +261,7 @@ func liveKitVersionRule(v any) (any, error) {
 		return nil, err
 	}
 	if s != "" && !liveKitVersionRe.MatchString(s) {
-		return nil, fmt.Errorf("must be empty or a version like 1.14.0")
+		return nil, fmt.Errorf("must be empty or a version like 1.14.1")
 	}
 	return s, nil
 }
