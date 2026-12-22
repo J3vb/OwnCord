@@ -224,28 +224,19 @@ function announceShare(
   state.announced = videoTrack;
   state.preferred = choice.preferred;
   state.published = choice.codec;
-  const nativeQuality = isLinuxDesktop() ? qualityOf(videoTrack) : null;
-  if (nativeQuality !== null || !isLinuxDesktop()) {
-    state.quality = nativeQuality?.quality ?? sent.quality;
-    state.fps = nativeQuality?.fps ?? sent.fps;
-    state.mode = nativeQuality?.mode ?? sent.mode;
+  if (!isLinuxDesktop() || qualityOf(videoTrack) !== null) {
+    state.quality = sent.quality;
+    state.fps = sent.fps;
+    state.mode = sent.mode;
   }
   bumpLocalShareRev();
   deps.reapplyAudioPipeline();
-  const picked = (
-    videoTrack as { publishEncoding?: { maxBitrate: number; maxFramerate: number } } | undefined
-  )?.publishEncoding;
-  log.info(
-    "Screenshare enabled",
-    picked
-      ? { fps: picked.maxFramerate, maxBitrate: picked.maxBitrate, codec: choice.codec }
-      : {
-          quality: sent.quality,
-          fps: sent.effectiveFps,
-          maxBitrate: sent.maxBitrate,
-          codec: choice.codec,
-        },
-  );
+  log.info("Screenshare enabled", {
+    quality: sent.quality,
+    fps: sent.effectiveFps,
+    maxBitrate: sent.maxBitrate,
+    codec: choice.codec,
+  });
 }
 
 function failShareEnable(
