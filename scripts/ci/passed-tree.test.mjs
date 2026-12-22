@@ -202,6 +202,9 @@ function selectOnPush(ref, passedTree, diff = "exit 0") {
   const res = spawnSync("bash", ["-eo", "pipefail", "-c", step], {
     cwd: ROOT,
     encoding: "utf8",
+    // Not Node's default pipe: that is a socket, and a first-level bash that
+    // reads from one loads ~/.bashrc, which can put another node first in PATH.
+    stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
       PATH: `${dir}${delimiter}${process.env.PATH}`,

@@ -602,14 +602,16 @@ jobs:
       # each migrate a file database: about 600 s under -race on Windows, 26 s
       # without). The Linux legs still run every package under -race, so our
       # own code keeps its race coverage. The two runs go side by side so the
-      # plain one finishes inside the race one's time.
+      # plain one finishes inside the race one's time. ws and admin, the two
+      # longest race packages, run in server-race-windows on a runner of their
+      # own (TestCIWindowsRunsMatchTheExclusion).
       - name: Run tests with race detection
         if: matrix.os != 'ubuntu-latest' && env.RUN_SERVER != 'false'
         shell: bash
         run: |
           # The runner's bash has -e on: turn it off so a failing run still prints its log below.
           set +e -uo pipefail
-          mapfile -t race_pkgs < <(go list ./... | grep -vE '/Server(/(db|service|api))?$')
+          mapfile -t race_pkgs < <(go list ./... | grep -vE '/Server(/(db|service|api|ws|admin))?$')
           if [ "${#race_pkgs[@]}" -lt 10 ]; then
             echo "::error::go list returned ${#race_pkgs[@]} packages for the race run"
             exit 1
@@ -623,7 +625,7 @@ jobs:
           # run would end the step here, before either log is printed.
           race_rc=0; wait "$race" || race_rc=$?
           plain_rc=0; wait "$plain" || plain_rc=$?
-          echo "::group::go test -race (all packages but the root, db, service, api)"
+          echo "::group::go test -race (all packages but the root, db, service, api, ws, admin)"
           cat "$logs/race.log"
           echo "::endgroup::"
           echo "::group::go test (root, db, service, api, no -race)"
@@ -848,21 +850,52 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The Windows leg's two longest race packages. In that leg they shared four
+  # cores with everything else and made it the longest job in the workflow.
+  server-race-windows:
+    name: Server race tests on Windows (ws, admin)
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Server/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          check-latest: true
+          cache-dependency-path: Server/go.sum
+
+      - name: Download Go modules
+        shell: bash
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+
+      - name: Race tests (ws, admin)
+        shell: bash
+        run: go test -race -timeout 20m ./ws/ ./admin/
+
   # Keep the historical check name: live branch protection already requires it.
-  # Green only when every shard passed, ws and admin included.
+  # Green only when every shard passed, ws, admin and Windows included.
   server-race:
     name: Server Race Tests (db, service, api)
-    needs: [changes, server-race-shard]
+    needs: [changes, server-race-shard, server-race-windows]
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Every shard passed
         env:
-          RESULT: ${{ needs.server-race-shard.result }}
+          LINUX: ${{ needs.server-race-shard.result }}
+          WINDOWS: ${{ needs.server-race-windows.result }}
         run: |
-          if [ "$RESULT" != success ]; then
-            echo "::error::the race shards ended $RESULT"
+          if [ "$LINUX" != success ] || [ "$WINDOWS" != success ]; then
+            echo "::error::the race shards ended $LINUX on Linux and $WINDOWS on Windows"
             exit 1
           fi
 
@@ -2957,6 +2990,7 @@ jobs:
       - server-build-test
       - server-deadlock-tags
       - server-race-shard
+      - server-race-windows
       - server-race
       - server-coverage-floor
       - client-check
@@ -3011,6 +3045,7 @@ jobs:
       - server-build-test
       - server-deadlock-tags
       - server-race-shard
+      - server-race-windows
       - server-race
       - server-coverage-floor
       - client-check
