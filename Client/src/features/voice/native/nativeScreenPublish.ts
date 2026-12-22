@@ -113,8 +113,9 @@ export async function changeNativeScreenQuality(
   const live = (): boolean => deps.host.sessionId() === session && deps.getScreen() === track;
   // i18n-exempt: internal native-room state guard, never rendered
   if (!live()) throw new ScreenQualityError("refused", "screen share is no longer live");
-  const settings =
-    mode === undefined ? shareSettings(quality, fps) : shareSettings(quality, fps, mode);
+  // A caller that names no mode keeps the share's own, not the saved one.
+  const shareMode = mode ?? track.mode;
+  const settings = shareSettings(quality, fps, shareMode);
   const result = await desktop.nativeVoice.setScreenQuality(
     session,
     track.capture,
@@ -137,7 +138,7 @@ export async function changeNativeScreenQuality(
     {
       quality,
       fps,
-      ...(mode === undefined ? {} : { mode }),
+      ...(shareMode === undefined ? {} : { mode: shareMode }),
       capture: settings.capture,
       encoding: {
         maxBitrate: settings.maxBitrate,
@@ -147,8 +148,7 @@ export async function changeNativeScreenQuality(
       },
     },
   );
-  if (mode !== undefined) noteChangedQuality(quality, fps, mode);
-  else noteChangedQuality(quality, fps);
+  noteChangedQuality(quality, fps, shareMode);
   const pubs = deps.host.publications;
   const old = pubs.get("screen_share");
   if (old?.track === track) pubs.set("screen_share", { ...old, trackSid: result.sid });
