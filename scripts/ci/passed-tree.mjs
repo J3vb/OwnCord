@@ -13,10 +13,10 @@
 // ran is off, what it left out is on. Together the two runs cover every
 // capability on this tree.
 //
-// Two steps are gated inside a job of another capability: `livekitvendor` in
+// Two capabilities gate steps inside a job of another one: `livekitvendor` in
 // Rust Unit Tests and `permissions` in Client Static Checks. When the pull
-// request ran the job without the step, neither run covers the step; the push
-// to main and nightly-test-depth.yml do.
+// request ran the job without those steps, neither run covers them; the push
+// to main does, and nightly-test-depth.yml repeats their tests.
 //
 // Exit 0: the selection is written. Exit 1: nothing usable was found, for the
 // printed reason, and the caller runs everything. It reads GITHUB_REPOSITORY
@@ -44,7 +44,7 @@ export const artifactName = (tree) => `${ARTIFACT_PREFIX}${tree}`;
  */
 const CACHE_KEY_FILES = [
   /^\.github\//,
-  /(^|\/)(go\.sum|package-lock\.json|Cargo\.toml|Cargo\.lock|rust-toolchain(\.toml)?)$/,
+  /(^|\/)(go\.(mod|sum)|package-lock\.json|Cargo\.toml|Cargo\.lock|rust-toolchain(\.toml)?)$/,
   /^Client\/src-tauri\/\.cargo\//,
   /^Client\/src-tauri\/gen\/android\/(.*\/)?([^/]*\.gradle[^/]*|(gradle-wrapper|robolectric)\.properties)$/,
   /^Client\/tests\/e2e\/scripts\/install-livekit\.mjs$/,
@@ -66,7 +66,10 @@ export function remaining(text) {
     passed.set(m[1], m[2] === "true");
   }
   if (passed.size !== CAPABILITIES.length || !CAPABILITIES.every((c) => passed.has(c))) return null;
-  return Object.fromEntries(CAPABILITIES.map((c) => [c, !passed.get(c)]));
+  const rest = Object.fromEntries(CAPABILITIES.map((c) => [c, !passed.get(c)]));
+  // The server jobs run the changelog test too, so it has passed with them.
+  if (passed.get("server")) rest.changelog = false;
+  return rest;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

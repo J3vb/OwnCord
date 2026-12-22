@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -72,6 +72,13 @@ test("the pull request's selection is turned around, so both runs cover everythi
   assert.equal(rest.server, true);
   assert.equal(rest.deps, true);
   for (const c of CAPABILITIES) assert.equal(rest[c], !classify(["Client/src/lib/a.ts"])[c], c);
+});
+
+test("a pull request that ran the server jobs ran the changelog test with them", () => {
+  const passed = classify(["Server/ws/hub.go"]);
+  assert.equal(passed.changelog, false);
+  assert.equal(remaining(text(passed)).changelog, false);
+  assert.equal(remaining(clientOnly).changelog, true);
 });
 
 test("a selection that is not complete is refused", () => {
@@ -157,10 +164,11 @@ test("every file ci.yml puts in a cache key makes dev run everything", () => {
     const sample = p.replaceAll("**/", "app/").replaceAll("*", "x");
     assert.equal(cacheKeyFile([sample]), sample, `add ${p} to CACHE_KEY_FILES`);
   }
-  // rust-cache hashes these itself.
+  // rust-cache and golangci-lint-action hash these themselves.
   for (const p of [
     "Client/src-tauri/Cargo.lock",
     "Client/src-tauri/crates/owncord-parse/Cargo.toml",
+    "Server/go.mod",
   ])
     assert.equal(cacheKeyFile([p]), p);
   assert.equal(cacheKeyFile([CI_PATH]), CI_PATH);
@@ -176,19 +184,24 @@ const step = (() => {
   return block[1].replace(/^ {10}/gm, "");
 })();
 
-// Runs the real step on a push, with a stand-in for passed-tree.mjs only.
-function selectOnPush(ref, standIn) {
+// Runs the real step on a push. Stand-ins answer for passed-tree.mjs and for
+// git, so the answer does not depend on the state of this checkout; every other
+// script is the real one. The step's own output is the message of a failure.
+function selectOnPush(ref, passedTree, diff = "exit 0") {
   const dir = mkdtempSync(join(tmpdir(), "passed-tree-"));
-  const node = join(dir, "node");
-  writeFileSync(
-    node,
-    `#!/bin/bash\ncase "$1" in\n*passed-tree.mjs) while [ "$1" != --out ]; do shift; done; out="$2"\n${standIn} ;;\n*) exec "${process.execPath}" "$@" ;;\nesac\n`,
+  const standIn = (name, body) => {
+    writeFileSync(join(dir, name), `#!/bin/bash\ncase "$1" in\n${body}\nesac\n`);
+    chmodSync(join(dir, name), 0o755);
+  };
+  standIn("git", `rev-parse) echo ${TREE} ;;\ndiff) ${diff} ;;\n*) exit 9 ;;`);
+  standIn(
+    "node",
+    `*passed-tree.mjs) while [ "$1" != --out ]; do shift; done; out="$2"\n${passedTree} ;;\n*) exec "${process.execPath}" "$@" ;;`,
   );
-  chmodSync(node, 0o755);
   const output = join(dir, "output");
-  execFileSync("bash", ["-c", step], {
+  const res = spawnSync("bash", ["-eo", "pipefail", "-c", step], {
     cwd: ROOT,
-    stdio: "pipe",
+    encoding: "utf8",
     env: {
       ...process.env,
       PATH: `${dir}${delimiter}${process.env.PATH}`,
@@ -200,22 +213,29 @@ function selectOnPush(ref, standIn) {
       BEFORE: "HEAD",
     },
   });
-  return readFileSync(output, "utf8").replace(/^tree=[0-9a-f]{40}\n/m, "");
+  const log = `exit ${res.status}\n${res.stdout}${res.stderr}`;
+  assert.equal(res.status, 0, log);
+  const lines = readFileSync(output, "utf8");
+  assert.match(lines, new RegExp(`^tree=${TREE}$`, "m"), log);
+  return { answer: lines.replace(`tree=${TREE}\n`, ""), log };
 }
 const everything = text(classify([]));
 const rest = text(remaining(clientOnly));
 const posix = { skip: process.platform === "win32" };
+const expect = ({ answer, log }, want) => assert.equal(answer, want, log);
 
 test("a push to dev takes the answer, and everything when there is none", posix, () => {
   const answer = `printf '%s' '${rest}' >> "$out"; exit 0`;
-  assert.equal(selectOnPush("refs/heads/dev", answer), rest);
-  assert.equal(selectOnPush("refs/heads/dev", "exit 1"), everything);
-  const half = `echo server=false >> "$out"; exit 1`;
-  assert.equal(selectOnPush("refs/heads/dev", half), everything, "a half answer is dropped");
+  expect(selectOnPush("refs/heads/dev", answer), rest);
+  expect(selectOnPush("refs/heads/dev", "exit 1"), everything);
+  // A half answer is dropped, and without a diff nobody is asked.
+  expect(selectOnPush("refs/heads/dev", `echo server=false >> "$out"; exit 1`), everything);
+  expect(selectOnPush("refs/heads/dev", answer, "exit 128"), everything);
 });
 
 test("a push to main never asks: a release needs every check on its own commit", posix, () => {
-  assert.equal(selectOnPush("refs/heads/main", "echo asked >&2; exit 0"), everything);
+  const answer = `printf '%s' '${rest}' >> "$out"; exit 0`;
+  expect(selectOnPush("refs/heads/main", answer), everything);
 });
 
 test("a ready pull request into dev leaves its selection under the tree it tested", () => {

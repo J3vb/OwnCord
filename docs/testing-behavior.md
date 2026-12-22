@@ -217,10 +217,12 @@ How to read it:
   hand it picks everything.
 - On a **push to `dev`** it picks everything too, unless a green PR run already
   tested exactly these files. Then the push runs only what that PR run left out
-  (`scripts/ci/passed-tree.mjs`), so a job that shows as skipped there passed on
-  the PR; the run's summary links it. Two steps can be left out by both runs:
-  the vendored livekit tests and the permissions mutation hotspot, when the PR
-  ran their job without them. The nightly run and the push to `main` cover them.
+  (`scripts/ci/passed-tree.mjs`), and the run's summary links the PR run and
+  lists what passed there. "Else always" in the table below includes this
+  exception. Steps inside a job can be left out by both runs: the vendored
+  livekit checks and the permissions mutation hotspot, when the PR ran their job
+  without them. The push to `main` runs them, and the nightly run repeats their
+  tests.
 - A **draft** PR runs only the quick jobs: hygiene, docs, client static checks
   and unit tests, server lint, Node policy and the secret, supply-chain and
   workflow scans. Every other job shows as skipped until the PR is marked

@@ -8,8 +8,9 @@
 # existing pull_request trigger, with no workflow change and no duplicated runs.
 #
 # Since 2026-09-30 ci.yml ALSO runs on push to `dev` (dev-branch-protection /
-# merge-combination breakage), so a squash commit now carries its own full-matrix
-# run in addition to the PR-head one. PR-only remains enforced for the review and
+# merge-combination breakage), so a squash commit now carries its own run in
+# addition to the PR-head one: the full matrix, minus what a PR run already
+# passed with on the same tree. PR-only remains enforced for the review and
 # merge gate; the two are complementary, and a push during an open dev->main
 # release PR runs the suite twice by design.
 #
@@ -118,7 +119,7 @@
 #       a draft is marked ready can still land on the draft run's skipped
 #       results; nothing breaks in the meantime.
 #
-#       strict stays false, as live. Every push to dev runs the full suite on
+#       strict stays false, as live. Every push to dev completes the full suite on
 #       the merged tree (see ci.yml's `on:`), and the release gate reads only
 #       the push-to-main run, so neither leans on PR heads being up to date.
 #       strict: true would make every open PR re-run its whole matrix after

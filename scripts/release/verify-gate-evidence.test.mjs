@@ -27,7 +27,7 @@ test("an ampersand name survives parsing", () => {
 });
 
 test("strict is pinned off, as decided for dev — flipping it is a reviewed change", () => {
-  // Off because every dev push runs the full suite on the merged tree; turning
+  // Off because every dev push completes the full suite on the merged tree; turning
   // it on re-runs every open PR after each merge. See the script's header.
   assert.equal(strictUpToDate(readFileSync(join(ROOT, PROTECTION_SCRIPT), "utf8")), false);
 });
