@@ -588,18 +588,30 @@ A server that finds its database in such a place refuses to start, changes
 nothing, and names both files in the log. To fix it:
 
 1. Stop every OwnCord server that uses the file the log names.
-2. If the configured path already holds a file, delete it together with its
-   `-wal` and `-shm` files. It is empty, unless the log says it is an older
-   database; keep a copy of that one.
-3. Move the named file to the configured path, and its `-wal` and `-shm` files,
-   if they exist, along with it under the new name (`/srv/my-wal` becomes
+2. Move that file to the configured path, and its `-wal` and `-shm` files, if they
+   exist, along with it under the new name (`/srv/my-wal` becomes
    `/srv/my#chat/data/chatserver.db-wal`). Leaving the `-wal` file behind can
-   lose the newest messages.
-4. Start the server.
+   lose the newest messages. An empty file at the configured path can be replaced.
+3. Start the server.
 
-If two servers used the same file, copy it to each of them instead of moving it.
-Records of deleted accounts that ended up in the same file are moved to
-`erasure/markers.sqlite` at the next start by themselves.
+If two servers used the same file, copy it to each of them first, then move the
+original somewhere else.
+
+Sometimes the log says the configured path holds a database too, for example
+because a backup was restored with an older version, which never used it. The log
+shows when each was last changed. Choose one:
+
+- **The other file:** move the database at the configured path, with its `-wal` and
+  `-shm` files, somewhere safe, then follow the steps above.
+- **The one at the configured path:** leave both files where they are and create an
+  empty file beside it with `.path-confirmed` added to its name
+  (`chatserver.db.path-confirmed`). Remove the other file only after the server has
+  started once, because it can hold the records of deleted accounts.
+
+Records of deleted accounts that ended up in such a file are moved to
+`erasure/markers.sqlite` at the next start by themselves. Before you go back to
+version 3.0.0 or older, stop the server and move the database back to where that
+version looks for it.
 
 SQLite options after a `?` need `database.path` written as a `file:` URI, in which
 `#`, `?` and `%` in the path itself are written as `%23`, `%3F` and `%25`.

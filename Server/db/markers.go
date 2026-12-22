@@ -111,6 +111,12 @@ var ErrMarkerKeyUnverified = errors.New("marker store: the marker file holds mar
 // OpenMarkerStore opens (creating if absent) the marker file with the 32-byte erasure
 // key; ":memory:" is for tests.
 func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
+	return openMarkerStore(path, path, key)
+}
+
+// openMarkerStore is OpenMarkerStore for a path that may be a scratch copy of source, the file a
+// refusal names.
+func openMarkerStore(path, source string, key []byte) (*MarkerStore, error) {
 	if len(key) != sha256.Size {
 		return nil, fmt.Errorf("marker store: key must be %d bytes, got %d", sha256.Size, len(key))
 	}
@@ -136,7 +142,7 @@ func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
 		_ = sqlDB.Close()
 		return nil, err
 	}
-	if err := bindMarkerKey(sqlDB, path, markerKeyFingerprint(key)); err != nil {
+	if err := bindMarkerKey(sqlDB, source, markerKeyFingerprint(key)); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}

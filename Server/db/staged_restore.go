@@ -341,6 +341,10 @@ func startSwap(ctx context.Context, p restorePaths, dbPath string, m StagedResto
 		slog.Error("staged restore refused: could not preserve the message retry cutoff", "err", err)
 		return refusedResult(m, "the message retry cutoff could not be preserved"), nil
 	}
+	if err := CarryMarkersForRestore(ctx, dbPath); err != nil {
+		slog.Error("staged restore refused: could not preserve the erasure markers", "err", err)
+		return refusedResult(m, "the erasure markers in the database could not be preserved"), nil
+	}
 	carryCtx, carryCancel := context.WithTimeout(ctx, 10*time.Second)
 	err := CarryWSSeqFloorForRestore(carryCtx, dbPath)
 	carryCancel()

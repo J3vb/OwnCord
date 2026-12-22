@@ -203,19 +203,13 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 			release()
 		}
 	}()
-	if err := refuseMisplacedDatabase(path); err != nil {
-		return nil, err
-	}
 	retryFloor, err := prepareOpen(path, takeLock)
 	if err != nil {
 		return nil, err
 	}
 	createOwnerOnlyIfMissing(path)
 
-	base := path
-	if !strings.HasPrefix(base, "file:") {
-		base = fileURI(base)
-	}
+	base := fileURI(path)
 	sep := "?"
 	if strings.Contains(base, "?") {
 		sep = "&"
@@ -255,6 +249,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 	d.messageDeliveryFloor.Store(retryFloor)
 	d.walPath = walFilePath(path)
 	d.lockRelease = release
+	confirmDatabasePath(path, takeLock)
 	ok = true
 	return d, nil
 }

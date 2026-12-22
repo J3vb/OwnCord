@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"time"
 )
 
 // specialFolders are folder names SQLite reads meaning into when they reach a file: URI unescaped.
@@ -59,7 +58,7 @@ func writeOldDatabase(t *testing.T, path, value string, markerKey []byte, record
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close() //nolint:errcheck
+	defer d.Close()
 	if err := Migrate(d); err != nil {
 		t.Fatal(err)
 	}
@@ -106,16 +105,6 @@ func moveDatabase(t *testing.T, from, to string) {
 			t.Fatal(err)
 		}
 		if err := os.Rename(from+suffix, to+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-			t.Fatal(err)
-		}
-	}
-}
-
-func setAge(t *testing.T, path string, age time.Duration) {
-	t.Helper()
-	when := time.Now().Add(-age)
-	for _, p := range []string{path, path + "-wal"} {
-		if err := os.Chtimes(p, when, when); err != nil && !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(err)
 		}
 	}
@@ -175,7 +164,7 @@ func TestOpen_KeepsEveryFileInTheConfiguredFolder(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reopening: %v", err)
 			}
-			defer d.Close() //nolint:errcheck
+			defer d.Close()
 			if got := readProbe(t, d); got != "kept" {
 				t.Errorf("probe after reopening = %q", got)
 			}
@@ -200,7 +189,7 @@ func TestUnescapedTarget_MatchesSQLite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close() //nolint:errcheck
+			defer conn.Close()
 			var used string
 			if err := conn.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&used); err != nil {
 				t.Fatal(err)
@@ -236,7 +225,7 @@ func TestOpen_RefusesWhileTheDatabaseIsMisplaced(t *testing.T) {
 			}
 
 			// Two installations whose paths were cut to the same file: neither may take it.
-			var paths []string
+			paths := make([]string, 0, 2)
 			for _, name := range []string{"my#chat", "my#other"} {
 				path := filepath.Join(mustMkdir(t, filepath.Join(root, name)), "chatserver.db")
 				if tc.placeholder {
@@ -268,7 +257,7 @@ func TestOpen_RefusesWhileTheDatabaseIsMisplaced(t *testing.T) {
 			if err != nil {
 				t.Fatalf("after moving the files: %v", err)
 			}
-			defer d.Close() //nolint:errcheck
+			defer d.Close()
 			if got := readProbe(t, d); got != "original" {
 				t.Errorf("probe after the move = %q, want the row from the old -wal", got)
 			}
@@ -277,41 +266,102 @@ func TestOpen_RefusesWhileTheDatabaseIsMisplaced(t *testing.T) {
 }
 
 // A restore made by an earlier version wrote the configured path while the server went on using the
-// other file, so only a newer file at the configured path may win.
-func TestOpen_TwoDatabasesTheNewerDecides(t *testing.T) {
+// other file, so neither may win unasked.
+func TestOpen_TwoDatabasesTheOperatorDecides(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name           string
-		oldAge, newAge time.Duration
-		refuse         bool
-	}{
-		{"configured file is older", time.Hour, 2 * time.Hour, true},
-		{"configured file is newer", 2 * time.Hour, time.Hour, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			root := t.TempDir()
-			old := filepath.Join(root, "my")
-			path := filepath.Join(mustMkdir(t, filepath.Join(root, "my#chat")), "chatserver.db")
-			writeOldDatabase(t, old, "misplaced", nil, nil)
-			writeOldDatabase(t, path, "configured", nil, nil)
-			setAge(t, old, tc.oldAge)
-			setAge(t, path, tc.newAge)
-			d, err := Open(path)
-			if tc.refuse {
-				if !errors.Is(err, ErrDatabaseMisplaced) {
-					t.Fatalf("Open = %v, want ErrDatabaseMisplaced", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer d.Close() //nolint:errcheck
-			if got := readProbe(t, d); got != "configured" {
-				t.Errorf("probe = %q, want the configured file's", got)
-			}
-		})
+	key := bytes.Repeat([]byte{7}, 32)
+	setUp := func(t *testing.T) (old, path string) {
+		t.Helper()
+		root := t.TempDir()
+		old = filepath.Join(root, "my")
+		path = filepath.Join(mustMkdir(t, filepath.Join(root, "my#chat")), "chatserver.db")
+		writeOldDatabase(t, old, "misplaced", key, recordTestMarker(t, 41))
+		writeOldDatabase(t, path, "configured", nil, nil)
+		if _, err := Open(path); !errors.Is(err, ErrDatabaseMisplaced) {
+			t.Fatalf("Open = %v, want ErrDatabaseMisplaced", err)
+		}
+		return old, path
+	}
+	open := func(t *testing.T, path, want string) *DB {
+		t.Helper()
+		d, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = d.Close() })
+		if got := readProbe(t, d); got != want {
+			t.Errorf("probe = %q, want %q", got, want)
+		}
+		return d
+	}
+	t.Run("the other file", func(t *testing.T) {
+		t.Parallel()
+		old, path := setUp(t)
+		moveDatabase(t, old, path)
+		open(t, path, "misplaced")
+	})
+	// The markers written since the restored backup are only in the file that is not kept.
+	t.Run("the configured file", func(t *testing.T) {
+		t.Parallel()
+		_, path := setUp(t)
+		if err := os.WriteFile(path+pathConfirmedSuffix, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := open(t, path, "configured")
+		ms, err := OpenMarkerStore(filepath.Join(filepath.Dir(path), "erasure", "markers.sqlite"), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ms.Close()
+		if adopted, err := ms.AdoptMisplaced(context.Background(), d); err != nil || !adopted {
+			t.Fatalf("AdoptMisplaced = %v, %v", adopted, err)
+		}
+		if tokens := markerTokens(t, ms); len(tokens) != 1 || tokens[0] != ms.SubjectToken(41) {
+			t.Errorf("markers = %v, want the unused file's", tokens)
+		}
+	})
+}
+
+// A path that opened once stays trusted when a file turns up later at its unescaped target, but not
+// when its own database is gone.
+func TestOpen_RemembersTheConfiguredDatabase(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(mustMkdir(t, filepath.Join(root, "my#chat")), "chatserver.db")
+	for i := range 2 {
+		d, err := Open(path)
+		if err != nil {
+			t.Fatalf("open %d: %v", i+1, err)
+		}
+		if err := errors.Join(Migrate(d), d.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			writeOldDatabase(t, filepath.Join(root, "my"), "later", nil, nil)
+		}
+	}
+	if err := removeAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(path); !errors.Is(err, ErrDatabaseMisplaced) {
+		t.Fatalf("Open without the configured database = %v, want ErrDatabaseMisplaced", err)
+	}
+}
+
+func TestFileURI_NetworkSharePath(t *testing.T) {
+	t.Parallel()
+	if got, want := fileURI("//nas/my#chat/a.db"), "file:////nas/my%23chat/a.db"; got != want {
+		t.Errorf("fileURI = %q, want %q", got, want)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	d, err := Open("/" + filepath.Join(t.TempDir(), "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -326,14 +376,13 @@ func TestOpen_IgnoresFilesThatAreNotAnOldDatabase(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"another program's database": func(t *testing.T, old, _ string) {
+		"a database that is not a server's": func(t *testing.T, old, _ string) {
 			t.Helper()
-			conn, err := sql.Open("sqlite", old)
+			ms, err := OpenMarkerStore(old, bytes.Repeat([]byte{1}, 32))
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close() //nolint:errcheck
-			if _, err := conn.Exec(`CREATE TABLE notes (id INTEGER)`); err != nil {
+			if err := ms.Close(); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -380,7 +429,7 @@ func markerTokens(t *testing.T, ms *MarkerStore) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tokens []string
+	tokens := make([]string, 0, len(markers))
 	for _, m := range markers {
 		tokens = append(tokens, m.SubjectToken)
 	}
@@ -407,12 +456,12 @@ func TestAdoptMisplaced_MarkersInsideTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close() //nolint:errcheck
+	defer d.Close()
 	ms, err := OpenMarkerStore(filepath.Join(data, "erasure", "markers.sqlite"), key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ms.Close() //nolint:errcheck
+	defer ms.Close()
 	recordTestMarker(t, 42)(ms)
 
 	// A crash after the merge and before the drop repeats the whole step.
@@ -453,12 +502,12 @@ func TestAdoptMisplaced_RefusesMarkersUnderAnotherKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close() //nolint:errcheck
+	defer d.Close()
 	ms, err := OpenMarkerStore(filepath.Join(data, "erasure", "markers.sqlite"), bytes.Repeat([]byte{8}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ms.Close() //nolint:errcheck
+	defer ms.Close()
 	if _, err := ms.AdoptMisplaced(context.Background(), d); !errors.Is(err, ErrMarkerKeyMismatch) {
 		t.Fatalf("AdoptMisplaced = %v, want ErrMarkerKeyMismatch", err)
 	}
@@ -489,12 +538,12 @@ func TestAdoptMisplaced_MarkersInAnotherFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.Close() //nolint:errcheck
+	defer d.Close()
 	ms, err := OpenMarkerStore(filepath.Join(root, "my#chat", "erasure", "markers.sqlite"), key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ms.Close() //nolint:errcheck
+	defer ms.Close()
 	if found, err := ms.AdoptMisplaced(ctx, d); err != nil || !found {
 		t.Fatalf("AdoptMisplaced = %v, %v", found, err)
 	}
@@ -503,5 +552,93 @@ func TestAdoptMisplaced_MarkersInAnotherFile(t *testing.T) {
 	}
 	if n, err := countRawMarkers(old); err != nil || n != 1 {
 		t.Errorf("the old file holds %d markers, %v; want it untouched", n, err)
+	}
+
+	// An unchanged file is not read again, so an operator's later floor acknowledgement stands.
+	if err := ms.MarkFloorProbed(ctx, SequenceFloorUsers); err != nil {
+		t.Fatal(err)
+	}
+	if adopted, err := ms.AdoptMisplaced(ctx, d); err != nil || adopted {
+		t.Fatalf("second AdoptMisplaced = %v, %v; want nothing new", adopted, err)
+	}
+	if probed, err := ms.FloorProbed(ctx, SequenceFloorUsers); err != nil || !probed {
+		t.Errorf("the floor acknowledgement was undone: %v", err)
+	}
+
+	// A downgraded server wrote to it again.
+	again, err := OpenMarkerStore(old, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordTestMarker(t, 43)(again)
+	if err := again.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if adopted, err := ms.AdoptMisplaced(ctx, d); err != nil || !adopted {
+		t.Fatalf("AdoptMisplaced after a change = %v, %v", adopted, err)
+	}
+	if tokens := markerTokens(t, ms); !slices.Contains(tokens, ms.SubjectToken(43)) {
+		t.Errorf("markers = %v, want the new one too", tokens)
+	}
+}
+
+// A restore staged before the old database was moved replaces it on the first start that opens it.
+func TestApplyStagedRestore_KeepsMarkersInsideTheReplacedDatabase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	key := bytes.Repeat([]byte{7}, 32)
+	data := mustMkdir(t, filepath.Join(t.TempDir(), "my#chat"))
+	path := filepath.Join(data, "chatserver.db")
+	writeOldDatabase(t, path, "live", key, recordTestMarker(t, 41))
+	live, err := Open(filepath.Join(t.TempDir(), "source.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backups := t.TempDir()
+	backup := filepath.Join(backups, "backup.db")
+	if err := errors.Join(Migrate(live), live.BackupToSafe(ctx, backup, backups), live.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := StageRestore(ctx, path, backup, StagedRestoreMarker{Backup: "backup.db"}); err != nil {
+		t.Fatal(err)
+	}
+
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if got := readProbe(t, d); got != "" {
+		t.Fatalf("probe = %q, the restore was not applied", got)
+	}
+	ms, err := OpenMarkerStore(filepath.Join(data, "erasure", "markers.sqlite"), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ms.Close()
+	if adopted, err := ms.AdoptMisplaced(ctx, d); err != nil || !adopted {
+		t.Fatalf("AdoptMisplaced = %v, %v", adopted, err)
+	}
+	if tokens := markerTokens(t, ms); len(tokens) != 1 || tokens[0] != ms.SubjectToken(41) {
+		t.Errorf("markers = %v, want the replaced database's", tokens)
+	}
+	if left, err := carriedMarkerFiles(path); err != nil || len(left) != 0 {
+		t.Errorf("carried files left after adopting: %v, %v", left, err)
+	}
+}
+
+func TestCarryMarkersForRestore_ADamagedDatabaseDoesNotBlock(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "chatserver.db")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("damaged "), 1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, path + ".missing"} {
+		if err := CarryMarkersForRestore(context.Background(), p); err != nil {
+			t.Errorf("CarryMarkersForRestore(%s) = %v", filepath.Base(p), err)
+		}
+	}
+	if left, err := carriedMarkerFiles(path); err != nil || len(left) != 0 {
+		t.Errorf("carried files = %v, %v", left, err)
 	}
 }

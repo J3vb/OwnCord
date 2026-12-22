@@ -22,8 +22,18 @@ import (
 // while the one an earlier version really used lies elsewhere.
 var ErrDatabaseMisplaced = errors.New("the database is not at its configured path")
 
-// fileURI is the file: URI, without parameters, that makes SQLite open exactly path.
-func fileURI(path string) string { return "file:" + uriPathEscaper.Replace(path) }
+// fileURI is the file: URI, without parameters, that makes SQLite open exactly path. A leading //
+// (a network share) needs an empty authority before it, or its first part is read as one. A path that
+// is a URI already is the caller's to escape.
+func fileURI(path string) string {
+	if strings.HasPrefix(path, "file:") {
+		return path
+	}
+	if strings.HasPrefix(path, "//") {
+		path = "//" + path
+	}
+	return "file:" + uriPathEscaper.Replace(path)
+}
 
 // unescapedTarget is the file SQLite opened for "file:"+path, or "" when that was path itself.
 func unescapedTarget(path string) string {
@@ -54,35 +64,71 @@ func unescapedTarget(path string) string {
 	return out.String()
 }
 
+// pathConfirmedSuffix names the empty file beside a database that says the configured path holds the
+// right one. The server writes it on opening such a path; an operator who has to choose between two
+// databases creates it to keep the configured one.
+const pathConfirmedSuffix = ".path-confirmed"
+
 // refuseMisplacedDatabase returns ErrDatabaseMisplaced when an earlier version's database lies at
-// the unescaped target of path and path holds nothing newer. It changes nothing: two installations
-// can share that file, so only the operator can say whose it is. The caller holds the process lock.
+// the unescaped target of path, unless path holds a database confirmed to be the right one. It
+// changes nothing: two installations can share that file, and a restore by an earlier version wrote
+// path while the server went on using the other, so only the operator can choose.
 func refuseMisplacedDatabase(path string) error {
 	old := misplacedFile(path)
 	if old == "" {
 		return nil
 	}
-	advice := "Stop every OwnCord server that uses it, then move it"
-	if info, err := os.Stat(path); err == nil && info.Size() > 0 {
-		if !lastWrite(old).After(lastWrite(path)) {
-			if ours, err := hasTable(old, "schema_versions"); err == nil && ours {
-				slog.Warn("db: an earlier version kept this server's database in another file, which is no longer used; delete it once nothing else needs it",
-					"path", path, "old_file", absOrSame(old))
-			}
-			return nil
-		}
-		advice = "The file at the configured path is older. To keep that one, move the newer file away; otherwise stop every OwnCord server that uses the newer file, delete the older one with its -wal and -shm files, then move the newer one"
+	oldAbs, pathAbs := absOrSame(old), absOrSame(path)
+	info, err := os.Stat(path)
+	inUse := err == nil && info.Size() > 0
+	confirm := sidecarBase(path) + pathConfirmedSuffix
+	if inUse && fileExists(confirm) {
+		slog.Warn("db: another file lies where an earlier version would have kept this database; it is not used",
+			"path", pathAbs, "last_changed", lastWrite(path), "other_file", oldAbs, "other_last_changed", lastWrite(old))
+		return nil
 	}
 	ours, err := hasTable(old, "schema_versions")
 	if err != nil {
 		return fmt.Errorf("%w: could not check %s, which an earlier version may have used instead of %s: %w",
-			ErrDatabaseMisplaced, absOrSame(old), absOrSame(path), err)
+			ErrDatabaseMisplaced, oldAbs, pathAbs, err)
 	}
 	if !ours {
 		return nil
 	}
-	return fmt.Errorf("%w: an earlier version kept it in %s because the path %s contains #, ? or %%. Nothing was changed. %s, together with its -wal and -shm files if they exist, to the configured path and start again (docs/server-configuration.md, \"Moving a misplaced database\")",
-		ErrDatabaseMisplaced, absOrSame(old), absOrSame(path), advice)
+	const doc = `See "Moving a misplaced database" in docs/server-configuration.md`
+	if !inUse {
+		return fmt.Errorf("%w: an earlier version kept it in %s because the configured path %s contains #, ? or %%. Nothing was changed. Stop every OwnCord server that uses that file, move it to the configured path together with its -wal and -shm files if they exist, and start again. %s",
+			ErrDatabaseMisplaced, oldAbs, pathAbs, doc)
+	}
+	return fmt.Errorf("%w: an earlier version used %s (last changed %s), but the configured path %s holds a database too (last changed %s). Nothing was changed. To go on with the first, put it in place of the second; to go on with the second, leave both where they are and create an empty file %s. Then start again, and keep a copy of the spare one. %s",
+		ErrDatabaseMisplaced, oldAbs, lastWrite(old).Format(time.RFC3339), pathAbs, lastWrite(path).Format(time.RFC3339), absOrSame(confirm), doc)
+}
+
+// confirmDatabasePath records that path holds the right database, so a file that turns up later at
+// its unescaped target is never taken for it. Only the server's own open decides that.
+func confirmDatabasePath(path string, serverOpen bool) {
+	if !serverOpen || unescapedTarget(path) == "" {
+		return
+	}
+	confirm := sidecarBase(path) + pathConfirmedSuffix
+	if fileExists(confirm) {
+		return
+	}
+	if err := os.WriteFile(confirm, nil, 0o600); err != nil {
+		slog.Warn("db: could not record that the database path is right", "path", confirm, "error", err)
+	}
+}
+
+// sidecarBase is the real database file, behind any symlink, that path's sidecar files sit beside.
+func sidecarBase(path string) string {
+	p, err := dbFilePath(path)
+	if err != nil {
+		return path
+	}
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return resolved
+	}
+	return resolveDangling(p)
 }
 
 // misplacedFile is the SQLite file at the unescaped target of path; "" when there is none or path
@@ -115,7 +161,7 @@ func misplacedFile(path string) string {
 // lastWrite is the newest modification time of a database file and its non-empty -wal.
 func lastWrite(path string) time.Time {
 	var newest time.Time
-	for _, p := range []string{path, path + "-wal"} {
+	for _, p := range []string{path, walFilePath(path)} {
 		if info, err := os.Stat(p); err == nil && info.Size() > 0 && info.ModTime().After(newest) {
 			newest = info.ModTime()
 		}
@@ -151,46 +197,128 @@ func hasTable(path, table string) (bool, error) {
 var markerTables = [...]string{"deletion_markers", "sequence_floors", "floor_probes", "marker_meta"}
 
 // AdoptMisplaced folds into the store the markers an earlier version wrote outside it: in database
-// itself, when both paths were cut to the same file, or in the file the store's own unescaped path
-// named. found reports whether there were any. Database's copy is dropped once the store holds it;
-// the other file is left alone. Markers under another erasure key refuse, as OpenMarkerStore does.
-func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (found bool, err error) {
+// itself, when both paths were cut to the same file, in a copy a restore set aside
+// (CarryMarkersForRestore), or in the file the store's own unescaped path named. adopted reports
+// whether there were any. The first two are dropped once the store holds them; the other file is left
+// alone and read again only when it has changed. Markers under another erasure key refuse, as
+// OpenMarkerStore does.
+func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (adopted bool, err error) {
 	if isMemoryPath(m.path) {
 		return false, nil
 	}
 	if base, ok := strings.CutSuffix(database.walPath, "-wal"); ok {
-		var inside bool
-		if err := database.reader.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'deletion_markers')`).Scan(&inside); err != nil {
-			return false, fmt.Errorf("marker store: looking for markers in the database: %w", err)
-		}
-		if inside {
-			if err := m.adoptFrom(ctx, base); err != nil {
-				return false, err
-			}
-			if err := database.dropMarkerTables(ctx); err != nil {
-				return false, err
-			}
-			found = true
+		if adopted, err = m.adoptFromDatabase(ctx, database, base); err != nil {
+			return false, err
 		}
 	}
 	old := misplacedFile(m.path)
 	if old == "" {
-		return found, nil
+		return adopted, nil
+	}
+	seenName, seen := "adopted:"+absOrSame(old), lastWrite(old).UTC().Format(time.RFC3339Nano)
+	var before string
+	err = m.sqlDB.QueryRowContext(ctx, `SELECT value FROM marker_meta WHERE name = ?`, seenName).Scan(&before)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return adopted, fmt.Errorf("marker store: reading what was adopted: %w", err)
+	}
+	if before == seen {
+		return adopted, nil
 	}
 	has, err := hasTable(old, "deletion_markers")
 	if err != nil {
-		return found, fmt.Errorf("marker store: %w", err)
+		return adopted, fmt.Errorf("marker store: %w", err)
 	}
 	if !has {
-		return found, nil
+		return adopted, nil
 	}
 	if err := m.adoptFrom(ctx, old); err != nil {
-		return found, err
+		return adopted, err
 	}
-	slog.Warn("erasure markers: read the markers an earlier version kept in another file; delete it once nothing else needs it",
+	if _, err := m.sqlDB.ExecContext(ctx,
+		`INSERT INTO marker_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value`, seenName, seen); err != nil {
+		return true, fmt.Errorf("marker store: recording what was adopted: %w", err)
+	}
+	slog.Warn("erasure markers: took over the markers an earlier version kept in another file; that file is no longer needed for them",
 		"path", m.path, "old_file", absOrSame(old))
 	return true, nil
+}
+
+// adoptFromDatabase takes the markers inside the database file base, and in the copies set aside beside it.
+func (m *MarkerStore) adoptFromDatabase(ctx context.Context, database *DB, base string) (bool, error) {
+	carried, err := carriedMarkerFiles(base)
+	if err != nil {
+		return false, err
+	}
+	for _, path := range carried {
+		if err := m.adoptFrom(ctx, path); err != nil {
+			return false, err
+		}
+		if err := removeAll(path); err != nil {
+			return false, fmt.Errorf("marker store: %w", err)
+		}
+	}
+	var inside bool
+	if err := database.reader.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'deletion_markers')`).Scan(&inside); err != nil {
+		return false, fmt.Errorf("marker store: looking for markers in the database: %w", err)
+	}
+	if !inside {
+		return len(carried) > 0, nil
+	}
+	if err := m.adoptFrom(ctx, base); err != nil {
+		return false, err
+	}
+	if err := database.dropMarkerTables(ctx); err != nil {
+		return false, err
+	}
+	slog.Warn("erasure markers: took over the markers an earlier version kept inside the database; if this database was put back from a backup, accounts erased after that backup was made may be missing from them",
+		"path", m.path)
+	return true, nil
+}
+
+const carriedMarkersSuffix = ".carried-markers-"
+
+// carriedMarkerFiles lists the copies CarryMarkersForRestore left beside the database file base.
+func carriedMarkerFiles(base string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Dir(base))
+	if err != nil {
+		return nil, fmt.Errorf("marker store: looking for carried markers: %w", err)
+	}
+	var out []string
+	for _, e := range entries {
+		n, ok := strings.CutPrefix(e.Name(), filepath.Base(base)+carriedMarkersSuffix)
+		if _, err := strconv.ParseInt(n, 10, 64); ok && err == nil {
+			out = append(out, filepath.Join(filepath.Dir(base), e.Name()))
+		}
+	}
+	return out, nil
+}
+
+// CarryMarkersForRestore must run after the live database is closed and before a restore replaces it.
+// It copies marker tables an earlier version kept inside that database to a file beside it, which the
+// next start merges into the marker store. A missing or damaged live database carries nothing; any
+// other failure means the restore must not go on.
+func CarryMarkersForRestore(ctx context.Context, dbPath string) error {
+	base := sidecarBase(dbPath)
+	if info, err := os.Stat(base); err != nil || info.Size() == 0 {
+		return nil //nolint:nilerr // no live database, so no markers in it
+	}
+	inside, err := hasTable(base, "deletion_markers")
+	if err == nil && !inside {
+		return nil
+	}
+	if err == nil {
+		out := base + carriedMarkersSuffix + strconv.FormatInt(time.Now().UnixNano(), 10)
+		if err = copyMarkerTables(ctx, base, out); err == nil {
+			return nil
+		}
+		_ = removeAll(out)
+	}
+	if CheckBackupIntegrity(ctx, base) != nil {
+		slog.Warn("restore: the live database is damaged, so erasure markers inside it could not be kept", "error", err)
+		return nil //nolint:nilerr // a damaged database is what restores are for
+	}
+	return fmt.Errorf("keeping the erasure markers inside the live database: %w", err)
 }
 
 func (d *DB) dropMarkerTables(ctx context.Context) error {
@@ -221,7 +349,7 @@ func (m *MarkerStore) adoptFrom(ctx context.Context, src string) error {
 	if err := copyMarkerTables(ctx, src, tmp); err != nil {
 		return fmt.Errorf("marker store: reading the markers in %s: %w", absOrSame(src), err)
 	}
-	other, err := OpenMarkerStore(tmp, m.key)
+	other, err := openMarkerStore(tmp, src, m.key)
 	if err != nil {
 		return fmt.Errorf("the erasure markers an earlier version kept in %s: %w", absOrSame(src), err)
 	}
@@ -244,18 +372,26 @@ func copyMarkerTables(ctx context.Context, src, dst string) error {
 	if _, err := sqlDB.ExecContext(ctx, `ATTACH DATABASE ? AS src`, readOnlyURI(abs)); err != nil {
 		return fmt.Errorf("attaching: %w", err)
 	}
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("starting the copy: %w", err)
+	}
+	defer tx.Rollback()
 	for _, table := range markerTables {
 		var has bool
-		if err := sqlDB.QueryRowContext(ctx,
+		if err := tx.QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM src.sqlite_master WHERE type = 'table' AND name = ?)`, table).Scan(&has); err != nil {
 			return fmt.Errorf("looking for %s: %w", table, err)
 		}
 		if !has {
 			continue
 		}
-		if _, err := sqlDB.ExecContext(ctx, `CREATE TABLE main.`+table+` AS SELECT * FROM src.`+table); err != nil {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE main.`+table+` AS SELECT * FROM src.`+table); err != nil {
 			return fmt.Errorf("copying %s: %w", table, err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("finishing the copy: %w", err)
 	}
 	return nil
 }
