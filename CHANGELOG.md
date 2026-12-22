@@ -149,6 +149,7 @@ anything an operator must do first.)
 ### Fixed
 
 - **The Android app no longer asks the server for push notifications over and over.** It registers once per sign-in, and again only when the push app gives it a new address. When the server asks it to wait (429), it waits as long as asked, backs off when the server is down, and stops after four tries.
+- **A `#`, `?` or `%` in the database path put the database in another file.** The server now uses exactly the path you set. If an older version left yours elsewhere, the server stops at start-up and says which file to move where; see "Moving a misplaced database" in `docs/server-configuration.md`.
 - **Erasing an account now also removes the stored voice channel status updates it made.** Before, they stayed until the server's normal cleanup of old updates.
 - **Screen sharing quality changes on Windows no longer flicker the share.** Changing frame rate, cursor visibility or lowering resolution now reconfigures the capture session in place and skips GPU work when slots are full without delaying initial startup.
 - **Linux desktop video rendering and bandwidth control.** Native Linux video now reuses GPU textures between frames, supports explicit color-space metadata while preserving BT.601 defaults for untagged Linux captures, redraws static frames for the zoom navigator minimap, caps `"source"` screen shares at 4K, scales camera feeds in GStreamer, and stops subscribing to unwatched video tracks on join.

@@ -119,7 +119,7 @@ func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("marker store: creating %s: %w", filepath.Dir(path), err)
 		}
-		dsn = "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
+		dsn = fileURI(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
 	}
 	sqlDB, err := sql.Open("sqlite", dsn)
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 // file keeps its mode, a "file:" URI is left to SQLite, and Windows is unchanged.
 // A failure is left for SQLite's own open to report, as before.
 func createOwnerOnlyIfMissing(path string) {
-	if runtime.GOOS == "windows" || strings.HasPrefix(path, "file:") || strings.Contains(path, "?") {
+	if runtime.GOOS == "windows" || strings.HasPrefix(path, "file:") {
 		return
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

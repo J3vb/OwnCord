@@ -122,8 +122,7 @@ func isMemoryPath(path string) bool {
 // and writer pools with the PRAGMAs in both DSNs; the writer uses
 // _txlock=immediate so transactions take the write lock up front instead of
 // failing with SQLITE_BUSY on upgrade. path must be a plain filesystem path or
-// an existing file: URI without '?', '#' or '%', because it is embedded in a
-// file: URI unescaped.
+// a file: URI the caller has escaped itself.
 func Open(path string) (*DB, error) {
 	return OpenWithMaxReaders(path, 0)
 }
@@ -204,6 +203,9 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 			release()
 		}
 	}()
+	if err := refuseMisplacedDatabase(path); err != nil {
+		return nil, err
+	}
 	retryFloor, err := prepareOpen(path, takeLock)
 	if err != nil {
 		return nil, err
@@ -212,7 +214,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 
 	base := path
 	if !strings.HasPrefix(base, "file:") {
-		base = "file:" + base
+		base = fileURI(base)
 	}
 	sep := "?"
 	if strings.Contains(base, "?") {

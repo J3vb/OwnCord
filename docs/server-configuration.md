@@ -576,6 +576,34 @@ anyway, so the panel would add risk and save no work. To move it:
 4. Start the server. If you moved the database, uploads, certificates,
    backups or plugins too, point their separate keys at the moved files.
 
+### Moving a misplaced database
+
+`database.path` and `server.data_dir` may contain `#`, `?` or `%`. Version 3.0.0
+and older stopped reading such a path at the first `#` or `?`, and read `%` plus
+two hex digits as one character. With `/srv/my#chat/data/chatserver.db` they kept
+the database in `/srv/my`. A relative path, such as the default, is only affected
+by its own characters, not by those of the folder the server runs in.
+
+A server that finds its database in such a place refuses to start, changes
+nothing, and names both files in the log. To fix it:
+
+1. Stop every OwnCord server that uses the file the log names.
+2. If the configured path already holds a file, delete it together with its
+   `-wal` and `-shm` files. It is empty, unless the log says it is an older
+   database; keep a copy of that one.
+3. Move the named file to the configured path, and its `-wal` and `-shm` files,
+   if they exist, along with it under the new name (`/srv/my-wal` becomes
+   `/srv/my#chat/data/chatserver.db-wal`). Leaving the `-wal` file behind can
+   lose the newest messages.
+4. Start the server.
+
+If two servers used the same file, copy it to each of them instead of moving it.
+Records of deleted accounts that ended up in the same file are moved to
+`erasure/markers.sqlite` at the next start by themselves.
+
+SQLite options after a `?` need `database.path` written as a `file:` URI, in which
+`#`, `?` and `%` in the path itself are written as `%23`, `%3F` and `%25`.
+
 ## Key index (generated)
 
 <!-- gendocs:config:start -->
