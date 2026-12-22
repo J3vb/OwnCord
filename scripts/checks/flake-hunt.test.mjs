@@ -162,7 +162,7 @@ test("the plan sizes each shard by its measured time and the repeat count", () =
     [
       ["shard-1", "repeat", "test:e2e:fullstack", "1/3", 42, 27 * 60_000],
       ["shard-2", "repeat", "test:e2e:fullstack", "2/3", 57, 42 * 60_000],
-      ["shard-3", "repeat", "test:e2e:fullstack", "3/3", 49, 34 * 60_000],
+      ["shard-3", "repeat", "test:e2e:fullstack", "3/3", 45, 30 * 60_000],
       ["quarantine-fullstack", "quarantine", "test:e2e:fullstack", "", 40, 0],
       ["quarantine-admin", "quarantine", "test:e2e:admin", "", 40, 0],
     ],

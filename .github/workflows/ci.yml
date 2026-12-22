@@ -550,10 +550,9 @@ jobs:
       # Coverage is profiled on the Linux leg only: the floor check below reads
       # that leg alone, and coverage instrumentation slows the Windows leg,
       # which is the longest job in the workflow, for a profile nothing reads.
-      # db, service and api run in Server Race Tests (db, service, api), ws and
-      # admin in Server Race Tests (ws, admin), each on their own runner: this
-      # runner's cores are full with the rest, so only more runners shorten
-      # the race run.
+      # db, service, api, ws and admin run in the server race shards on their
+      # own runners: this runner's cores are full with the rest, so only more
+      # runners shorten the race run.
       - name: Run tests with race detection and coverage
         if: matrix.os == 'ubuntu-latest' && env.RUN_SERVER != 'false'
         shell: bash
@@ -619,7 +618,7 @@ jobs:
           go test -count=1 -run TestBundledChangelog ./admin/
 
       # One part of the Linux profile; Server Coverage Floor merges it with the
-      # parts of the two race shards and checks the floors.
+      # parts of the race shards and checks the floors.
       - name: Upload Go coverage
         if: always() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -764,13 +763,19 @@ jobs:
           go test -count=1 -run '^TestRingBuffer_WriteDoesNotAllocate$' ./admin/
           go test -count=1 -run '^TestWriteReady_AllocatesAFifthOfTheRoster$' ./ws/
 
-  # The second part of the Linux race run: the database-heavy packages, whose
-  # tests mostly run in parallel and so need cores of their own to gain.
+  # The rest of the Linux race run: the heaviest packages, whose tests mostly
+  # run in parallel and so need cores of their own to gain. The shard names are
+  # not required checks; server-race's is.
   server-race-shard:
-    name: Server Race Tests (db, service, api)
+    name: Server race shard (${{ matrix.shard }})
     needs: changes
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
+    strategy:
+      # Every shard finishes, so one run shows every failure.
+      fail-fast: false
+      matrix:
+        shard: [db, service-api, ws-admin]
     timeout-minutes: 30
     defaults:
       run:
@@ -789,67 +794,56 @@ jobs:
       - name: Download Go modules
         run: bash ../scripts/ci/retry.sh 3 go mod download
 
-      - name: Run tests with race detection and coverage
-        # -p 2: each package already runs its tests in parallel, so two at a
-        # time keep the cores busy without starving tests that wait on a
-        # deadline.
-        run: go test -race -p 2 -timeout 20m ./db/ ./service/ ./api/ -coverprofile=coverage.out -cover
-
-      - name: Upload Go coverage
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: go-coverage-part-shard
-          path: Server/coverage.out
-          retention-days: 7
-          overwrite: true
-
-  # The third part of the Linux race run: the two heaviest packages left in
-  # Server Build & Test. Not a required check itself; Server Coverage Floor is,
-  # and it fails unless this job passed.
-  server-race-ws-shard:
-    name: Server Race Tests (ws, admin)
-    needs: changes
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: Server/
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27"
-          check-latest: true
-          cache-dependency-path: Server/go.sum
-
-      - name: Download Go modules
-        run: bash ../scripts/ci/retry.sh 3 go mod download
-
-      - name: Run tests with race detection and coverage
+      # The packages stand in the commands, not in the matrix: the root tests
+      # read them there (TestCIRaceShardMatchesTheExclusion).
+      # -p 2: each package already runs its tests in parallel, so two at a
+      # time keep the cores busy without starving tests that wait on a
+      # deadline.
+      - name: Race tests with coverage (db)
+        if: matrix.shard == 'db'
+        run: go test -race -p 2 -timeout 20m ./db/ -coverprofile=coverage.out -cover
+      - name: Race tests with coverage (service, api)
+        if: matrix.shard == 'service-api'
+        run: go test -race -p 2 -timeout 20m ./service/ ./api/ -coverprofile=coverage.out -cover
+      - name: Race tests with coverage (ws, admin)
+        if: matrix.shard == 'ws-admin'
         run: go test -race -p 2 -timeout 20m ./ws/ ./admin/ -coverprofile=coverage.out -cover
 
       - name: Upload Go coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: go-coverage-part-ws-shard
+          name: go-coverage-part-${{ matrix.shard }}
           path: Server/coverage.out
           retention-days: 7
           overwrite: true
 
-  # Coverage ratchet (B3-6 item 1) over the three Linux race parts. Linux only:
+  # Keep the historical check name: live branch protection already requires it.
+  # Green only when every shard passed, ws and admin included.
+  server-race:
+    name: Server Race Tests (db, service, api)
+    needs: [changes, server-race-shard]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.server-race-shard.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::the race shards ended $RESULT"
+            exit 1
+          fi
+
+  # Coverage ratchet (B3-6 item 1) over the Linux race parts. Linux only:
   # the profile is not the same on both OS legs (OS-tagged files swap in and
   # out, several tests skip on Windows), so the floors are pinned to Linux.
   # Ratchet rule in Server/CLAUDE.md. Every part is required: a missing one
   # fails here rather than checking the floor on part of the code.
   server-coverage-floor:
     name: Server Coverage Floor
-    needs: [changes, server-build-test, server-race-shard, server-race-ws-shard]
+    needs: [changes, server-build-test, server-race-shard]
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -876,7 +870,7 @@ jobs:
         run: |
           set -euo pipefail
           mode=
-          for part in main shard ws-shard; do
+          for part in main db service-api ws-admin; do
             f=".coverage-parts/go-coverage-part-$part/coverage.out"
             if [ ! -s "$f" ]; then
               echo "::error::missing coverage part $f"
@@ -903,17 +897,6 @@ jobs:
           path: Server/coverage.out
           retention-days: 7
           overwrite: true
-
-      # The ws and admin tests block a merge through this required job.
-      - name: The ws and admin race tests passed
-        if: always()
-        env:
-          RESULT: ${{ needs.server-race-ws-shard.result }}
-        run: |
-          if [ "$RESULT" != success ]; then
-            echo "::error::Server Race Tests (ws, admin) ended $RESULT"
-            exit 1
-          fi
 
   # ubuntu-latest deliberately: the client TS code has zero win32-conditional
   # paths (no process.platform / path.sep branches in src or the unit suites),
@@ -2416,24 +2399,6 @@ jobs:
         with:
           workspaces: Client/src-tauri
           cache-on-failure: true
-          # Part of the cache key. rust-cache saves only on a key miss, so the
-          # debug objects the lint and unit-test steps below build reach the
-          # cache only under a key the release-only cache never used.
-          key: lint-test
-      # This is the only Windows Rust job on a PR, and Rust Unit Tests (Ubuntu)
-      # never compiles `#[cfg(windows)]` code. Default features: the code the
-      # Windows app ships, not the auto-confirm E2E build below. One command per
-      # step: pwsh does not stop a step on a failed native command.
-      # tauri-build links the Common Controls manifest into every target, the
-      # unit-test executable included, so neither step needs its own.
-      - name: Clippy lint, Windows (including test targets)
-        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
-        working-directory: Client/src-tauri/
-        run: cargo clippy --all-targets -- -D warnings
-      - name: Rust unit tests, Windows
-        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
-        working-directory: Client/src-tauri/
-        run: cargo test --lib
       - run: npm ci
       - run: npm run test:e2e:build-server
       - name: Cache livekit-server archive
@@ -2484,6 +2449,37 @@ jobs:
             Client/test-results/native-junit.xml
             Client/test-results/native-suites.xml
           retention-days: 7
+
+  # Lint and unit tests of the Windows Rust code, next to the app build instead
+  # of before it: a debug build shares nothing with the release build there.
+  client-native-rust:
+    name: Client Rust checks (Windows)
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: Client/src-tauri
+          cache-on-failure: true
+      # This is the only Windows Rust job on a PR, and Rust Unit Tests (Ubuntu)
+      # never compiles `#[cfg(windows)]` code. Default features: the code the
+      # Windows app ships, not the auto-confirm E2E build below. One command per
+      # step: pwsh does not stop a step on a failed native command.
+      # tauri-build links the Common Controls manifest into every target, the
+      # unit-test executable included, so neither step needs its own.
+      - name: Clippy lint, Windows (including test targets)
+        working-directory: Client/src-tauri/
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Rust unit tests, Windows
+        if: ${{ !cancelled() }}
+        working-directory: Client/src-tauri/
+        run: cargo test --lib
 
   # The installer half, on its own runner: two signed NSIS packages take two
   # release builds, about as long as everything in the job above.
@@ -2538,22 +2534,27 @@ jobs:
             Client/test-results/
           retention-days: 7
 
-  # Keep the check name: branch protection requires it. Green only when both
-  # Windows jobs passed.
+  # Keep the check name: branch protection requires it. Green only when every
+  # Windows job passed.
   client-native:
     name: Client E2E (Windows native)
-    needs: [changes, client-native-app, client-native-installer]
+    needs: [changes, client-native-app, client-native-installer, client-native-rust]
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Both Windows jobs passed
+      # The Rust checks run only on a Rust change; a skip counts then, and only
+      # then.
+      - name: Every Windows job passed
         env:
           APP: ${{ needs.client-native-app.result }}
           INSTALLER: ${{ needs.client-native-installer.result }}
+          RUST: ${{ needs.client-native-rust.result }}
+          RUST_WANTED: ${{ needs.changes.result != 'success' || needs.changes.outputs.rust == 'true' }}
         run: |
-          if [ "$APP" != success ] || [ "$INSTALLER" != success ]; then
-            echo "::error::Windows app ended $APP, Windows installer ended $INSTALLER"
+          if [ "$RUST_WANTED" != true ] && [ "$RUST" = skipped ]; then RUST=success; fi
+          if [ "$APP" != success ] || [ "$INSTALLER" != success ] || [ "$RUST" != success ]; then
+            echo "::error::Windows app ended $APP, installer $INSTALLER, Rust checks $RUST"
             exit 1
           fi
 
@@ -2926,7 +2927,7 @@ jobs:
       - server-build-test
       - server-deadlock-tags
       - server-race-shard
-      - server-race-ws-shard
+      - server-race
       - server-coverage-floor
       - client-check
       - docs-consistency
@@ -2950,6 +2951,7 @@ jobs:
       - client-web
       - client-native-app
       - client-native-installer
+      - client-native-rust
       - client-native
       - node-policy
       - android-build
@@ -2979,7 +2981,7 @@ jobs:
       - server-build-test
       - server-deadlock-tags
       - server-race-shard
-      - server-race-ws-shard
+      - server-race
       - server-coverage-floor
       - client-check
       - docs-consistency
@@ -3003,6 +3005,7 @@ jobs:
       - client-web
       - client-native-app
       - client-native-installer
+      - client-native-rust
       - client-native
       - node-policy
       - android-build

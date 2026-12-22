@@ -33,7 +33,7 @@ export const MAX_REPEAT = 5;
 // browser install. Playwright's global timeout gets the test time plus a
 // quarter, the job that plus the setup, so the reporters still write on a
 // slow night before the runner is killed.
-export const SHARD_MINUTES = { 1: 7, 2: 11, 3: 9 };
+export const SHARD_MINUTES = { 1: 7, 2: 11, 3: 8 };
 const SETUP_MINUTES = 15;
 const QUARANTINE_JOB_MINUTES = 40;
 
