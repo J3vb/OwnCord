@@ -249,7 +249,7 @@ func openFile(path string, maxReaders int, takeLock bool) (*DB, error) {
 	d.messageDeliveryFloor.Store(retryFloor)
 	d.walPath = walFilePath(path)
 	d.lockRelease = release
-	confirmDatabasePath(path, takeLock)
+	recordDatabaseChoice(path, takeLock)
 	ok = true
 	return d, nil
 }

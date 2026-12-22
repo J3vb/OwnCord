@@ -595,23 +595,38 @@ nothing, and names both files in the log. To fix it:
 3. Start the server.
 
 If two servers used the same file, copy it to each of them first, then move the
-original somewhere else.
+original somewhere else. If the file belongs to another server and this one is new,
+let that server move it first, or give this one a path without these characters.
 
-Sometimes the log says the configured path holds a database too, for example
-because a backup was restored with an older version, which never used it. The log
-shows when each was last changed. Choose one:
+Sometimes the log says the configured path holds a database too. That happens when
+a backup was restored with an older version, which never used it, or when an older
+version was started again after the move. The log shows when each was last changed.
+Keep a copy of both, stop the server, and choose:
 
-- **The other file:** move the database at the configured path, with its `-wal` and
-  `-shm` files, somewhere safe, then follow the steps above.
-- **The one at the configured path:** leave both files where they are and create an
-  empty file beside it with `.path-confirmed` added to its name
-  (`chatserver.db.path-confirmed`). Remove the other file only after the server has
-  started once, because it can hold the records of deleted accounts.
+- **The other file has the data you want:** move the database at the configured
+  path, with its `-wal` and `-shm` files, somewhere safe, then follow the steps
+  above.
+- **The configured path has the data you want, and the other file is a later or
+  earlier state of the same server:** leave both where they are and make an empty
+  file beside the configured one, with `.path-confirmed` added to its name
+  (`chatserver.db.path-confirmed`; replace it if it exists). The server takes the
+  records of accounts deleted since from the other file. After that start you can
+  move the other file away.
+- **The configured path has the data you want, and the other file started out
+  empty or belongs to something else:** move the other file, with its `-wal` and
+  `-shm` files, somewhere else first. Do not make the empty file: accounts deleted
+  there would be deleted here too, by their number.
 
-Records of deleted accounts that ended up in such a file are moved to
-`erasure/markers.sqlite` at the next start by themselves. Before you go back to
-version 3.0.0 or older, stop the server and move the database back to where that
-version looks for it.
+The server asks again when the other file changes later.
+
+Records of deleted accounts that ended up in the database file are moved to
+`erasure/markers.sqlite` at the next start by themselves.
+
+To go back to version 3.0.0 or older, stop the server and look at the place where
+that version expects the database (`/srv/my` in the example). Move any file there,
+with its `-wal` and `-shm` files, somewhere else first, because SQLite would mix an
+old `-wal` file into your database. Then move your database there with its own
+`-wal` and `-shm` files.
 
 SQLite options after a `?` need `database.path` written as a `file:` URI, in which
 `#`, `?` and `%` in the path itself are written as `%23`, `%3F` and `%25`.

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // specialFolders are folder names SQLite reads meaning into when they reach a file: URI unescaped.
@@ -322,44 +323,67 @@ func TestOpen_TwoDatabasesTheOperatorDecides(t *testing.T) {
 	})
 }
 
-// A path that opened once stays trusted when a file turns up later at its unescaped target, but not
-// when its own database is gone.
-func TestOpen_RemembersTheConfiguredDatabase(t *testing.T) {
+// The operator's choice covers the other file as it was. A server that went back to an earlier version
+// writes there again, and only the operator knows whether that is newer data or an unrelated start.
+func TestOpen_AChoiceCoversOnlyTheFileTheOperatorSaw(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
+	old := filepath.Join(root, "my")
 	path := filepath.Join(mustMkdir(t, filepath.Join(root, "my#chat")), "chatserver.db")
-	for i := range 2 {
+	opens := func(when string) {
+		t.Helper()
 		d, err := Open(path)
 		if err != nil {
-			t.Fatalf("open %d: %v", i+1, err)
+			t.Fatalf("%s: %v", when, err)
 		}
 		if err := errors.Join(Migrate(d), d.Close()); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", when, err)
 		}
-		if i == 0 {
-			writeOldDatabase(t, filepath.Join(root, "my"), "later", nil, nil)
+	}
+	refuses := func(when string) {
+		t.Helper()
+		if _, err := Open(path); !errors.Is(err, ErrDatabaseMisplaced) {
+			t.Fatalf("%s: Open = %v, want ErrDatabaseMisplaced", when, err)
+		}
+	}
+	choose := func() {
+		t.Helper()
+		if err := os.WriteFile(path+pathConfirmedSuffix, nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
 
+	opens("first start")
+	writeOldDatabase(t, old, "later", nil, nil)
+	refuses("another database turned up")
+	choose()
+	opens("chosen")
+	opens("the start after the choice")
+
 	// A restore that crashed mid-swap leaves the database parked beside its path.
 	moveDatabase(t, path, path+restoreRollbackSuffix)
-	d, err := Open(path)
-	if err != nil {
-		t.Fatalf("Open after an interrupted restore: %v", err)
-	}
-	if err := d.Close(); err != nil {
-		t.Fatal(err)
-	}
+	opens("after an interrupted restore")
 	if !hasContent(path) {
 		t.Fatal("the parked database was not put back")
 	}
 
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(old, later, later); err != nil {
+		t.Fatal(err)
+	}
+	refuses("the other database changed")
+
+	choose()
+	moveDatabase(t, old, old+".kept")
+	opens("the other database was moved away")
+	moveDatabase(t, old+".kept", old)
+	refuses("it came back after the choice was spent")
+
+	choose()
 	if err := removeAll(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(path); !errors.Is(err, ErrDatabaseMisplaced) {
-		t.Fatalf("Open without the configured database = %v, want ErrDatabaseMisplaced", err)
-	}
+	refuses("the configured database is gone")
 }
 
 func TestFileURI_NetworkSharePath(t *testing.T) {
@@ -611,6 +635,9 @@ func TestApplyStagedRestore_KeepsMarkersInsideTheReplacedDatabase(t *testing.T) 
 	backups := t.TempDir()
 	backup := filepath.Join(backups, "backup.db")
 	if err := errors.Join(Migrate(live), live.BackupToSafe(ctx, backup, backups), live.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".carrying-markers", []byte("left by a crash"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := StageRestore(ctx, path, backup, StagedRestoreMarker{Backup: "backup.db"}); err != nil {

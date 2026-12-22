@@ -64,31 +64,22 @@ func unescapedTarget(path string) string {
 	return out.String()
 }
 
-// pathConfirmedSuffix names the empty file beside a database that says the configured path holds the
-// right one. The server writes it on opening such a path; an operator who has to choose between two
-// databases creates it to keep the configured one.
+// pathConfirmedSuffix names the file beside a database that settles which of two databases is right.
+// An operator creates it empty to keep the one at the configured path; the server then records in it
+// the other file as it was, so a file that changes or turns up later is asked about again.
 const pathConfirmedSuffix = ".path-confirmed"
 
 // refuseMisplacedDatabase returns ErrDatabaseMisplaced when an earlier version's database lies at
-// the unescaped target of path, unless path holds a database confirmed to be the right one. It
-// changes nothing: two installations can share that file, and a restore by an earlier version wrote
-// path while the server went on using the other, so only the operator can choose.
+// the unescaped target of path, unless the operator chose the one at path. It changes nothing: two
+// installations can share that file, and an earlier version's restore wrote path while the server
+// went on using the other, so only the operator can choose.
 func refuseMisplacedDatabase(path string) error {
 	old := misplacedFile(path)
 	if old == "" {
 		return nil
 	}
-	oldAbs, pathAbs := absOrSame(old), absOrSame(path)
-	base := sidecarBase(path)
-	// A restore interrupted mid-swap has parked the configured database; the apply puts it back.
-	inUse := hasContent(path) || hasContent(base+restoreRollbackSuffix)
-	confirm := base + pathConfirmedSuffix
-	if inUse && fileExists(confirm) {
-		slog.Warn("db: another file lies where an earlier version would have kept this database; it is not used",
-			"path", pathAbs, "last_changed", lastWrite(path), "other_file", oldAbs, "other_last_changed", lastWrite(old))
-		return nil
-	}
 	ours, err := hasTable(old, "schema_versions")
+	oldAbs, pathAbs := absOrSame(old), absOrSame(path)
 	if err != nil {
 		return fmt.Errorf("%w: could not check %s, which an earlier version may have used instead of %s: %w",
 			ErrDatabaseMisplaced, oldAbs, pathAbs, err)
@@ -96,27 +87,44 @@ func refuseMisplacedDatabase(path string) error {
 	if !ours {
 		return nil
 	}
-	const doc = `See "Moving a misplaced database" in docs/server-configuration.md`
-	if !inUse {
+	const doc = `See "Moving a misplaced database" in docs/server-configuration.md before you move or delete anything`
+	base := sidecarBase(path)
+	// A restore interrupted mid-swap has parked the configured database; the apply puts it back.
+	if !hasContent(path) && !hasContent(base+restoreRollbackSuffix) {
 		return fmt.Errorf("%w: an earlier version kept it in %s because the configured path %s contains #, ? or %%. Nothing was changed. Stop every OwnCord server that uses that file, move it to the configured path together with its -wal and -shm files if they exist, and start again. %s",
 			ErrDatabaseMisplaced, oldAbs, pathAbs, doc)
 	}
-	return fmt.Errorf("%w: an earlier version used %s (last changed %s), but the configured path %s holds a database too (last changed %s). Nothing was changed. To go on with the first, put it in place of the second; to go on with the second, leave both where they are and create an empty file %s. Then start again, and keep a copy of the spare one. %s",
+	confirm := base + pathConfirmedSuffix
+	if chosen, err := os.ReadFile(confirm); err == nil && (len(chosen) == 0 || string(chosen) == fileState(old)) {
+		slog.Warn("db: another database lies where an earlier version would have kept this one; it is not used",
+			"path", pathAbs, "last_changed", lastWrite(path), "other_file", oldAbs, "other_last_changed", lastWrite(old))
+		return nil
+	}
+	return fmt.Errorf("%w: an earlier version used %s (last changed %s), but the configured path %s holds a database too (last changed %s). Nothing was changed. Choose which one this server goes on with; to keep the one at the configured path, make %s an empty file. %s",
 		ErrDatabaseMisplaced, oldAbs, lastWrite(old).Format(time.RFC3339), pathAbs, lastWrite(path).Format(time.RFC3339), absOrSame(confirm), doc)
 }
 
-// confirmDatabasePath records that path holds the right database, so a file that turns up later at
-// its unescaped target is never taken for it. Only the server's own open decides that.
-func confirmDatabasePath(path string, serverOpen bool) {
-	if !serverOpen || unescapedTarget(path) == "" {
-		return
-	}
+// fileState names a database file and when it last changed.
+func fileState(path string) string {
+	return absOrSame(path) + "\n" + lastWrite(path).UTC().Format(time.RFC3339Nano) + "\n"
+}
+
+// recordDatabaseChoice replaces the operator's empty file with the state of the database not chosen,
+// or removes it when there is none, so the choice covers only what the operator saw. Only the
+// server's own open does this.
+func recordDatabaseChoice(path string, serverOpen bool) {
 	confirm := sidecarBase(path) + pathConfirmedSuffix
-	if fileExists(confirm) {
+	if !serverOpen || unescapedTarget(path) == "" || !fileExists(confirm) {
 		return
 	}
-	if err := os.WriteFile(confirm, nil, 0o600); err != nil {
-		slog.Warn("db: could not record that the database path is right", "path", confirm, "error", err)
+	var err error
+	if old := misplacedFile(path); old != "" {
+		err = writeFileAtomic(confirm, []byte(fileState(old)))
+	} else {
+		err = removeIfPresent(confirm)
+	}
+	if err != nil {
+		slog.Warn("db: could not record which database was chosen", "path", confirm, "error", err)
 	}
 }
 
@@ -145,6 +153,9 @@ func misplacedFile(path string) string {
 		return ""
 	}
 	oldInfo, err := os.Stat(old)
+	if errors.Is(err, os.ErrPermission) {
+		return old // The caller's own read reports it.
+	}
 	if err != nil || !oldInfo.Mode().IsRegular() || oldInfo.Size() == 0 {
 		return ""
 	}
@@ -153,7 +164,7 @@ func misplacedFile(path string) string {
 	}
 	f, err := os.Open(old)
 	if err != nil {
-		return old // The caller's own read reports why.
+		return old
 	}
 	defer f.Close() //nolint:errcheck
 	const magic = "SQLite format 3\x00"
@@ -221,7 +232,7 @@ func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (adopted
 	if old == "" {
 		return adopted, nil
 	}
-	seenName, seen := "adopted:"+absOrSame(old), lastWrite(old).UTC().Format(time.RFC3339Nano)
+	seenName, seen := "adopted:"+absOrSame(old), fileState(old)
 	var before string
 	err = m.sqlDB.QueryRowContext(ctx, `SELECT value FROM marker_meta WHERE name = ?`, seenName).Scan(&before)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -314,17 +325,28 @@ func CarryMarkersForRestore(ctx context.Context, dbPath string) error {
 		return nil
 	}
 	if err == nil {
-		out := base + carriedMarkersSuffix + strconv.FormatInt(time.Now().UnixNano(), 10)
-		if err = copyMarkerTables(ctx, base, out); err == nil {
+		if err = carryMarkerTables(ctx, base); err == nil {
 			return nil
 		}
-		_ = removeAll(out)
 	}
 	if CheckBackupIntegrity(ctx, base) != nil {
 		slog.Warn("restore: the live database is damaged, so erasure markers inside it could not be kept", "error", err)
 		return nil //nolint:nilerr // a damaged database is what restores are for
 	}
 	return fmt.Errorf("keeping the erasure markers inside the live database: %w", err)
+}
+
+// carryMarkerTables writes the copy under a working name first, so a crash never leaves half a one.
+func carryMarkerTables(ctx context.Context, base string) error {
+	tmp := base + ".carrying-markers"
+	if err := removeIfPresent(tmp, tmp+"-journal"); err != nil {
+		return err
+	}
+	if err := copyMarkerTables(ctx, base, tmp); err != nil {
+		_ = removeIfPresent(tmp, tmp+"-journal")
+		return err
+	}
+	return moveFile(tmp, base+carriedMarkersSuffix+strconv.FormatInt(time.Now().UnixNano(), 10))
 }
 
 func (d *DB) dropMarkerTables(ctx context.Context) error {
