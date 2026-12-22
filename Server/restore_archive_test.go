@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -345,6 +347,44 @@ func TestArchiveRestore_KeepsLaterErasuresInForce(t *testing.T) {
 	}
 	if u, err := restored.GetUserByUsername(ctx, "erased-later"); err == nil && u != nil && u.Username == "erased-later" {
 		t.Error("the erased account is still served after the start-up replay")
+	}
+}
+
+// Markers an earlier version left inside the live database outlive its replacement by an archive.
+func TestArchiveRestore_KeepsMarkersInsideTheLiveDatabase(t *testing.T) {
+	ctx := context.Background()
+	s := newArchiveServer(t, testKey(3), "owner", "erased-later")
+	victim := s.userID(t, "erased-later")
+	archive := s.takeArchive(t)
+
+	inside, err := db.OpenMarkerStore(s.dbPath, s.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := inside.RecordPendingAccount(ctx, victim, victim)
+	if err := errors.Join(err, inside.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if code := s.restore(t, "--force", archive); code != 0 {
+		t.Fatalf("restore --force exited %d, want 0", code)
+	}
+
+	restored, err := db.Open(s.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	m := s.markers(t)
+	defer m.Close()
+	if adopted, err := m.AdoptMisplaced(ctx, restored); err != nil || !adopted {
+		t.Fatalf("AdoptMisplaced = %v, %v", adopted, err)
+	}
+	list, err := m.Markers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(list, func(mk db.DeletionMarker) bool { return mk.SubjectToken == token }) {
+		t.Errorf("markers after the restore = %+v, want the one from the replaced database", list)
 	}
 }
 

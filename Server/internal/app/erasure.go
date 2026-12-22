@@ -40,11 +40,16 @@ func openMarkers(ctx context.Context, log *slog.Logger, cfg *config.Config, data
 	if err != nil {
 		return nil, fmt.Errorf("erasure markers: %w", err)
 	}
+	adopted, err := markers.AdoptMisplaced(ctx, database)
+	if err != nil {
+		_ = markers.Close()
+		return nil, fmt.Errorf("erasure markers: %w", err)
+	}
 	// Boot and log an error that the history is absent: refusing would turn a
 	// lost 40 KB file into a total outage, while silence would leave the
 	// operator unaware that a restore can serve an account they erased.
 	// Gated on the key file: without it a first boot would log the same error; an env key stays silent.
-	if errors.Is(statErr, fs.ErrNotExist) && keyStatErr == nil {
+	if errors.Is(statErr, fs.ErrNotExist) && keyStatErr == nil && !adopted {
 		log.Error("the erasure history is absent: the marker file was missing at start-up, so nothing can name which accounts were erased before it was lost and a restored backup may serve them again",
 			"path", markersRelPath)
 	}

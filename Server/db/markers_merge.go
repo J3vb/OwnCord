@@ -131,7 +131,7 @@ func copyMarkerFile(src, dst string) error {
 }
 
 func countRawMarkers(path string) (int, error) {
-	conn, err := sql.Open("sqlite", "file:"+path)
+	conn, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {
 		return 0, fmt.Errorf("marker merge: opening %s: %w", path, err)
 	}

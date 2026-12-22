@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/db"
 )
 
 // historyAbsentLog reports whether a start-up log says the erasure history is
@@ -184,5 +185,50 @@ func TestOpenMarkers_ReplaysRetentionMarkers(t *testing.T) {
 	_ = database.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE channel_id = ?`, chID).Scan(&left)
 	if left != 1 {
 		t.Errorf("messages after start-up = %d, want 1 (the one past the recorded cutoff removed)", left)
+	}
+}
+
+// An earlier version could keep the markers inside the database file itself. The stage moves them to
+// the marker file, replays them, and does not call the history absent.
+func TestOpenMarkers_AdoptsMarkersFromTheDatabase(t *testing.T) {
+	t.Setenv("OWNCORD_ERASURE_KEY", strings.Repeat("ab", 32))
+	dataDir := filepath.Join(t.TempDir(), "my#chat")
+	mustDo(t, "MkdirAll", os.MkdirAll(dataDir, 0o700))
+	cfg := &config.Config{}
+	cfg.Server.DataDir = dataDir
+	cfg.Upload.StorageDir = filepath.Join(dataDir, "uploads")
+	cfg.Upload.MaxSizeMB = 1
+	ctx := context.Background()
+	dbPath := filepath.Join(dataDir, "chatserver.db")
+	database, err := db.Open(dbPath)
+	mustDo(t, "Open", err)
+	defer database.Close()
+	mustDo(t, "Migrate", db.Migrate(database))
+	_, err = database.CreateUser(ctx, "markers-owner", "hash", 1)
+	mustDo(t, "CreateUser", err)
+	uid, err := database.CreateUser(ctx, "markers-subject", "hash", 4)
+	mustDo(t, "CreateUser", err)
+
+	inside, err := db.OpenMarkerStore(dbPath, bytes.Repeat([]byte{0xab}, 32))
+	mustDo(t, "OpenMarkerStore", err)
+	tok, _, err := inside.RecordPendingAccount(ctx, uid, uid)
+	mustDo(t, "RecordPendingAccount", err)
+	mustDo(t, "ConfirmAccount", inside.ConfirmAccount(ctx, tok))
+	mustDo(t, "Close", inside.Close())
+	mustDo(t, "WriteFile", os.WriteFile(filepath.Join(dataDir, erasureKeyRelPath), []byte("present"), 0o600))
+
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	markers, err := openMarkers(ctx, log, cfg, database, OpenStorage(log, cfg))
+	mustDo(t, "openMarkers", err)
+	defer markers.Close()
+	if u, _ := database.GetUserByID(ctx, uid); u != nil {
+		t.Error("the marked account survived start-up")
+	}
+	if list, err := markers.Markers(ctx); err != nil || len(list) != 1 {
+		t.Errorf("markers after start-up = %+v, %v; want the adopted one", list, err)
+	}
+	if historyAbsentLog(logs.String()) {
+		t.Errorf("start-up called an adopted history absent; log was:\n%s", logs.String())
 	}
 }

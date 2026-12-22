@@ -214,7 +214,8 @@ func replaceLiveDatabase(source, dbPath, backupDir string, reserve uint64) int {
 	return 0
 }
 
-// preserveFloors carries the message retry cutoff and event sequence floor past the replacement.
+// preserveFloors carries the message retry cutoff, event sequence floor and any erasure markers inside
+// the database past the replacement.
 // It reports false, having said why, when the restore must be refused; nothing has moved yet.
 func preserveFloors(ctx context.Context, dbPath string) bool {
 	// Preserve the message-delivery cutoff, as the admin path does: a restored database may have lost
@@ -222,6 +223,12 @@ func preserveFloors(ctx context.Context, dbPath string) bool {
 	// the live files aside first, so only this call can read them.
 	if err := db.AdvanceMessageDeliveryFloorForRestore(dbPath); err != nil {
 		fmt.Fprintf(os.Stderr, "error: could not preserve message retry protection — database untouched: %v\n", err)
+		return false
+	}
+
+	// An earlier version could keep erasure markers inside the database; the replaced file would take them along.
+	if err := db.CarryMarkersForRestore(ctx, dbPath); err != nil {
+		fmt.Fprintf(os.Stderr, "error: could not preserve the erasure markers — database untouched: %v\n", err)
 		return false
 	}
 

@@ -576,6 +576,63 @@ anyway, so the panel would add risk and save no work. To move it:
 4. Start the server. If you moved the database, uploads, certificates,
    backups or plugins too, point their separate keys at the moved files.
 
+### Moving a misplaced database
+
+`database.path` and `server.data_dir` may contain `#`, `?` or `%`. Version 3.0.0
+and older stopped reading such a path at the first `#` or `?`, and read `%` plus
+two hex digits as one character. With `/srv/my#chat/data/chatserver.db` they kept
+the database in `/srv/my`. A relative path, such as the default, is only affected
+by its own characters, not by those of the folder the server runs in.
+
+A server that finds its database in such a place refuses to start, changes
+nothing, and names both files in the log. To fix it:
+
+1. Stop every OwnCord server that uses the file the log names.
+2. Move that file to the configured path, and its `-wal` and `-shm` files, if they
+   exist, along with it under the new name (`/srv/my-wal` becomes
+   `/srv/my#chat/data/chatserver.db-wal`). Leaving the `-wal` file behind can
+   lose the newest messages. An empty file at the configured path can be replaced.
+3. Start the server.
+
+If two servers used the same file, copy it to each of them first, then move the
+original somewhere else. If the file belongs to another server and this one is new,
+let that server move it first, or give this one a path without these characters.
+
+Sometimes the log says the configured path holds a database too. That happens when
+a backup was restored with an older version, which never used it, or when an older
+version was started again after the move. The log shows when each was last changed.
+Keep a copy of both, stop the server, and choose:
+
+- **The other file has the data you want:** move the database at the configured
+  path, with its `-wal` and `-shm` files, somewhere safe, then follow the steps
+  above.
+- **The configured path has the data you want, and the other file is a later or
+  earlier state of the same server:** leave both where they are and make an empty
+  file beside the configured one, with `.path-confirmed` added to its name
+  (`chatserver.db.path-confirmed`; replace it if it exists). The server takes the
+  records of accounts deleted since from the other file. After that start you can
+  move the other file away.
+- **The configured path has the data you want, and the other file started out
+  empty or belongs to something else:** move the other file, with its `-wal` and
+  `-shm` files, somewhere else first. Do not make the empty file: accounts deleted
+  there would be deleted here too, by their number. If `server.data_dir` has such
+  a character too and leads to yet another place (`/srv/b` for `/srv/b#2/data`),
+  move the file there away as well.
+
+The server asks again when the other file changes later.
+
+Records of deleted accounts that ended up in the database file are moved to
+`erasure/markers.sqlite` at the next start by themselves.
+
+To go back to version 3.0.0 or older, stop the server and look at the place where
+that version expects the database (`/srv/my` in the example). Move any file there,
+with its `-wal` and `-shm` files, somewhere else first, because SQLite would mix an
+old `-wal` file into your database. Then move your database there with its own
+`-wal` and `-shm` files.
+
+SQLite options after a `?` need `database.path` written as a `file:` URI, in which
+`#`, `?` and `%` in the path itself are written as `%23`, `%3F` and `%25`.
+
 ## Key index (generated)
 
 <!-- gendocs:config:start -->
