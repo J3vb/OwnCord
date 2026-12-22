@@ -1517,7 +1517,7 @@ Paginated message history for a channel.
           "id": "file-uuid",
           "filename": "photo.jpg",
           "size": 204800,
-          "mime_type": "image/jpeg",
+          "mime": "image/jpeg",
           "url": "/api/v1/files/file-uuid",
           "width": 1920,
           "height": 1080
