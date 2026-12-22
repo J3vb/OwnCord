@@ -615,7 +615,9 @@ Keep a copy of both, stop the server, and choose:
 - **The configured path has the data you want, and the other file started out
   empty or belongs to something else:** move the other file, with its `-wal` and
   `-shm` files, somewhere else first. Do not make the empty file: accounts deleted
-  there would be deleted here too, by their number.
+  there would be deleted here too, by their number. If `server.data_dir` has such
+  a character too and leads to yet another place (`/srv/b` for `/srv/b#2/data`),
+  move the file there away as well.
 
 The server asks again when the other file changes later.
 

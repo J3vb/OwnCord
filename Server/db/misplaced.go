@@ -100,7 +100,7 @@ func refuseMisplacedDatabase(path string) error {
 			"path", pathAbs, "last_changed", lastWrite(path), "other_file", oldAbs, "other_last_changed", lastWrite(old))
 		return nil
 	}
-	return fmt.Errorf("%w: an earlier version used %s (last changed %s), but the configured path %s holds a database too (last changed %s). Nothing was changed. Choose which one this server goes on with; to keep the one at the configured path, make %s an empty file. %s",
+	return fmt.Errorf("%w: an earlier version used %s (last changed %s), but the configured path %s holds a database too (last changed %s). Nothing was changed. Choose which one this server goes on with; to keep the one at the configured path, make %s an empty file, but if the other file started out empty or belongs to another server, move that one away instead. %s",
 		ErrDatabaseMisplaced, oldAbs, lastWrite(old).Format(time.RFC3339), pathAbs, lastWrite(path).Format(time.RFC3339), absOrSame(confirm), doc)
 }
 
