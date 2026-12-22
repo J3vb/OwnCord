@@ -77,7 +77,8 @@ Not included:
 
 ## Screenshots
 
-<!-- If UI changes, add before/after screenshots -->
+<!-- If UI changes, link before/after screenshots. A PR that changes client CSS needs a link
+     or `none: <why>` here (the PR Process Check fails without it). -->
 
 ## Related Issues
 

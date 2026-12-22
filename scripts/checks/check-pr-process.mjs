@@ -2,14 +2,15 @@
 // Fail a PR into dev that changes ws, db, auth, voice, migration or crypto code
 // unless the `Review:` line in its Process section names opus-reviewer or
 // fable-reviewer. A Sonnet reviewer, a skip or a self-review by the main
-// session does not count for these paths.
+// session does not count for these paths. A PR that changes client CSS also needs
+// a link in its Screenshots section, or `none: <why>`.
 //
 //   node scripts/checks/check-pr-process.mjs   (in CI: reads the PR event)
 //   node --test scripts/checks/check-pr-process.test.mjs
 //
-// The template asks for the line on every PR; this check enforces it only where
-// the review rules name a required reviewer, so docs, tests and client UI PRs
-// never fail here. It reads the PR description, not the code.
+// The template asks for both on every PR; this check enforces them only on those
+// paths, so docs and test PRs never fail here. It reads the PR description, not
+// the code.
 
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -29,17 +30,40 @@ export function riskyFiles(files) {
   return files.filter((f) => !TEST_FILE.test(f) && RISKY.some((re) => re.test(f)));
 }
 
-/** The filled value of the `Review:` line, or "" when missing, empty or pending. */
-export function reviewLine(body) {
+function withoutComments(body) {
   let text = body ?? "";
   for (let prev = ""; prev !== text;) {
     prev = text;
     text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
   }
-  const m = text.match(/^\s*(?:[-*]\s*)?(?:\*\*)?Review(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$/im);
+  return text;
+}
+
+/** The filled value of the `Review:` line, or "" when missing, empty or pending. */
+export function reviewLine(body) {
+  const m = withoutComments(body).match(
+    /^\s*(?:[-*]\s*)?(?:\*\*)?Review(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$/im,
+  );
   const value = (m?.[1] ?? "").trim();
   if (!value || /^(pending|tbd|todo|n\/?a|-|\.\.\.)\b/i.test(value)) return "";
   return value;
+}
+
+/** Client stylesheets: a changed one means the app looks different. */
+export function styleFiles(files) {
+  return files.filter((f) => /^Client\/src\/.*\.css$/.test(f));
+}
+
+/** "" when the Screenshots section has a link, or "none" with a reason. */
+export function screenshotsProblem(body) {
+  const section = withoutComments(body)
+    .split(/^#{1,2}[ \t]+/m)
+    .find((part) => /^screenshots\b/i.test(part));
+  if (section === undefined) return "has no Screenshots section";
+  const text = section.slice(section.search(/\r?\n|$/)).trim();
+  if (/https?:\/\/\S/.test(text.replace(/^_Requested by .*$/gm, ""))) return "";
+  if (/^[-*\s]*none\b[\s:,.(-]*\w/i.test(text)) return "";
+  return "has no link, and no `none: <why>`, in its Screenshots section";
 }
 
 /** Why the PR is exempt, or "" when the check applies. */
@@ -64,7 +88,21 @@ export function exemption({ author, title, headRef }) {
 export function verdict({ body, files, author, title, headRef }) {
   const exempt = exemption({ author, title, headRef });
   if (exempt) return { ok: true, message: `Skipped: ${exempt}.` };
-  const risky = riskyFiles(files);
+  const review = reviewVerdict(body, riskyFiles(files));
+  const styles = styleFiles(files);
+  const problem = styles.length ? screenshotsProblem(body) : "";
+  if (!problem) return review;
+  return {
+    ok: false,
+    message:
+      `${review.message}\n` +
+      `This PR ${problem}, but it changes ${styles.join(", ")}.\n` +
+      "Take before and after shots with the ui-screenshots agent, publish them and link them under `## Screenshots`, " +
+      "or write `none: <why>` there. Editing the description re-runs this check.",
+  };
+}
+
+function reviewVerdict(body, risky) {
   if (risky.length === 0)
     return { ok: true, message: "No ws, db, auth, voice, migration or crypto code changed." };
   const review = reviewLine(body);

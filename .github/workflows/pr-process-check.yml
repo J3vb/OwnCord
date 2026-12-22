@@ -2,8 +2,8 @@ name: PR Process Check
 
 # A PR into dev that changes ws, db, auth, voice, migration or crypto code must
 # name opus-reviewer or fable-reviewer on the `Review:` line of the Process
-# section; a Sonnet reviewer or a skip fails it. The rule and
-# the paths are in scripts/checks/check-pr-process.mjs. It reads only the PR
+# section; a Sonnet reviewer or a skip fails it. A PR that changes client CSS
+# needs a link or `none: <why>` under Screenshots. The rules and the paths are in scripts/checks/check-pr-process.mjs. It reads only the PR
 # description and file list, so `edited` re-runs it when the description is
 # fixed, with no new push. Not a required check yet; it shows red on the PR.
 
@@ -34,7 +34,7 @@ jobs:
       - name: Self-test
         run: node --test scripts/checks/check-pr-process.test.mjs
 
-      - name: Check the Review line
+      - name: Check the Review line and Screenshots
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/checks/check-pr-process.mjs
