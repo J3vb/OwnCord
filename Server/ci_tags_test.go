@@ -436,22 +436,25 @@ var (
 
 // TestCIRaceShardMatchesTheExclusion pins the Linux race split: the packages
 // the main leg leaves out of its go list array are exactly the ones the shard
-// job runs, so widening the exclusion cannot drop a package from every -race
-// run while the tag guard above still reads the array as ./... .
+// jobs run between them, each in one job, so widening the exclusion cannot drop
+// a package from every -race run while the tag guard above still reads the
+// array as ./... .
 func TestCIRaceShardMatchesTheExclusion(t *testing.T) {
 	ciYML, err := os.ReadFile(filepath.Join("..", ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatalf("read ci.yml: %v", err)
 	}
 	src := string(ciYML)
-	shard := shardLineRe.FindString(src)
-	if shard == "" {
+	shards := shardLineRe.FindAllString(src, -1)
+	if len(shards) == 0 {
 		t.Fatal("no `go test -race -p 2` shard line in ci.yml")
 	}
 	var shardPkgs []string
-	for f := range strings.FieldsSeq(shard) {
-		if pkg, ok := strings.CutPrefix(f, "./"); ok {
-			shardPkgs = append(shardPkgs, strings.TrimSuffix(pkg, "/"))
+	for _, shard := range shards {
+		for f := range strings.FieldsSeq(shard) {
+			if pkg, ok := strings.CutPrefix(f, "./"); ok {
+				shardPkgs = append(shardPkgs, strings.TrimSuffix(pkg, "/"))
+			}
 		}
 	}
 	slices.Sort(shardPkgs)
@@ -463,7 +466,7 @@ func TestCIRaceShardMatchesTheExclusion(t *testing.T) {
 		excluded := strings.Split(m[1], "|")
 		slices.Sort(excluded)
 		if !slices.Equal(excluded, shardPkgs) {
-			t.Errorf("ci.yml excludes %v from a race array but the shard runs %v", excluded, shardPkgs)
+			t.Errorf("ci.yml excludes %v from a race array but the shards run %v", excluded, shardPkgs)
 		}
 	}
 }

@@ -29,10 +29,10 @@ export default defineConfig({
   // The base config's testDir is relative to Client/; pinned so it still is.
   testDir: fromClientRoot("tests/e2e"),
   outputDir: fromClientRoot("test-results/prod"),
-  // CI runs this suite in two shards (ci.yml client-e2e-parity-shard). A
+  // CI runs this suite in three shards (ci.yml client-e2e-parity-shard). A
   // broken build stops after 20 failed tests instead of running every test to
   // its timeout twice. The ceiling is per shard: the slowest whole run took
-  // about 25 minutes, so a half takes about 13, and 20 stops a hung run with
+  // about 25 minutes, so a third takes about 9, and 20 stops a hung run with
   // a report well before the job's cap.
   maxFailures: process.env.CI ? 20 : 0,
   globalTimeout: process.env.CI ? 20 * 60 * 1000 : 0,

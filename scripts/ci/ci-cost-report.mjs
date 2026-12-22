@@ -35,12 +35,12 @@ export const CI_WORKFLOW = join(
   "ci.yml",
 );
 
-// nativeTimeoutFromWorkflow reads the client-native job's timeout-minutes, so
+// nativeTimeoutFromWorkflow reads the client-native-app job's timeout-minutes, so
 // the report judges timeouts against the limit CI actually enforces.
 export function nativeTimeoutFromWorkflow(yaml) {
-  const job = yaml.split(/\r?\n  client-native:\r?\n/)[1];
+  const job = yaml.split(/\r?\n  client-native-app:\r?\n/)[1];
   const match = job?.split(/\r?\n  [\w-]+:\r?\n/)[0].match(/^ {4}timeout-minutes: (\d+)$/m);
-  if (!match) throw new Error("ci.yml: no timeout-minutes on the client-native job");
+  if (!match) throw new Error("ci.yml: no timeout-minutes on the client-native-app job");
   return Number(match[1]);
 }
 
@@ -87,7 +87,7 @@ export function countedJob(job) {
 export function summarize(
   runs,
   jobsByRun,
-  { nativeJobName = "Client E2E (Windows native)", nativeTimeout = 100 } = {},
+  { nativeJobName = "Client E2E Windows app", nativeTimeout = 100 } = {},
 ) {
   const workflows = new Map();
   const jobs = new Map();

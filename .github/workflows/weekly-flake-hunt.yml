@@ -2,7 +2,7 @@
 #
 # Two kinds of leg, planned by scripts/checks/flake-hunt.mjs:
 #
-# - The real-server suite (Client E2E real server and media) in ci.yml's two
+# - The real-server suite (Client E2E real server and media) in ci.yml's three
 #   shards, every test run several times with retries off. Red when a test
 #   failed in some repeats (a flake) or in all (broken on dev). Green when every
 #   repeat passed.
