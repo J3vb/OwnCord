@@ -1,5 +1,5 @@
 {
-  "nextId": 665,
+  "nextId": 666,
   "findings": [
     {
       "id": "OC-0001",
@@ -15393,6 +15393,29 @@
       "note": "Post-3.0.0 roadmap, SC-1; SC-3 is the follow-up. SC-3 (2026-12-11): an arrival-ordered queue across retries (15 s hold; 0-24 give-ups per run over 8 runs) and a one-request 55 s wait (22, 79 and 87) did not beat dev's server code (0-31 over 8 runs), so neither shipped. The driver's login timeline shows dev's code signing people in at a steady rate that differs per run, about 5.8/s (31 give-ups) to 8/s (0), so 500 sign-ins are about 62 to 86 s of work and the runner's speed decides the result. The ~10 s stall in sign-in replies was seen only in the three runs of the dropped 55 s wait, not on dev's code.",
       "rationale": "Owner decision 2026-12-22: accepted as a hardware limit of 2 vCPU. 500 sign-ins are 62 to 86 s of password hashing there against a 70 s budget, so no waiting order fits them all on a slow machine. The budget was not loosened and the hash cost stays. docs/capacity.md advises 4 vCPU for big sign-in rushes; that tier is an estimate until it is measured. Trigger to reopen: give-ups in the same burst on 4 vCPU.",
       "declinedDate": "2026-12-22"
+    },
+    {
+      "id": "OC-0665",
+      "title": "A live share used the saved stream mode, not its own, for a Linux Quality change, the Linux codec pick and the server-limit note",
+      "file": "Client/src/features/voice/native/nativeScreenPublish.ts",
+      "line": 116,
+      "severity": "medium",
+      "why": "The stream card's Quality control names no mode. The web and Windows paths keep the live share's mode, but the native Linux path fell back to the saved Settings mode, so bitrate, degradation preference and the pick kept for a reconnect restart belonged to the other mode while the UI showed the share's. The Linux start also picked the codec before reading the mode chosen in the dialog, and shareServerLimit (all platforms) measured the server's limit against the saved mode's rate.",
+      "repro": "On Linux with the saved mode at Crisp Text, start a share, switch it to Smooth Motion on the stream card, then pick another Quality.",
+      "evidence": "Client/tests/unit/livekit-session-linux.test.ts: 9,000,000 bps and maintain-framerate expected, 4,050,000 bps and maintain-resolution sent; the mirror case, the reconnect restart, the codec for a mode picked in the dialog and shareServerLimit in videoCapFollow.test.ts failed the same way.",
+      "suggestedFix": "Fall back to the track's mode when the caller names none, read the share's own pick before choosing its codec, and pass the live mode to presetRate.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-22",
+      "hunt": "nightly-bughunt",
+      "lens": "client-state",
+      "finder": "opus",
+      "fixedDate": "2026-12-22",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/tests/unit/livekit-session-linux.test.ts (a Linux quality change keeps the share's mode, both directions; a Linux share runs in the mode picked in the dialog; a restart after a drop shares in the mode set on the card), Client/src/features/voice/videoCapFollow.test.ts (measures against the mode the share runs in)",
+        "revertProof": "fail (each case uses the saved mode without the fix)"
+      }
     }
   ]
 }

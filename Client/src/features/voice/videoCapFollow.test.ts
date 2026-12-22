@@ -9,6 +9,7 @@ import {
   setLocalScreenshare,
   voiceStore,
 } from "../../stores/voice.store";
+import { savePref } from "../../lib/prefs/preferences";
 import { applyVideoBitrateCap, resetVideoBitrateCap } from "./videoBitrateCap";
 import {
   CAP_FOLLOW_BUSY_RETRY_MS,
@@ -75,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const f of followers.splice(0)) f.stop();
   resetVideoBitrateCap();
+  localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -415,5 +417,15 @@ describe("shareServerLimit", () => {
     applyVideoBitrateCap(5_000_000);
     expect(shareServerLimit(state)).toBe(0);
     expect(shareServerLimit({ manualScreenTracks: [] })).toBe(0);
+  });
+
+  it("measures against the mode the share runs in, not the saved one", () => {
+    // High at 60 fps asks 9 Mbps in Smooth Motion and 4.05 Mbps in Crisp Text.
+    const share: ScreenTrackState = { manualScreenTracks: [], quality: "high", fps: 60 };
+    applyVideoBitrateCap(5_000_000);
+    savePref("screenShareMode", "detail");
+    expect(shareServerLimit({ ...share, mode: "motion" })).toBe(5_000_000);
+    savePref("screenShareMode", "motion");
+    expect(shareServerLimit({ ...share, mode: "detail" })).toBe(0);
   });
 });
