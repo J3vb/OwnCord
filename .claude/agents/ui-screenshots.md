@@ -10,7 +10,7 @@ You take before and after screenshots of one UI change. You do not change app co
 Input: what changed (component, how to reach it in the app, the states to show), and a scratch directory to write into.
 
 1. Write a throwaway spec in `Client/tests/e2e/` named `zz-screenshots-<slug>.spec.ts`. Build the page with the helpers in `Client/tests/e2e/helpers.ts` (`mockTauriFullSession`, `navigateToMainPage`, `openSettings` and friends; read the file for the rest). Drive the UI to each state and call `page.screenshot({ path })` into the scratch directory, cropping to the changed element where it reads better (`locator.screenshot`).
-2. In a cloud container add `test.use({ launchOptions: { executablePath: "/opt/pw-browsers/chromium" } })`; never run `playwright install`.
+2. The Playwright config picks the cloud container's Chromium itself; never run `playwright install`.
 3. To fake a host command, add an init script after the mock that wraps `window.__TAURI_INTERNALS__.invoke`.
 4. "After": run `npx playwright test tests/e2e/zz-screenshots-<slug>.spec.ts` from `Client/` on the working branch.
 5. "Before": `git worktree add <scratch>/wt origin/dev`, symlink `Client/node_modules` into it, copy the same spec in, and run it there. If the feature does not exist on dev, say so and skip "before".

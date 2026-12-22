@@ -1,5 +1,12 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 import { quarantineGrepInvert } from "./scripts/check-quarantine.mjs";
+
+// Claude cloud containers ship one Chromium here, and it is rarely the build
+// this Playwright version asks for. Its ffmpeg does not match either, so no
+// video there. CI installs the matching ones itself.
+const CLOUD_CHROMIUM = "/opt/pw-browsers/chromium";
+const useCloudChromium = !process.env.CI && existsSync(CLOUD_CHROMIUM);
 
 export default defineConfig({
   outputDir: "test-results/mock",
@@ -62,8 +69,9 @@ export default defineConfig({
     navigationTimeout: 15_000,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
-    video: "retain-on-failure",
+    video: useCloudChromium ? "off" : "retain-on-failure",
     contextOptions: { reducedMotion: "reduce" },
+    launchOptions: useCloudChromium ? { executablePath: CLOUD_CHROMIUM } : {},
   },
 
   projects: [
