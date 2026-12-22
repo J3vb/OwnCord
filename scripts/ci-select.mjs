@@ -89,11 +89,11 @@ import { pathToFileURL } from "node:url";
 export const CAPABILITIES = [
   "server", // Server Build & Test (both OS legs), Server Deadlock & Tag Tests, Server Race Tests, Server Coverage Floor
   "client", // Client Static Checks, Client Unit Tests (both zones), Node policy
-  "rust", // Rust Unit Tests
+  "rust", // Rust Unit Tests, Client Rust checks (Windows)
   "livekitvendor", // the vendored livekit patch tests, a step inside Rust Unit Tests
   "browser", // Client E2E (Playwright) + Client E2E (parity subset) + Client E2E (Deck)
   "integration", // Client E2E (real server and media) + Admin Panel E2E
-  "native", // Client E2E (Windows native)
+  "native", // Client E2E (Windows native), its app, installer and Rust jobs
   "webclient", // Client E2E (web portal against a real server and LiveKit)
   "workflows", // Workflow Security Lint (zizmor over .github/workflows/ and .github/actions/)
   "deps", // Supply-chain Scan (osv-scanner + cargo-deny over the lockfiles)

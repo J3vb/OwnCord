@@ -76,7 +76,7 @@ test("rows count every repeat and keep the first error line without colour codes
 });
 
 test("a flaky and a broken test turn the repeat run red, with an escaped table", () => {
-  const { markdown, annotations, red } = judge({ report: fixture(), label: "shard 1/2" });
+  const { markdown, annotations, red } = judge({ report: fixture(), label: "shard 1/3" });
   assert.equal(red, true);
   const lines = markdown.split("\n");
   assert.ok(lines.includes("2 of 3 tests failed in at least one run."));
@@ -94,7 +94,7 @@ test("a flaky and a broken test turn the repeat run red, with an escaped table",
 test("the repeat run is green when every repeat passed", () => {
   const report = fixture();
   report.suites[0].suites = [];
-  const { red, markdown } = judge({ report, label: "shard 2/2" });
+  const { red, markdown } = judge({ report, label: "shard 2/3" });
   assert.equal(red, false);
   assert.match(markdown, /Every one of 1 tests passed every run\./);
 });
@@ -160,8 +160,9 @@ test("the plan sizes each shard by its measured time and the repeat count", () =
   assert.deepEqual(
     legs.map((l) => [l.id, l.mode, l.script, l.shard, l.timeout, l.global_ms]),
     [
-      ["shard-1", "repeat", "test:e2e:fullstack", "1/2", 75, 60 * 60_000],
-      ["shard-2", "repeat", "test:e2e:fullstack", "2/2", 49, 34 * 60_000],
+      ["shard-1", "repeat", "test:e2e:fullstack", "1/3", 42, 27 * 60_000],
+      ["shard-2", "repeat", "test:e2e:fullstack", "2/3", 57, 42 * 60_000],
+      ["shard-3", "repeat", "test:e2e:fullstack", "3/3", 45, 30 * 60_000],
       ["quarantine-fullstack", "quarantine", "test:e2e:fullstack", "", 40, 0],
       ["quarantine-admin", "quarantine", "test:e2e:admin", "", 40, 0],
     ],
@@ -170,7 +171,7 @@ test("the plan sizes each shard by its measured time and the repeat count", () =
     skipped.map((s) => s.entry.title),
     ["c"],
   );
-  assert.equal(plan({ repeat: 1, entries: [] }).legs.length, 2);
+  assert.equal(plan({ repeat: 1, entries: [] }).legs.length, 3);
 });
 
 test("the repeat input defaults to 3 and refuses anything but 1 to 5", () => {

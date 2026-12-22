@@ -550,15 +550,15 @@ jobs:
       # Coverage is profiled on the Linux leg only: the floor check below reads
       # that leg alone, and coverage instrumentation slows the Windows leg,
       # which is the longest job in the workflow, for a profile nothing reads.
-      # db, service and api run in Server Race Tests (db, service, api) on
-      # their own runner: this runner's cores are full
-      # with the rest, so only a second runner shortens the race run.
+      # db, service, api, ws and admin run in the server race shards on their
+      # own runners: this runner's cores are full with the rest, so only more
+      # runners shorten the race run.
       - name: Run tests with race detection and coverage
         if: matrix.os == 'ubuntu-latest' && env.RUN_SERVER != 'false'
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t race_pkgs < <(go list ./... | grep -vE '/Server/(db|service|api)$')
+          mapfile -t race_pkgs < <(go list ./... | grep -vE '/Server/(db|service|api|ws|admin)$')
           if [ "${#race_pkgs[@]}" -lt 10 ]; then
             echo "::error::go list returned ${#race_pkgs[@]} packages for the race run"
             exit 1
@@ -617,8 +617,8 @@ jobs:
           go test -count=1 ./cmd/dbinventory/ ./migrations/
           go test -count=1 -run TestBundledChangelog ./admin/
 
-      # Half of the Linux profile; Server Coverage Floor merges it with the
-      # race shard's half and checks the floors.
+      # One part of the Linux profile; Server Coverage Floor merges it with the
+      # parts of the race shards and checks the floors.
       - name: Upload Go coverage
         if: always() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -763,13 +763,19 @@ jobs:
           go test -count=1 -run '^TestRingBuffer_WriteDoesNotAllocate$' ./admin/
           go test -count=1 -run '^TestWriteReady_AllocatesAFifthOfTheRoster$' ./ws/
 
-  # The other half of the Linux race run: the database-heavy packages, whose
-  # tests mostly run in parallel and so need cores of their own to gain.
+  # The rest of the Linux race run: the heaviest packages, whose tests mostly
+  # run in parallel and so need cores of their own to gain. The shard names are
+  # not required checks; server-race's is.
   server-race-shard:
-    name: Server Race Tests (db, service, api)
+    name: Server race shard (${{ matrix.shard }})
     needs: changes
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
+    strategy:
+      # Every shard finishes, so one run shows every failure.
+      fail-fast: false
+      matrix:
+        shard: [db, service-api, ws-admin]
     timeout-minutes: 30
     defaults:
       run:
@@ -788,26 +794,53 @@ jobs:
       - name: Download Go modules
         run: bash ../scripts/ci/retry.sh 3 go mod download
 
-      - name: Run tests with race detection and coverage
-        # -p 2: each package already runs its tests in parallel, so two at a
-        # time keep the cores busy without starving tests that wait on a
-        # deadline.
-        run: go test -race -p 2 -timeout 20m ./db/ ./service/ ./api/ -coverprofile=coverage.out -cover
+      # The packages stand in the commands, not in the matrix: the root tests
+      # read them there (TestCIRaceShardMatchesTheExclusion).
+      # -p 2: each package already runs its tests in parallel, so two at a
+      # time keep the cores busy without starving tests that wait on a
+      # deadline.
+      - name: Race tests with coverage (db)
+        if: matrix.shard == 'db'
+        run: go test -race -p 2 -timeout 20m ./db/ -coverprofile=coverage.out -cover
+      - name: Race tests with coverage (service, api)
+        if: matrix.shard == 'service-api'
+        run: go test -race -p 2 -timeout 20m ./service/ ./api/ -coverprofile=coverage.out -cover
+      - name: Race tests with coverage (ws, admin)
+        if: matrix.shard == 'ws-admin'
+        run: go test -race -p 2 -timeout 20m ./ws/ ./admin/ -coverprofile=coverage.out -cover
 
       - name: Upload Go coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: go-coverage-part-shard
+          name: go-coverage-part-${{ matrix.shard }}
           path: Server/coverage.out
           retention-days: 7
           overwrite: true
 
-  # Coverage ratchet (B3-6 item 1) over the two Linux race halves. Linux only:
+  # Keep the historical check name: live branch protection already requires it.
+  # Green only when every shard passed, ws and admin included.
+  server-race:
+    name: Server Race Tests (db, service, api)
+    needs: [changes, server-race-shard]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.server == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.server-race-shard.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::the race shards ended $RESULT"
+            exit 1
+          fi
+
+  # Coverage ratchet (B3-6 item 1) over the Linux race parts. Linux only:
   # the profile is not the same on both OS legs (OS-tagged files swap in and
   # out, several tests skip on Windows), so the floors are pinned to Linux.
-  # Ratchet rule in Server/CLAUDE.md. Both halves are required: a missing one
-  # fails here rather than checking the floor on half the code.
+  # Ratchet rule in Server/CLAUDE.md. Every part is required: a missing one
+  # fails here rather than checking the floor on part of the code.
   server-coverage-floor:
     name: Server Coverage Floor
     needs: [changes, server-build-test, server-race-shard]
@@ -832,23 +865,26 @@ jobs:
           pattern: go-coverage-part-*
           path: Server/.coverage-parts
 
-      - name: Merge the two profiles
+      - name: Merge the profiles
         shell: bash
         run: |
           set -euo pipefail
-          a=.coverage-parts/go-coverage-part-main/coverage.out
-          b=.coverage-parts/go-coverage-part-shard/coverage.out
-          for f in "$a" "$b"; do
+          mode=
+          for part in main db service-api ws-admin; do
+            f=".coverage-parts/go-coverage-part-$part/coverage.out"
             if [ ! -s "$f" ]; then
-              echo "::error::missing coverage half $f"
+              echo "::error::missing coverage part $f"
               exit 1
             fi
+            if [ -z "$mode" ]; then
+              mode=$(head -1 "$f")
+              echo "$mode" > coverage.out
+            elif [ "$(head -1 "$f")" != "$mode" ]; then
+              echo "::error::coverage modes differ: $mode vs $(head -1 "$f")"
+              exit 1
+            fi
+            tail -n +2 "$f" >> coverage.out
           done
-          if [ "$(head -1 "$a")" != "$(head -1 "$b")" ]; then
-            echo "::error::coverage modes differ: $(head -1 "$a") vs $(head -1 "$b")"
-            exit 1
-          fi
-          { cat "$a"; tail -n +2 "$b"; } > coverage.out
 
       - name: Check coverage floor
         run: bash scripts/coverage-floor.sh coverage.out
@@ -1816,20 +1852,20 @@ jobs:
           retention-days: 7
 
   # Built production assets catch bundling/worker regressions independently.
-  # The suite runs in two shards: a whole run took 18.7-26.1 minutes against
-  # a 30-minute cap. Each shard writes a blob report, and client-e2e-parity
+  # The suite runs in three shards: a whole run took 18.7-26.1 minutes, and
+  # half of it 10 to 13. Each shard writes a blob report, and client-e2e-parity
   # below merges them, so the production config's skip budget counts the whole
   # suite once. The shard names are not required checks; the merge job's is.
   client-e2e-parity-shard:
-    name: Client E2E parity shard (${{ matrix.shard }}/2)
+    name: Client E2E parity shard (${{ matrix.shard }}/3)
     needs: changes
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.browser == 'true') }}
     runs-on: ubuntu-latest
     strategy:
-      # Both halves finish, so the merged report covers the whole suite.
+      # Every shard finishes, so the merged report covers the whole suite.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     # The production config's 20-minute CI globalTimeout, plus a cold
     # Playwright install (its step stops at 12) and npm ci and the build, so
     # the suite stops itself and still uploads its report.
@@ -1856,12 +1892,12 @@ jobs:
         uses: ./.github/actions/playwright-install # zizmor: ignore[self-repository] actionlint 1.7.7 rejects the $/ form
 
       # The blob reporter replaces the config's reporters, the skip budget
-      # among them; the merge job applies it to both shards together.
+      # among them; the merge job applies it to all shards together.
       - name: Run production e2e specs
         env:
           SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report
-        run: npm run test:e2e:prod -- --shard="$SHARD/2" --reporter=blob,dot
+        run: npm run test:e2e:prod -- --shard="$SHARD/3" --reporter=blob,dot
 
       - name: Upload blob report
         if: always()
@@ -1883,9 +1919,9 @@ jobs:
           retention-days: 7
 
   # Keep the historical check name: live branch protection already requires it.
-  # Green only when both shards passed and their merged report is within the
-  # skip budget. A missing shard report fails it rather than budgeting half the
-  # suite.
+  # Green only when every shard passed and their merged report is within the
+  # skip budget. A missing shard report fails it rather than budgeting part of
+  # the suite.
   client-e2e-parity:
     name: Client E2E (parity subset, blocking)
     needs: [changes, client-e2e-parity-shard]
@@ -1923,8 +1959,8 @@ jobs:
         run: |
           set -euo pipefail
           count=$(find blob-report -maxdepth 1 -name '*.zip' | wc -l)
-          if [ "$count" -ne 2 ]; then
-            echo "::error::expected 2 shard reports, found $count"
+          if [ "$count" -ne 3 ]; then
+            echo "::error::expected 3 shard reports, found $count"
             exit 1
           fi
           npx playwright merge-reports --config tests/e2e/config/playwright.config.prod.ts blob-report
@@ -1940,7 +1976,7 @@ jobs:
           retention-days: 7
           overwrite: true
 
-      - name: Both shards passed
+      - name: Every shard passed
         if: always()
         env:
           RESULT: ${{ needs.client-e2e-parity-shard.result }}
@@ -2184,20 +2220,20 @@ jobs:
         working-directory: Client/
         run: bash scripts/check-nvenc-linked.sh src-tauri/target/release/owncord-client
 
-  # The real-server suite in two shards: one test at a time, a whole run took
-  # up to 24 minutes against its 26-minute ceiling. Every test starts its own
+  # The real-server suite in three shards: one test at a time, a whole run took
+  # up to 24 minutes and the heavier half 15. Every test starts its own
   # server and LiveKit on free ports in a fresh directory, so each shard is
   # independent of the other and of test order; within a shard the suite stays
   # serial. The shard names are not required checks; client-fullstack's is.
   client-fullstack-shard:
-    name: Client E2E real server shard (${{ matrix.shard }}/2)
+    name: Client E2E real server shard (${{ matrix.shard }}/3)
     needs: changes
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     # tests/e2e/config/playwright.config.fullstack.ts's 20-minute CI globalTimeout plus
     # the server and client builds and setup (a cold Playwright install may take 8).
     timeout-minutes: 35
@@ -2235,7 +2271,7 @@ jobs:
         env:
           OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server
           SHARD: ${{ matrix.shard }}
-        run: npm run test:e2e:fullstack -- --shard="$SHARD/2"
+        run: npm run test:e2e:fullstack -- --shard="$SHARD/3"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -2245,8 +2281,8 @@ jobs:
             Client/test-results/
           retention-days: 7
 
-  # Keep the check name: branch protection requires it. Green only when both
-  # shards passed.
+  # Keep the check name: branch protection requires it. Green only when every
+  # shard passed.
   client-fullstack:
     name: Client E2E (real server and media)
     needs: [changes, client-fullstack-shard]
@@ -2254,7 +2290,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Both shards passed
+      - name: Every shard passed
         env:
           RESULT: ${{ needs.client-fullstack-shard.result }}
         run: |
@@ -2327,8 +2363,8 @@ jobs:
             Client/test-results/web/
           retention-days: 7
 
-  client-native:
-    name: Client E2E (Windows native)
+  client-native-app:
+    name: Client E2E Windows app
     needs: changes
     if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     runs-on: windows-latest
@@ -2363,24 +2399,6 @@ jobs:
         with:
           workspaces: Client/src-tauri
           cache-on-failure: true
-          # Part of the cache key. rust-cache saves only on a key miss, so the
-          # debug objects the lint and unit-test steps below build reach the
-          # cache only under a key the release-only cache never used.
-          key: lint-test
-      # This is the only Windows Rust job on a PR, and Rust Unit Tests (Ubuntu)
-      # never compiles `#[cfg(windows)]` code. Default features: the code the
-      # Windows app ships, not the auto-confirm E2E build below. One command per
-      # step: pwsh does not stop a step on a failed native command.
-      # tauri-build links the Common Controls manifest into every target, the
-      # unit-test executable included, so neither step needs its own.
-      - name: Clippy lint, Windows (including test targets)
-        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
-        working-directory: Client/src-tauri/
-        run: cargo clippy --all-targets -- -D warnings
-      - name: Rust unit tests, Windows
-        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
-        working-directory: Client/src-tauri/
-        run: cargo test --lib
       - run: npm ci
       - run: npm run test:e2e:build-server
       - name: Cache livekit-server archive
@@ -2391,8 +2409,7 @@ jobs:
       - run: node tests/e2e/scripts/install-livekit.mjs
       # Release optimization, separate identity and API-configured WebView2 debugging.
       - run: node tests/e2e/scripts/native-test-config.mjs
-      - id: native_build
-        run: npm run tauri build -- --no-bundle --features e2e-auto-confirm --config tests/e2e/.bin/tauri.native.json
+      - run: npm run tauri build -- --no-bundle --features e2e-auto-confirm --config tests/e2e/.bin/tauri.native.json
       - name: Test actual Rust transport and WebView2
         env:
           OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server.exe
@@ -2419,7 +2436,7 @@ jobs:
           --project native-no-auth --project native-authenticated
           --project native-extra
           --output test-results/native-suites
-      - name: Preserve native core and suite diagnostics before building installers
+      - name: Upload native core and suite diagnostics
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -2432,14 +2449,78 @@ jobs:
             Client/test-results/native-junit.xml
             Client/test-results/native-suites.xml
           retention-days: 7
-      # Collect installer evidence even if a core test fails; the job still fails.
+
+  # Lint and unit tests of the Windows Rust code, next to the app build instead
+  # of before it: a debug build shares nothing with the release build there.
+  client-native-rust:
+    name: Client Rust checks (Windows)
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: Client/src-tauri
+          cache-on-failure: true
+      # This is the only Windows Rust job on a PR, and Rust Unit Tests (Ubuntu)
+      # never compiles `#[cfg(windows)]` code. Default features: the code the
+      # Windows app ships, not the auto-confirm E2E build below. One command per
+      # step: pwsh does not stop a step on a failed native command.
+      # tauri-build links the Common Controls manifest into every target, the
+      # unit-test executable included, so neither step needs its own.
+      - name: Clippy lint, Windows (including test targets)
+        working-directory: Client/src-tauri/
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Rust unit tests, Windows
+        if: ${{ !cancelled() }}
+        working-directory: Client/src-tauri/
+        run: cargo test --lib
+
+  # The installer half, on its own runner: two signed NSIS packages take two
+  # release builds, about as long as everything in the job above.
+  client-native-installer:
+    name: Client E2E Windows installer
+    needs: changes
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: Client/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          check-latest: true
+          cache-dependency-path: Server/go.sum
+      - name: Download Go modules
+        working-directory: Server/
+        shell: bash
+        run: bash ../scripts/ci/retry.sh 3 go mod download
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: Client/src-tauri
+          cache-on-failure: true
+      - run: npm ci
+      - run: npm run test:e2e:build-server
       - name: Build two signed NSIS test packages
-        id: native_packages
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
         run: node tests/e2e/scripts/build-native-updates.mjs
       - name: Test actual signed desktop installation and relaunch
         timeout-minutes: 12
-        if: ${{ !cancelled() && steps.native_packages.outcome == 'success' }}
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/native-updater
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: test-results/native-updater.xml
@@ -2452,6 +2533,30 @@ jobs:
             Client/playwright-report/
             Client/test-results/
           retention-days: 7
+
+  # Keep the check name: branch protection requires it. Green only when every
+  # Windows job passed.
+  client-native:
+    name: Client E2E (Windows native)
+    needs: [changes, client-native-app, client-native-installer, client-native-rust]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # The Rust checks run only on a Rust change; a skip counts then, and only
+      # then.
+      - name: Every Windows job passed
+        env:
+          APP: ${{ needs.client-native-app.result }}
+          INSTALLER: ${{ needs.client-native-installer.result }}
+          RUST: ${{ needs.client-native-rust.result }}
+          RUST_WANTED: ${{ needs.changes.result != 'success' || needs.changes.outputs.rust == 'true' }}
+        run: |
+          if [ "$RUST_WANTED" != true ] && [ "$RUST" = skipped ]; then RUST=success; fi
+          if [ "$APP" != success ] || [ "$INSTALLER" != success ] || [ "$RUST" != success ]; then
+            echo "::error::Windows app ended $APP, installer $INSTALLER, Rust checks $RUST"
+            exit 1
+          fi
 
   # The Android app: the same client and Rust crate built as an arm64
   # APK, signed with the release keystore the owner made locally and stored as
@@ -2822,6 +2927,7 @@ jobs:
       - server-build-test
       - server-deadlock-tags
       - server-race-shard
+      - server-race
       - server-coverage-floor
       - client-check
       - docs-consistency
@@ -2843,6 +2949,9 @@ jobs:
       - client-fullstack-shard
       - client-fullstack
       - client-web
+      - client-native-app
+      - client-native-installer
+      - client-native-rust
       - client-native
       - node-policy
       - android-build
@@ -2872,6 +2981,7 @@ jobs:
       - server-build-test
       - server-deadlock-tags
       - server-race-shard
+      - server-race
       - server-coverage-floor
       - client-check
       - docs-consistency
@@ -2893,6 +3003,9 @@ jobs:
       - client-fullstack-shard
       - client-fullstack
       - client-web
+      - client-native-app
+      - client-native-installer
+      - client-native-rust
       - client-native
       - node-policy
       - android-build

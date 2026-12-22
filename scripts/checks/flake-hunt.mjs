@@ -2,7 +2,7 @@
 // The weekly flake hunt (.github/workflows/weekly-flake-hunt.yml): plans its
 // jobs and judges their Playwright JSON reports. Two kinds of job:
 //
-//   repeat      the real-server suite in its two CI shards, every test run
+//   repeat      the real-server suite in its three CI shards, every test run
 //               `--repeat-each` times with retries off. Red when a test failed
 //               in any repeat: in some (a flake) or in all (broken on dev).
 //   quarantine  only the tests listed in Client/tests/e2e/quarantine.json, per
@@ -33,7 +33,7 @@ export const MAX_REPEAT = 5;
 // browser install. Playwright's global timeout gets the test time plus a
 // quarter, the job that plus the setup, so the reporters still write on a
 // slow night before the runner is killed.
-export const SHARD_MINUTES = { 1: 16, 2: 9 };
+export const SHARD_MINUTES = { 1: 7, 2: 11, 3: 8 };
 const SETUP_MINUTES = 15;
 const QUARANTINE_JOB_MINUTES = 40;
 
@@ -114,10 +114,10 @@ export function plan({ repeat, entries }) {
     const testMinutes = Math.ceil(minutes * repeat * 1.25);
     return {
       id: `shard-${shard}`,
-      label: `real server shard ${shard}/2, ${repeat}x`,
+      label: `real server shard ${shard}/3, ${repeat}x`,
       mode: "repeat",
       script: "test:e2e:fullstack",
-      shard: `${shard}/2`,
+      shard: `${shard}/3`,
       suite: "",
       timeout: testMinutes + SETUP_MINUTES,
       global_ms: testMinutes * 60_000,

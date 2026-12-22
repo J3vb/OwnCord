@@ -106,7 +106,7 @@ test("summarize counts every attempt, skips skipped jobs and weights Windows", (
       1,
       [
         job("Server", 0, 20),
-        job("Client E2E (Windows native)", 0, 30.5, ["windows-latest"]),
+        job("Client E2E Windows app", 0, 30.5, ["windows-latest"]),
         job("Docs", 0, 0, [], "skipped"),
       ],
     ],
@@ -115,7 +115,7 @@ test("summarize counts every attempt, skips skipped jobs and weights Windows", (
       [
         job("Server", 0, 20, ["ubuntu-latest"], "failure"),
         job("Server", 30, 50),
-        job("Client E2E (Windows native)", 0, 100, ["windows-latest"], "cancelled"),
+        job("Client E2E Windows app", 0, 100, ["windows-latest"], "cancelled"),
       ],
     ],
     [3, [job("Smoke", 0, 10)]],
@@ -216,7 +216,7 @@ test("renderMarkdown names the window and the native job", () => {
       updated_at: at(40),
     },
   ];
-  const jobsByRun = new Map([[1, [job("Client E2E (Windows native)", 0, 30, ["windows-latest"])]]]);
+  const jobsByRun = new Map([[1, [job("Client E2E Windows app", 0, 30, ["windows-latest"])]]]);
   const md = renderMarkdown(summarize(runs, jobsByRun), {
     repo: "o/r",
     since: "2026-09-01",
@@ -296,13 +296,13 @@ test("the retried-jobs table escapes backslashes and pipes in job names", () => 
   assert.equal(row, "| 2026-12-07 | CI / odd \\\\\\| job \\\\ | 1 | 7 |");
 });
 
-test("nativeTimeoutFromWorkflow reads the client-native job, not a neighbour", () => {
+test("nativeTimeoutFromWorkflow reads the client-native-app job, not a neighbour", () => {
   const yaml = [
     "jobs:",
     "  client-e2e:",
     "    timeout-minutes: 40",
-    "  client-native:",
-    "    name: Client E2E (Windows native)",
+    "  client-native-app:",
+    "    name: Client E2E Windows app",
     "    timeout-minutes: 70",
     "    steps:",
     "      - run: x",
