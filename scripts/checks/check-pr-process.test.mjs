@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reviewLine, reviewerProblem, riskyFiles, verdict } from "./check-pr-process.mjs";
+import {
+  reviewLine,
+  reviewerProblem,
+  riskyFiles,
+  screenshotsProblem,
+  verdict,
+} from "./check-pr-process.mjs";
 
 const template = `## Process
 
@@ -159,4 +165,45 @@ test("a Sonnet review is fine when no risky file changed", () => {
     headRef: "claude/x",
   });
   assert.equal(r.ok, true);
+});
+
+test("the Screenshots section needs a link or a reason for none", () => {
+  for (const ok of [
+    "## Screenshots\n\nAfter: https://claude.ai/artifact/abc\n\n## Related Issues",
+    "## Screenshots\r\n\r\n![after](https://example.com/a.png)\r\n",
+    "## Screenshots\n\nnone: only the print stylesheet changed",
+    "## Screenshots\n\nNone (dead rule removed)",
+  ])
+    assert.equal(screenshotsProblem(ok), "", ok);
+  for (const bad of [
+    "",
+    "## Scope\n\nhttps://example.com",
+    "## Screenshots\n\n<!-- https://example.com -->\n\n## Related Issues\n\nhttps://example.com",
+    "## Screenshots\n\nCSS-only size fix.",
+    "## Screenshots\n\nnone\n",
+    "## Screenshots\n\n_Requested by **@J3vb** · [project thread](https://claude.ai/x)_",
+  ])
+    assert.notEqual(screenshotsProblem(bad), "", bad);
+});
+
+test("a PR that changes client CSS needs screenshots, one without CSS does not", () => {
+  const pr = { body: "- Review: Sonnet reviewer", author: "J3vb", title: "feat: x", headRef: "b" };
+  const r = verdict({ ...pr, files: ["Client/src/styles/deck.css"] });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /no Screenshots section/);
+  assert.match(r.message, /deck\.css/);
+  assert.equal(verdict({ ...pr, files: ["Server/admin/static/admin.css"] }).ok, true);
+});
+
+test("a missing review and missing screenshots are both reported", () => {
+  const r = verdict({
+    body: "",
+    files: ["Server/ws/hub.go", "Client/src/styles/deck.css"],
+    author: "J3vb",
+    title: "feat: x",
+    headRef: "b",
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /no filled `Review:` line/);
+  assert.match(r.message, /no Screenshots section/);
 });
