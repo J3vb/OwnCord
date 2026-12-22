@@ -474,13 +474,15 @@ func TestCIRaceShardMatchesTheExclusion(t *testing.T) {
 var (
 	windowsExcludeRe = regexp.MustCompile(`grep -vE '/Server\(/\(([a-z/|]+)\)\)\?\$'`)
 	windowsPlainRe   = regexp.MustCompile(`go test -timeout 20m ([^>\n]+) >`)
+	windowsRaceRe    = regexp.MustCompile(`go test -race -timeout 20m (\./[^\n]+)`)
 )
 
-// TestCIWindowsPlainRunMatchesTheExclusion pins the Windows leg's split: every
-// package it leaves out of its -race array, the root included, is on its plain
-// go test line, so narrowing one without the other cannot drop a package from
-// the Windows run altogether.
-func TestCIWindowsPlainRunMatchesTheExclusion(t *testing.T) {
+// TestCIWindowsRunsMatchTheExclusion pins the Windows leg's split: every
+// package it leaves out of its -race array, the root included, is either on its
+// plain go test line or on the race line of server-race-windows, never on both,
+// so narrowing one without the other cannot drop a package from the Windows run
+// altogether.
+func TestCIWindowsRunsMatchTheExclusion(t *testing.T) {
 	ciYML, err := os.ReadFile(filepath.Join("..", ".github", "workflows", "ci.yml"))
 	if err != nil {
 		t.Fatalf("read ci.yml: %v", err)
@@ -495,17 +497,21 @@ func TestCIWindowsPlainRunMatchesTheExclusion(t *testing.T) {
 	if plain == nil {
 		t.Fatal("no plain `go test -timeout 20m` line in ci.yml")
 	}
-	var plainPkgs []string
-	for f := range strings.FieldsSeq(plain[1]) {
+	race := windowsRaceRe.FindAllStringSubmatch(src, -1)
+	if len(race) != 1 {
+		t.Fatalf("want one `go test -race -timeout 20m ./...` line for Windows in ci.yml, found %d", len(race))
+	}
+	var pkgs []string
+	for f := range strings.FieldsSeq(plain[1] + " " + race[0][1]) {
 		if f == "." {
-			plainPkgs = append(plainPkgs, f)
+			pkgs = append(pkgs, f)
 		} else if pkg, ok := strings.CutPrefix(f, "./"); ok {
-			plainPkgs = append(plainPkgs, strings.TrimSuffix(pkg, "/"))
+			pkgs = append(pkgs, strings.TrimSuffix(pkg, "/"))
 		}
 	}
 	slices.Sort(excluded)
-	slices.Sort(plainPkgs)
-	if !slices.Equal(excluded, plainPkgs) {
-		t.Errorf("the Windows leg excludes %v from -race but runs %v without it", excluded, plainPkgs)
+	slices.Sort(pkgs)
+	if !slices.Equal(excluded, pkgs) {
+		t.Errorf("the Windows leg leaves out %v but its plain run and server-race-windows run %v", excluded, pkgs)
 	}
 }
