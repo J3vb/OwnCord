@@ -167,13 +167,44 @@ func runVoiceOverGeneratedConfig(t *testing.T, cfg *config.VoiceConfig, binary s
 	if pair.Remote.Protocol != webrtc.ICEProtocolUDP {
 		t.Fatalf("media travelled over %s, want UDP (pair %s)", pair.Remote.Protocol, pair)
 	}
+	assertSFUPort(t, cfg, pair, sub.LocalParticipant.GetSubscriberPeerConnection())
+}
+
+// assertSFUPort checks the SFU's side of the selected pair against the
+// configured port or range. A peer-reflexive address is the source the packets
+// showed on arrival, which the kernel's NAT may have rewritten, so it does not
+// name the SFU's socket. The ports the SFU offered do: each one is a socket it
+// opened, so all of them must be configured ones.
+func assertSFUPort(t *testing.T, cfg *config.VoiceConfig, pair *webrtc.ICECandidatePair, pc *webrtc.PeerConnection) {
+	t.Helper()
+	low, high := 50000, 60000
 	if cfg.UDPPort > 0 {
-		if pair.Remote.Port != uint16(cfg.UDPPort) {
-			t.Fatalf("media travelled on SFU port %d, want the single udp_port %d", pair.Remote.Port, cfg.UDPPort)
-		}
-	} else if pair.Remote.Port < 50000 || pair.Remote.Port > 60000 {
-		t.Fatalf("media travelled on SFU port %d, want one in 50000-60000", pair.Remote.Port)
+		low, high = cfg.UDPPort, cfg.UDPPort
 	}
+	ports := []int{int(pair.Remote.Port)}
+	if pair.Remote.Typ == webrtc.ICECandidateTypePrflx {
+		ports = offeredUDPPorts(pc)
+		if len(ports) == 0 {
+			t.Fatalf("the SFU offered no UDP port (pair %s)", pair)
+		}
+	}
+	for _, port := range ports {
+		if port < low || port > high {
+			t.Fatalf("the SFU uses UDP port %d, want one in %d-%d (pair %s)", port, low, high, pair)
+		}
+	}
+}
+
+func offeredUDPPorts(pc *webrtc.PeerConnection) []int {
+	var ports []int
+	for _, stat := range pc.GetStats() {
+		c, ok := stat.(webrtc.ICECandidateStats)
+		if ok && c.Type == webrtc.StatsTypeRemoteCandidate && c.Protocol == "udp" &&
+			c.CandidateType != webrtc.ICECandidateTypePrflx {
+			ports = append(ports, int(c.Port))
+		}
+	}
+	return ports
 }
 
 // Single-port mode carries real media.
