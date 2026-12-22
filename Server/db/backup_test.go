@@ -77,9 +77,12 @@ func TestBackupToSafe_AcceptsAnyNameTheFilesystemAllows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		names = append(names, `say "hi"`, "what?", "a*b|c<d>")
 	}
+	parent := t
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
-			database, tmpDir := newBackupFileDB(t)
+			// A subtest's temp dir carries the subtest's name; only the backup
+			// path is under test here, so the source sits in the parent's.
+			database, tmpDir := newBackupFileDB(parent)
 			backupDir := filepath.Join(tmpDir, name, "backups")
 			mustDo(t, "MkdirAll", os.MkdirAll(backupDir, 0o755))
 			backupPath := filepath.Join(backupDir, name+".db")
