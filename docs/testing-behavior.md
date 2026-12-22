@@ -213,8 +213,14 @@ How to read it:
   by hand. It has no tag trigger.
 - On a PR **into `dev`**, `scripts/ci-select.mjs` picks jobs from the changed
   paths. A job it does not pick shows as skipped, and GitHub counts a skipped
-  required check as passing. On every other ci.yml event (PR to `main`, push to
-  `dev`, push to `main`) it picks everything.
+  required check as passing. On a PR to `main`, a push to `main` and a run by
+  hand it picks everything.
+- On a **push to `dev`** it picks everything too, unless a green PR run already
+  tested exactly these files. Then the push runs only what that PR run left out
+  (`scripts/ci/passed-tree.mjs`), so a job that shows as skipped there passed on
+  the PR; the run's summary links it. Two steps can be left out by both runs:
+  the vendored livekit tests and the permissions mutation hotspot, when the PR
+  ran their job without them. The nightly run and the push to `main` cover them.
 - A **draft** PR runs only the quick jobs: hygiene, docs, client static checks
   and unit tests, server lint, Node policy and the secret, supply-chain and
   workflow scans. Every other job shows as skipped until the PR is marked
