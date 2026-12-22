@@ -57,7 +57,7 @@ export function styleFiles(files) {
 /** "" when the Screenshots section has a link, or "none" with a reason. */
 export function screenshotsProblem(body) {
   const section = withoutComments(body)
-    .split(/^#{1,6}[ \t]+/m)
+    .split(/^#{1,2}[ \t]+/m)
     .find((part) => /^screenshots\b/i.test(part));
   if (section === undefined) return "has no Screenshots section";
   const text = section.slice(section.search(/\r?\n|$/)).trim();

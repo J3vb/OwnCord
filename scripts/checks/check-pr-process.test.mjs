@@ -173,6 +173,7 @@ test("the Screenshots section needs a link or a reason for none", () => {
     "## Screenshots\r\n\r\n![after](https://example.com/a.png)\r\n",
     "## Screenshots\n\nnone: only the print stylesheet changed",
     "## Screenshots\n\nNone (dead rule removed)",
+    "## Screenshots\n\n### Before\n\nhttps://example.com/b.png\n\n### After\n\nhttps://example.com/a.png",
   ])
     assert.equal(screenshotsProblem(ok), "", ok);
   for (const bad of [
