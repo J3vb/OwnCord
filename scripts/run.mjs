@@ -315,6 +315,7 @@ const CHECK_DOCS = [
     [
       "--test",
       "scripts/ci/ci-rerun.test.mjs",
+      "scripts/ci/passed-tree.test.mjs",
       "scripts/ci/retry.test.mjs",
       "scripts/ci/playwright-install.test.mjs",
       "scripts/ci/robolectric-prefetch.test.mjs",

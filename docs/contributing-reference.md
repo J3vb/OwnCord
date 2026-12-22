@@ -401,11 +401,15 @@ push.
 
   A PR into `main` always runs every job. Release evidence needs every
   required check to pass on the tagged commit, so a skipped check would block
-  the release. A **push to `dev`** also runs every job. That push is the
-  squash-merged tree, and it catches two PRs that are green alone but red
-  together. While a `dev` → `main` release PR is open, a push to `dev` runs the
-  suite twice, once for the push and once for the PR update. That is accepted
-  for that short window.
+  the release. A **push to `dev`** makes sure every job has run on the
+  squash-merged tree, which catches two PRs that are green alone but red
+  together. When a green PR run already tested exactly those files (`dev` had
+  not moved since), the push runs only the jobs that PR run left out; otherwise
+  it runs them all. `scripts/ci/passed-tree.mjs` decides, and the run's summary
+  links the PR run it counted. A change to a lockfile, a workflow or another
+  file in a cache key always runs everything, so that `dev` saves the caches
+  other PRs restore. While a `dev` → `main` release PR is open, a push to `dev`
+  starts a second run for the PR update. That is accepted for that short window.
 
 ## Testing in detail
 

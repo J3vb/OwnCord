@@ -4,9 +4,10 @@ on:
   # dev is a push trigger so a broken integration commit — two PRs that were
   # each green alone but not together, which no PR run ever sees because both
   # merged before either combined tree was built — shows up as a red run on the
-  # dev commit itself. Every push to dev selects every capability (the `changes`
-  # job answers --all for anything that is not a pull request into dev), so this
-  # is the full suite, at full cost, on each integration commit.
+  # dev commit itself. A push to dev selects every capability, except when a
+  # green pull request run already tested exactly these files: then it selects
+  # only what that run left out (scripts/ci/passed-tree.mjs). A merge onto a
+  # dev that moved since the pull request's run is a new tree and runs it all.
   #
   # The price: while a dev -> main release PR is open, a push to dev fires both
   # this and pull_request(synchronize), and the two events fall in different
@@ -53,21 +54,28 @@ jobs:
   # (`--all`) rather than by skipping this job, so that "this job ran" and
   # "these outputs exist" are the same statement.
   #
-  # Selection is deliberately limited to a pull request INTO DEV. A PR into main,
-  # a push to main and a push to dev all run every capability. A push to main is
+  # Selection by diff is deliberately limited to a pull request INTO DEV. A PR
+  # into main and a push to main run every capability. A push to main is
   # required because scripts/release/verify-gate-evidence.mjs (R-09 / RL-16) requires each
   # context in docs/plans/b0-dev-branch-protection.sh to have concluded `success`
   # on the tagged commit and counts `skipped` as NOT success; releases are cut
   # from main, so a check legitimately skipped there would block the release
-  # instead of saving anything. A push to dev runs everything because that is the
-  # whole point of the trigger: only the combined tree can show a
-  # merge-combination break, so the diff-selected subset is not enough. Day-to-day
-  # work happens on PRs into dev, which is where the long runs the audit measured
-  # came from; a dev push selects everything rather than a subset.
+  # instead of saving anything. A push to dev has to end up with every
+  # capability run on its tree, because only the combined tree can show a
+  # merge-combination break. When the merge left the tree a pull request already
+  # passed with, that run counts, and the push runs the rest: about 4 in 10
+  # merges, each worth up to 200 runner minutes that other runs then queue for.
+  # A pull request leaves its selection behind as an artifact named after the
+  # tree. Any doubt (no such run, not green, a fork, a changed cache key) runs
+  # everything. To run it all by hand on dev, dispatch this workflow.
   changes:
     name: Change selection
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      # actions: find the pull request run that tested the pushed tree.
+      actions: read
+      contents: read
     outputs:
       server: ${{ steps.select.outputs.server }}
       client: ${{ steps.select.outputs.client }}
@@ -121,9 +129,13 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           answer="$RUNNER_TEMP/selection.txt"
+          changed="$RUNNER_TEMP/changed-paths.txt"
+          tree=$(git rev-parse 'HEAD^{tree}') || tree=""
           : > "$answer"
 
           # The conservative answer, and the only way to write it: a `--all` that
@@ -135,12 +147,17 @@ jobs:
             fi
           }
 
-          if [ "$EVENT_NAME" != "pull_request" ] || [ "$BASE_REF" != "dev" ]; then
+          if [ "$EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/dev" ]; then
+            if ! git diff --name-status -M "$BEFORE" HEAD > "$changed" ||
+              ! node scripts/ci/passed-tree.mjs --tree "$tree" --changed "$changed" --out "$answer"; then
+              : > "$answer"
+              select_all "a push to dev with a tree no pull request passed with"
+            fi
+          elif [ "$EVENT_NAME" != "pull_request" ] || [ "$BASE_REF" != "dev" ]; then
             select_all "not a pull request into dev"
           else
             base=""
             base=$(git merge-base "origin/$BASE_REF" HEAD 2>/dev/null) || base=""
-            changed="$RUNNER_TEMP/changed-paths.txt"
 
             if [ -z "$base" ]; then
               echo "::warning::no merge base against origin/$BASE_REF — running every check"
@@ -176,7 +193,20 @@ jobs:
           fi
 
           cat "$answer" >> "$GITHUB_OUTPUT"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
           cat "$answer"
+
+      # Read by the push to dev this pull request becomes. Not from a draft: its
+      # run is green without the long jobs. Losing it only costs a full run.
+      - name: Keep the selection under the tested tree
+        if: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.draft != true }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-selection-${{ steps.select.outputs.tree }}
+          path: ${{ runner.temp }}/selection.txt
+          retention-days: 14
+          overwrite: true
 
   # D3 of the pain-points report: cheap Go checks ran only as the last steps of
   # each 20-27 minute server leg, so a lint or invariant failure was found after
@@ -1089,7 +1119,7 @@ jobs:
       # but only ever ran nightly. A step inside this already-required job, so
       # no new status context; it runs only when ci-select's `permissions`
       # capability is true (permissions.ts, its unit test, the Stryker
-      # configs, or any non-PR event, which selects everything). The config
+      # configs, or an event that selects everything). The config
       # mutates one file, runs only the tests that import it and type-checks
       # from it alone (tests/mutation/vitest.permissions.config.mjs,
       # tsconfig.mutation-permissions.json). It took 10m48s when the dry run

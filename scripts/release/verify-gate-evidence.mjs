@@ -24,10 +24,12 @@
 //
 // ── What a green required check means, and where ────────────────────────────
 // Since `dfa5f66a`, ci.yml selects which jobs run from the diff, but ONLY on a
-// pull request into `dev`. On a push to `main`, a push to `dev` and a PR into
-// `main` the selector answers `--all`, so every required context really does run
-// there — and that is what keeps this gate sound, because a tagged commit sits
-// on `main` and its latest run for each context is that full one.
+// pull request into `dev`. On a push to `main` and a PR into `main` the selector
+// answers `--all`, so every required context really does run there — and that is
+// what keeps this gate sound, because a tagged commit sits on `main` and its
+// latest run for each context is that full one. A push to `dev` may leave out
+// what a pull request already passed with on the same tree
+// (scripts/ci/passed-tree.mjs), so it is not release evidence either.
 //
 // On a pull request into `dev` the same names mean less. A gated job that was
 // not selected reports `skipped`, which evaluate() already refuses. The two
@@ -68,7 +70,7 @@ export const PULL_REQUEST_ONLY_CONTEXTS = new Map([
 ]);
 
 // Reads required_status_checks.strict from the protection script. dev runs
-// with strict off: every push to dev runs the full suite on the merged tree,
+// with strict off: every push to dev completes the full suite on the merged tree,
 // and this gate trusts only the push-to-main run, so neither depends on a PR
 // head being up to date with dev. The value is still pinned by a test, so a
 // change to it is a reviewed decision rather than an accident.
