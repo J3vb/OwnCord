@@ -15385,12 +15385,14 @@
       "evidence": "Run 48605083399 (2,000, branch of #3823, server code equal to dev): 39 give-ups, login_burst_time max 73 s. Run 48605077076 (1,000): 2 give-ups. Runs 48613801089 / 48613805988 (dev 46472161): 0 give-ups, max 63,024 / 57,615 ms, auth_time p95 10,456 / 10,465 ms.",
       "suggestedFix": "Do not loosen the budget. A fair sign-in queue that serves logins in arrival order across retries, so the oldest waiting login finishes first; the 4 vCPU tier as the hardware answer.",
       "confidence": "medium",
-      "status": "open",
+      "status": "declined",
       "found": "2026-12-10",
       "hunt": "scale-go-driver-2026-12-10",
       "lens": "perf",
       "finder": "sc-1-scale-run",
-      "note": "Post-3.0.0 roadmap, SC-1; SC-3 is the follow-up. SC-3 (2026-12-11): an arrival-ordered queue across retries (15 s hold) and a one-request 55 s wait were each measured over 2,000-user runs and did not beat dev (dev 0-19 give-ups per run, the fair queue 0-24, the long wait 22 and 87), so neither shipped. The driver's login timeline shows a steady ~7.6 sign-ins/s on 2 vCPU (budget 4; budget 2 measured ~6.7/s), so 500 sign-ins are ~66 s of work, and some runs show sign-in replies nearly stopping for ~10 s about 15 s into the burst. Next: find that stall."
+      "note": "Post-3.0.0 roadmap, SC-1; SC-3 is the follow-up. SC-3 (2026-12-11): an arrival-ordered queue across retries (15 s hold; 0-24 give-ups per run over 8 runs) and a one-request 55 s wait (22, 79 and 87) did not beat dev's server code (0-31 over 8 runs), so neither shipped. The driver's login timeline shows dev's code signing people in at a steady rate that differs per run, about 5.8/s (31 give-ups) to 8/s (0), so 500 sign-ins are about 62 to 86 s of work and the runner's speed decides the result. The ~10 s stall in sign-in replies was seen only in the three runs of the dropped 55 s wait, not on dev's code.",
+      "rationale": "Owner decision 2026-12-22: accepted as a hardware limit of 2 vCPU. 500 sign-ins are 62 to 86 s of password hashing there against a 70 s budget, so no waiting order fits them all on a slow machine. The budget was not loosened and the hash cost stays. docs/capacity.md advises 4 vCPU for big sign-in rushes; that tier is an estimate until it is measured. Trigger to reopen: give-ups in the same burst on 4 vCPU.",
+      "declinedDate": "2026-12-22"
     }
   ]
 }
