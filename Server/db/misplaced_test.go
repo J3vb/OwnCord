@@ -55,11 +55,7 @@ func mustMkdir(t *testing.T, dir string) string {
 func writeOldDatabase(t *testing.T, path, value string, markerKey []byte, record func(*MarkerStore)) {
 	t.Helper()
 	live := filepath.Join(t.TempDir(), "live.db")
-	d, err := Open(live)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
+	d := openForTest(t, live)
 	if err := Migrate(d); err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +83,32 @@ func writeOldDatabase(t *testing.T, path, value string, markerKey []byte, record
 	if info, err := os.Stat(path + "-wal"); err != nil || info.Size() == 0 {
 		t.Fatalf("the old database has no -wal to lose: %v", err)
 	}
+}
+
+func openForTest(t *testing.T, path string) *DB {
+	t.Helper()
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d
+}
+
+func specialDataFolder(t *testing.T) (dir, dbPath string, key []byte) {
+	t.Helper()
+	dir = mustMkdir(t, filepath.Join(t.TempDir(), "my#chat"))
+	return dir, filepath.Join(dir, "chatserver.db"), bytes.Repeat([]byte{7}, 32)
+}
+
+func openStoreIn(t *testing.T, dataDir string, key []byte) *MarkerStore {
+	t.Helper()
+	ms, err := OpenMarkerStore(filepath.Join(dataDir, "erasure", "markers.sqlite"), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ms.Close() })
+	return ms
 }
 
 func readProbe(t *testing.T, d *DB) string {
@@ -285,11 +307,7 @@ func TestOpen_TwoDatabasesTheOperatorDecides(t *testing.T) {
 	}
 	open := func(t *testing.T, path, want string) *DB {
 		t.Helper()
-		d, err := Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = d.Close() })
+		d := openForTest(t, path)
 		if got := readProbe(t, d); got != want {
 			t.Errorf("probe = %q, want %q", got, want)
 		}
@@ -309,11 +327,7 @@ func TestOpen_TwoDatabasesTheOperatorDecides(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := open(t, path, "configured")
-		ms, err := OpenMarkerStore(filepath.Join(filepath.Dir(path), "erasure", "markers.sqlite"), key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer ms.Close()
+		ms := openStoreIn(t, filepath.Dir(path), key)
 		if adopted, err := ms.AdoptMisplaced(context.Background(), d); err != nil || !adopted {
 			t.Fatalf("AdoptMisplaced = %v, %v", adopted, err)
 		}
@@ -478,9 +492,7 @@ func markerTokens(t *testing.T, ms *MarkerStore) []string {
 func TestAdoptMisplaced_MarkersInsideTheDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	key := bytes.Repeat([]byte{7}, 32)
-	data := mustMkdir(t, filepath.Join(t.TempDir(), "my#chat"))
-	path := filepath.Join(data, "chatserver.db")
+	data, path, key := specialDataFolder(t)
 	writeOldDatabase(t, path, "moved", key, func(ms *MarkerStore) {
 		recordTestMarker(t, 41)(ms)
 		// The layout before sweeps were named and floors were probed.
@@ -490,16 +502,8 @@ func TestAdoptMisplaced_MarkersInsideTheDatabase(t *testing.T) {
 			}
 		}
 	})
-	d, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	ms, err := OpenMarkerStore(filepath.Join(data, "erasure", "markers.sqlite"), key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ms.Close()
+	d := openForTest(t, path)
+	ms := openStoreIn(t, data, key)
 	recordTestMarker(t, 42)(ms)
 
 	// A crash after the merge and before the drop repeats the whole step.
@@ -536,16 +540,8 @@ func TestAdoptMisplaced_RefusesMarkersUnderAnotherKey(t *testing.T) {
 	data := t.TempDir()
 	path := filepath.Join(data, "chatserver.db")
 	writeOldDatabase(t, path, "moved", bytes.Repeat([]byte{7}, 32), recordTestMarker(t, 41))
-	d, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	ms, err := OpenMarkerStore(filepath.Join(data, "erasure", "markers.sqlite"), bytes.Repeat([]byte{8}, 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ms.Close()
+	d := openForTest(t, path)
+	ms := openStoreIn(t, data, bytes.Repeat([]byte{8}, 32))
 	if _, err := ms.AdoptMisplaced(context.Background(), d); !errors.Is(err, ErrMarkerKeyMismatch) {
 		t.Fatalf("AdoptMisplaced = %v, want ErrMarkerKeyMismatch", err)
 	}
@@ -572,16 +568,8 @@ func TestAdoptMisplaced_MarkersInAnotherFile(t *testing.T) {
 	if err := before.Close(); err != nil {
 		t.Fatal(err)
 	}
-	d, err := Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	ms, err := OpenMarkerStore(filepath.Join(root, "my#chat", "erasure", "markers.sqlite"), key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ms.Close()
+	d := openForTest(t, ":memory:")
+	ms := openStoreIn(t, filepath.Join(root, "my#chat"), key)
 	if found, err := ms.AdoptMisplaced(ctx, d); err != nil || !found {
 		t.Fatalf("AdoptMisplaced = %v, %v", found, err)
 	}
@@ -624,9 +612,7 @@ func TestAdoptMisplaced_MarkersInAnotherFile(t *testing.T) {
 func TestApplyStagedRestore_KeepsMarkersInsideTheReplacedDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	key := bytes.Repeat([]byte{7}, 32)
-	data := mustMkdir(t, filepath.Join(t.TempDir(), "my#chat"))
-	path := filepath.Join(data, "chatserver.db")
+	data, path, key := specialDataFolder(t)
 	writeOldDatabase(t, path, "live", key, recordTestMarker(t, 41))
 	live, err := Open(filepath.Join(t.TempDir(), "source.db"))
 	if err != nil {
@@ -644,19 +630,11 @@ func TestApplyStagedRestore_KeepsMarkersInsideTheReplacedDatabase(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	d, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
+	d := openForTest(t, path)
 	if got := readProbe(t, d); got != "" {
 		t.Fatalf("probe = %q, the restore was not applied", got)
 	}
-	ms, err := OpenMarkerStore(filepath.Join(data, "erasure", "markers.sqlite"), key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ms.Close()
+	ms := openStoreIn(t, data, key)
 	if adopted, err := ms.AdoptMisplaced(ctx, d); err != nil || !adopted {
 		t.Fatalf("AdoptMisplaced = %v, %v", adopted, err)
 	}
