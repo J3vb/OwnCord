@@ -15390,7 +15390,7 @@
       "hunt": "scale-go-driver-2026-12-10",
       "lens": "perf",
       "finder": "sc-1-scale-run",
-      "note": "Post-3.0.0 roadmap, SC-1; SC-3 is the follow-up. SC-3 (2026-12-11): an arrival-ordered queue across retries (15 s hold) and a one-request 55 s wait were each measured over 2,000-user runs and did not beat dev (dev 0-19 give-ups per run, the fair queue 0-24, the long wait 22 and 87), so neither shipped. The driver's login timeline shows a steady ~7.6 sign-ins/s on 2 vCPU (budget 4; budget 2 measured ~6.7/s), so 500 sign-ins are ~66 s of work, and some runs show sign-in replies nearly stopping for ~10 s about 15 s into the burst. Next: find that stall."
+      "note": "Post-3.0.0 roadmap, SC-1; SC-3 is the follow-up. SC-3 (2026-12-11): an arrival-ordered queue across retries (15 s hold; 0-24 give-ups per run over 8 runs) and a one-request 55 s wait (22, 79 and 87) did not beat dev's server code (0-31 over 8 runs), so neither shipped. The driver's login timeline shows dev's code signing people in at a steady rate that differs per run, about 5.8/s (31 give-ups) to 8/s (0), so 500 sign-ins are about 62 to 86 s of work and the runner's speed decides the result. The ~10 s stall in sign-in replies was seen only in the three runs of the dropped 55 s wait, not on dev's code."
     }
   ]
 }
