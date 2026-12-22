@@ -197,6 +197,19 @@ interface ShareSendMeta {
   mode: ScreenShareMode;
 }
 
+/** What the share goes out at: its own pick when the capture brought one (the
+ *  Linux dialog asks after the settings were read), else the settings. */
+function shareSendMeta(video: LocalTrack | undefined, settings: ShareSettings): ShareSendMeta {
+  const { quality, fps, mode = getScreenShareMode() } = qualityOf(video) ?? settings;
+  return {
+    quality,
+    fps,
+    effectiveFps: getEffectiveScreenShareFps(quality, fps),
+    maxBitrate: getScreenShareMaxBitrate(quality, fps, mode),
+    mode,
+  };
+}
+
 /** Tell the server the share is on, and record what went out. */
 function announceShare(
   state: ScreenTrackState,
@@ -324,18 +337,16 @@ async function captureShare(
 /** Pick the share's codec, then shape the capture for it. */
 async function prepareShareCodec(
   captured: CapturedShare,
-  effectiveFps: number,
-  maxBitrate: number,
-  mode: ScreenShareMode,
+  sent: ShareSendMeta,
 ): Promise<CodecChoice> {
   const { videoTrack, captureOptions } = captured;
   if (videoTrack === undefined) return { preferred: "vp8", codec: "vp8" };
   const choice = await resolveCodecChoice(
     videoTrack.mediaStreamTrack,
-    effectiveFps,
-    maxBitrate,
+    sent.effectiveFps,
+    sent.maxBitrate,
     channelPeerDecode,
-    { kind: "screen", mode },
+    { kind: "screen", mode: sent.mode },
   );
   if (!isLinuxDesktop())
     applyScreenShareContentHint(videoTrack.mediaStreamTrack, captureOptions, choice.codec);
@@ -433,15 +444,12 @@ async function startShare(
   settings: ShareSettings,
   generation: number,
 ): Promise<void> {
-  const { quality, fps, appAudioOn } = settings;
-  const mode = settings.mode ?? getScreenShareMode();
-  const effectiveFps = getEffectiveScreenShareFps(quality, fps);
-  const maxBitrate = getScreenShareMaxBitrate(quality, fps, mode);
   const ended: { remove?: () => void } = {};
   try {
     const captured = await captureShare(state, deps, room, settings, generation, ended);
     if (captured === null) return;
-    const choice = await prepareShareCodec(captured, effectiveFps, maxBitrate, mode);
+    const sent = shareSendMeta(captured.videoTrack, settings);
+    const choice = await prepareShareCodec(captured, sent);
     if (
       (state.generation ?? 0) !== generation ||
       state.manualScreenTracks !== captured.screenTracks
@@ -450,7 +458,6 @@ async function startShare(
       stopTracks(captured.screenTracks);
       return;
     }
-    const sent = { quality, fps, effectiveFps, maxBitrate, mode };
     await publishCapturedShare(
       state,
       deps,
@@ -459,7 +466,7 @@ async function startShare(
       captured,
       choice,
       sent,
-      appAudioOn,
+      settings.appAudioOn,
       generation,
       ended,
     );

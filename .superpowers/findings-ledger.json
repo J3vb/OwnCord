@@ -15394,14 +15394,14 @@
     },
     {
       "id": "OC-0665",
-      "title": "Linux: a Quality change on a live share re-encoded it with the saved stream mode, not the share's own",
+      "title": "A live share used the saved stream mode, not its own, for a Linux Quality change, the Linux codec pick and the server-limit note",
       "file": "Client/src/features/voice/native/nativeScreenPublish.ts",
       "line": 116,
       "severity": "medium",
-      "why": "The stream card's Quality control names no mode. The web and Windows paths keep the live share's mode, but the native Linux path fell back to the saved Settings mode, so bitrate, degradation preference, capture options and the pick kept for a reconnect restart could all belong to the other mode while the UI showed the share's.",
+      "why": "The stream card's Quality control names no mode. The web and Windows paths keep the live share's mode, but the native Linux path fell back to the saved Settings mode, so bitrate, degradation preference and the pick kept for a reconnect restart belonged to the other mode while the UI showed the share's. The Linux start also picked the codec before reading the mode chosen in the dialog, and shareServerLimit (all platforms) measured the server's limit against the saved mode's rate.",
       "repro": "On Linux with the saved mode at Crisp Text, start a share, switch it to Smooth Motion on the stream card, then pick another Quality.",
-      "evidence": "Client/tests/unit/livekit-session-linux.test.ts: 9,000,000 bps and maintain-framerate expected, 4,050,000 bps and maintain-resolution sent; the mirror case and the reconnect restart failed the same way.",
-      "suggestedFix": "Fall back to the track's mode when the caller names none.",
+      "evidence": "Client/tests/unit/livekit-session-linux.test.ts: 9,000,000 bps and maintain-framerate expected, 4,050,000 bps and maintain-resolution sent; the mirror case, the reconnect restart, the codec for a mode picked in the dialog and shareServerLimit in videoCapFollow.test.ts failed the same way.",
+      "suggestedFix": "Fall back to the track's mode when the caller names none, read the share's own pick before choosing its codec, and pass the live mode to presetRate.",
       "confidence": "high",
       "status": "fixed",
       "found": "2026-12-22",
@@ -15411,8 +15411,8 @@
       "fixedDate": "2026-12-22",
       "fix": {
         "commit": "pending",
-        "test": "Client/tests/unit/livekit-session-linux.test.ts (a Linux quality change keeps the share's mode, both directions; a restart after a drop shares in the mode set on the card)",
-        "revertProof": "fail (all three cases use the saved mode without the fix)"
+        "test": "Client/tests/unit/livekit-session-linux.test.ts (a Linux quality change keeps the share's mode, both directions; a Linux share runs in the mode picked in the dialog; a restart after a drop shares in the mode set on the card), Client/src/features/voice/videoCapFollow.test.ts (measures against the mode the share runs in)",
+        "revertProof": "fail (each case uses the saved mode without the fix)"
       }
     }
   ]

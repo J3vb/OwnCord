@@ -92,16 +92,21 @@ function cameraVideo(state: CameraTrackState): LiveVideo | null {
   };
 }
 
+/** The rate a live share's quality asks for in the mode it runs in. */
+function sharePreset(state: ScreenTrackState, quality: StreamQuality): number {
+  const mode = state.mode ?? getScreenShareMode();
+  return presetRate("screen", quality, state.fps ?? getScreenShareFps(mode), mode);
+}
+
 function screenVideo(state: ScreenTrackState): LiveVideo | null {
   const track = state.announced;
   if (track === undefined || !state.manualScreenTracks.includes(track)) return null;
   if (state.quality === undefined) return null;
-  const mode = state.mode ?? getScreenShareMode();
   return {
     track,
     generation: state.generation ?? 0,
     busy: state.changing === true,
-    preset: presetRate("screen", state.quality, state.fps ?? getScreenShareFps(mode), mode),
+    preset: sharePreset(state, state.quality),
   };
 }
 
@@ -159,7 +164,7 @@ async function applyTop(
 export function shareServerLimit(state: ScreenTrackState): number {
   if (state.quality === undefined) return 0;
   const budget = liveVideoBudget().screen;
-  const preset = presetRate("screen", state.quality, state.fps ?? getScreenShareFps());
+  const preset = sharePreset(state, state.quality);
   return budget > 0 && budget < preset ? budget : 0;
 }
 

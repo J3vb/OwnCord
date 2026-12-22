@@ -112,6 +112,8 @@ const host = vi.hoisted(() => ({
   connectFails: false,
   /** Holds the next music starts until the test resolves it. */
   musicGate: null as Promise<string> | null,
+  /** Whether the host can encode VP9 (Auto's pick for Crisp Text). */
+  vp9: false,
   screens: { portal: true, sources: [] } as { portal: boolean; sources: Array<{ id: string }> },
   screenQuality: (): Promise<unknown> =>
     Promise.resolve({ ok: true, sid: "TR_screen2", width: 1920, height: 1080 }),
@@ -188,6 +190,13 @@ vi.mock("../../src/platform/desktop", () => ({
         host.commands.push(["setDevice", args]);
         return Promise.resolve();
       },
+      videoCodecs: () =>
+        Promise.resolve({
+          h264: false,
+          h264Hardware: false,
+          vp9: host.vp9,
+          decode: ["vp8", "vp9"],
+        }),
       screenSources: () => {
         host.commands.push(["screenSources", []]);
         return Promise.resolve(host.screens);
@@ -275,6 +284,7 @@ import { nativeCounters } from "../../src/features/voice/native/counters";
 import { initToast, teardownToast } from "@lib/ui/toast";
 import type { ToastContainer } from "@lib/ui/toastContainer";
 import { setScreenSourcePicker } from "../../src/features/voice/native/screenPickerSlot";
+import { resetNativeVideoCodecsForTest } from "../../src/features/voice/native/videoCodecs";
 import { showScreenSharePicker } from "../../src/features/voice/ScreenSharePicker";
 
 const names = () => host.commands.map(([n]) => n);
@@ -309,6 +319,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     host.connectFails = false;
     host.musicGate = null;
     host.screens = { portal: true, sources: [] };
+    host.vp9 = false;
+    resetNativeVideoCodecsForTest();
     prefs.clear();
     mockVoiceState.localMuted = false;
     mockVoiceState.localDeafened = false;
@@ -888,6 +900,29 @@ describe("LiveKitSession on the Linux native backend", () => {
 
       const change = host.commands.find(([name]) => name === "setScreenQuality");
       expect(change?.[1][3]).toMatchObject({ maxBitrate, degradationPreference });
+    },
+  );
+
+  it.each([
+    ["detail", "motion", "vp8", 9_000_000],
+    ["motion", "detail", "vp9", 4_050_000],
+  ] as const)(
+    "a Linux share runs in the mode picked in the dialog (saved %s, picked %s)",
+    async (saved, mode, codec, maxBitrate) => {
+      prefs.set("screenShareMode", saved);
+      host.vp9 = true;
+      setScreenSourcePicker(() =>
+        Promise.resolve({ source: "portal", quality: "medium", fps: 60, mode }),
+      );
+      await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
+      await session.enableScreenshare();
+      const published = host.commands.find(([name]) => name === "publishScreen");
+      expect(published?.[1][2]).toMatchObject({ codec });
+
+      await session.setScreenshareQuality("high");
+
+      const change = host.commands.find(([name]) => name === "setScreenQuality");
+      expect(change?.[1][3]).toMatchObject({ codec, maxBitrate });
     },
   );
 
