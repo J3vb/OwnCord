@@ -27,7 +27,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const WIN = process.platform === "win32";
 const STACKS = ["docs", "hygiene", "server", "client", "rust", "scans"];
 const CI_ONLY = {
-  browser: "Client E2E (Playwright, parity, Deck)",
+  browser:
+    "Client E2E (Playwright, parity, Deck). After a UI change run the specs that cover it: cd Client && npx playwright test <spec names> --trace off",
   integration: "Client E2E (real server and media), Admin Panel E2E",
   native: "Client E2E (Windows native)",
   webclient: "Client E2E (web portal)",
