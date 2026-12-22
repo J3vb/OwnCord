@@ -108,7 +108,7 @@ services:
     # Must move together with livekitproc.DefaultVersion (Server/livekitproc/download.go):
     # this file is what an operator runs without the server's own pin, so a
     # version skew here is invisible until voice fails.
-    image: livekit/livekit-server:v1.14.0
+    image: livekit/livekit-server:v1.14.1
     restart: unless-stopped
     # LiveKit config file — copy livekit.yaml.example → livekit.yaml and fill in.
     # The media port is pinned here, not in the file: LiveKit prefers a

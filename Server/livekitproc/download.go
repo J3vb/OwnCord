@@ -25,7 +25,7 @@ import (
 // DefaultVersion is the livekit-server release downloaded when voice.livekit_version is unset. Every other
 // place pinning it is listed in TestLiveKitPinsAgreeEverywhere (Server/docker_image_test.go); bump them all
 // and run it.
-const DefaultVersion = "1.14.0"
+const DefaultVersion = "1.14.1"
 
 // livekitDownloadBase is the release URL prefix; a variable so tests can use an httptest server.
 var livekitDownloadBase = "https://github.com/livekit/livekit/releases/download"
