@@ -202,9 +202,15 @@ func (h *Hub) CloseDMForUser(userID, channelID int64) {
 	}
 }
 
+// broadcastMemberChange is BroadcastToAll for a frame that changes userID's member data
+// (enqueueMemberChange).
+func (h *Hub) broadcastMemberChange(userID int64, msg []byte) {
+	h.enqueueMemberChange(broadcastMsg{channelID: 0, msg: msg}, "global message", userID)
+}
+
 // BroadcastMemberBan sends member_ban to all clients and disconnects the banned user.
 func (h *Hub) BroadcastMemberBan(userID int64) {
-	h.BroadcastToAll(buildMemberBan(userID))
+	h.broadcastMemberChange(userID, buildMemberBan(userID))
 	h.DisconnectUser(userID)
 }
 
@@ -231,12 +237,12 @@ func (h *Hub) BroadcastMemberUnban(userID int64) {
 	} else {
 		user.Status = db.StatusOffline
 	}
-	h.BroadcastToAll(buildMemberJoin(user, roleName, roleIDs))
+	h.broadcastMemberChange(userID, buildMemberJoin(user, roleName, roleIDs))
 }
 
 // BroadcastUserUpdate sends user_update to all clients when a user changes their profile.
 func (h *Hub) BroadcastUserUpdate(u UserUpdate) {
-	h.BroadcastToAll(buildUserUpdate(u))
+	h.broadcastMemberChange(u.UserID, buildUserUpdate(u))
 }
 
 // revokeUnreadableChannels drops channel-topic subscriptions the user's new role

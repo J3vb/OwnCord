@@ -535,7 +535,7 @@ declares 27 mutexes in all (non-test files, at `f4a359e8`).
 | `settings.cache.mu`       | `ws/hubsettings/cache.go:55`  | the cached server settings                                              |
 | `settings.uploadPolicyMu` | `ws/hub_settings.go:162`      | orders `BroadcastUploadPolicy`'s saves                                  |
 | `voiceHub.keyHolderMu`    | `ws/hub_voice_state.go:29`    | the voice E2EE key-holder map                                           |
-| `presenceFeed.mu`         | `ws/hub_presence_state.go:12` | presence coalescing state                                               |
+| `presenceFeed.mu`         | `ws/hub_presence_state.go:11` | presence coalescing state                                               |
 
 **The order is written once, in `Server/ws/lock_order.go`**: the rule (no I/O
 under a state lock), the split between serialisers and state locks, and a rank

@@ -42,8 +42,9 @@
 //	                                                          Client.mu one at a time
 //	3 S   roleRefreshState.flushMu   role_refresh.go:71       DB reads and the sidebar pin rev write (in joined
 //	                                                          send goroutines), then roleRefreshState.mu, then Hub.mu,
-//	                                                          PubSub.mu, timeoutViewState.mu and Client.mu one
-//	                                                          at a time (role_refresh.go:24-30); the round's
+//	                                                          PubSub.mu, timeoutViewState.mu, presenceFeedState.mu
+//	                                                          (enqueueMemberChange) and Client.mu one at a time
+//	                                                          (role_refresh.go:24-30); the round's
 //	                                                          voice eviction runs after flushMu is released
 //	3 S   hubSettings.uploadPolicyMu hub_settings.go:86       DB reads, then hubsettings.Cache.mu, then presenceFeedState.mu
 //	                                                          (the game activity sweep), Hub.mu (R), then Client.mu
@@ -53,8 +54,9 @@
 //	3 S   admissionMu (local)        serve.go:62              Hub.mu (R) via ClientCount (serve.go:73,83)
 //	4     timeoutViewState.mu        member_timeouts_       Hub.mu (R), Client.mu
 //	      (Hub.timeoutView)          delivery.go:23
-//	4     presenceFeedState.mu       hub_presence_state.go:12 the caller's closure, which only enqueues
-//	                                                          (hub_presence.go:240-245), Hub.mu (R), Client.mu,
+//	4     presenceFeedState.mu       hub_presence_state.go:11 the caller's closure, which only enqueues
+//	                                                          (dropQueuedPresenceAndBroadcast) or reads
+//	                                                          memberChanges (queueNewMember), Hub.mu (R), Client.mu,
 //	                                                          presenceRepairState.mu, queueDropState.mu
 //	5     Hub.seqMu                  hub.go:51                hubVoice.keyHolderMu (a resume's registerNow ->
 //	                                                          updateKeyHolder, hub_registry.go:174,179), Hub.mu,

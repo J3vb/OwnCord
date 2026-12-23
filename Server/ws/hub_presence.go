@@ -160,7 +160,16 @@ func (h *Hub) QueuePresence(userID int64, status string, customStatus *string) {
 }
 
 func (h *Hub) queuePresence(userID int64, p pendingPresence) {
+	h.queuePresenceIf(userID, p, func() bool { return true })
+}
+
+// queuePresenceIf queues p when current, called under presenceFeed.mu, still holds.
+func (h *Hub) queuePresenceIf(userID int64, p pendingPresence, current func() bool) bool {
 	h.presenceFeed.mu.Lock()
+	if !current() {
+		h.presenceFeed.mu.Unlock()
+		return false
+	}
 	if h.presenceFeed.queue == nil {
 		h.presenceFeed.queue = make(map[int64]pendingPresence)
 	}
@@ -178,6 +187,7 @@ func (h *Hub) queuePresence(userID int64, p pendingPresence) {
 	if !armed {
 		time.AfterFunc(presenceCoalesceWindow, h.flushPresenceQueue)
 	}
+	return true
 }
 
 // presenceCoalesceWindow is long enough to collapse a socket flap and a herd's arrivals, short
@@ -210,23 +220,23 @@ func (h *Hub) dropQueuedPresenceAndBroadcast(userID int64, broadcast func()) {
 // dropQueuedPresenceLocked drops userID's queued presence. The caller holds presenceFeed.mu and
 // broadcasts only after its own check.
 func (h *Hub) dropQueuedPresenceLocked(userID int64) {
-	if p, ok := h.presenceFeed.queue[userID]; ok && p.member != nil {
-		h.announceMember(userID, p)
-	}
+	h.announceOwedMemberLocked(userID)
 	delete(h.presenceFeed.queue, userID)
 }
 
 // announceMember enqueues the member_join for a member other clients' lists may lack, in the
 // content class (presence may be dropped and the repairing snapshot carries no member data). Called
 // with presenceFeed.mu held, ahead of the member's presence frame.
-func (h *Hub) announceMember(userID int64, p pendingPresence) {
+func (h *Hub) announceMember(userID int64, p pendingPresence) bool {
 	msg := buildJSON(wsMsg{Type: MsgTypeMemberJoin, Payload: memberJoinPayload{
 		User:   *p.member,
 		Status: db.BroadcastStatus(p.status),
 	}})
-	if h.enqueue(broadcastMsg{msg: msg}, "member_join") {
-		h.presenceFeed.repair.mark(&h.presenceFeed.repair.joins, userID, false)
+	if !h.enqueue(broadcastMsg{msg: msg}, "member_join") {
+		return false
 	}
+	h.presenceFeed.repair.mark(&h.presenceFeed.repair.joins, userID, false)
+	return true
 }
 
 // flushPresenceQueue drains the coalescer into one presence_batch, preceded by a member_join per

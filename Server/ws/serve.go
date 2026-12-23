@@ -208,7 +208,7 @@ func (h *Hub) applyConnectStatus(ctx context.Context, c *Client) {
 // presence, not a join, so member_join goes only for a member others cannot have yet: a
 // first-ever connect (applyConnectStatus marks it; announceMember clears it) or one whose
 // temporary ban lapsed.
-func (h *Hub) announceFreshConnect(c *Client) {
+func (h *Hub) announceFreshConnect(ctx context.Context, c *Client) {
 	text, _ := storedCustomStatus(c.user.CustomStatus, c.user.CustomStatusExpiresAt, time.Now())
 	p := pendingPresence{status: c.user.Status, customStatus: text}
 	p.connecting = c
@@ -217,6 +217,10 @@ func (h *Hub) announceFreshConnect(c *Client) {
 		p.member = &m
 	}
 	slog.Info("ws announcing connect presence", "user_id", c.userID, "username", c.user.Username, "new_member", p.member != nil)
+	if p.member != nil {
+		h.queueNewMember(ctx, c.userID, p)
+		return
+	}
 	h.queuePresence(c.userID, p)
 }
 
