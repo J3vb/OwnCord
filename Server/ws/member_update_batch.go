@@ -77,9 +77,13 @@ func (h *Hub) memberUpdatesWithoutErased(members []memberUpdatePayload, msg []by
 // enqueueMemberUpdates enqueues one global frame for members and waits for dispatch.
 func (h *Hub) enqueueMemberUpdates(ctx context.Context, members []memberUpdatePayload) {
 	bm := broadcastMsg{channelID: 0, msg: memberUpdatesMsg(members), members: slices.Clone(members)}
-	if !h.enqueue(bm, "member_update") {
+	ids := make([]int64, len(members))
+	for i, m := range members {
+		ids[i] = m.UserID
+	}
+	if !h.enqueueMemberChange(bm, "member_update", ids...) {
 		_ = h.awaitDispatch(ctx)
-		h.enqueue(bm, "member_update")
+		h.enqueueMemberChange(bm, "member_update", ids...)
 	}
 	_ = h.awaitDispatch(ctx)
 }

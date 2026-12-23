@@ -112,7 +112,7 @@ func TestFreshConnect_ExistingMemberSendsNoMemberJoin(t *testing.T) {
 	drain(observer.send)
 
 	returning := connect("returning", true)
-	h.announceFreshConnect(returning)
+	h.announceFreshConnect(context.Background(), returning)
 	settle(t, h)
 
 	frames := decodeFrames(t, drain(observer.send))
@@ -150,7 +150,7 @@ func TestFreshConnect_FirstEverConnectSendsMemberJoinAheadOfBatch(t *testing.T) 
 
 	newcomer := connect("newcomer", false) // never connected: last_seen is NULL
 	h.applyConnectStatus(context.Background(), newcomer)
-	h.announceFreshConnect(newcomer)
+	h.announceFreshConnect(context.Background(), newcomer)
 	settle(t, h)
 
 	wantMemberJoinThenBatch(t, decodeFrames(t, drain(observer.send)), newcomer)
@@ -178,7 +178,7 @@ func TestFreshConnect_FailedFirstHandshakeStillAnnouncesOnNextConnect(t *testing
 		c := herdClient(ctx, h, u)
 		h.registerNowTest(c, nil)
 		h.applyConnectStatus(ctx, c)
-		h.announceFreshConnect(c)
+		h.announceFreshConnect(ctx, c)
 		return c
 	}
 	second := reconnect()
@@ -219,7 +219,7 @@ func TestPresenceHerd_WindowWithNewMemberKicksNoSlowClient(t *testing.T) {
 		slow.send <- []byte(`{"type":"filler"}`)
 	}
 	for _, c := range append(returning, newcomer) {
-		h.announceFreshConnect(c)
+		h.announceFreshConnect(context.Background(), c)
 	}
 	settle(t, h)
 

@@ -2,11 +2,15 @@ package ws
 
 import (
 	"cmp"
+	"context"
+	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/syncutil"
 )
@@ -160,7 +164,16 @@ func (h *Hub) QueuePresence(userID int64, status string, customStatus *string) {
 }
 
 func (h *Hub) queuePresence(userID int64, p pendingPresence) {
+	h.queuePresenceIf(userID, p, func() bool { return true })
+}
+
+// queuePresenceIf queues p when current, called under presenceFeed.mu, still holds.
+func (h *Hub) queuePresenceIf(userID int64, p pendingPresence, current func() bool) bool {
 	h.presenceFeed.mu.Lock()
+	if !current() {
+		h.presenceFeed.mu.Unlock()
+		return false
+	}
 	if h.presenceFeed.queue == nil {
 		h.presenceFeed.queue = make(map[int64]pendingPresence)
 	}
@@ -178,6 +191,7 @@ func (h *Hub) queuePresence(userID int64, p pendingPresence) {
 	if !armed {
 		time.AfterFunc(presenceCoalesceWindow, h.flushPresenceQueue)
 	}
+	return true
 }
 
 // presenceCoalesceWindow is long enough to collapse a socket flap and a herd's arrivals, short
@@ -210,10 +224,79 @@ func (h *Hub) dropQueuedPresenceAndBroadcast(userID int64, broadcast func()) {
 // dropQueuedPresenceLocked drops userID's queued presence. The caller holds presenceFeed.mu and
 // broadcasts only after its own check.
 func (h *Hub) dropQueuedPresenceLocked(userID int64) {
-	if p, ok := h.presenceFeed.queue[userID]; ok && p.member != nil {
-		h.announceMember(userID, p)
-	}
+	h.announceOwedMemberLocked(userID)
 	delete(h.presenceFeed.queue, userID)
+}
+
+// announceOwedMemberLocked sends userID's queued member_join now and leaves their presence queued.
+// The caller holds presenceFeed.mu.
+func (h *Hub) announceOwedMemberLocked(userID int64) {
+	p, ok := h.presenceFeed.queue[userID]
+	if !ok || p.member == nil {
+		return
+	}
+	h.announceMember(userID, p)
+	p.member = nil
+	h.presenceFeed.queue[userID] = p
+}
+
+// enqueueMemberChange enqueues a global frame that changes the data of userIDs, behind any
+// member_join still queued for them: that join holds older data and replaces the whole row on a
+// client. Both enqueues run under presenceFeed.mu, so a flush cannot slip the join in between.
+func (h *Hub) enqueueMemberChange(bm broadcastMsg, kind string, userIDs ...int64) bool {
+	h.presenceFeed.mu.Lock()
+	defer h.presenceFeed.mu.Unlock()
+	h.presenceFeed.memberChanges++
+	for _, uid := range userIDs {
+		h.announceOwedMemberLocked(uid)
+	}
+	return h.enqueue(bm, kind)
+}
+
+// queueNewMember queues p with userID's member data, read here instead of taken from the handshake's
+// snapshot: a change broadcast since that snapshot reached clients that skipped it, not knowing the
+// member yet, so the join must carry it. The read runs outside presenceFeed.mu and is repeated when
+// a member change was broadcast during it, so queued data is never older than a frame already sent;
+// a later change goes behind the join (enqueueMemberChange). A banned or deleted user is not
+// announced; a failed read falls back to the data p already has.
+func (h *Hub) queueNewMember(ctx context.Context, userID int64, p pendingPresence) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), roleRefreshUserBudget)
+	defer cancel()
+	for {
+		h.presenceFeed.mu.Lock()
+		seen := h.presenceFeed.memberChanges
+		h.presenceFeed.mu.Unlock()
+		member, err := h.memberPayloadNow(ctx, userID)
+		if err != nil {
+			slog.Warn("hub: member_join keeps the handshake's data", "user_id", userID, "err", err)
+			h.queuePresence(userID, p)
+			return
+		}
+		p.member = member
+		if h.queuePresenceIf(userID, p, func() bool { return h.presenceFeed.memberChanges == seen }) {
+			return
+		}
+	}
+}
+
+// memberPayloadNow reads userID's member data, nil for a user who is banned or gone.
+func (h *Hub) memberPayloadNow(ctx context.Context, userID int64) (*memberJoinUser, error) {
+	user, err := h.readers.Members.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("memberPayloadNow GetUserByID: %w", err)
+	}
+	if user == nil || auth.IsEffectivelyBanned(user) {
+		return nil, nil
+	}
+	held, err := h.readers.Members.GetMemberRoles(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("memberPayloadNow GetMemberRoles: %w", err)
+	}
+	if held == nil {
+		return nil, fmt.Errorf("memberPayloadNow: no roles for user %d", userID)
+	}
+	m := memberPayloadFor(user, strings.ToLower(held.Top.Name), held.IDs)
+	return &m, nil
 }
 
 // announceMember enqueues the member_join for a member other clients' lists may lack, in the
