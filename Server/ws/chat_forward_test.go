@@ -20,6 +20,7 @@ type forwardHarness struct {
 	svc                *service.Services
 	hub                *ws.Hub
 	database           *db.DB
+	files              *storage.Storage
 	alice, bob         *db.User
 	srcChan, dstChan   int64
 	dmChan             int64
@@ -52,7 +53,7 @@ func newForwardHarness(t *testing.T) *forwardHarness {
 	go hub.Run()
 	t.Cleanup(hub.Stop)
 
-	h := &forwardHarness{svc: svc, hub: hub, database: database}
+	h := &forwardHarness{svc: svc, hub: hub, database: database, files: files}
 	h.alice = seedOwnerUser(t, database, "fwd-alice")
 	h.bob = seedMemberUser(t, database, "fwd-bob")
 	h.srcChan = seedTestChannel(t, database, "fwd-source")

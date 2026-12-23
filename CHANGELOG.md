@@ -149,6 +149,7 @@ anything an operator must do first.)
 ### Fixed
 
 - **A new member's first changes no longer get undone in other people's lists.** A name, picture or role changed right as someone joined for the first time could switch back for everyone else until they reconnected; the change now stays.
+- **A voice message shows as a voice message the moment it arrives.** With the channel already open, it showed as a plain audio file until you loaded the channel again. New pictures also arrive with their size, so the chat reserves the right space for them. Server update only.
 - **The Android app no longer asks the server for push notifications over and over.** It registers once per sign-in, and again only when the push app gives it a new address. When the server asks it to wait (429), it waits as long as asked, backs off when the server is down, and stops after four tries.
 - **A `#`, `?` or `%` in the database path put the database in another file.** The server now uses exactly the path you set. If an older version left yours elsewhere, the server stops at start-up and says which file to move where; see "Moving a misplaced database" in `docs/server-configuration.md`.
 - **Erasing an account now also removes the stored voice channel status updates it made.** Before, they stayed until the server's normal cleanup of old updates.

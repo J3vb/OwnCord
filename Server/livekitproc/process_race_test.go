@@ -2,7 +2,6 @@ package livekitproc
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -22,7 +21,7 @@ func TestProcess_IsRunningWhileStarting_NoRaceOnCmdProcess(t *testing.T) {
 		script = filepath.Join(dir, "fake-livekit.bat")
 		content = "@ping -n 2 127.0.0.1 > nul\r\n"
 	}
-	mustDo(t, "write fake binary", os.WriteFile(script, []byte(content), 0o700))
+	writeExecutable(t, script, content)
 
 	p := New(&config.VoiceConfig{
 		LiveKitAPIKey:    "harvest-key",

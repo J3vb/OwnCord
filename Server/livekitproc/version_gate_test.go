@@ -34,7 +34,7 @@ func fakeVersionBinary(t *testing.T, reply string) string {
 	if reply != "" {
 		body = "#!/bin/sh\necho '" + reply + "'\n"
 	}
-	mustDo(t, "write fake binary", os.WriteFile(bin, []byte(body), 0o700))
+	writeExecutable(t, bin, body)
 	return bin
 }
 
