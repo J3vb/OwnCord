@@ -1347,7 +1347,8 @@ present only when the author has one, omitted otherwise (see `member_join`).
 `GET /channels/{id}/messages`: `id`, `filename`, `size`, `mime` and `url`, plus
 `width` and `height` on a picture whose size is known, and `duration_ms` and
 `waveform` on a voice message. An optional field is omitted when it does not
-apply, never `null`.
+apply, never `null`. Servers up to v3.0.0 leave the four optional fields out of
+this frame and send them only in history.
 
 A call log row in a DM is a `chat_message` with two more payload fields, both
 omitted for an ordinary message: `kind` (`"call"`, the closed set
