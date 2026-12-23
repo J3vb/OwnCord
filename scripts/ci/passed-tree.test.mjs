@@ -173,6 +173,8 @@ test("every file ci.yml puts in a cache key makes dev run everything", () => {
     assert.equal(cacheKeyFile([p]), p);
   assert.equal(cacheKeyFile([CI_PATH]), CI_PATH);
   assert.equal(cacheKeyFile(["Client/src/lib/a.ts", "Server/ws/hub.go", "docs/api.md"]), null);
+  // Lockfiles no job caches by: the repository's own tooling.
+  assert.equal(cacheKeyFile(["package-lock.json", "tools/mcp-introspect/package-lock.json"]), null);
 });
 
 // ─── ci.yml's side: the step that asks, and the one that leaves the answer.

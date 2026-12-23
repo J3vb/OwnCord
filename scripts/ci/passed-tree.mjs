@@ -44,7 +44,9 @@ export const artifactName = (tree) => `${ARTIFACT_PREFIX}${tree}`;
  */
 const CACHE_KEY_FILES = [
   /^\.github\//,
-  /(^|\/)(go\.(mod|sum)|package-lock\.json|Cargo\.toml|Cargo\.lock|rust-toolchain(\.toml)?)$/,
+  /^Server\/go\.(mod|sum)$/,
+  /^Client\/package-lock\.json$/,
+  /^Client\/src-tauri\/(.*\/)?(Cargo\.(toml|lock)|rust-toolchain(\.toml)?)$/,
   /^Client\/src-tauri\/\.cargo\//,
   /^Client\/src-tauri\/gen\/android\/(.*\/)?([^/]*\.gradle[^/]*|(gradle-wrapper|robolectric)\.properties)$/,
   /^Client\/tests\/e2e\/scripts\/install-livekit\.mjs$/,
