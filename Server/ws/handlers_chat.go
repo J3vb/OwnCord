@@ -60,17 +60,6 @@ func sendResultEvents(d ChatDeps, info ClientInfo, clientMessageID string, chann
 }
 
 func sendResultEventsBody(d ChatDeps, info ClientInfo, clientMessageID string, channelID int64, replyTo *int64, reply []byte, result *service.SendMessageResult) Result {
-	attData := make([]map[string]any, 0, len(result.Attachments))
-	for _, ai := range result.Attachments {
-		attData = append(attData, map[string]any{
-			"id":       ai.ID,
-			"filename": ai.Filename,
-			"size":     ai.Size,
-			"mime":     ai.Mime,
-			"url":      ai.URL,
-		})
-	}
-
 	broadcast := buildChatMessage(chatMessageArgs{
 		ClientMessageID:   clientMessageID,
 		MsgID:             result.MessageID,
@@ -83,7 +72,7 @@ func sendResultEventsBody(d ChatDeps, info ClientInfo, clientMessageID string, c
 		Content:           result.Content,
 		Timestamp:         result.Timestamp,
 		ReplyTo:           replyTo,
-		Attachments:       attData,
+		Attachments:       result.Attachments,
 		Mentions:          result.Mentions,
 		MentionRoles:      result.MentionRoles,
 		MentionsEveryone:  result.MentionsEveryone,

@@ -1343,6 +1343,13 @@ stored or broadcast for it.
 `user.display_name` is the author's nickname to render instead of `username`;
 present only when the author has one, omitted otherwise (see `member_join`).
 
+`attachments` lists the message's files, each with the same fields as in
+`GET /channels/{id}/messages`: `id`, `filename`, `size`, `mime` and `url`, plus
+`width` and `height` on a picture whose size is known, and `duration_ms` and
+`waveform` on a voice message. An optional field is omitted when it does not
+apply, never `null`. Servers up to v3.0.0 leave the four optional fields out of
+this frame and send them only in history.
+
 A call log row in a DM is a `chat_message` with two more payload fields, both
 omitted for an ordinary message: `kind` (`"call"`, the closed set
 `chat_message.kind` in `protocol/schema.json`) and `call`, `{started_at,

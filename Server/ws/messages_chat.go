@@ -17,9 +17,10 @@ type chatMessagePayload struct {
 	Content         string            `json:"content"`
 	ReplyTo         *int64            `json:"reply_to"`
 	Timestamp       string            `json:"timestamp"`
-	Attachments     []map[string]any  `json:"attachments"`
-	Reactions       []any             `json:"reactions"`
-	Pinned          bool              `json:"pinned"`
+	// Attachments has history's type, so a live file and a loaded one never differ in fields.
+	Attachments []service.AttachmentInfo `json:"attachments"`
+	Reactions   []any                    `json:"reactions"`
+	Pinned      bool                     `json:"pinned"`
 	// Mentions carries the server-resolved user ids; MentionsEveryone reports an @everyone/@here
 	// that cleared MENTION_EVERYONE. Clients highlight from these, not by re-parsing content.
 	Mentions         []int64 `json:"mentions"`
@@ -81,7 +82,7 @@ type chatMessageArgs struct {
 	Content           string
 	Timestamp         string
 	ReplyTo           *int64
-	Attachments       []map[string]any
+	Attachments       []service.AttachmentInfo
 	Mentions          []int64
 	MentionRoles      []int64
 	MentionsEveryone  bool
@@ -101,7 +102,7 @@ type chatMessageArgs struct {
 func buildChatMessage(a chatMessageArgs) []byte {
 	attachments := a.Attachments
 	if attachments == nil {
-		attachments = []map[string]any{}
+		attachments = []service.AttachmentInfo{}
 	}
 	mentions := a.Mentions
 	if mentions == nil {
