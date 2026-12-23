@@ -2591,8 +2591,8 @@ yet: a first-ever connect (repeated on the next connect if that first
 handshake failed before the announcement, or if it comes within about 2
 seconds, before the first connect's status write), or the return of a user
 whose temporary ban lapsed. Its data is never older than
-a `user_update`, `member_update` or `member_ban` already sent for that member; a later
-one follows it. Unlike presence, `member_join` is never dropped for a
+a `user_update`, `member_update` or `member_ban` already sent for that member (unless
+the server failed to re-read it); a later one follows it. Unlike presence, `member_join` is never dropped for a
 full send buffer. Clients that watched `member_join` to learn someone came
 online must read presence instead. On an unban, `status` is `"offline"`
 unless the user holds a live connection (a lapsed temporary ban lets them
