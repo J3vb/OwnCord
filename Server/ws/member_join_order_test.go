@@ -91,25 +91,24 @@ func (r *changeDuringRead) GetMemberRoles(ctx context.Context, userID int64) (*d
 // change, whichever side of the queued member_join it lands on.
 func TestFirstConnect_ChangeAroundTheAnnounceWins(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	rename := func(t *testing.T, h *Hub, database *db.DB, uid int64) {
 		t.Helper()
 		about := "new about"
-		if err := database.UpdateUserProfile(ctx, uid, "renamed", nil, nil, &about, nil, nil); err != nil {
+		if err := database.UpdateUserProfile(context.Background(), uid, "renamed", nil, nil, &about, nil, nil); err != nil {
 			t.Fatalf("UpdateUserProfile: %v", err)
 		}
 		h.BroadcastUserUpdate(UserUpdate{UserID: uid, Username: "renamed", About: &about})
 	}
 	promote := func(t *testing.T, h *Hub, database *db.DB, uid int64) {
 		t.Helper()
-		if err := database.UpdateUserRole(ctx, uid, 3); err != nil {
+		if err := database.UpdateUserRole(context.Background(), uid, 3); err != nil {
 			t.Fatalf("UpdateUserRole: %v", err)
 		}
-		h.sendMemberUpdates(ctx, []int64{uid})
+		h.sendMemberUpdates(context.Background(), []int64{uid})
 	}
 	ban := func(t *testing.T, h *Hub, database *db.DB, uid int64) {
 		t.Helper()
-		if err := database.BanUser(ctx, uid, "", nil); err != nil {
+		if err := database.BanUser(context.Background(), uid, "", nil); err != nil {
 			t.Fatalf("BanUser: %v", err)
 		}
 		h.BroadcastMemberBan(uid)
@@ -135,7 +134,7 @@ func TestFirstConnect_ChangeAroundTheAnnounceWins(t *testing.T) {
 				drain(observer.send)
 
 				newcomer := connect("newcomer", false)
-				h.applyConnectStatus(ctx, newcomer)
+				h.applyConnectStatus(context.Background(), newcomer)
 				change := func() { tc.change(t, h, database, newcomer.userID) }
 				switch when {
 				case "before the announce":
@@ -143,7 +142,7 @@ func TestFirstConnect_ChangeAroundTheAnnounceWins(t *testing.T) {
 				case "during the announce's read":
 					h.readers.Members = &changeDuringRead{h.readers.Members, change}
 				}
-				h.announceFreshConnect(ctx, newcomer)
+				h.announceFreshConnect(context.Background(), newcomer)
 				if when == "while the join is queued" {
 					change()
 				}
