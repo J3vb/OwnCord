@@ -55,7 +55,8 @@
 //	4     timeoutViewState.mu        member_timeouts_       Hub.mu (R), Client.mu
 //	      (Hub.timeoutView)          delivery.go:23
 //	4     presenceFeedState.mu       hub_presence_state.go:11 the caller's closure, which only enqueues
-//	                                                          (hub_presence.go:240-245), Hub.mu (R), Client.mu,
+//	                                                          (dropQueuedPresenceAndBroadcast) or reads
+//	                                                          memberChanges (queueNewMember), Hub.mu (R), Client.mu,
 //	                                                          presenceRepairState.mu, queueDropState.mu
 //	5     Hub.seqMu                  hub.go:51                hubVoice.keyHolderMu (a resume's registerNow ->
 //	                                                          updateKeyHolder, hub_registry.go:174,179), Hub.mu,

@@ -161,3 +161,62 @@ func TestFirstConnect_ChangeAroundTheAnnounceWins(t *testing.T) {
 		}
 	}
 }
+
+// The account is deleted between the announce's two reads, with its member_ban already sent.
+func TestFirstConnect_AccountDeletedDuringTheReadIsNotAnnounced(t *testing.T) {
+	t.Parallel()
+	h, _, connect := presenceBatchHub(t)
+	observer := connect("observer", true)
+	settle(t, h)
+	drain(observer.send)
+
+	newcomer := connect("newcomer", false)
+	h.applyConnectStatus(context.Background(), newcomer)
+	h.readers.Members = &rolesGone{h.readers.Members, func() { h.BroadcastMemberBan(newcomer.userID) }}
+	h.announceFreshConnect(context.Background(), newcomer)
+	settle(t, h)
+
+	if roster, joins := rosterAfter(t, drain(observer.send)); joins != 0 {
+		t.Fatalf("a deleted account was announced: %+v", roster)
+	}
+}
+
+type rolesGone struct {
+	MemberPayloadReader
+	deleted func()
+}
+
+func (r *rolesGone) GetMemberRoles(context.Context, int64) (*db.MemberRoles, error) {
+	if r.deleted != nil {
+		r.deleted()
+		r.deleted = nil
+	}
+	return nil, nil
+}
+
+// A full dispatch queue refuses the owed member_join: the change must not go out without it, and
+// the join must survive for the next attempt.
+func TestMemberChange_FullQueueKeepsTheOwedJoinFirst(t *testing.T) {
+	t.Parallel()
+	h := &Hub{broadcast: make(chan broadcastMsg, 2)}
+	h.queuePresenceNoTimer(9, pendingPresence{status: db.StatusOnline, member: &memberJoinUser{ID: 9, Username: "newcomer"}})
+	h.broadcast <- broadcastMsg{}
+	h.broadcast <- broadcastMsg{}
+	change := broadcastMsg{msg: buildMemberUpdate(9, "moderator", []int64{3})}
+
+	if h.enqueueMemberChange(change, "member_update", 9) {
+		t.Fatal("a refused join reported the change as sent")
+	}
+	if got := h.stats.BroadcastDrops.Load(); got != 2 {
+		t.Fatalf("recorded %d drops, want the join and the change", got)
+	}
+	<-h.broadcast
+	<-h.broadcast
+	if !h.enqueueMemberChange(change, "member_update", 9) {
+		t.Fatal("the retry was refused with room in the queue")
+	}
+	roster, joins := rosterAfter(t, [][]byte{(<-h.broadcast).msg, (<-h.broadcast).msg})
+	if joins != 1 || roster[9].role != "moderator" {
+		t.Fatalf("after the retry clients hold %+v (%d joins), want the join then the change", roster, joins)
+	}
+}
