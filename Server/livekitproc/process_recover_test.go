@@ -22,7 +22,7 @@ func fakeCompanion(t *testing.T) (dir, bin string) {
 		bin = filepath.Join(dir, "fake-livekit.bat")
 		content = "@if exist \"%~dp0ok\" ping -n 30 127.0.0.1 > nul\r\n@exit /b 1\r\n"
 	}
-	mustDo(t, "write fake binary", os.WriteFile(bin, []byte(content), 0o700))
+	writeExecutable(t, bin, content)
 	return dir, bin
 }
 
