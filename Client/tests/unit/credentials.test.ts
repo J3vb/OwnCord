@@ -76,6 +76,7 @@ describe("saveCredential", () => {
       token: "tok",
       password: null,
       clearPassword: false,
+      renamed: false,
     });
   });
 
@@ -88,6 +89,7 @@ describe("saveCredential", () => {
       token: "tok",
       password: "s3cret",
       clearPassword: false,
+      renamed: false,
     });
   });
 
@@ -171,6 +173,7 @@ describe("createUserUpdateCredentialSaver", () => {
         token: "sess-token",
         password: null,
         clearPassword: false,
+        renamed: true,
       });
     });
   });

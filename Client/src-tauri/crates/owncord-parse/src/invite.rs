@@ -60,6 +60,35 @@ pub fn parse_invite_vouch(link: &str) -> Option<InviteVouch> {
     })
 }
 
+/// Longest scanned text read; a QR code can hold a few thousand characters.
+const MAX_SCANNED_LEN: usize = 700;
+
+/// The vouch an "Add a phone" code carries:
+/// `owncord-signin:add?v=1&h=<host>&c=<code>&fp=<fingerprint>`. The scheme is
+/// not registered with any system, so the text only ever comes from the app's
+/// own scanner. `None` for anything else, and for a code with no fingerprint.
+pub fn parse_scanned_vouch(text: &str) -> Option<InviteVouch> {
+    if text.len() > MAX_SCANNED_LEN {
+        return None;
+    }
+    let url = url::Url::parse(text).ok()?;
+    if url.scheme() != "owncord-signin" || url.path() != "add" {
+        return None;
+    }
+    let single = |name: &str| {
+        let mut values = url.query_pairs().filter(|(key, _)| key == name);
+        let value = values.next()?.1.into_owned();
+        values.next().is_none().then_some(value)
+    };
+    if single("v")? != "1" {
+        return None;
+    }
+    Some(InviteVouch {
+        host_key: host_key(&single("h")?)?,
+        fingerprint: normalize_fingerprint(&single("fp")?)?,
+    })
+}
+
 fn host_key(host: &str) -> Option<String> {
     if host.is_empty()
         || host.len() > MAX_HOST_LEN
@@ -152,6 +181,38 @@ mod tests {
             format!("owncord://invite/abc?host=h.example&fp={HEX}&fp={HEX}"),
         ] {
             assert_eq!(parse_invite_vouch(&link), None, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_scanned_code_vouches_for_its_host() {
+        let text = format!("owncord-signin:add?v=1&h=Chat.example.com%3A8443&c=abc&fp={HEX}");
+        assert_eq!(
+            parse_scanned_vouch(&text),
+            Some(InviteVouch {
+                host_key: "chat.example.com:8443".into(),
+                fingerprint: colon(HEX),
+            })
+        );
+    }
+
+    #[test]
+    fn refuses_scanned_texts_that_vouch_for_nothing() {
+        for text in [
+            format!("owncord-signin:ok?v=1&h=h.example&c=abc&fp={HEX}"),
+            format!("owncord-signin:add?v=2&h=h.example&c=abc&fp={HEX}"),
+            format!("owncord-signin:add?h=h.example&c=abc&fp={HEX}"),
+            format!("owncord://invite/abc?host=h.example&fp={HEX}"),
+            "owncord-signin:add?v=1&h=h.example&c=abc".to_owned(),
+            format!("owncord-signin:add?v=1&h=&c=abc&fp={HEX}"),
+            format!("owncord-signin:add?v=1&h=h.example&h=evil.example&c=abc&fp={HEX}"),
+            format!("owncord-signin:add?v=1&h=h.example&c=abc&fp={HEX}&fp={HEX}"),
+            format!(
+                "owncord-signin:add?v=1&h=h.example&c={}&fp={HEX}",
+                "a".repeat(700)
+            ),
+        ] {
+            assert_eq!(parse_scanned_vouch(&text), None, "{text}");
         }
     }
 

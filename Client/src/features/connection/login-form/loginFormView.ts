@@ -3,6 +3,7 @@
  * submit button, error and info banners, the status bar, overlays, registration
  * mode and the host field.
  */
+import { isAndroidHost } from "@lib/hostPlatform";
 import { setText, setOwnedTimeout, focusIsOurs } from "@lib/dom";
 import { canonicalServerHost } from "@lib/net/hostNormalize";
 import type { RegistrationMode } from "@lib/types";
@@ -24,6 +25,7 @@ export function createLoginFormView(st: LoginFormState, lf: LoginFormInternals) 
   // ---------------------------------------------------------------------------
 
   function transitionTo(state: FormState, error?: string, field: FieldId | null = null): void {
+    lf.closeQrSignIn();
     const wasBusy = isBusy(st.formState);
     const focused = document.activeElement;
     st.formState = state;
@@ -196,6 +198,7 @@ export function createLoginFormView(st: LoginFormState, lf: LoginFormInternals) 
     st.usernameInput.disabled = disable;
     st.passwordInput.disabled = disable;
     st.inviteInput.disabled = disable;
+    if (st.qrBtn !== null) st.qrBtn.disabled = disable;
   }
 
   // ---------------------------------------------------------------------------
@@ -248,7 +251,17 @@ export function createLoginFormView(st: LoginFormState, lf: LoginFormInternals) 
       st.registrationNotice.classList.remove("visible");
     }
 
+    updateQrButton();
     updateSubmitButton();
+  }
+
+  /** Sign in only, and not for a server known to be too old for it. A scanned code brings its own
+   *  server, so the phone app does not look at the one in the form. */
+  function updateQrButton(): void {
+    if (st.qrBtn === null) return;
+    const host = isAndroidHost() ? "" : currentHost();
+    st.qrBtn.hidden =
+      st.formMode !== "login" || (host !== "" && st.qrSignIn?.supported(host) === false);
   }
 
   // ---------------------------------------------------------------------------
@@ -263,6 +276,7 @@ export function createLoginFormView(st: LoginFormState, lf: LoginFormInternals) 
   /** Every write of the host goes through here: a new host ends the old one's busy retry and saved password. */
   function writeHost(host: string): void {
     if (host !== currentHost()) {
+      lf.closeQrSignIn();
       st.cancelAuthBusyRetry?.();
       // The saved password belongs to the old host's stored credential.
       lf.clearSavedPasswordPlaceholder();

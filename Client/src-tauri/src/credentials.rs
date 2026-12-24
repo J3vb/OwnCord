@@ -156,7 +156,7 @@ fn resolve_password(
         (Some(pw), _) => Ok(Some(pw.to_string())),
         // Explicitly erase.
         (None, true) => Ok(None),
-        // Default: carry forward whatever is already stored.
+        // Default: carry forward what `read_existing` finds.
         //
         // The read is lazy and its failure is FATAL. `secret_store::get`
         // deliberately separates "nothing stored" from "the store could not be
@@ -179,6 +179,10 @@ fn resolve_password(
 /// On macOS it is stored in the system Keychain. The write is read back before
 /// this returns — see [`crate::secret_store`] for what happens when it does not
 /// come back.
+///
+/// Without a password the stored one is kept, for the same username or, with
+/// `renamed`, whatever name it was saved under.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
 pub async fn save_credential(
     app: AppHandle,
@@ -188,6 +192,7 @@ pub async fn save_credential(
     token: String,
     password: Option<String>,
     clear_password: Option<bool>,
+    renamed: Option<bool>,
 ) -> Result<(), String> {
     // Allowed for the active session host or while no session is active; refuses
     // cross-host credential overwrites while another server's session is live.
@@ -204,8 +209,9 @@ pub async fn save_credential(
             "token": token,
         });
 
+        let only_for = (!renamed.unwrap_or(false)).then_some(username.as_str());
         let read_existing =
-            || key_loss::existing_password(&account, secret_store::get(&app, &account));
+            || key_loss::existing_password(&account, only_for, secret_store::get(&app, &account));
 
         if let Some(pw) = resolve_password(
             password.as_deref(),

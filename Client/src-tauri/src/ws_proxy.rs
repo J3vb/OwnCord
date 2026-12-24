@@ -681,10 +681,20 @@ pub(crate) async fn drop_for_dead_page<R: Runtime>(app: &AppHandle<R>) {
 /// `host`. Runs from an async command, off Tauri's main thread, so
 /// `blocking_show` (which dispatches onto the main thread) cannot deadlock.
 #[cfg(not(feature = "e2e-auto-confirm"))]
-fn confirm_pin_natively<R: Runtime>(app: &AppHandle<R>, host: &str, fingerprint: &str) -> bool {
+fn confirm_pin_natively<R: Runtime>(
+    app: &AppHandle<R>,
+    host: &str,
+    fingerprint: &str,
+    scanned: bool,
+) -> bool {
     use tauri_plugin_dialog::DialogExt;
+    let question = if scanned {
+        crate::text::cert_accept_scanned_prompt(host, fingerprint)
+    } else {
+        crate::text::cert_accept_prompt(host, fingerprint)
+    };
     app.dialog()
-        .message(crate::text::cert_accept_prompt(host, fingerprint))
+        .message(question)
         .title(crate::text::CERT_ACCEPT_TITLE)
         .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
         .buttons(tauri_plugin_dialog::MessageDialogButtons::YesNo)
@@ -696,8 +706,26 @@ fn confirm_pin_natively<R: Runtime>(app: &AppHandle<R>, host: &str, fingerprint:
 /// builds never enable this feature; the artifact smoke drives those with a
 /// pre-seeded pin instead (`tests/e2e/support/artifact-app.ts`).
 #[cfg(feature = "e2e-auto-confirm")]
-fn confirm_pin_natively<R: Runtime>(_: &AppHandle<R>, _: &str, _: &str) -> bool {
+fn confirm_pin_natively<R: Runtime>(_: &AppHandle<R>, _: &str, _: &str, _: bool) -> bool {
     true
+}
+
+/// Whether the dialog may say that the scanned "Add a phone" code names this
+/// certificate for `host` (a cert-store key): the host has no pin, a handshake
+/// of ours met this certificate there (`presented`), and the code names it. It
+/// only picks the wording; the user still answers.
+fn scan_names_cert(
+    stored: Option<&Value>,
+    presented: bool,
+    scanned: Option<&str>,
+    host: &str,
+    fingerprint: &str,
+) -> bool {
+    stored.is_none()
+        && presented
+        && scanned
+            .and_then(owncord_parse::invite::parse_scanned_vouch)
+            .is_some_and(|v| v.host_key == host && v.fingerprint.eq_ignore_ascii_case(fingerprint))
 }
 
 /// Accept a certificate fingerprint for a host — the only path that writes a pin
@@ -713,6 +741,7 @@ pub fn accept_cert_fingerprint<R: Runtime>(
     app: AppHandle<R>,
     host: String,
     fingerprint: String,
+    scanned: Option<String>,
 ) -> Result<(), String> {
     if host.is_empty() || fingerprint.is_empty() {
         return Err("host and fingerprint must not be empty".into());
@@ -730,14 +759,27 @@ pub fn accept_cert_fingerprint<R: Runtime>(
         format!("failed to open certs store: {e}")
     })?;
 
-    if pin_needs_confirmation(store.get(&host).as_ref(), &fingerprint)
-        && !confirm_pin_natively(&app, &host, &fingerprint)
+    let stored = store.get(&host);
+    let writers = crate::invite_vouch::pin_writers(&app);
+    let presented = writers
+        .as_ref()
+        .is_some_and(|w| w.presented(&host, &fingerprint, std::time::Instant::now()));
+    // Only the phone app scans codes.
+    let scanned = cfg!(mobile)
+        && scan_names_cert(
+            stored.as_ref(),
+            presented,
+            scanned.as_deref(),
+            &host,
+            &fingerprint,
+        );
+    if pin_needs_confirmation(stored.as_ref(), &fingerprint)
+        && !confirm_pin_natively(&app, &host, &fingerprint, scanned)
     {
         return Err("certificate not accepted".into());
     }
     // Pin writes are ordered with the first-use settling in `invite_vouch`;
     // the gate is taken after the dialog, never across it.
-    let writers = crate::invite_vouch::pin_writers(&app);
     let _gate = writers.as_ref().map(|w| w.lock_pins());
     // Read after the dialog, so the restore below puts back what is stored
     // now, not what was stored before the user answered.
@@ -802,6 +844,38 @@ mod tests {
             Some(&Value::String(VALID.into())),
             VALID
         ));
+    }
+
+    #[test]
+    fn a_scanned_code_counts_only_for_its_own_host_and_certificate() {
+        let code = |host: &str, fp: &str| {
+            format!(
+                "owncord-signin:add?v=1&h={host}&c=abc&fp={}",
+                fp.replace(':', "")
+            )
+        };
+        let other = VALID.replace("e3:", "00:");
+        let names = |text: Option<&str>| scan_names_cert(None, true, text, "h.example", VALID);
+        assert!(names(Some(&code("H.example", VALID))));
+        assert!(!names(Some(&code("other.example", VALID))));
+        assert!(!names(Some(&code("h.example", &other))));
+        assert!(!names(Some("not a code")));
+        assert!(!names(None));
+    }
+
+    #[test]
+    fn a_scanned_code_counts_only_for_a_first_certificate_a_handshake_met() {
+        let code = format!(
+            "owncord-signin:add?v=1&h=h.example&c=abc&fp={}",
+            VALID.replace(':', "")
+        );
+        let names = |stored: Option<&Value>, presented: bool| {
+            scan_names_cert(stored, presented, Some(&code), "h.example", VALID)
+        };
+        assert!(names(None, true));
+        assert!(!names(None, false));
+        assert!(!names(Some(&Value::String("aa:bb".into())), true));
+        assert!(!names(Some(&Value::Null), true));
     }
 
     // The active session host is set only from a server frame the proxy itself

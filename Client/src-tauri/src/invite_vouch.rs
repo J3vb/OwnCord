@@ -36,6 +36,8 @@ const MAX_VOUCHES: usize = 8;
 #[derive(Default)]
 struct Held {
     vouches: HashMap<String, (String, Instant)>,
+    /// The first-use certificates handshakes left to the prompts.
+    presented: HashMap<String, (String, Instant)>,
     /// The deep-link URLs last read, so a link is recorded once, when first seen.
     seen: Vec<String>,
 }
@@ -67,6 +69,21 @@ impl InviteVouches {
             );
             record(&mut held.vouches, vouch, now);
         }
+    }
+
+    /// Remember that `host_key` presented this certificate and has no pin.
+    fn note_presented(&self, host_key: &str, fingerprint: &str, now: Instant) {
+        let seen = InviteVouch {
+            host_key: host_key.to_owned(),
+            fingerprint: fingerprint.to_owned(),
+        };
+        record(&mut crate::sync::lock(&self.held).presented, seen, now);
+    }
+
+    /// Whether the last first-use certificate `host_key` presented is this one.
+    pub(crate) fn presented(&self, host_key: &str, fingerprint: &str, now: Instant) -> bool {
+        matches!(crate::sync::lock(&self.held).presented.get(host_key), Some((fp, at))
+            if fp.eq_ignore_ascii_case(fingerprint) && now.duration_since(*at) < VOUCH_TTL)
     }
 
     /// Hold while reading and writing a pin, never across a dialog.
@@ -234,7 +251,10 @@ pub(crate) fn settle_first_use<R: Runtime>(
         state.take_matching(host_key, fingerprint, Instant::now())
     }) {
         Settled::AlreadyPinned => Ok(true),
-        Settled::Prompt => Ok(false),
+        Settled::Prompt => {
+            state.note_presented(host_key, fingerprint, Instant::now());
+            Ok(false)
+        }
         Settled::PinFromInvite => {
             certs.set(host_key, Value::String(fingerprint.to_owned()));
             if let Err(e) = certs.save() {
@@ -258,6 +278,21 @@ mod tests {
 
     const FP: &str = "ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01";
     const HEX: &str = "ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01cd23ef45ab01";
+
+    #[test]
+    fn only_the_last_certificate_a_host_presented_counts() {
+        let state = InviteVouches::default();
+        let now = Instant::now();
+        let other = FP.replace("ab:", "00:");
+        assert!(!state.presented("h.example", FP, now));
+        state.note_presented("h.example", FP, now);
+        assert!(state.presented("h.example", &FP.to_uppercase(), now));
+        assert!(!state.presented("other.example", FP, now));
+        assert!(!state.presented("h.example", FP, now + VOUCH_TTL));
+        state.note_presented("h.example", &other, now);
+        assert!(!state.presented("h.example", FP, now));
+        assert!(!state.take_matching("h.example", &other, now));
+    }
 
     fn link(host: &str) -> String {
         format!("owncord://invite/c0de?host={host}&fp={HEX}")

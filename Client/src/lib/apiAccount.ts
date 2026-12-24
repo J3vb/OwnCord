@@ -2,6 +2,11 @@
 
 import type {
   AuthResponse,
+  DeviceCodeAdded,
+  DeviceCodeClaimed,
+  DeviceCodeOpened,
+  DeviceCodePoll,
+  DeviceCodeRequest,
   RegisterResponse,
   MemberResponse,
   UploadResponse,
@@ -84,6 +89,27 @@ export function createAccountApi(t: ApiTransport) {
         signal,
         { skipUnauthorized: true },
       );
+    },
+
+    /** A QR code that a signed-in phone scans to sign this device in. */
+    openDeviceCode(signal?: AbortSignal): Promise<DeviceCodeOpened> {
+      return t.request("DeviceCodeOpened", "POST", "/auth/device-code", undefined, signal, {
+        skipUnauthorized: true,
+      });
+    },
+
+    /** Answer the QR code a signed-in computer shows, to sign this device in. */
+    claimDeviceCode(code: string, signal?: AbortSignal): Promise<DeviceCodeClaimed> {
+      return t.request("DeviceCodeClaimed", "POST", "/auth/device-code/claim", { code }, signal, {
+        skipUnauthorized: true,
+      });
+    },
+
+    /** How that sign-in stands; once approved, the answer carries the session token. */
+    pollDeviceCode(secret: string, signal?: AbortSignal): Promise<DeviceCodePoll> {
+      return t.request("DeviceCodePoll", "POST", "/auth/device-code/poll", { secret }, signal, {
+        skipUnauthorized: true,
+      });
     },
 
     /** The server drops this session's socket while it erases, so the redial can end the
@@ -307,6 +333,47 @@ export function createAccountApi(t: ApiTransport) {
 
     revokeApiToken(tokenId: number, signal?: AbortSignal): Promise<void> {
       return t.request("NoBody", "DELETE", `/users/me/api-tokens/${tokenId}`, undefined, signal);
+    },
+
+    /** A QR code that signs a new device in to this account. */
+    addDevice(password: string, signal?: AbortSignal): Promise<DeviceCodeAdded> {
+      return t.request("DeviceCodeAdded", "POST", "/users/me/device-codes", { password }, signal);
+    },
+
+    /** Answer the QR code a signed-out device shows, to sign it in to this account. */
+    scanDeviceCode(code: string, signal?: AbortSignal): Promise<DeviceCodeRequest> {
+      return t.request(
+        "DeviceCodeRequest",
+        "POST",
+        "/users/me/device-codes/scan",
+        { code },
+        signal,
+      );
+    },
+
+    getDeviceCode(id: string, signal?: AbortSignal): Promise<DeviceCodeRequest> {
+      return t.request(
+        "DeviceCodeRequest",
+        "GET",
+        `/users/me/device-codes/${id}`,
+        undefined,
+        signal,
+      );
+    },
+
+    /** Approve with the number the new device shows; a wrong number ends the sign-in. */
+    approveDeviceCode(id: string, number: string, signal?: AbortSignal): Promise<void> {
+      return t.request(
+        "NoBody",
+        "POST",
+        `/users/me/device-codes/${id}/approve`,
+        { number },
+        signal,
+      );
+    },
+
+    cancelDeviceCode(id: string, signal?: AbortSignal): Promise<void> {
+      return t.request("NoBody", "DELETE", `/users/me/device-codes/${id}`, undefined, signal);
     },
 
     revokeAllSessions(signal?: AbortSignal): Promise<RevokeAllSessionsResponse> {

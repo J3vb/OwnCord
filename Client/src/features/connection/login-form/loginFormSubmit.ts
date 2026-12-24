@@ -25,7 +25,9 @@ import {
   AUTH_BUSY_MIN_RETRY_MS,
   AUTH_BUSY_JITTER_MS,
   isAuthBusy,
+  isBusy,
 } from "./loginShared";
+import type { QrSignInSource, SignInCodePanel } from "../../device-sign-in/signInCodePanel";
 import type { FormMode } from "../LoginForm";
 import type { LoginFormState, LoginFormInternals } from "./loginState";
 
@@ -59,9 +61,20 @@ function submitErrorMessage(err: unknown): string {
   return appeal === null ? capped : `${capped}\n${appeal}`;
 }
 
+function validateHost(host: string): ValidationError | null {
+  if (!host) {
+    return { message: connectText("validation.hostRequired"), field: "host" };
+  }
+  if (!isValidHost(host)) {
+    return { message: connectText("validation.hostInvalid"), field: "host" };
+  }
+  return null;
+}
+
 export function createLoginFormSubmit(st: LoginFormState, lf: LoginFormInternals) {
   function handleToggleMode(): void {
     st.cancelAuthBusyRetry?.();
+    lf.closeQrSignIn();
     st.formMode = st.formMode === "login" ? "register" : "login";
     lf.applyUsernameRules();
 
@@ -95,12 +108,8 @@ export function createLoginFormSubmit(st: LoginFormState, lf: LoginFormInternals
   }
 
   function validateAccount(host: string, username: string): ValidationError | null {
-    if (!host) {
-      return { message: connectText("validation.hostRequired"), field: "host" };
-    }
-    if (!isValidHost(host)) {
-      return { message: connectText("validation.hostInvalid"), field: "host" };
-    }
+    const hostError = validateHost(host);
+    if (hostError !== null) return hostError;
     if (!username) {
       return { message: connectText("validation.usernameRequired"), field: "username" };
     }
@@ -370,6 +379,111 @@ export function createLoginFormSubmit(st: LoginFormState, lf: LoginFormInternals
       .catch(() => lf.transitionTo("error", connectText("login.recoveryUnavailable")));
   }
 
+  /** Swap the form for a QR code that a signed-in phone scans. */
+  async function openQrSignIn(): Promise<void> {
+    const source = st.qrSignIn;
+    if (source === undefined || st.qrPanel !== null || isBusy(st.formState)) return;
+    const host = lf.currentHost();
+    const invalid = validateHost(host);
+    if (invalid !== null) {
+      showValidationError(invalid);
+      return;
+    }
+    lf.cancelServerWait();
+    lf.transitionTo("idle");
+    try {
+      const { createSignInCodePanel } = await import("../../device-sign-in/signInCodePanel");
+      // The user may have moved on while the chunk loaded.
+      if (
+        st.signal.aborted ||
+        st.formState !== "idle" ||
+        st.formMode !== "login" ||
+        st.qrPanel !== null ||
+        lf.currentHost() !== host
+      ) {
+        return;
+      }
+      showQrPanel(
+        createSignInCodePanel({
+          host,
+          source,
+          signal: st.signal,
+          onBack: backFromQr,
+          onApproved: finishQrSignIn(source, host),
+        }),
+      );
+    } catch {
+      lf.transitionTo("error", connectText("login.qrUnavailable"));
+    }
+  }
+
+  /** Scan the code a signed-in computer shows, and sign in to the server it names. */
+  async function scanQrSignIn(): Promise<void> {
+    const source = st.qrSignIn;
+    if (source === undefined || st.qrPanel !== null || isBusy(st.formState)) return;
+    lf.cancelServerWait();
+    lf.transitionTo("idle");
+    try {
+      const { createPhoneSignInPanel, scanToSignIn } =
+        await import("../../device-sign-in/phoneSignInPanel");
+      if (st.signal.aborted || st.formState !== "idle" || st.qrPanel !== null) return;
+      scanToSignIn(st.signal, (code) => {
+        if (isBusy(st.formState)) return;
+        // The form keeps its own server: whoever goes back to it never typed this one.
+        showQrPanel(
+          createPhoneSignInPanel({
+            code,
+            source,
+            signal: st.signal,
+            onBack: backFromQr,
+            onScanAgain: () => {
+              lf.closeQrSignIn();
+              void scanQrSignIn();
+            },
+            onApproved: finishQrSignIn(source, code.host),
+          }),
+        );
+      });
+    } catch {
+      lf.transitionTo("error", connectText("login.qrUnavailable"));
+    }
+  }
+
+  function showQrPanel(panel: SignInCodePanel): void {
+    lf.closeQrSignIn();
+    st.qrPanel = panel;
+    st.formEl.hidden = true;
+    st.formEl.after(panel.element);
+    panel.element.querySelector<HTMLElement>("[tabindex]")?.focus();
+  }
+
+  function backFromQr(): void {
+    const ours = st.qrPanel !== null && focusIsOurs(st.qrPanel.element);
+    lf.closeQrSignIn();
+    if (ours) st.qrBtn?.focus();
+  }
+
+  function finishQrSignIn(
+    source: QrSignInSource,
+    host: string,
+  ): (username: string, token: string) => void {
+    return (username, token) => {
+      lf.transitionTo("connecting");
+      source
+        .finish(host, username, token)
+        .catch((err: unknown) => lf.transitionTo("error", submitErrorMessage(err)));
+    };
+  }
+
+  function closeQrSignIn(): void {
+    const panel = st.qrPanel;
+    if (panel === null) return;
+    st.qrPanel = null;
+    panel.destroy();
+    panel.element.remove();
+    st.formEl.hidden = false;
+  }
+
   return {
     handleToggleMode,
     validateForm,
@@ -378,5 +492,8 @@ export function createLoginFormSubmit(st: LoginFormState, lf: LoginFormInternals
     handleTotpSubmit,
     handleTotpCancel,
     openRecover,
+    openQrSignIn,
+    scanQrSignIn,
+    closeQrSignIn,
   };
 }

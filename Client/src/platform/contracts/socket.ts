@@ -85,8 +85,9 @@ export interface SocketConnection {
   disconnect(options?: SocketDisconnectOptions): Promise<void>;
   /** Rejects when the native send fails, so the caller can classify it. */
   send(text: string): Promise<void>;
-  /** Accept a changed certificate fingerprint for a host, then reconnect. */
-  acceptCertificate(host: string, fingerprint: string): Promise<void>;
+  /** Accept a changed certificate fingerprint for a host, then reconnect. `scanned` is the text of
+   *  the sign-in code that named the certificate, when one did. */
+  acceptCertificate(host: string, fingerprint: string, scanned?: string): Promise<void>;
   onStateChange(
     handler: (state: SocketConnectionState, retryHint?: SocketRetryHint) => void,
   ): () => void;

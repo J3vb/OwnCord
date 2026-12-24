@@ -128,6 +128,9 @@ export const connectText = defineCatalog("connect", {
   "login.registrationClosed": "Registration closed",
   "login.autoConnecting": "Auto-connecting...",
   "login.waitingForServer": "Waiting for {server}…",
+  "login.qrButton": "Sign in with a QR code",
+  "login.qrScan": "Scan QR code",
+  "login.qrUnavailable": "Could not open the QR code sign-in. Try again.",
   "login.recoveryUnavailable": "Account recovery is unavailable.",
   "registration.closedNotice": "Registration is closed on this server.",
   "registration.approvalNotice":
@@ -181,6 +184,8 @@ export const connectText = defineCatalog("connect", {
   "cert.mismatch.current": "Current",
   "cert.mismatch.reject": "Disconnect",
   "cert.mismatch.accept": "Accept New Certificate",
+  "cert.notTheScannedOne":
+    "This server's certificate is not the one in the code you scanned, so nothing was sent. Check the network and scan again.",
   "cert.firstUse.title": "New Server Certificate",
   "cert.firstUse.heading": "Confirm the certificate fingerprint",
   "cert.firstUse.description":

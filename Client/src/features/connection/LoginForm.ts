@@ -7,6 +7,7 @@ import { isAndroidHost } from "@lib/hostPlatform";
 import type { RegistrationMode } from "@lib/types";
 import { connectText } from "../../i18n/connect";
 import { SAVED_PASSWORD_PLACEHOLDER } from "./login-form/loginShared";
+import type { QrSignInSource } from "../device-sign-in/signInCodePanel";
 import type { LoginFormState, LoginFormInternals } from "./login-form/loginState";
 import { createLoginFormDom } from "./login-form/loginFormDom";
 import { createLoginFormView } from "./login-form/loginFormView";
@@ -40,6 +41,8 @@ export interface LoginFormOptions {
     inviteCode: string,
   ) => Promise<void>;
   readonly onTotpSubmit: (code: string) => Promise<void>;
+  /** Sign in with a QR code that a signed-in phone scans. Without it, the form offers no code. */
+  readonly qrSignIn?: QrSignInSource;
   /**
    * Recover an account with a recovery kit secret or an owner-issued
    * recovery credential, setting a new password. On success the caller signs
@@ -143,6 +146,7 @@ export function createLoginForm(opts: LoginFormOptions): LoginFormApi {
     onRegister,
     onTotpSubmit,
     onRecover,
+    qrSignIn,
     onSettingsOpen,
     onAutoLoginCancel,
     getRegistrationMode,
@@ -165,6 +169,7 @@ export function createLoginForm(opts: LoginFormOptions): LoginFormApi {
     onRegister,
     onTotpSubmit,
     onRecover,
+    qrSignIn,
     onSettingsOpen,
     onAutoLoginCancel,
     getRegistrationMode,
@@ -187,6 +192,7 @@ export function createLoginForm(opts: LoginFormOptions): LoginFormApi {
     serverWaitHost: "",
     cancelAuthBusyRetry: null,
     recoverCtx: undefined,
+    qrPanel: null,
   } as LoginFormState;
   const lf = {} as LoginFormInternals;
   Object.assign(
@@ -375,6 +381,8 @@ export function createLoginForm(opts: LoginFormOptions): LoginFormApi {
     },
 
     resubmitAfterCertAccept(host: string): void {
+      const panel = st.qrPanel;
+      if (panel !== null && normalizeHostForCertCompare(panel.host) === host) panel.retry();
       const refused = st.certRefusedSubmit;
       if (refused === null || normalizeHostForCertCompare(refused.host) !== host) return;
       st.certRefusedSubmit = null;

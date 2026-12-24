@@ -80,6 +80,7 @@ anything an operator must do first.)
 
 ### Added
 
+- **Sign in with a QR code, both ways.** Signed in on your computer? **Add a phone** in Settings, Account shows a code; the Android app scans it from its sign-in screen and fills in the server for you. Signed in on your phone? Click **Sign in with a QR code** on a computer and scan it with **Scan QR code** in your phone's Settings, Account. You type a two-digit number to confirm, and there is no password to type on the new device. Needs the updated server and app.
 - …
 
 ### Changed

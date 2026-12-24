@@ -20,6 +20,12 @@
       "reason": "Advisory per-host server-info snapshot, rewritten or dropped by each probe of that host; moved verbatim from main.ts, whose registered reset never cleared it"
     },
     {
+      "file": "lib/net/scannedCert.ts",
+      "binding": "kept",
+      "category": "host-keyed",
+      "reason": "Per host, the certificate a scanned sign-in code named; it belongs to the server and not to a session, so it stays until a new code for that host is scanned"
+    },
+    {
       "file": "app/credentialCleanup.ts",
       "binding": "refused",
       "category": "host-keyed",

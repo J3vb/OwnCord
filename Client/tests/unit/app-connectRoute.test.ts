@@ -103,6 +103,8 @@ import {
   loginWithSavedPassword,
   readRelayedLogin,
 } from "../../src/features/connection/credentials";
+import { serverInfoFor } from "../../src/app/serverHealth";
+import type { QrSignInSource } from "../../src/features/device-sign-in/signInCodePanel";
 import { connectText } from "../../src/i18n/connect";
 import { renderConnect } from "../../src/app/connectRoute";
 import { resetPushOpenRouteForTest, routePushOpen } from "../../src/features/push/pushOpenRoute";
@@ -127,6 +129,8 @@ const api = {
   getSession: vi.fn(),
   login: vi.fn(),
   verifyTotp: vi.fn(),
+  openDeviceCode: vi.fn(),
+  pollDeviceCode: vi.fn(),
 };
 const profileManager = {
   addProfile: vi.fn(),
@@ -219,6 +223,60 @@ describe("renderConnect", () => {
       [{ id: "listed" }],
       expect.anything(),
     );
+  });
+
+  describe("QR code sign-in", () => {
+    const source = () => hoisted.callbacks?.["qrSignIn"] as unknown as QrSignInSource;
+
+    it("knows from server-info whether the server can do it", () => {
+      mount();
+      expect(source().supported("h")).toBeUndefined();
+      const info = { name: "Home", protocol_epoch: 1 };
+      vi.mocked(serverInfoFor).mockReturnValueOnce(info);
+      expect(source().supported("h")).toBe(false);
+      vi.mocked(serverInfoFor).mockReturnValueOnce({ ...info, qr_sign_in: true });
+      expect(source().supported("h")).toBe(true);
+    });
+
+    it("never sends the secret once another sign-in took over the connection", async () => {
+      mount();
+      const attempt = { assertCurrent: vi.fn() };
+      api.getSession.mockReturnValue(attempt);
+      await source().open("h");
+      expect(api.setConfig).toHaveBeenCalledWith({ host: "h" });
+      await source().poll("s");
+      expect(api.pollDeviceCode).toHaveBeenCalledExactlyOnceWith("s");
+      attempt.assertCurrent.mockImplementation(() => {
+        throw new DOMException("ended", "AbortError");
+      });
+      await expect(source().poll("s")).rejects.toThrow("ended");
+      expect(api.pollDeviceCode).toHaveBeenCalledTimes(1);
+    });
+
+    it("starts the session with no password", async () => {
+      mount();
+      hoisted.page["getRememberPassword"]!.mockReturnValue(true);
+      await source().finish("h", "anna", "tok");
+      expect(hoisted.ensureProfileExists).toHaveBeenCalledWith("h", "anna", true, false);
+      expect(hoisted.startSession).toHaveBeenCalledExactlyOnceWith(
+        "h",
+        "tok",
+        "anna",
+        undefined,
+        true,
+        true,
+        undefined,
+        false,
+      );
+    });
+
+    it("starts no session after the page was left", async () => {
+      const [page] = mount();
+      const finished = source().finish("h", "anna", "tok");
+      page.destroy();
+      await expect(finished).rejects.toThrow();
+      expect(hoisted.startSession).not.toHaveBeenCalled();
+    });
   });
 
   describe("delete profile", () => {

@@ -407,6 +407,14 @@ disagreement is a bug in this page.
     copied is skipped at start-up. A web page that redirects to an
     `owncord://` link reaches the app only after the browser asks the user,
     and pins only a host with no pin yet.
+  - A scanned **Add a phone** code carries the fingerprint as well. It never
+    pins a host on its own. If the certificate matches, the app skips its own
+    comparison screen and goes straight to the native confirmation, which reads
+    the scanned text again and says that the code names this certificate. If it
+    does not match, the app refuses the server without offering to trust it,
+    and keeps to the code's certificate for that server until another
+    code is scanned or the app closes.
+    An existing pin is never changed this way.
 - **All three native tunnels** (WebSocket, HTTP REST and LiveKit) check the
   same pin store (`certs.json`) through `Client/src-tauri/src/tofu.rs`.
   - The WebSocket and HTTP proxies read the certificate fingerprint and decide

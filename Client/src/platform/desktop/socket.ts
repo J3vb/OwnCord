@@ -281,14 +281,22 @@ function createSocketConnection(): SocketConnection {
     }
   }
 
-  async function acceptCertificate(host: string, fingerprint: string): Promise<void> {
+  async function acceptCertificate(
+    host: string,
+    fingerprint: string,
+    scanned?: string,
+  ): Promise<void> {
     await ensureApis();
     if (tauriInvoke === null) {
       // i18n-exempt: internal desktop seam guard, never rendered
       throw new Error("Tauri APIs not available");
     }
     try {
-      await tauriInvoke("accept_cert_fingerprint", { host, fingerprint });
+      await tauriInvoke("accept_cert_fingerprint", {
+        host,
+        fingerprint,
+        ...(scanned === undefined ? {} : { scanned }),
+      });
     } catch (err) {
       throw new NativeCallError("accept_cert_fingerprint", err);
     }

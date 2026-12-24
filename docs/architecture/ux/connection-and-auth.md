@@ -224,6 +224,31 @@ authoritative post-submit state. Closed registration / require-2FA policy →
 > = no users → offer an owner-creation form) — currently out of scope, flagged
 > here so the omission is a decision.
 
+### 2.5 QR code sign-in
+
+The phone always scans and a computer only shows a code. The button under
+Sign In reads "Scan QR code" on the Android app and "Sign in with a QR code"
+everywhere else (`login-form/loginFormDom.ts`). Both open a panel in place of
+the form, loaded on first use (`features/device-sign-in/`), and "Use a password
+instead" or Cancel brings the form back with what was typed.
+
+| Side                          | Module                                  | Steps                                                                                                                                                                          |
+| ----------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Computer, signed out          | `signInCodePanel.ts`                    | `POST /auth/device-code` → code (a new one each time it runs out) → the number, once a phone scanned it → signed in                                                            |
+| Phone, signed out             | `scanDialog.ts`, `phoneSignInPanel.ts`  | camera → `POST /auth/device-code/claim` → "Sign in as …?" → the number → signed in. The host comes from the code                                                               |
+| Signed-in device, new phone   | `addPhoneDialog.ts` (Settings, Account) | password → `POST /users/me/device-codes` → code → type the number → approved. The code is covered while the app is in the background or streamer mode is on                    |
+| Signed-in phone, new computer | `approveComputerDialog.ts`              | camera → `POST /users/me/device-codes/scan` → account, device and address → type the number → approved. A computer on another network than the phone gets the stronger warning |
+
+The signed-out side waits with a long poll (`POST /auth/device-code/poll`,
+`watchSignIn` in `signInCode.ts`) and finishes through the same `completeLogin`
+tail as a password login. Closing a panel or dialog aborts its scope: the
+camera stops, the poll ends, and a signed-in side cancels its request. A server
+without `qr_sign_in` in `server-info` gets a plain "not supported yet".
+
+A scanned code that names the server's certificate is compared with the
+first-use event of §5: `lib/net/scannedCert.ts` holds it only while the phone's
+panel is open.
+
 ---
 
 ## 3. The connected handshake
@@ -315,11 +340,11 @@ leaf are both publicly valid for the host's domain (a routine public-CA
 renewal), the proxy re-pins it itself and reports `trusted`
 ([trust-model.md](../../trust-model.md)).
 
-| Event       | Target reaction                                                                                                                                                                                                                                                                                                                                       | Current                                                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `first_use` | **Blocking trust modal** (`createCertFirstUseModal`) showing host + fingerprint; **Accept** stores the pin (`accept_cert_fingerprint`, which first asks a native OS confirmation naming host and fingerprint), re-runs the connect-page health check and resumes a pending connect; **Cancel** leaves the host untrusted (health stays "unreachable") | Implemented in the `ws.onCertFirstUse(...)` handler in `main.ts`; shares a `certModalActive` guard with the mismatch modal so the two never stack |
-| `trusted`   | No UI (silent, expected)                                                                                                                                                                                                                                                                                                                              | —                                                                                                                                                 |
-| `mismatch`  | **Blocking** `CertMismatchModal`: explain the fingerprint changed; **Accept** re-pins (`accept_cert_fingerprint`, behind the same native confirmation) + reconnects; **Reject** disconnects, `clearAuth()`, → connect page                                                                                                                            | Implemented in the `ws.onCertMismatch(...)` handler in `main.ts`; reconnect blocked until resolved (`certMismatchBlock`)                          |
+| Event       | Target reaction                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Current                                                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `first_use` | **Blocking trust modal** (`createCertFirstUseModal`) showing host + fingerprint; **Accept** stores the pin (`accept_cert_fingerprint`, which first asks a native OS confirmation naming host and fingerprint), re-runs the connect-page health check and resumes a pending connect; **Cancel** leaves the host untrusted (health stays "unreachable"). A scanned sign-in code that names this certificate skips the modal, not the native confirmation; one that names another refuses the host | Implemented in the `ws.onCertFirstUse(...)` handler in `main.ts`; shares a `certModalActive` guard with the mismatch modal so the two never stack |
+| `trusted`   | No UI (silent, expected)                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                                                                                                                                                 |
+| `mismatch`  | **Blocking** `CertMismatchModal`: explain the fingerprint changed; **Accept** re-pins (`accept_cert_fingerprint`, behind the same native confirmation) + reconnects; **Reject** disconnects, `clearAuth()`, → connect page                                                                                                                                                                                                                                                                      | Implemented in the `ws.onCertMismatch(...)` handler in `main.ts`; reconnect blocked until resolved (`certMismatchBlock`)                          |
 
 ```mermaid
 sequenceDiagram
@@ -371,8 +396,10 @@ not a mismatch. This is correct today; the spec locks it.
 
 `src/main.ts`, `src/app/connectRoute.ts`, `src/app/healthSchedule.ts`,
 `src/app/session.ts`, `src/lib/presence/latency.ts`, `src/pages/ConnectPage.ts`,
-`src/features/connection/LoginForm.ts`, `src/lib/ws.ts`, `src/lib/api.ts`,
+`src/features/connection/LoginForm.ts`, `src/features/device-sign-in/`,
+`src/lib/ws.ts`, `src/lib/api.ts`,
 `src/lib/net/httpProxy.ts`, `src/features/connection/ConnectedOverlay.ts`,
 `src/features/server-rail/ServerBanner.ts`, `src/features/connection/CertMismatchModal.ts`,
 `src-tauri/src/ws_proxy.rs`, `src-tauri/src/http_proxy.rs`;
-server `Server/api/auth_handler.go`, `Server/api/totp_handler.go`.
+server `Server/api/auth_handler.go`, `Server/api/totp_handler.go`,
+`Server/api/device_code_handler.go`.
