@@ -28,6 +28,8 @@ type serverInfoResponse struct {
 	Upload               uploadSummary    `json:"upload"`
 	// Icon is the server icon's content hash, "" when there is none; GET /api/v1/server-icon serves the picture.
 	Icon string `json:"icon"`
+	// QRSignIn tells a client the device-code routes exist; older servers leave it out.
+	QRSignIn bool `json:"qr_sign_in"`
 }
 
 type retentionSummary struct {
@@ -126,5 +128,6 @@ func buildServerInfo(ctx context.Context, cfg *config.Config, svc *service.Servi
 		Retention:            retentionSummary{MessagesDays: days},
 		Upload:               uploadSummary{TransferLifetimeSeconds: int64(uploadTransferLifetime(svc) / time.Second)},
 		Icon:                 icon,
+		QRSignIn:             true,
 	}, nil
 }

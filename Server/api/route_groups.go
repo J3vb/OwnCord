@@ -91,6 +91,7 @@ var routeGroups = []routeGroup{
 	// disconnects the user's socket.
 	{"auth", func(r chi.Router, d *routeDeps) {
 		MountAuthRoutes(r, d.rt.Auth, AuthMiddleware(d.svc.Sessions), d.limiter, d.cfg.Server.TrustedProxies)
+		MountDeviceCodeRoutes(r, d.rt.Auth, AuthMiddleware(d.svc.Sessions), d.limiter, d.cfg.Server.TrustedProxies)
 	}},
 	{"voice", func(r chi.Router, d *routeDeps) {
 		routerVoiceRoutes(r, d.cfg, d.limiter, d.hub, d.rt.VoiceEnabled)

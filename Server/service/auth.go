@@ -106,6 +106,7 @@ type authStore interface {
 	authCoreStore
 	twoFactorStore
 	accountRecoveryStore
+	deviceSignInStore
 	ErasureStore
 	// Second-factor state: the durable backend behind partial-auth, pending-enrolment and
 	// used-code stores. Stdlib types only, because auth cannot import db.
@@ -119,6 +120,7 @@ type AuthService struct {
 	*authCommon
 	*twoFactor
 	*accountRecovery
+	*deviceSignIn
 	st            authCoreStore
 	admissionWait time.Duration
 	// erasure runs DeleteAccount's erasure; UseErasure swaps in the shared runner.
@@ -144,6 +146,7 @@ func NewAuthService(st authStore, limiter *auth.RateLimiter, totpKey []byte, bro
 			totpKey:    totpKey,
 		},
 		accountRecovery: &accountRecovery{authCommon: common, st: st},
+		deviceSignIn:    &deviceSignIn{authCommon: common, st: st, requests: auth.NewDeviceRequestStore(time.Now)},
 		st:              st,
 		admissionWait:   auth.AdmissionWait,
 		erasure:         NewErasureService(st),
