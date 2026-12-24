@@ -913,3 +913,9 @@ func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
 func ForgetAnnouncedVoiceSessionForTest(h *Hub, channelID int64) {
 	h.voiceHub.announced.Forget(channelID)
 }
+
+// CloseVoiceRegistryForTest stops the grace timers of calls still parked, which Stop leaves
+// alone, so none runs its teardown during a later test.
+func (h *Hub) CloseVoiceRegistryForTest() {
+	h.voiceHub.reg.close()
+}
