@@ -50,5 +50,6 @@ func newTestHubWith(tb testing.TB, opts ws.HubOptions) *ws.Hub {
 	if err != nil {
 		tb.Fatalf("ws.NewHub: %v", err)
 	}
+	tb.Cleanup(h.CloseVoiceRegistryForTest)
 	return h
 }

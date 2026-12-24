@@ -51,5 +51,8 @@ func newTestHubWith(tb testing.TB, opts HubOptions) *Hub {
 	if err != nil {
 		tb.Fatalf("NewHub: %v", err)
 	}
+	// Stop leaves parked calls alone, and a grace timer outliving the test would run its
+	// teardown during a later one.
+	tb.Cleanup(h.voiceHub.reg.close)
 	return h
 }
