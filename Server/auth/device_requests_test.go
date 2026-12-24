@@ -266,7 +266,7 @@ func TestDeviceRequests_Bounds(t *testing.T) {
 	}
 
 	s, clock = newTestDeviceRequests()
-	var codes []string
+	codes := make([]string, 0, maxDeviceRequestsPerUser+1)
 	for range maxDeviceRequestsPerUser + 1 {
 		_, code, _, err := s.OpenByApprover(testApprover)
 		if err != nil {
