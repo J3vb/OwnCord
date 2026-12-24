@@ -620,7 +620,8 @@ An unknown, expired or used code is `404 NOT_FOUND`.
 
 ### POST /api/v1/auth/device-code/poll
 
-How the new device's request stands. Poll about every two seconds.
+How the new device's request stands. Poll about every two seconds, one request at
+a time, and stop at the first `token`.
 
 **Auth:** None (the `secret` is the credential)
 **Rate limit:** 30 unknown secrets/minute per IP; a known secret is not counted

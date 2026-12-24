@@ -15,16 +15,21 @@ const (
 	devicePCIP    = "203.0.113.5"
 )
 
-// flakySessionStore fails the first writes of an approved session.
+// flakySessionStore fails the first writes of an approved session, and runs during while one is
+// being written.
 type flakySessionStore struct {
 	*db.DB
 	failures int
+	during   func()
 }
 
 func (s *flakySessionStore) CreateSessionForApprover(ctx context.Context, in db.ApprovedSession) (int64, error) {
 	if s.failures > 0 {
 		s.failures--
 		return 0, errors.New("disk is busy")
+	}
+	if s.during != nil {
+		s.during()
 	}
 	return s.DB.CreateSessionForApprover(ctx, in)
 }
@@ -201,6 +206,29 @@ func TestDeviceCode_StoreFaultKeepsTheApproval(t *testing.T) {
 
 // A request that was cut off after the write must leave neither side stuck: collecting again
 // replaces the session whose token nobody received.
+func TestDeviceCode_SecondPollWaitsForTheFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newDeviceFixture(t)
+	secret := f.approved(t)
+	polled := false
+	f.st.during = func() {
+		polled = true
+		state, err := f.svc.PollDeviceCode(ctx, secret, devicePhoneIP)
+		if err != nil || state.Status != string(auth.DeviceWaiting) || state.Result != nil {
+			t.Errorf("poll while the session is written = %+v, %v, want waiting", state, err)
+		}
+	}
+	state, err := f.svc.PollDeviceCode(ctx, secret, devicePhoneIP)
+	mustDo(t, "PollDeviceCode", err)
+	if !polled || state.Result == nil {
+		t.Fatalf("polled = %v, state = %+v, want one session", polled, state)
+	}
+	if n := f.sessions(t); n != 2 {
+		t.Fatalf("sessions = %d, want the computer's and one for the phone", n)
+	}
+}
+
 func TestDeviceCode_LostReplyLeavesOneSession(t *testing.T) {
 	t.Parallel()
 	f := newDeviceFixture(t)

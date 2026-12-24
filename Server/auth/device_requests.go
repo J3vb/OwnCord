@@ -95,7 +95,9 @@ type deviceRequest struct {
 	id         string
 	codeHash   string
 	secretHash string
-	// ipKey is the opener's rate-limit key when a new device opened it, "" when an approver did.
+	// byDevice is whether the new device opened it, rather than the approver.
+	byDevice bool
+	// ipKey is the rate-limit key of the new device that opened it.
 	ipKey    string
 	number   string
 	status   DeviceRequestStatus
@@ -147,17 +149,17 @@ func (s *DeviceRequestStore) OpenByDevice(dev NewDevice, ipKey string, perIP int
 	defer s.mu.Unlock()
 	now := s.now()
 	s.sweep(now)
-	mine := func(r *deviceRequest) bool { return r.ipKey == ipKey && r.status == DeviceWaiting }
+	mine := func(r *deviceRequest) bool { return r.byDevice && r.ipKey == ipKey && r.status == DeviceWaiting }
 	if s.count(mine) >= perIP {
 		s.dropOldest(mine)
 	}
-	byDevice := func(r *deviceRequest) bool { return r.ipKey != "" }
+	byDevice := func(r *deviceRequest) bool { return r.byDevice }
 	if s.count(byDevice) >= maxDeviceRequests &&
 		!s.dropOldest(func(r *deviceRequest) bool { return byDevice(r) && r.idle() }) {
 		return "", "", 0, ErrDeviceRequestsFull
 	}
 	s.add(&deviceRequest{
-		id: id, codeHash: HashToken(code), secretHash: HashToken(secret), ipKey: ipKey,
+		id: id, codeHash: HashToken(code), secretHash: HashToken(secret), byDevice: true, ipKey: ipKey,
 		status: DeviceWaiting, grant: DeviceGrant{NewDevice: dev}, opened: now, expires: now.Add(deviceJoinTTL),
 	})
 	return code, secret, deviceJoinTTL, nil
@@ -175,7 +177,7 @@ func (s *DeviceRequestStore) OpenByApprover(by DeviceApprover) (id, code string,
 	defer s.mu.Unlock()
 	now := s.now()
 	s.sweep(now)
-	mine := func(r *deviceRequest) bool { return r.ipKey == "" && r.grant.Approver.UserID == by.UserID }
+	mine := func(r *deviceRequest) bool { return !r.byDevice && r.grant.Approver.UserID == by.UserID }
 	if s.count(mine) >= maxDeviceRequestsPerUser &&
 		!s.dropOldest(func(r *deviceRequest) bool { return mine(r) && r.idle() }) {
 		return "", "", 0, ErrDeviceRequestsFull
@@ -201,7 +203,7 @@ func (s *DeviceRequestStore) Claim(code string, dev NewDevice) (secret string, p
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.live(s.byCode[HashToken(code)])
-	if r == nil || r.ipKey != "" {
+	if r == nil || r.byDevice {
 		return "", DevicePoll{}, ErrDeviceRequestGone
 	}
 	r.grant.NewDevice = dev
@@ -221,7 +223,7 @@ func (s *DeviceRequestStore) Scan(code string, by DeviceApprover) (DeviceRequest
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.live(s.byCode[HashToken(code)])
-	if r == nil || r.ipKey == "" {
+	if r == nil || !r.byDevice {
 		return DeviceRequestView{}, ErrDeviceRequestGone
 	}
 	r.grant.Approver = by

@@ -18,7 +18,7 @@ var publicRouteFacts = []*RouteFact{
 	publicRoute("POST /api/v1/auth/recover", "account recovery with the locally held kit (B4-5); uniform 401s, rate-limited and lockout-guarded like login (TestRecoveryKit_*)"),
 	publicRoute("POST /api/v1/auth/device-code", "a device without a session asks for a QR code to show; it grants nothing until a signed-in device approves it, per-IP rate-limited (TestDeviceCode*, docs/trust-model.md)"),
 	publicRoute("POST /api/v1/auth/device-code/claim", "a device without a session joins the QR code a signed-in device shows; the single-use code is the credential, a bad one is a uniform 404, per-IP rate-limited (TestDeviceCode*, docs/trust-model.md)"),
-	publicRoute("POST /api/v1/auth/device-code/poll", "authenticated in-band by the secret the open or claim handed out; answers its own request's state and, once approved, the session; an unknown secret is a uniform 404, per-IP rate-limited (TestDeviceCode*, docs/trust-model.md)"),
+	publicRoute("POST /api/v1/auth/device-code/poll", "authenticated in-band by the secret the open or claim handed out; answers its own request's state and, once approved, the session; an unknown secret is a uniform 404 and is per-IP rate-limited, a known one is not (TestDeviceCode*, docs/trust-model.md)"),
 
 	publicRoute("GET /api/v1/client-update/{target}/{current_version}", "the desktop updater's manifest; unauthenticated, per-IP rate-limited, signature checked client-side").exemptMatching("desktop update manifest and installer relay: streamed from a remote source", "", `^/api/v1/client-update/`),
 
