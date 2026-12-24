@@ -41,6 +41,7 @@ export default defineConfig({
         "--use-fake-device-for-media-stream",
         "--use-fake-ui-for-media-stream",
         "--autoplay-policy=no-user-gesture-required",
+        "--host-resolver-rules=MAP owncord.test 127.0.0.1",
       ],
     },
     trace: "retain-on-failure",

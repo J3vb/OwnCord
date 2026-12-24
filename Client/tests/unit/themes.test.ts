@@ -223,6 +223,25 @@ describe("readableRoleColor (B9 Q13 role clamp)", () => {
     expect(contrastRatio(blue, row)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("also reads on a hovered row", () => {
+    setSurfaces(LIGHT);
+    html.setProperty("--bg-modifier-hover", "rgba(0, 0, 0, 0.06)");
+    applyThemeByName("dark");
+    const row = parseColor("#f0f0f0")!; // black at 6 % over #ffffff
+    for (const color of ["#00aaff", "#ff0000"]) {
+      const name = parseColor(readableRoleColor(color))!;
+      expect(contrastRatio(name, row)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("counts a hover colour without opacity as the row itself", () => {
+    setSurfaces(LIGHT);
+    html.setProperty("--bg-modifier-hover", "#d0d0d0");
+    applyThemeByName("dark");
+    const name = parseColor(readableRoleColor("#00aaff"))!;
+    expect(contrastRatio(name, parseColor("#d0d0d0")!)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("keeps the strict fallback to --text-normal under High contrast", () => {
     document.documentElement.classList.add("high-contrast");
     try {

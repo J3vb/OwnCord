@@ -15,6 +15,11 @@ import type {
   ChannelMediaPage,
   ChannelResponse,
   CreateDmResponse,
+  DeviceCodeAdded,
+  DeviceCodeClaimed,
+  DeviceCodeOpened,
+  DeviceCodePoll,
+  DeviceCodeRequest,
   DmChannelsResponse,
   DmRequestListResponse,
   EmojiResponse,
@@ -73,6 +78,11 @@ export interface RestReplyShapes {
   HealthResponse: HealthResponse;
   ServerInfoResponse: ServerInfoResponse;
   AuthResponse: AuthResponse;
+  DeviceCodeOpened: DeviceCodeOpened;
+  DeviceCodePoll: DeviceCodePoll;
+  DeviceCodeClaimed: DeviceCodeClaimed;
+  DeviceCodeAdded: DeviceCodeAdded;
+  DeviceCodeRequest: DeviceCodeRequest;
   RegisterResponse: RegisterResponse;
   MemberResponse: MemberResponse;
   UploadResponse: UploadResponse;

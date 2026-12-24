@@ -90,6 +90,7 @@ export function createLoginFormDom(st: LoginFormState, lf: LoginFormInternals) {
     // Form
     const form = createElement("form", { class: "connect-form" });
     form.setAttribute("novalidate", "");
+    st.formEl = form;
 
     // Host
     const hostGroup = buildFormGroup(
@@ -253,6 +254,8 @@ export function createLoginFormDom(st: LoginFormState, lf: LoginFormInternals) {
     spinnerWrapper.appendChild(spinner);
     appendChildren(st.submitBtn, spinnerWrapper, st.submitBtnText);
 
+    st.qrBtn = buildQrButton();
+
     // Toggle mode link
     const formSwitch = createElement("div", { class: "form-switch" });
     // Buttons, not anchors: an <a> with no href is not focusable, so the
@@ -285,7 +288,7 @@ export function createLoginFormDom(st: LoginFormState, lf: LoginFormInternals) {
       autoConnectGroup,
       st.registrationNotice,
       st.inviteGroup,
-      st.submitBtn,
+      ...signInButtons(),
       formSwitch,
       ...(recoverLink ? [recoverLink] : []),
     );
@@ -318,6 +321,29 @@ export function createLoginFormDom(st: LoginFormState, lf: LoginFormInternals) {
     );
     appendChildren(panel, settingsBtn, formContainer);
     return panel;
+  }
+
+  /** The way in with a QR code: the phone app scans one, every other client shows one. */
+  function buildQrButton(): HTMLButtonElement | null {
+    if (st.qrSignIn === undefined) return null;
+    const scans = isAndroidHost();
+    const button = createElement("button", {
+      type: "button",
+      class: "btn-secondary-wide",
+      "data-testid": "qr-sign-in-open",
+    });
+    button.append(
+      createIcon("qr-code", 18),
+      connectText(scans ? "login.qrScan" : "login.qrButton"),
+    );
+    button.addEventListener("click", () => void (scans ? lf.scanQrSignIn() : lf.openQrSignIn()), {
+      signal: st.signal,
+    });
+    return button;
+  }
+
+  function signInButtons(): HTMLButtonElement[] {
+    return st.qrBtn === null ? [st.submitBtn] : [st.submitBtn, st.qrBtn];
   }
 
   function buildFormGroup(

@@ -88,7 +88,7 @@ html.layout-deck .connect-page.deck-login .server-item > :is(.deck-srv-ping, .de
   html.layout-deck .connect-page.deck-login .form-container {
     max-width: none;
   }
-  html.layout-deck .connect-page.deck-login :is(.form-input, .btn-primary) {
+  html.layout-deck .connect-page.deck-login :is(.form-input, .btn-primary, .btn-secondary-wide) {
     border-radius: var(--radius-sm);
   }
   /* The text links under the form reach the 24px target size. */

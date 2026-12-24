@@ -6,9 +6,14 @@
  */
 import { errorText, isUploadRouteMissing } from "@lib/api";
 import type { ApiClient } from "@lib/api";
+import type { SessionScope } from "@lib/net/sessionScope";
 import { createLogger } from "@lib/logger";
 import { loadCredential, saveCredential } from "../connection/credentials";
+import { trustedCertForLink } from "@lib/net/trustedCerts";
+import { isAndroidHost } from "@lib/hostPlatform";
 import type { UserStatus } from "@lib/types";
+import type { AddPhoneSource } from "../device-sign-in/addPhoneDialog";
+import type { ApproveComputerSource } from "../device-sign-in/approveComputerDialog";
 import { createSettingsOverlay } from "./SettingsOverlay";
 import { showToast, showChangeOutcomeToast } from "@lib/ui/toast";
 import { accountText as account } from "../../i18n/account";
@@ -55,6 +60,46 @@ async function refreshRememberedPassword(host: string, newPassword: string): Pro
       error: String(err),
     });
   }
+}
+
+/** Signing another device in with a QR code: the phone app scans one, every other client shows
+ *  one. */
+function codeSignIn(
+  api: ApiClient,
+): { addPhone: AddPhoneSource } | { scanCode: ApproveComputerSource } {
+  const host = (): string => api.getConfig().host ?? "";
+  // A dialog that closes with the server it was about cancels nothing on the next one.
+  let session: SessionScope | null = null;
+  const shared = {
+    supported: async () => (await api.getServerInfo(host())).qr_sign_in === true,
+    get: (id: string) => api.getDeviceCode(id),
+    approve: (id: string, number: string) => api.approveDeviceCode(id, number),
+    cancel: async (id: string) => {
+      if (session?.isCurrent()) await api.cancelDeviceCode(id);
+    },
+  };
+  if (isAndroidHost()) {
+    return {
+      scanCode: {
+        ...shared,
+        account: () => ({ host: host(), username: authStore.getState().user?.username ?? "" }),
+        scan(code) {
+          session = api.getSession();
+          return api.scanDeviceCode(code);
+        },
+      },
+    };
+  }
+  return {
+    addPhone: {
+      ...shared,
+      server: () => ({ host: host(), fingerprint: trustedCertForLink(host()) }),
+      open(password) {
+        session = api.getSession();
+        return api.addDevice(password);
+      },
+    },
+  };
 }
 
 export function createAccountSettingsOverlay(
@@ -271,6 +316,7 @@ export function createAccountSettingsOverlay(
     onStatusChange: (status) => deps.applyPresence(status),
     onListSessions: () => api.getSessions(),
     onRevokeSession: (id) => api.revokeSession(id),
+    ...codeSignIn(api),
     onListApiTokens: () => api.getApiTokens(),
     onRevokeApiToken: (id) => api.revokeApiToken(id),
     onRevokeAllSessions: async () => {

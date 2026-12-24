@@ -271,10 +271,15 @@ export function createWsClient({
      * Call after the user acknowledges a cert mismatch warning,
      * then reconnect. Clears the mismatch latch whether or not the native
      * command accepted the fingerprint, so a decline cannot block reconnect.
+     * `scanned` is the sign-in code that named this certificate, if one did.
      */
-    async acceptCertFingerprint(host: string, fingerprint: string): Promise<void> {
+    async acceptCertFingerprint(
+      host: string,
+      fingerprint: string,
+      scanned?: string,
+    ): Promise<void> {
       try {
-        await transport.acceptCertificate(host, fingerprint);
+        await transport.acceptCertificate(host, fingerprint, scanned);
       } finally {
         s.certMismatchBlock = false;
       }

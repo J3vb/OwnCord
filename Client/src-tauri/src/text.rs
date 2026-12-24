@@ -124,6 +124,17 @@ pub fn cert_accept_prompt(host: &str, fingerprint: &str) -> String {
     )
 }
 
+/// The same question when the user scanned a QR code that names this
+/// certificate, so there is nothing left to compare by hand.
+#[cfg_attr(feature = "e2e-auto-confirm", allow(dead_code))]
+pub fn cert_accept_scanned_prompt(host: &str, fingerprint: &str) -> String {
+    format!(
+        "Trust this certificate for {host}?\n\n\
+         Fingerprint:\n{fingerprint}\n\n\
+         It matches the QR code you scanned. Only continue if you scanned it from your own computer."
+    )
+}
+
 /// The human-readable mismatch message. The frontend parses `Stored:` out of
 /// it, so keep this exact shape stable (`/Stored:\s+(\S+)/` in `src/lib/ws.ts`).
 pub fn cert_mismatch(host: &str, stored: &str, current: &str) -> String {
@@ -210,6 +221,12 @@ mod tests {
             "Trust this certificate for example.com:8443?\n\n\
              Fingerprint:\naa:bb:cc\n\n\
              Only continue if this matches the fingerprint your server shows."
+        );
+        assert_eq!(
+            cert_accept_scanned_prompt("example.com:8443", "aa:bb:cc"),
+            "Trust this certificate for example.com:8443?\n\n\
+             Fingerprint:\naa:bb:cc\n\n\
+             It matches the QR code you scanned. Only continue if you scanned it from your own computer."
         );
         // The proxies build the mismatch message through tofu, so check it there.
         assert_eq!(

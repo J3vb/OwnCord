@@ -116,6 +116,9 @@ export const accountText = defineCatalog("account", {
   "devices.manage": "Manage",
   "devices.description":
     "Every device signed in to your account. A device you sign out can no longer connect.",
+  "devices.addPhone": "Add a phone",
+  "devices.scanCode": "Scan QR code",
+  "devices.codeFailed": "Could not open that. Try again.",
   "devices.loading": "Loading devices...",
   "devices.loadFailed": "Could not load your devices.",
   "devices.signOutEverywhere": "Sign out everywhere",

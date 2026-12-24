@@ -51,22 +51,32 @@ export const credentials: CredentialStore = {
    * Save a credential to Windows Credential Manager.
    * Target: OwnCord/{host}
    */
-  async save(host, username, token, password, clearPassword = false): Promise<boolean> {
+  async save(
+    host,
+    username,
+    token,
+    password,
+    clearPassword = false,
+    _sessionOnly,
+    renamed = false,
+  ): Promise<boolean> {
     const invoke = await getInvoke();
     if (!invoke) {
       log.warn("Tauri not available — credential not saved");
       return false;
     }
     try {
-      // Omitting `password` PRESERVES whatever is stored; only `clearPassword`
-      // erases it. Before that distinction existed, every re-save had to carry
-      // the plaintext back through IPC just to avoid wiping it.
+      // Omitting `password` PRESERVES what is stored for this account; another
+      // account's is dropped, and `clearPassword` erases it. Before that
+      // distinction existed, every re-save had to carry the plaintext back
+      // through IPC just to avoid wiping it.
       await invoke("save_credential", {
         host,
         username,
         token,
         password: password ?? null,
         clearPassword,
+        renamed,
       });
       return true;
     } catch (err) {

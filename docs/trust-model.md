@@ -101,6 +101,10 @@ for you: it carries the fingerprint, and when you click it the app trusts that
 server on first connect without asking, as long as the certificate matches.
 So send the link through a channel you trust, like you would the fingerprint.
 
+The code under **Add a phone** carries the fingerprint too. When you scan it, a
+phone that never saw this server asks one question instead of two, and refuses
+the server if its certificate is not the one in the code.
+
 - A normal certificate renewal on a public domain is accepted without asking.
 - Any other change shows a **Certificate Changed** warning. Ask the owner
   before you accept: it can also mean someone is listening in.

@@ -26,8 +26,17 @@ export async function saveCredential(
   password?: string,
   clearPassword = false,
   sessionOnly?: boolean,
+  renamed?: boolean,
 ): Promise<boolean> {
-  return desktop.credentials.save(host, username, token, password, clearPassword, sessionOnly);
+  return desktop.credentials.save(
+    host,
+    username,
+    token,
+    password,
+    clearPassword,
+    sessionOnly,
+    renamed,
+  );
 }
 
 /**
@@ -57,7 +66,15 @@ export function createUserUpdateCredentialSaver(
     if (payload.user_id !== currentUserId) return;
     const currentToken = authStore.getState().token;
     if (!currentToken) return;
-    const saved = saveCredential(host, payload.username, currentToken);
+    const saved = saveCredential(
+      host,
+      payload.username,
+      currentToken,
+      undefined,
+      false,
+      undefined,
+      true,
+    );
     if (__OWNCORD_WEB__ && onSaveFailed !== undefined) {
       void saved.then(
         (ok) => {

@@ -157,6 +157,47 @@ export interface AuthResponse {
   readonly recovery_codes_remaining?: number;
 }
 
+/** POST /auth/device-code response: the QR code a signed-out device shows, and its own secret. */
+export interface DeviceCodeOpened {
+  readonly code: string;
+  readonly secret: string;
+  readonly expires_in: number;
+}
+
+/** POST /auth/device-code/poll response. `number` and `username` come with `confirm`; `token` and
+ *  `user` with `approved`. */
+export interface DeviceCodePoll {
+  readonly status: "waiting" | "confirm" | "approved" | "refused";
+  readonly number?: string;
+  readonly username?: string;
+  readonly token?: string;
+  readonly user?: { readonly id: number; readonly username: string };
+}
+
+/** POST /auth/device-code/claim response: this device joined, and shows `number` to be approved. */
+export interface DeviceCodeClaimed {
+  readonly secret: string;
+  readonly number: string;
+  readonly username: string;
+}
+
+/** POST /users/me/device-codes response: the QR code that signs a new device in. */
+export interface DeviceCodeAdded {
+  readonly id: string;
+  readonly code: string;
+  readonly expires_in: number;
+}
+
+/** A device sign-in as its approver sees it; `device` and `ip` are "" until a device joined. */
+export interface DeviceCodeRequest {
+  readonly id: string;
+  readonly status: "waiting" | "confirm" | "approved" | "refused" | "done";
+  readonly device: string;
+  readonly ip: string;
+  readonly same_address: boolean;
+  readonly expires_in: number;
+}
+
 /** POST /api/auth/register response. */
 export interface RegisterResponse {
   readonly user?: { readonly id: number; readonly username: string };
@@ -251,6 +292,8 @@ export interface ServerInfoResponse {
   readonly upload?: { readonly transfer_lifetime_seconds: number };
   /** Content hash of the owner-uploaded server icon; "" = none; absent on an older server. */
   readonly icon?: string;
+  /** Whether a QR code can sign a device in; absent on an older server. */
+  readonly qr_sign_in?: boolean;
 }
 
 /** Single channel object from REST API. */

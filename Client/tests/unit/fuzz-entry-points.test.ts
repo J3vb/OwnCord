@@ -70,7 +70,7 @@ const commandCovered: Record<string, Covered> = {
     targets: [`${parseTests}/store_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   accept_cert_fingerprint: {
-    source: "host and fingerprint",
+    source: "host, fingerprint and the scanned sign-in code that named it",
     targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   store_identity_pin: {

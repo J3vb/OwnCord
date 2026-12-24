@@ -80,6 +80,7 @@ anything an operator must do first.)
 
 ### Added
 
+- **Sign in with a QR code, both ways.** Signed in on your computer? **Add a phone** in Settings, Account shows a code; the Android app scans it from its sign-in screen and fills in the server for you. Signed in on your phone? Click **Sign in with a QR code** on a computer and scan it with **Scan QR code** in your phone's Settings, Account. You type a two-digit number to confirm, and there is no password to type on the new device. Needs the updated server and app.
 - …
 
 ### Changed
@@ -148,6 +149,7 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **In the light theme, some role-coloured names were hard to read while you pointed at the message.** They are now dark enough on that row too.
 - **A new member's first changes no longer get undone in other people's lists.** A name, picture or role changed right as someone joined for the first time could switch back for everyone else until they reconnected; the change now stays.
 - **A voice message shows as a voice message the moment it arrives.** With the channel already open, it showed as a plain audio file until you loaded the channel again. New pictures also arrive with their size, so the chat reserves the right space for them. Server update only.
 - **The Android app no longer asks the server for push notifications over and over.** It registers once per sign-in, and again only when the push app gives it a new address. When the server asks it to wait (429), it waits as long as asked, backs off when the server is down, and stops after four tries.

@@ -26,6 +26,29 @@ The first time you connect, the app shows the server's fingerprint and asks if
 you trust it, just like the desktop app. Compare it with the one the server
 owner sent you.
 
+## Sign in with a QR code
+
+Both ways need an up-to-date server and an up-to-date app on both devices. The
+phone always scans; the computer only shows a code.
+
+**Sign this phone in with your computer:**
+
+1. On the computer, open **Settings > Account > Add a phone** and enter your
+   password.
+2. On the phone's sign-in screen, tap **Scan QR code**, scan the code and tap
+   **Continue** if the name is yours.
+3. Type the number your phone shows on the computer.
+
+**Sign a computer in with this phone:**
+
+1. On the computer's sign-in screen, choose the server and click **Sign in with
+   a QR code**.
+2. On the phone, open **Settings > Account > Scan QR code** and scan the code.
+3. Type the number the computer shows on your phone.
+
+Only scan a code on a screen in front of you. If somebody sends you a code or
+asks for the number, cancel: they would get into your account.
+
 ## Updates
 
 The app checks your server for a new version when it starts. When one is

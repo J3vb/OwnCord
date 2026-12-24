@@ -9,6 +9,7 @@ import { openSettings, closeSettings, uiStore, setTransientError } from "@stores
 import type { Compatibility, HealthStatus } from "@lib/presence/profiles";
 import { PROTOCOL_EPOCH } from "@lib/protocolTypes";
 import type { RegistrationMode } from "@lib/types";
+import type { QrSignInSource } from "../features/device-sign-in/signInCodePanel";
 import { createServerPanel } from "../features/connection/ServerPanel";
 import { createLoginForm } from "../features/connection/LoginForm";
 import { createIncompatibleNotice } from "../features/connection/IncompatibleNotice";
@@ -39,6 +40,8 @@ export interface ConnectPageCallbacks {
   onTotpSubmit(code: string): Promise<void>;
   /** Recover with a recovery kit secret or an owner-issued credential. */
   onRecover?(host: string, username: string, secret: string, newPassword: string): Promise<void>;
+  /** Sign in with a QR code that a signed-in phone scans. */
+  qrSignIn?: QrSignInSource;
   onAddProfile?(name: string, host: string): void;
   onDeleteProfile?(profileId: string): void;
   onToggleAutoLogin?(profileId: string, enabled: boolean): void;
@@ -129,6 +132,7 @@ export function createConnectPage(
     onRegister: callbacks.onRegister,
     onTotpSubmit: callbacks.onTotpSubmit,
     onRecover: callbacks.onRecover,
+    qrSignIn: callbacks.qrSignIn,
     onSettingsOpen: () => openSettings(),
     onAutoLoginCancel: callbacks.onAutoLoginCancel,
     getRegistrationMode: callbacks.getRegistrationMode,
