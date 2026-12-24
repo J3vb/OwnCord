@@ -348,13 +348,25 @@ const roleTextCache = new Map<string, string>();
  */
 const MENTION_ROW_TINT = 0.13;
 
-/** The name surfaces, plus a mentioned message row when the theme has a --yellow. */
+/** One point over the theme's own opacity, for the same rounding. */
+const HOVER_ROW_MARGIN = 0.01;
+
+/** The name surfaces, plus a hovered message row and a mentioned one, where the
+ *  theme has a --bg-modifier-hover and a --yellow. */
 function nameSurfaces(): Rgb[] {
   const surfaces = themeSurfaces(NAME_SURFACE_TOKENS);
-  const yellow = parseColor(getComputedStyle(document.body).getPropertyValue("--yellow"));
-  if (surfaces.length > 0 && yellow !== null) {
-    surfaces.push(mix(surfaces[0]!, yellow, MENTION_ROW_TINT));
+  const list = surfaces[0];
+  if (list === undefined) return surfaces;
+  const cs = getComputedStyle(document.body);
+  const hoverToken = cs.getPropertyValue("--bg-modifier-hover");
+  const hover = parseColor(hoverToken);
+  const opacity = /^\s*rgba\(.*,\s*([\d.]+)\s*\)\s*$/.exec(hoverToken)?.[1];
+  if (hover !== null) {
+    const weight = opacity === undefined ? 1 : Math.min(1, Number(opacity) + HOVER_ROW_MARGIN);
+    surfaces.push(mix(list, hover, weight));
   }
+  const yellow = parseColor(cs.getPropertyValue("--yellow"));
+  if (yellow !== null) surfaces.push(mix(list, yellow, MENTION_ROW_TINT));
   return surfaces;
 }
 
@@ -373,8 +385,8 @@ function roleText(rgb: Rgb): string | null {
  * Role colours are server-set, so nothing else stands between an admin's
  * `#ff0000` and a name that cannot be read. The colour keeps its hue and moves
  * only its lightness until it reads at 4.5:1 on the surfaces names sit on
- * (--bg-primary, --bg-secondary, and a mentioned row's yellow tint); only
- * when no lightness works is the name `--text-normal`. Under High Contrast the colour is used unchanged where it
+ * (--bg-primary, --bg-secondary, a hovered row and a mentioned row's yellow
+ * tint); only when no lightness works is the name `--text-normal`. Under High Contrast the colour is used unchanged where it
  * reads at 4.5:1 on every theme surface, otherwise the name is
  * `--text-normal`. `color` may be any CSS colour, including a `var(--role-*)`
  * fallback; the result is a normalised `#rrggbb` or `var(--text-normal)`, never
