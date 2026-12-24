@@ -106,6 +106,7 @@ disagreement is a bug in this page.
   | Registration          | 3 a minute  |
   | 2FA verification      | 10 a minute |
   | Account recovery      | 5 a minute  |
+  | QR code sign-in       | 10 a minute |
   | WebSocket connections | 60 a minute |
 
   `security.auth_rate_limit_multiplier` scales each limit (default 1.0).
@@ -135,6 +136,24 @@ disagreement is a bug in this page.
     Signing out everywhere also revokes their API tokens.
   - Changing a password revokes every other session.
   - An admin can force-log-out a user, which revokes all their sessions.
+- **QR code sign-in.** A signed-in device can approve a new one, by scanning
+  the code the new device shows or by showing one for it to scan.
+  - The code only introduces the two devices. It is random (256 bits), joins
+    one device, and expires after two minutes.
+  - The approver has to type a two-digit number that only the new device
+    shows. There is one try; a wrong number ends the request. An account gets
+    five approvals or wrong numbers an hour, whatever the address.
+  - Showing a code for a new device asks for the account password. An API
+    token can neither show nor approve a code.
+  - The session is written when the new device collects it, in one transaction
+    that checks the account again: the approving session must still be live,
+    and the password and second factor must be the ones from the approval. A
+    banned account, one awaiting approval, or one without the second factor
+    this server requires is refused.
+  - The new session shows up as a new sign-in on the account's other devices,
+    and the audit log records both addresses.
+  - Open requests live in memory, with the code and secret as SHA-256 digests.
+    A restart ends them.
 - **Account recovery.** There are two ways: a recovery kit the user keeps, or
   recovery by the owner after checking the person's identity outside the app.
   - Both replace the password and revoke every session and API token, in one

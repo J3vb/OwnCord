@@ -85,6 +85,28 @@ func (q *Queries) EvictOldestSessions(ctx context.Context, arg EvictOldestSessio
 	return err
 }
 
+const evictOldestSessionsExcept = `-- name: EvictOldestSessionsExcept :exec
+DELETE FROM sessions WHERE id IN (
+    SELECT s2.id FROM sessions AS s2
+    WHERE s2.user_id = ?1 AND s2.id != ?2
+    ORDER BY s2.created_at DESC, s2.id DESC
+    LIMIT -1 OFFSET ?3
+)
+`
+
+type EvictOldestSessionsExceptParams struct {
+	UserID int64 `json:"userId"`
+	KeepID int64 `json:"keepId"`
+	Offset int64 `json:"offset"`
+}
+
+// EvictOldestSessions run after an insert: it never evicts one named session,
+// which does not count toward the offset, and breaks a created_at tie by id.
+func (q *Queries) EvictOldestSessionsExcept(ctx context.Context, arg EvictOldestSessionsExceptParams) error {
+	_, err := q.db.ExecContext(ctx, evictOldestSessionsExcept, arg.UserID, arg.KeepID, arg.Offset)
+	return err
+}
+
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT id, user_id, token,
        CAST(COALESCE(device, '') AS TEXT) AS device,
@@ -194,6 +216,57 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (s
 		arg.IpAddress,
 		arg.ExpiresAt,
 		arg.Unseen,
+	)
+}
+
+const insertSessionForApprover = `-- name: InsertSessionForApprover :execresult
+INSERT INTO sessions (user_id, token, device, ip_address, expires_at, unseen)
+SELECT users.id, CAST(?1 AS TEXT),
+       ?2, ?3,
+       CAST(?4 AS TEXT), 1
+FROM users
+JOIN sessions AS approver ON approver.user_id = users.id
+WHERE users.id = ?5
+  AND approver.id = ?6
+  AND approver.expires_at > CAST(?7 AS TEXT)
+  AND users.password = CAST(?8 AS TEXT)
+  AND users.totp_secret IS ?9
+  AND (users.banned = 0 OR (users.ban_expires IS NOT NULL
+       AND replace(users.ban_expires, ' ', 'T') <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))
+  AND NOT EXISTS (
+      SELECT 1 FROM erasure_jobs
+      WHERE erasure_jobs.user_id = users.id AND erasure_jobs.state = 'queued'
+  )
+`
+
+type InsertSessionForApproverParams struct {
+	Token             string  `json:"token"`
+	Device            *string `json:"device"`
+	IpAddress         *string `json:"ipAddress"`
+	ExpiresAt         string  `json:"expiresAt"`
+	UserID            int64   `json:"userId"`
+	ApproverSessionID int64   `json:"approverSessionId"`
+	Now               string  `json:"now"`
+	PasswordHash      string  `json:"passwordHash"`
+	TotpSecret        *string `json:"totpSecret"`
+}
+
+// InsertSession for a device another signed-in device approved: the row is
+// written only while the approving session is live, the account still holds the
+// password hash and second-factor secret it held at the approval, it is not
+// banned (the arm mirrors auth.IsEffectivelyBanned) and no erasure is queued.
+// Zero rows affected otherwise.
+func (q *Queries) InsertSessionForApprover(ctx context.Context, arg InsertSessionForApproverParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, insertSessionForApprover,
+		arg.Token,
+		arg.Device,
+		arg.IpAddress,
+		arg.ExpiresAt,
+		arg.UserID,
+		arg.ApproverSessionID,
+		arg.Now,
+		arg.PasswordHash,
+		arg.TotpSecret,
 	)
 }
 

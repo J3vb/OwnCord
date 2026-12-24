@@ -47,6 +47,18 @@ visitor open the app or the browser client with that code filled in. The
 page never passes a certificate fingerprint to the app: it may load over a
 certificate nobody has checked yet, so the app's usual check stays.
 
+Signing in with a QR code pairs two devices: one that is signed in and one that
+is not. The code on its own signs nobody in. It works once, for two minutes, and
+only introduces the two devices to each other. The new device then shows a
+two-digit number, and the sign-in goes through only when somebody types that
+number on the signed-in device. A wrong number ends it. Whoever scans the code a
+signed-in device shows learns that account's username. Before that device shows a
+code at all, it asks for the account password. The server keeps open codes in
+memory only, as hashes.
+
+**Only scan a code that is on a screen in front of you**, and never read the
+number to somebody else: approving a sign-in gives that device your account.
+
 ## Voice, video and screen share
 
 Calls are **end-to-end encrypted**. The key is made on a participant's computer

@@ -84,6 +84,94 @@ func (d *DB) CreateSessionForCredentials(ctx context.Context, userID int64, toke
 	return id, nil
 }
 
+// ApprovedSession is a session for a device that another signed-in device of the same account
+// approved. PasswordHash and TOTPSecret are the account's values at the approval.
+type ApprovedSession struct {
+	UserID            int64
+	ApproverSessionID int64
+	PasswordHash      string
+	TOTPSecret        *string
+	TokenHash         string
+	Device            string
+	IP                string
+	// ReplaceSessionID is the session an earlier call made for the same approval, deleted here; 0 is none.
+	ReplaceSessionID int64
+}
+
+// CreateSessionForApprover writes the session only while the approver's session is live, the account
+// still holds the approval's password hash and second-factor secret, is not banned and has no
+// deletion in progress. It fails with ErrCredentialsChanged or ErrAccountErasing otherwise, and with
+// ErrCredentialsChanged when ReplaceSessionID is no longer there. The approver is never evicted by the
+// cap. A refused call changes nothing, except that ReplaceSessionID is still deleted.
+func (d *DB) CreateSessionForApprover(ctx context.Context, in ApprovedSession) (int64, error) {
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForApprover begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := d.q.WithTx(tx)
+
+	if in.ReplaceSessionID != 0 {
+		res, err := q.DeleteSessionByID(ctx, dbgen.DeleteSessionByIDParams{ID: in.ReplaceSessionID, UserID: in.UserID})
+		if err != nil {
+			return 0, fmt.Errorf("CreateSessionForApprover replace: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("CreateSessionForApprover replace rows: %w", err)
+		}
+		if n == 0 {
+			return 0, fmt.Errorf("CreateSessionForApprover session %d is gone: %w", in.ReplaceSessionID, ErrCredentialsChanged)
+		}
+	}
+
+	now := time.Now().UTC()
+	device, ip := in.Device, in.IP
+	res, err := q.InsertSessionForApprover(ctx, dbgen.InsertSessionForApproverParams{
+		Token:             in.TokenHash,
+		Device:            &device,
+		IpAddress:         &ip,
+		ExpiresAt:         now.Add(sessionTTL).Format(dbtime.ISOLayout),
+		UserID:            in.UserID,
+		ApproverSessionID: in.ApproverSessionID,
+		Now:               now.Format(dbtime.ISOLayout),
+		PasswordHash:      in.PasswordHash,
+		TotpSecret:        in.TOTPSecret,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForApprover: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForApprover rows: %w", err)
+	}
+	if n == 0 {
+		refusal := refuseWhileErasing(ctx, tx, in.UserID)
+		if refusal == nil {
+			refusal = fmt.Errorf("user %d: %w", in.UserID, ErrCredentialsChanged)
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, fmt.Errorf("CreateSessionForApprover refusal commit: %w", err)
+		}
+		return 0, fmt.Errorf("CreateSessionForApprover: %w", refusal)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("CreateSessionForApprover id: %w", err)
+	}
+	if err := q.EvictOldestSessionsExcept(ctx, dbgen.EvictOldestSessionsExceptParams{
+		UserID: in.UserID,
+		KeepID: in.ApproverSessionID,
+		Offset: maxSessionsPerUser - 1,
+	}); err != nil {
+		return 0, fmt.Errorf("CreateSessionForApprover evict: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("CreateSessionForApprover commit: %w", err)
+	}
+	return id, nil
+}
+
 // CreateFirstSession inserts an account's first session already seen, with no cap eviction.
 func (d *DB) CreateFirstSession(ctx context.Context, userID int64, tokenHash, device, ip string) (int64, error) {
 	return insertSession(ctx, d.q, userID, tokenHash, device, ip, false)

@@ -31,6 +31,7 @@ var serviceStoreBaselines = map[reflect.Type]int{
 	reflect.TypeFor[AuthService]():           15,
 	reflect.TypeFor[twoFactor]():             9,
 	reflect.TypeFor[accountRecovery]():       11,
+	reflect.TypeFor[deviceSignIn]():          4,
 	reflect.TypeFor[BlockService]():          4,
 	reflect.TypeFor[CallLogService]():        13,
 	reflect.TypeFor[ChannelService]():        19,

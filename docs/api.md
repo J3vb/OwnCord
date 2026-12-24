@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 299 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`). Auth and Deadline are the route's row in `Server/api/route_facts_*.go`: auth is `public` (answers without a bearer token), `session` (any authenticated account, some with a permission check of their own) or `admin` (the admin panel perimeter or the Administrator permission); deadline is `bound` (the 15 s request deadline applies) or `exempt` (streams or runs long by design).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 307 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`). Auth and Deadline are the route's row in `Server/api/route_facts_*.go`: auth is `public` (answers without a bearer token), `session` (any authenticated account, some with a permission check of their own) or `admin` (the admin panel perimeter or the Administrator permission); deadline is `bound` (the 15 s request deadline applies) or `exempt` (streams or runs long by design).
 
 | Method  | Path                                                                 | Auth    | Deadline |
 | ------- | -------------------------------------------------------------------- | ------- | -------- |
@@ -158,6 +158,9 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | GET     | `/api/v1/appeals/mine`                                               | session | bound    |
 | POST    | `/api/v1/appeals/{id}/withdraw`                                      | session | bound    |
 | DELETE  | `/api/v1/auth/account`                                               | session | exempt   |
+| POST    | `/api/v1/auth/device-code`                                           | public  | bound    |
+| POST    | `/api/v1/auth/device-code/claim`                                     | public  | bound    |
+| POST    | `/api/v1/auth/device-code/poll`                                      | public  | bound    |
 | POST    | `/api/v1/auth/login`                                                 | public  | bound    |
 | POST    | `/api/v1/auth/logout`                                                | session | bound    |
 | GET     | `/api/v1/auth/me`                                                    | session | bound    |
@@ -282,6 +285,11 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | POST    | `/api/v1/users/me/avatar`                                            | session | exempt   |
 | DELETE  | `/api/v1/users/me/banner`                                            | session | bound    |
 | POST    | `/api/v1/users/me/banner`                                            | session | exempt   |
+| POST    | `/api/v1/users/me/device-codes`                                      | session | bound    |
+| POST    | `/api/v1/users/me/device-codes/scan`                                 | session | bound    |
+| DELETE  | `/api/v1/users/me/device-codes/{id}`                                 | session | bound    |
+| GET     | `/api/v1/users/me/device-codes/{id}`                                 | session | bound    |
+| POST    | `/api/v1/users/me/device-codes/{id}/approve`                         | session | bound    |
 | GET     | `/api/v1/users/me/moderation`                                        | session | bound    |
 | GET     | `/api/v1/users/me/notes/{userId}`                                    | session | bound    |
 | PUT     | `/api/v1/users/me/notes/{userId}`                                    | session | bound    |
@@ -542,6 +550,196 @@ application is anonymised and locked, and its username is released.
 | 429    | `RATE_LIMITED`        | Exceeded 3 registrations/minute from this IP; in `approval`/`open` mode, 5 per address per day or a full approval queue |
 | 429    | `AUTH_BUSY`           | The password-hashing queue is full (`Retry-After` set)                                                                  |
 | 500    | `INTERNAL_ERROR`      | Hashing failure, session creation failure, or DB error                                                                  |
+
+---
+
+### QR code sign-in
+
+Signs a new device in with the approval of one that is already signed in. The
+two share one short-lived request, and it works in both directions:
+
+| Step    | Signed-in device adds a new one                              | New device asks to be let in                         |
+| ------- | ------------------------------------------------------------ | ---------------------------------------------------- |
+| Open    | signed-in: `POST /api/v1/users/me/device-codes`              | new: `POST /api/v1/auth/device-code`                 |
+| Join    | new: `POST /api/v1/auth/device-code/claim`                   | signed-in: `POST /api/v1/users/me/device-codes/scan` |
+| Approve | signed-in: `POST /api/v1/users/me/device-codes/{id}/approve` | the same                                             |
+| Collect | new: `POST /api/v1/auth/device-code/poll`                    | the same                                             |
+
+Whichever device opens the request shows its `code` as a QR code, and the other
+one scans it. A code joins one device, once, within two minutes. After the join
+the new device shows a two-digit `number`, which only it receives; the
+approval needs that number, and a wrong one ends the request. The two then
+have three minutes, and an approved request can be collected for at least one
+more minute.
+
+The session is written when the new device collects it. It is refused when, since
+the approval, the approving session ended, the password or the second factor
+changed, or the account was banned. The new session counts as a new sign-in,
+like any other. The second factor is not asked again: the approving session
+passed it.
+
+Requests are kept in memory, so a server restart ends them all. `status` is one
+of `waiting` (not scanned yet), `confirm` (waiting for the number), `approved`,
+`done` (signed in; approver only) and `refused`.
+
+### POST /api/v1/auth/device-code
+
+Open a request from a device without a session.
+
+**Auth:** None (public)
+**Rate limit:** 10 requests/minute per IP
+
+#### Response 201 Created
+
+```json
+{ "code": "9f2c…", "secret": "41ab…", "expires_in": 120 }
+```
+
+Show `code`; keep `secret` on the device, it collects the sign-in.
+
+### POST /api/v1/auth/device-code/claim
+
+Join the request behind a code that a signed-in device shows.
+
+**Auth:** None (public)
+**Rate limit:** 10 requests/minute per IP
+
+#### Request
+
+```json
+{ "code": "9f2c…" }
+```
+
+#### Response 200 OK
+
+```json
+{ "secret": "41ab…", "number": "42", "username": "alex" }
+```
+
+An unknown, expired or used code is `404 NOT_FOUND`.
+
+### POST /api/v1/auth/device-code/poll
+
+How the new device's request stands. Poll about every two seconds.
+
+**Auth:** None (the `secret` is the credential)
+**Rate limit:** 30 unknown secrets/minute per IP; a known secret is not counted
+
+#### Request
+
+```json
+{ "secret": "41ab…" }
+```
+
+#### Response 200 OK
+
+`number` and `username` (the approving account) come with `confirm`; `token` and
+`user`, as in the login response, come with `approved`:
+
+```json
+{ "status": "confirm", "number": "42", "username": "alex" }
+```
+
+If the reply that carried the token is lost, polling again gives a new token and
+ends the session of the lost one.
+
+#### Errors
+
+| Status | Code             | Cause                                                                                                                                      |
+| ------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 403    | `FORBIDDEN`      | The approval no longer holds, the account is banned or awaiting approval, or the server requires a second factor the account does not have |
+| 404    | `NOT_FOUND`      | Unknown or expired secret                                                                                                                  |
+| 429    | `RATE_LIMITED`   | Too many unknown secrets                                                                                                                   |
+| 500    | `INTERNAL_ERROR` | The session could not be stored; the approval still stands, poll again                                                                     |
+
+### POST /api/v1/users/me/device-codes
+
+Open a request from a signed-in device, to add a new one.
+
+**Auth:** Login session (an API token is refused)
+**Rate limit:** 5 requests/minute per IP, plus the password confirmation lockout
+
+#### Request
+
+```json
+{ "password": "MyStr0ng!Pass" }
+```
+
+#### Response 201 Created
+
+```json
+{ "id": "77d0…", "code": "9f2c…", "expires_in": 120 }
+```
+
+A wrong password is `400 INVALID_INPUT`.
+
+### POST /api/v1/users/me/device-codes/scan
+
+Join the request behind a code that a device without a session shows. Only this
+session can answer it afterwards.
+
+**Auth:** Login session (an API token is refused)
+**Rate limit:** 20 requests/minute per user, shared with approve and cancel
+
+#### Request
+
+```json
+{ "code": "9f2c…" }
+```
+
+#### Response 200 OK
+
+The request, as [`GET /api/v1/users/me/device-codes/{id}`](#get-apiv1usersmedevice-codesid)
+returns it.
+
+### GET /api/v1/users/me/device-codes/{id}
+
+The request as its approver sees it. It never contains the number.
+
+**Auth:** The login session that opened or scanned it; for any other it is `404 NOT_FOUND`
+
+#### Response 200 OK
+
+```json
+{
+  "id": "77d0…",
+  "status": "confirm",
+  "device": "Mozilla/5.0 …",
+  "ip": "198.51.100.7",
+  "same_address": false,
+  "expires_in": 174
+}
+```
+
+`device` and `ip` describe the new device and are empty until it joined.
+`same_address` says whether both devices reach the server from one address
+(one /64 for IPv6).
+
+### POST /api/v1/users/me/device-codes/{id}/approve
+
+Approve the request with the number the new device shows.
+
+**Auth:** The login session that opened or scanned it
+**Rate limit:** 20 requests/minute per user, and 5 approvals or wrong numbers per hour
+
+#### Request
+
+```json
+{ "number": "42" }
+```
+
+#### Response 204 No Content
+
+A wrong number is `400 INVALID_INPUT` and ends the request.
+
+### DELETE /api/v1/users/me/device-codes/{id}
+
+End the request. One that is unknown, over or already signed in is left as it is.
+
+**Auth:** The login session that opened or scanned it
+**Rate limit:** 20 requests/minute per user
+
+#### Response 204 No Content
 
 ---
 
@@ -4642,6 +4840,7 @@ sign-in.
 | `retention.messages_days`          | integer | Server-default message window in days; `0` means kept indefinitely. Attachments are deleted with their messages; there is no separate attachment window                                                           |
 | `upload`                           | object  | Upload limits a client sizes its own bounds from                                                                                                                                                                  |
 | `upload.transfer_lifetime_seconds` | integer | How long an upload may take under the current `upload.max_size_mb` before the server answers `408 TRANSFER_TIMED_OUT`; a client's own transfer bound should be longer                                             |
+| `qr_sign_in`                       | boolean | `true` when the server has the [QR code sign-in](#qr-code-sign-in) routes. Older servers leave the field out                                                                                                      |
 | `icon`                             | string  | Content hash (16 hex characters) of the owner-uploaded server icon, `""` when there is none. When it differs from the one a client holds, the client refetches [`GET /api/v1/server-icon`](#get-apiv1server-icon) |
 
 ```json
@@ -4656,7 +4855,8 @@ sign-in.
   "upload": {
     "transfer_lifetime_seconds": 1600
   },
-  "icon": ""
+  "icon": "",
+  "qr_sign_in": true
 }
 ```
 
