@@ -204,8 +204,6 @@ func TestDeviceCode_StoreFaultKeepsTheApproval(t *testing.T) {
 	}
 }
 
-// A request that was cut off after the write must leave neither side stuck: collecting again
-// replaces the session whose token nobody received.
 func TestDeviceCode_SecondPollWaitsForTheFirst(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -229,6 +227,8 @@ func TestDeviceCode_SecondPollWaitsForTheFirst(t *testing.T) {
 	}
 }
 
+// A request that was cut off after the write must leave neither side stuck: collecting again
+// replaces the session whose token nobody received.
 func TestDeviceCode_LostReplyLeavesOneSession(t *testing.T) {
 	t.Parallel()
 	f := newDeviceFixture(t)
