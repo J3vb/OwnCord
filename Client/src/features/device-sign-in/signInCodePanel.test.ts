@@ -16,7 +16,8 @@ function setup(polls: (DeviceCodePoll | Error)[] = []) {
     claim: vi.fn<QrSignInSource["claim"]>(),
     poll: vi.fn<QrSignInSource["poll"]>(async () => {
       const next = polls.shift() ?? { status: "waiting" as const };
-      if (next instanceof Error) throw next;
+      // Not "instanceof Error": outside a VM worker, jsdom's DOMException has another Error.
+      if (!("status" in next) || next instanceof ApiClientError) throw next;
       return next;
     }),
     finish: vi.fn<QrSignInSource["finish"]>(async () => {}),

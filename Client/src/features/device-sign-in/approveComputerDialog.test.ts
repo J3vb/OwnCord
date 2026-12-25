@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@lib/api";
 import type { DeviceCodeRequest } from "@lib/types";
+import { createDeferred } from "../../../tests/helpers/deferred";
+import { clickOn, pressEnter } from "../../../tests/helpers/keyEvents";
 import { openApproveComputer, type ApproveComputerSource } from "./approveComputerDialog";
 
 const scanner = vi.hoisted(() => ({
@@ -66,6 +68,10 @@ function setup(joined: DeviceCodeRequest | Error = request()) {
     },
   };
 }
+
+const problem = () => find("-problem")!.textContent;
+const field = () => find<HTMLInputElement>("-number")!;
+const refusal = new ApiClientError(403, "INVALID_INPUT", "no more");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -157,4 +163,179 @@ describe("signing a computer in from the phone", () => {
     s.find("-cancel")!.click();
     expect(s.source.cancel).not.toHaveBeenCalled();
   });
+
+  it("asks for a newer app for a code it is too old for", () => {
+    setup();
+    expect(scanner.read("owncord-signin:ok?v=2")).toContain("needs a newer version");
+  });
+
+  it("labels the screen and its field, and moves focus with each step", async () => {
+    const s = setup();
+    const join = createDeferred<DeviceCodeRequest>();
+    s.source.scan.mockReturnValueOnce(join.promise);
+    await s.scan();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const title = document.getElementById(dialog.getAttribute("aria-labelledby")!)!;
+    expect(title.textContent).toBe("Sign in on a computer");
+    expect(s.find("-checking")!.textContent).toBe("Checking the code…");
+    expect(s.find("-checking")!.getAttribute("role")).toBe("status");
+    expect(s.find("-go")!.hidden).toBe(true);
+    expect(s.find("-cancel")!.textContent).toBe("Cancel");
+    join.resolve(request());
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(s.find("-problem")!.getAttribute("role")).toBe("alert");
+    expect(s.find("-problem")!.id).not.toBe("");
+    expect(problem()).toBe("");
+    expect(field().type).toBe("text");
+    expect(field().getAttribute("inputmode")).toBe("numeric");
+    expect(field().getAttribute("autocomplete")).toBe("off");
+    expect(field().getAttribute("maxlength")).toBe("2");
+    expect(field().getAttribute("aria-describedby")).toBe(s.find("-problem")!.id);
+    expect(field().labels![0]!.textContent).toBe("Type the number on that computer's screen");
+    expect(document.activeElement).toBe(field());
+    expect([...document.querySelectorAll("[data-sensitive]")].map((el) => el.textContent)).toEqual([
+      "203.0.113.5",
+      "chat.example.com",
+    ]);
+    expect(s.text()).toContain("Address 203.0.113.5");
+    expect(s.find("-go")!.hidden).toBe(false);
+    expect(s.find("-go")!.textContent).toBe("Sign in that computer");
+    expect(s.find("-cancel")!.textContent).toBe("Cancel");
+
+    await s.type("47");
+    expect(s.find("-finishing")!.textContent).toBe("Waiting for that computer…");
+    expect(s.find("-go")!.hidden).toBe(true);
+    expect(s.find("-cancel")!.textContent).toBe("Close");
+    expect(document.activeElement).toBe(s.find("-cancel"));
+    await s.become("confirm");
+    expect(s.find("-finishing")).not.toBeNull();
+    await s.become("done");
+    expect(s.find("-done")!.textContent).toBe("That computer is signed in.");
+    expect(s.find("-cancel")!.textContent).toBe("Close");
+    expect(document.activeElement).toBe(s.find("-cancel"));
+  });
+
+  it("stays open on a click beside it", async () => {
+    const s = setup();
+    await s.scan();
+    clickOn(s.find("")!);
+    expect(s.find("")).not.toBeNull();
+  });
+
+  it("submits with Enter, once, and not while an input method is composing", async () => {
+    const s = setup();
+    await s.scan();
+    s.source.approve.mockReturnValue(new Promise(() => {}));
+    field().value = " 47 ";
+    pressEnter(field(), { isComposing: true });
+    pressEnter(field(), { key: "a" });
+    expect(s.source.approve).not.toHaveBeenCalled();
+    expect(pressEnter(field()).defaultPrevented).toBe(true);
+    pressEnter(field());
+    expect(s.source.approve).toHaveBeenCalledExactlyOnceWith("r1", "47");
+    expect(s.find<HTMLButtonElement>("-go")!.disabled).toBe(true);
+  });
+
+  it.each(["", "4", "a47", "47a"])("asks for two digits instead of sending %j", async (value) => {
+    const s = setup();
+    await s.scan();
+    s.find("-cancel")!.focus();
+    await s.type(value);
+    expect(s.source.approve).not.toHaveBeenCalled();
+    expect(problem()).toBe("Type the two digits that computer shows.");
+    expect(document.activeElement).toBe(field());
+    await s.type("47");
+    expect(problem()).toBe("");
+  });
+
+  it.each([
+    [new Error("offline"), "offline"],
+    [refusal, "No more"],
+  ])("says why the code could not be checked: %s", async (error, message) => {
+    const s = setup(error);
+    await s.scan();
+    expect(problem()).toBe(message);
+    expect(document.activeElement).toBe(s.find("-go"));
+    expect(s.find("-cancel")!.textContent).toBe("Close");
+  });
+
+  it("closes when checking the code is cancelled", async () => {
+    const s = setup();
+    s.source.scan.mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+    await s.scan();
+    expect(s.find("")).toBeNull();
+  });
+
+  it("asks again after a dropped poll", async () => {
+    const s = setup();
+    await s.scan();
+    s.source.get.mockRejectedValueOnce(new Error("offline"));
+    await s.become("confirm");
+    await s.become("done");
+    expect(s.find("-done")).not.toBeNull();
+  });
+
+  it.each([
+    ["gone", gone, "That took too long, or it was cancelled."],
+    ["refused", refusal, "No more"],
+  ])("offers the camera again when a poll finds the sign-in %s", async (_, error, message) => {
+    const s = setup();
+    await s.scan();
+    s.source.get.mockRejectedValueOnce(error);
+    await s.become("confirm");
+    expect(problem()).toBe(message);
+    expect(s.find("-go")!.textContent).toBe("Scan again");
+    s.find("-cancel")!.click();
+    expect(s.source.cancel).not.toHaveBeenCalled();
+  });
+
+  it("says so when the sign-in is refused, and closes when a poll is cancelled", async () => {
+    const s = setup();
+    await s.scan();
+    await s.become("refused");
+    expect(problem()).toBe("The sign-in was not approved.");
+    owner.abort();
+    owner = new AbortController();
+
+    const cancelled = setup();
+    await cancelled.scan();
+    cancelled.source.get.mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+    await cancelled.become("confirm");
+    expect(cancelled.find("")).toBeNull();
+  });
+
+  it.each(["answer", "failure"])(
+    "ignores a poll %s that arrives after the number was sent",
+    async (kind) => {
+      const s = setup();
+      await s.scan();
+      const poll = createDeferred<DeviceCodeRequest>();
+      s.source.get.mockReturnValueOnce(poll.promise);
+      await s.become("confirm");
+      await s.type("47");
+      if (kind === "answer") poll.resolve(request({ status: "refused" }));
+      else poll.reject(gone);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(problem()).toBe("");
+      expect(s.find("-finishing")).not.toBeNull();
+    },
+  );
+
+  it.each(["answer", "failure"])(
+    "ignores an approval %s that arrives after a refusal",
+    async (kind) => {
+      const s = setup();
+      await s.scan();
+      const approval = createDeferred<void>();
+      s.source.approve.mockReturnValueOnce(approval.promise);
+      await s.type("47");
+      await s.become("refused");
+      if (kind === "answer") approval.resolve();
+      else approval.reject(new Error("offline"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(problem()).toBe("The sign-in was not approved.");
+      expect(s.find("-finishing")).toBeNull();
+    },
+  );
 });
