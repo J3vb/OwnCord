@@ -201,6 +201,7 @@ const CHECK_CLIENT = [
   // The parity run's skip budget, applied to merged shard reports.
   step("node", ["--test", "scripts/skip-budget-shards.test.mjs"], "Client"),
   step("node", ["--test", "scripts/check-artifact-size.test.mjs"], "Client"),
+  step("node", ["--test", "scripts/bundled-appimage.test.mjs"], "Client"),
   step(
     "node",
     ["--test", "scripts/perf-stats.test.mjs", "scripts/analyze-perf.test.mjs"],

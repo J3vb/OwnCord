@@ -32,11 +32,7 @@ case "$os" in
     done
     ;;
   linux)
-    appimages=("$bundle"/appimage/*.AppImage)
-    if [ "${#appimages[@]}" -ne 1 ]; then
-      echo "::error::expected one .AppImage in $bundle/appimage, found ${#appimages[@]}"
-      exit 1
-    fi
+    appimage="$(bash Client/scripts/bundled-appimage.sh "$bundle")"
     # AppImage + updater artifact (.tar.gz) + signatures. Every arm64 filename
     # must carry the arch: FindClientAssets matches on the
     # _aarch64.AppImage.tar.gz suffix, and arch-less names would collide with
@@ -44,7 +40,7 @@ case "$os" in
     # linux/ directory at publish time. Inserting _aarch64 before ".AppImage"
     # renames installer, tar.gz, and .sig consistently, so signatures keep
     # pairing with their artifacts.
-    for f in "$bundle"/appimage/*.AppImage "$bundle"/appimage/*.AppImage.tar.gz "$bundle"/appimage/*.sig; do
+    for f in "$appimage" "$bundle"/appimage/*.AppImage.tar.gz "$bundle"/appimage/*.sig; do
       base="$(basename "$f")"
       if [ "$arch" = arm64 ] && [[ "$base" != *aarch64* ]]; then
         base="${base/.AppImage/_aarch64.AppImage}"
