@@ -9,3 +9,17 @@ export function pressComposingEnter(target: EventTarget): void {
     }),
   );
 }
+
+/** Presses Enter in a field and returns the event. */
+export function pressEnter(field: HTMLElement, extra: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key: "Enter", cancelable: true, ...extra });
+  field.dispatchEvent(event);
+  return event;
+}
+
+/** Clicks an element itself, with the presses a real click sends first. */
+export function clickOn(element: HTMLElement): void {
+  for (const type of ["mousedown", "mouseup", "click"]) {
+    element.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  }
+}
