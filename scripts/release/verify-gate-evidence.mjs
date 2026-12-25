@@ -69,6 +69,18 @@ export const PULL_REQUEST_ONLY_CONTEXTS = new Map([
   ["Baseline Raise Label", ".github/workflows/baseline-label.yml"],
 ]);
 
+// Required contexts GitHub reports only on the head commit of a pull request.
+// CodeQL's aggregate compares a pull request with its base, so a push to main
+// carries the per-language Analyze jobs but not this one. The release commit is
+// the merge of the release pull request, so its second parent is that head.
+export const PULL_REQUEST_HEAD_CONTEXTS = new Set(["CodeQL"]);
+
+// The commit's own check runs plus, for those contexts alone, the ones on the
+// release pull request's head. The latest run of a context still wins.
+export function withPullRequestHeadRuns(checkRuns, headRuns) {
+  return [...checkRuns, ...headRuns.filter((r) => PULL_REQUEST_HEAD_CONTEXTS.has(r.name))];
+}
+
 // Reads required_status_checks.strict from the protection script. dev runs
 // with strict off: every push to dev completes the full suite on the merged tree,
 // and this gate trusts only the push-to-main run, so neither depends on a PR
@@ -191,6 +203,20 @@ async function fetchRunTrust(repo, sha, token) {
   return classifyRuns(runs);
 }
 
+// The head of the pull request `sha` merged, or null when it is no merge commit.
+async function fetchPullRequestHead(repo, sha, token) {
+  const url = `https://api.github.com/repos/${repo}/commits/${sha}`;
+  const res = await fetch(url, {
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${token}`,
+      "x-github-api-version": "2022-11-28",
+    },
+  });
+  if (!res.ok) throw new Error(`GET ${url} → ${res.status} ${res.statusText}`);
+  return (await res.json()).parents?.[1]?.sha ?? null;
+}
+
 async function main() {
   const sha = process.argv[2];
   if (!sha) {
@@ -213,7 +239,11 @@ async function main() {
     (c) => !PULL_REQUEST_ONLY_CONTEXTS.has(c),
   );
 
-  const runs = await fetchCheckRuns(repo, sha, token);
+  const head = await fetchPullRequestHead(repo, sha, token);
+  const runs = withPullRequestHeadRuns(
+    await fetchCheckRuns(repo, sha, token),
+    head ? await fetchCheckRuns(repo, head, token) : [],
+  );
   const problems = evaluate(required, runs, await fetchRunTrust(repo, sha, token));
 
   console.log(`commit ${sha}: ${runs.length} check run(s), ${required.length} required`);
