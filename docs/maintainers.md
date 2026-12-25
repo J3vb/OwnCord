@@ -6,12 +6,12 @@ For the people who cut releases. Everyone else wants
 The Linux checks every release must pass are in the
 [Linux release checklist](linux-release-checklist.md).
 
-## Release lines (3.0.x)
+## Release lines (3.1.x)
 
-3.0.0 is the first stable release and 3.0.x is the supported line. Feature work
-lands on `dev` and ships in a minor release (3.1.0, 3.2.0 and so on) when the
+3.0.0 was the first stable release and 3.1.x is the supported line. Feature work
+lands on `dev` and ships in a minor release (3.2.0, 3.3.0 and so on) when the
 owner says so. Between those, `main` takes **only fixes**, shipped as patch
-releases cut from `main` (3.0.1, 3.0.2 and so on).
+releases cut from `main` (3.1.1, 3.1.2 and so on).
 
 What counts as a fix:
 

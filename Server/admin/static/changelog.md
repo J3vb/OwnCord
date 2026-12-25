@@ -1,3 +1,153 @@
+## v3.1.0
+
+**OwnCord 3.1** is a feature release. It lets you sign in on a new device with a
+QR code, makes inviting friends one link, moves Command Deck's direct messages
+and calls into a small chat window, gives screen sharing on Windows its own
+one-step picker, and adds tools that keep an open server calm.
+
+It is a **hobby project** with no support promise. Apps on 3.0.0 keep working
+with a 3.1.0 server; most of the new things need both updated. This release
+changes the database (change 103), so read **Upgrading** first.
+
+### Upgrading from 3.0
+
+- **Update the server first.** Its apps then offer the 3.1.0 update by themselves. The server takes a safety copy of the database before it applies change 103. Going back to 3.0.0 means restoring that copy.
+- **A `#`, `?` or `%` in your database path or data folder:** older versions could keep the database in another file than the one you set. 3.1.0 then stops at start-up, changes nothing, and names the file to move. Follow [Moving a misplaced database](docs/server-configuration.md#moving-a-misplaced-database). The default paths are not affected.
+- **You run LiveKit yourself** (`docker-compose.yml` or your own `livekit.yaml`): pull the new image (1.14.1), then add the `token_revocation:` and `flexfec:` blocks from `Server/livekit.yaml.example` and restart LiveKit. Both need LiveKit 1.14.0 or later; an older one refuses to start with them. If you pinned `voice.livekit_version`, raise it to `1.14.1`.
+- **New limits are on by default:** voice channels without their own limit stop at 200 people, a member can make 30 mentions a minute, and on a server with open sign-up a new member waits 5 minutes before posting. Change or turn off each one in the admin panel under Settings.
+- **Coming from 2.12 or older?** Read [Upgrading from 2.12 or older](CHANGELOG.md#upgrading-from-212-or-older) in the 3.0.0 notes too.
+
+### Highlights
+
+- **Sign in with a QR code, both ways**: scan a code on your computer to sign in on your phone, or scan one with your phone to sign in on a computer. No password to type on the new device.
+- **Invites are one link**: it opens a page on your server with an open button and a download button, and the app trusts the server's certificate from the link.
+- **Command Deck chat window**: your direct messages open in a small window you can resize, with tabs in the bottom bar, and calls and video work inside it.
+- **Screen sharing on Windows in one step**: OwnCord's own window shows live previews of your screens and windows. Choose **Crisp Text & UI** or **Smooth Game & Motion**.
+- **Video that freezes less** on a connection that loses packets.
+- **Calmer open servers**: a lockdown switch, a warning when many people join at once, a short wait for new members and a limit on mentions.
+- **Webhooks for more tools**: Discord forms, Slack and GitHub payloads, and messages a sender can edit or delete.
+- **One title bar** on Windows and Linux instead of two.
+
+### Added
+
+**Login & connection**
+
+- Sign in with a QR code, both ways. Signed in on your computer? **Add a phone** in Settings, Account shows a code; the Android app scans it from its sign-in screen and fills in the server for you. Signed in on your phone? Click **Sign in with a QR code** on a computer and scan it with **Scan QR code** in your phone's Settings, Account. You type a two-digit number to confirm.
+- Invite links open a page anyone can use. `https://<your server>/invite/<code>` shows your server's name, an **Open in OwnCord** button that opens the app with the invite filled in, a download button, and **Use it in this browser** when the server hosts the browser client.
+- Invite links skip the certificate check. A link copied from **Invite people** carries the server's certificate fingerprint, so a friend's app trusts that server on first connect without the two "trust this certificate?" prompts, as long as the certificate matches. A changed certificate still warns.
+
+**Voice & video**
+
+- Video freezes less on a connection that loses packets. The app asks for repair data on the video it receives, only while packets are being lost: in testing, about 70% fewer freezes at 8% packet loss, for about half again as much download while it lasts. Turn it off in the admin panel under Settings, Voice, "Repair lost video packets". Not yet in the Linux desktop app.
+- Screen sharing on Windows is one step. OwnCord's own share window lists your screens and windows with live previews, and sharing starts from your pick. A whole screen shares all sound except OwnCord's own, one window shares its app's sound. **Use the Windows share picker** in Settings, Voice & video brings the Windows picker back; if OwnCord can't capture something, Windows' picker opens instead.
+- Screen share presets. **Crisp Text & UI** (1080p at 30 fps by default, with a 15 fps option) keeps text sharp on less bandwidth; **Smooth Game & Motion** is for games at 60 or 120 fps. Pick one in the share window, on the live stream card, or in Settings under Voice & video.
+- **Capture mouse cursor** in Settings under Voice & video, on Windows and in the browser. On Windows it changes a running share straight away.
+- A **Hide people** / **Show people** button in the call bar while people without video sit in the strip. Not on a phone.
+
+**Accounts & admin**
+
+- A lockdown pauses new members for 30 minutes up to 24 hours, or until turned off: sign-ups and invite codes stop, the sign-up mode stays as it was, and it ends by itself. Needs `MANAGE_SERVER`.
+- Moderators are told when many people join at once: a banner in the app with Lock down, Review new members and Dismiss, and a phone notification on Android. By default at 10 new accounts in 5 minutes; admins can change the numbers, turn it off, or let it start a one-hour lockdown by itself (off by default).
+- New accounts wait a few minutes before posting. In open sign-up mode, a new member who holds only the default role waits 5 minutes before they can post, react, upload, start a DM or join voice, and sees a countdown in the message box. Admins can set the wait (up to a day) or turn it off, in any mode.
+- A mention budget per member: 30 mentions a minute by default, with `@everyone` counting 10. A message over it is not sent; doing it again within 10 minutes brings an automatic 10-minute timeout. Moderators are exempt; admins can change the number or turn it off.
+- A limit on how big one voice room gets, 200 by default. A 2 vCPU server carries 200 people in one room; past that sound starts to break up. Change it under Settings, Voice, "Largest voice room" (0 = no limit, up to 1,000). A channel's own limit can only make a room smaller, and can now go up to 1,000 (was 99); voice moderators can still join a full room. Administrators get a warning in the app at 80%.
+- Voice channel text chat can be turned off or on. One switch in the admin panel under Settings, "Voice channel chat", and each voice channel can follow it or set its own. When off, the chat is hidden and new messages are refused; old messages are kept. This adds database change 103.
+- Webhooks work with more tools that post to Discord or Slack. They now take form and file posts (files are listed, not attached), Slack's format at the address plus `/slack`, and GitHub's own events at the address plus `/github`. A sender can also check its address and edit or delete messages it posted. With the optional WAF on, the bodies of these routes are not scanned, like other webhook posts. See `docs/webhooks.md`.
+- Admin API: `GET /admin/api/settings/schema` lists every server setting with its default and accepted values.
+
+**Hosting**
+
+- The setup wizard ends with a ready invite link, using this machine's network address instead of `localhost`.
+
+**Desktop app**
+
+- After updating, the app asks once for your feedback. A small card asks what's bugging you, what's missing, what you love and how setup went, with links to the OwnCord subreddit and GitHub. Close it or follow a link and it never shows again. A fresh install doesn't show it.
+
+### Changed
+
+**Command Deck** (on a desktop; a narrow window and a phone keep the server tree's Direct folder and the bottom bar's call controls)
+
+- Direct messages moved from the server tree to a **Direct** button at the right end of the bottom bar, with your unread messages and waiting requests. Its panel has three tabs: Chats with every conversation, People with who is online, and Requests, where you accept, decline, delete or block a message request.
+- Open conversations get tabs in the bottom bar. A tab, or a pick in the Direct panel, opens a small chat window above it with Call, Open in the main chat, Minimise and Close. Esc or a click away minimises it and keeps what you typed. The window never opens by itself.
+- Drag the chat window's top edge or top-left corner to resize it (arrow keys work on the corner, Home or a double-click resets it). It keeps its size for each server.
+- Tabs that don't fit go behind a **+N** button, with a red dot for a mention or a new message in a hidden chat.
+- Calls work inside the chat window: mute, deafen, camera, share and leave sit under its header, Accept and Decline show there while that chat is open, and the tab shows the call time. Cameras and shares appear above the controls.
+- The call controls of a voice channel are back under the server tree, as in Classic, instead of at the far right of the bottom bar.
+
+**Voice & video**
+
+- A share without a saved mode or a saved 60 fps or higher choice now starts as **Crisp Text & UI**, at lower bitrates. With a saved 60 fps or higher you keep **Smooth Game & Motion** and the bitrates you had.
+- Automatic codec choice is smarter: VP9 for text shares, the graphics card's H.264 for game shares where it is supported. Linux stays on VP8 or VP9 unless you pick H.264 yourself. Video nobody watches pauses, and a tile gets sharper as soon as you zoom in.
+- LiveKit itself now turns away someone removed from a call. After a kick, a ban or a leave, the bundled LiveKit refuses that call's old voice pass.
+- The app on the server's own PC now joins voice through the server, like every other app. Nothing to set up.
+- The bundled LiveKit voice server moves from 1.13.11 to 1.14.1, and the app's voice library from 2.24.1 to 2.26.3. Reconnecting after a network drop is faster, and turning the mic on while a camera or share is still starting no longer fails.
+
+**Desktop & Android app**
+
+- Windows and Linux have one title bar instead of two. The app's own bar has Minimize, Maximize and Close, and you drag it to move the window. Hovering Maximize on Windows 11 still shows the snap layouts. Tiling window managers (Hyprland, Sway, i3) get Close only.
+- The Android app no longer shows in Android TV launchers. Phones and tablets are unchanged.
+
+**Hosting**
+
+- **Quick setup** is now the main button in the setup wizard. It creates your admin account with the recommended settings in one step; **Choose the settings myself** still walks through every option.
+- The generated LiveKit config now sets the TCP fallback port 7881 explicitly. `livekit.yaml.example` adds keyframe tuning, a ready-to-enable TURN/TLS block and a warning about Docker bridge networks. `voice.udp_port` falls back to the default range, with a warning, if it is set to LiveKit's own port 7880 or 7881.
+- Support bundles use one event code for an unreadable server setting. `server_setting_unreadable`, with the setting's key, replaces `notification_default_unreadable`, `voice_text_chat_unreadable`, `game_activity_policy_unreadable` and `video_bitrate_cap_unreadable`.
+
+### Fixed
+
+**Login & connection**
+
+- The sign-in screen showed a version mismatch twice, in developer wording. It now shows one card that says which side is out of date, with its Update and Choose another server buttons.
+
+**Messages & files**
+
+- On Android, Send needed two taps while the keyboard was open. It now sends on the first tap and the keyboard stays open.
+- A voice message showed as a plain audio file until you loaded the channel again. It now shows as a voice message the moment it arrives, and new pictures arrive with their size, so the chat reserves the right space. Server update only.
+- A DM you opened on one device did not show up on your other signed-in devices until they reconnected. It now appears there right away, also when you reopen a DM you had closed.
+- The forum post and new-thread dialogs said "The server took too long" when you were timed out. They now say "You're timed out", as everywhere else.
+- Slow mode and mention-limit refusals read differently depending on where you hit them. Posting, forwarding, polls and threads now say the same thing.
+- In the light theme, some role-coloured names were hard to read while you pointed at the message. They are now dark enough on that row too.
+
+**Voice & video**
+
+- Joining a voice channel with a few hundred people in it disconnected you, over and over. The people already in the channel now arrive in a few messages instead of one each. An older app still has the problem in very big channels.
+- Screen share and music sound was now and then sent in mono. It is put back to stereo within a few seconds, also after a reconnect. This covers Windows, Linux and the browser.
+- Changing the frame rate, the cursor or a lower resolution on Windows made the share flicker. It now changes without restarting the share.
+- Changing a share's quality could put it back in another stream mode. It now keeps the mode you picked.
+- Shared screens stayed slightly soft with fractional display scaling and at high zoom. Tiles now line up with the screen's own pixels, and zooming past 300% shows crisp pixels.
+- Linux desktop: video uses less graphics work, a still picture no longer leaves the zoom map empty, "Source" shares stop at 4K, and video you don't watch is not downloaded when you join.
+- Tapping a voice channel while timed out did nothing. It now tells you why you can't join.
+
+**Accounts & admin**
+
+- A new member's name, picture or role, changed right as they joined for the first time, could switch back for everyone else until they reconnected. The change now stays.
+- Erasing an account now also removes the stored voice channel status updates it made. Before, they stayed until the server's normal clean-up.
+
+**Android**
+
+- The app asked the server for push notifications over and over. It now registers once per sign-in, and again only when the push app gives it a new address. When the server asks it to wait, it does.
+
+**Hosting**
+
+- A `#`, `?` or `%` in the database path put the database in another file. The server now uses exactly the path you set; see **Upgrading** above.
+
+### Known issues
+
+- **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
+- **Signing in with a QR code is new and not yet tried on many phones.** If your camera doesn't pick up the code, sign in with your password as before.
+- **Windows: with the call popped out, its Pop out / Bring back button can stop reacting.** Resizing the main window brings it back. If it happens to you, a support bundle made right after helps to find it.
+- **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
+- **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
+- **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
+- **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+- **On Android, after unlocking the phone, the message box does not get the keyboard back by itself.** Tap it once.
+
+### Under the hood
+
+- The desktop app moves to Tauri 2.13 and its HTTP plugin to 2.10.0; the server image moves to Debian 13.
+- Support bundles note when you mute or unmute with how many voices were playing (counts only, not in the Linux desktop app), when the window freezes for a second or more (Windows and the browser), and what the call's pop-out button did.
+- The release is checked by more tests before it ships: a full mutation run on the exact code, the Android app started on an emulator, and every update signature.
+
 ## v3.0.0
 
 **OwnCord 3.0** is the first stable release. It brings the app and the server
