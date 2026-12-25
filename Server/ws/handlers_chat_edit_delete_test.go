@@ -14,6 +14,7 @@ import (
 // TestChatEdit_ValidEdit_BroadcastsChatEdited verifies that editing an owned
 // message succeeds and broadcasts a chat_edited event to channel members.
 func TestChatEdit_ValidEdit_BroadcastsChatEdited(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "edit-owner1")
 	chID := seedTestChannel(t, database, "edit-chan1")
@@ -37,6 +38,7 @@ func TestChatEdit_ValidEdit_BroadcastsChatEdited(t *testing.T) {
 // TestChatEdit_InvalidPayload_ReturnsBadRequest verifies that malformed JSON
 // in the payload returns a BAD_REQUEST error.
 func TestChatEdit_InvalidPayload_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "edit-owner2")
 	chID := seedTestChannel(t, database, "edit-chan2")
@@ -56,6 +58,7 @@ func TestChatEdit_InvalidPayload_ReturnsBadRequest(t *testing.T) {
 // TestChatEdit_EmptyContent_ReturnsBadRequest verifies that an empty (or
 // HTML-stripped-to-empty) content field is rejected.
 func TestChatEdit_EmptyContent_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "edit-owner3")
 	chID := seedTestChannel(t, database, "edit-chan3")
@@ -74,6 +77,7 @@ func TestChatEdit_EmptyContent_ReturnsBadRequest(t *testing.T) {
 // TestChatEdit_NotOwner_ReturnsForbidden verifies that editing another user's
 // message is rejected with a FORBIDDEN error.
 func TestChatEdit_NotOwner_ReturnsForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	author := seedOwnerUser(t, database, "edit-author4")
 	editor := seedMemberUser(t, database, "edit-editor4")
@@ -93,6 +97,7 @@ func TestChatEdit_NotOwner_ReturnsForbidden(t *testing.T) {
 // TestChatEdit_InvalidMessageID_ReturnsBadRequest verifies that a non-positive
 // message_id is rejected immediately.
 func TestChatEdit_InvalidMessageID_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "edit-owner5")
 	chID := seedTestChannel(t, database, "edit-chan5")
@@ -116,6 +121,7 @@ func TestChatEdit_InvalidMessageID_ReturnsBadRequest(t *testing.T) {
 // TestChatDelete_OwnerDeletesOwn_BroadcastsChatDeleted verifies that a user
 // can delete their own message and a chat_deleted broadcast is sent.
 func TestChatDelete_OwnerDeletesOwn_BroadcastsChatDeleted(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "del-owner1")
 	chID := seedTestChannel(t, database, "del-chan1")
@@ -138,6 +144,7 @@ func TestChatDelete_OwnerDeletesOwn_BroadcastsChatDeleted(t *testing.T) {
 // TestChatDelete_ModeratorDeletesOthers_BroadcastsChatDeleted verifies that a
 // moderator (who has MANAGE_MESSAGES) can delete any message.
 func TestChatDelete_ModeratorDeletesOthers_BroadcastsChatDeleted(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	author := seedMemberUser(t, database, "del-author2")
 	mod := seedModUser(t, database, "del-mod2")
@@ -157,6 +164,7 @@ func TestChatDelete_ModeratorDeletesOthers_BroadcastsChatDeleted(t *testing.T) {
 // TestChatDelete_NonOwnerWithoutManageMessages_ReturnsForbidden verifies that a
 // regular member cannot delete another user's message.
 func TestChatDelete_NonOwnerWithoutManageMessages_ReturnsForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	author := seedOwnerUser(t, database, "del-author3")
 	other := seedMemberUser(t, database, "del-other3")
@@ -176,6 +184,7 @@ func TestChatDelete_NonOwnerWithoutManageMessages_ReturnsForbidden(t *testing.T)
 // TestChatDelete_InvalidPayload_ReturnsBadRequest verifies that a malformed
 // payload returns BAD_REQUEST.
 func TestChatDelete_InvalidPayload_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "del-owner4")
 	chID := seedTestChannel(t, database, "del-chan4")
@@ -194,6 +203,7 @@ func TestChatDelete_InvalidPayload_ReturnsBadRequest(t *testing.T) {
 // TestChatDelete_NonExistentMessage_ReturnsNotFound verifies that attempting
 // to delete a message that does not exist returns NOT_FOUND.
 func TestChatDelete_NonExistentMessage_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "del-owner5")
 	chID := seedTestChannel(t, database, "del-chan5")
@@ -212,6 +222,7 @@ func TestChatDelete_NonExistentMessage_ReturnsNotFound(t *testing.T) {
 // TestChatDelete_InvalidMessageID_ReturnsBadRequest verifies that message_id=0
 // is rejected before any DB lookup.
 func TestChatDelete_InvalidMessageID_ReturnsBadRequest(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "del-owner6")
 	chID := seedTestChannel(t, database, "del-chan6")
@@ -232,6 +243,7 @@ func TestChatDelete_InvalidMessageID_ReturnsBadRequest(t *testing.T) {
 // TestChatEdit_RateLimit_ReturnsError verifies that exceeding the chat edit
 // rate limit returns a RATE_LIMITED error.
 func TestChatEdit_RateLimit_ReturnsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "edit-rl1")
 	chID := seedTestChannel(t, database, "edit-rl-chan1")
@@ -253,6 +265,7 @@ func TestChatEdit_RateLimit_ReturnsError(t *testing.T) {
 // TestChatDelete_RateLimit_ReturnsError verifies that exceeding the chat delete
 // rate limit returns a RATE_LIMITED error.
 func TestChatDelete_RateLimit_ReturnsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "del-rl1")
 	chID := seedTestChannel(t, database, "del-rl-chan1")
@@ -279,6 +292,7 @@ func TestChatDelete_RateLimit_ReturnsError(t *testing.T) {
 // ─── BUG-126: Deleted messages must not be editable ─────────────────────────
 
 func TestChatEdit_DeletedMessage_ReturnsAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedOwnerUser(t, database, "edit-del-owner")
 	chID := seedTestChannel(t, database, "edit-del-chan")
@@ -302,6 +316,7 @@ func TestChatEdit_DeletedMessage_ReturnsAlreadyDeleted(t *testing.T) {
 // TestChatDelete_AuthorWithoutSend_BroadcastsChatDeleted verifies C29: a member
 // whose SEND_MESSAGES is denied on the channel still deletes their own message.
 func TestChatDelete_AuthorWithoutSend_BroadcastsChatDeleted(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	user := seedMemberUser(t, database, "del-nosend")
 	chID := seedTestChannel(t, database, "del-nosend-chan")

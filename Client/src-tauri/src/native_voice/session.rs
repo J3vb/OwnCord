@@ -40,6 +40,7 @@ mod music;
 mod publish_options;
 mod screen_share;
 mod signal_transport;
+mod stereo_watch;
 mod video_bitrate;
 
 use audio_line::off_runtime;
@@ -53,8 +54,8 @@ use publish_options::{
     screen_publish_options,
 };
 pub use publish_options::{
-    process_threads, screen_audio_source, CameraOptions, PublishCodec, ScreenOptions,
-    MUSIC_TRACK_NAME,
+    process_threads, screen_audio_source, CameraOptions, PublishCodec,
+    PublishDegradationPreference, ScreenOptions, MUSIC_TRACK_NAME,
 };
 
 /// The key index a session starts on, and the one an older client uses for
@@ -87,6 +88,7 @@ pub fn shared_key_material(base64_room_key: &str) -> Vec<u8> {
 fn room_options(key_provider: KeyProvider) -> RoomOptions {
     let mut options = RoomOptions::default();
     options.dynacast = true;
+    options.auto_subscribe = false;
     // With one shared peer connection, a publish or unpublish of our own
     // track (a camera toggle) renegotiates the connection that carries the
     // remote videos, and now and then a remote video that just subscribed
@@ -132,28 +134,32 @@ pub fn video_quality(name: &str) -> Result<VideoQuality, String> {
 }
 
 /// Layer control for one remote video (the web path's
-/// `setEnabled`/`setVideoQuality`): a stream no one sees stops, a shown one
-/// comes at `quality`. The webview maps a tile's size to a quality
-/// (`video_quality`) by choice; livekit 0.10.0's `update_video_dimensions` is
-/// not used. Runs without the session lock;
-/// the webview sends a publication's next view only once this returns.
+/// `setEnabled`/`setVideoDimensions`/`setVideoQuality`): a stream no one sees
+/// stops, a shown one asks for exact pixel `dimensions` (when provided) via
+/// `update_video_dimensions`, plus `quality` fallback. Runs without the session
+/// lock; the webview sends a publication's next view only once this returns.
 pub async fn set_video_view(
     publication: &RemoteTrackPublication,
     enabled: bool,
     quality: VideoQuality,
+    dimensions: Option<(u32, u32)>,
 ) {
     let resumed = enabled && !publication.is_enabled();
     publication.set_enabled(enabled);
-    if !enabled || !publication.simulcasted() {
+    if !enabled {
         return;
     }
-    if resumed {
+    if resumed && (dimensions.is_some() || publication.simulcasted()) {
         // The SDK sends each request from its own task, and the enable
         // carries the full published size, which the SFU prefers over a
-        // quality: let it go first.
+        // quality/dimension update: let it go first.
         tokio::time::sleep(LAYER_AFTER_ENABLE).await;
     }
-    publication.set_video_quality(quality);
+    if let Some((w, h)) = dimensions {
+        publication.update_video_dimensions(TrackDimension(w, h));
+    } else if publication.simulcasted() {
+        publication.set_video_quality(quality);
+    }
 }
 /// Microphone audio processing, from the same preferences the web path feeds
 /// `audioCaptureDefaults`, plus its Enhanced Noise Suppression (RNNoise).
@@ -1175,6 +1181,16 @@ impl NativeSession {
         self.remote_publication(identity, sid)?
             .set_subscribed(subscribed);
         Ok(())
+    }
+
+    /// Subscribe every currently published remote track (used by standalone
+    /// Rust examples running without the webview's opt-in roster handlers).
+    pub fn subscribe_all_remote(&self) {
+        for participant in self.room.remote_participants().values() {
+            for publication in participant.track_publications().values() {
+                publication.set_subscribed(true);
+            }
+        }
     }
 
     /// Per-user volume: the gain for `identity`'s microphone, 1.0 is unity

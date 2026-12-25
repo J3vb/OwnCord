@@ -10,6 +10,7 @@ fn room_options_enable_dynacast_gcm_e2ee_and_a_separate_subscriber() {
     let key_provider = KeyProvider::with_shared_key(key_provider_options(), vec![7; 32]);
     let options = room_options(key_provider.clone());
     assert!(options.dynacast);
+    assert!(!options.auto_subscribe);
     assert!(
         !options.single_peer_connection,
         "our own publishes must not renegotiate the connection remote video arrives on"
@@ -52,6 +53,7 @@ fn screen(simulcast: bool) -> ScreenOptions {
         max_framerate: 30.0,
         simulcast,
         codec: PublishCodec::default(),
+        degradation_preference: None,
     }
 }
 
@@ -71,16 +73,26 @@ fn screen_share_simulcasts_with_a_text_friendly_720p_layer() {
 }
 
 #[test]
+fn screen_share_720p_simulcasts_with_360p_backup_layer() {
+    let mut s = screen(true);
+    s.width = 1280;
+    s.height = 720;
+    let opts = screen_publish_options(&s);
+    assert!(opts.simulcast);
+    let layers = opts.simulcast_layers.expect("360p backup layer");
+    assert_eq!(layers.len(), 1);
+    assert_eq!((layers[0].width, layers[0].height), (640, 360));
+    assert_eq!(layers[0].encoding.max_bitrate, 450_000);
+    assert_eq!(layers[0].encoding.max_framerate, 15.0);
+}
+
+#[test]
 fn screen_quality_is_refused_without_a_published_share() {
     let refused = |r: Result<(), QualityError>| matches!(r, Err(QualityError::Refused(_)));
     assert!(quality_gate(Some(4), true, false, 4).is_ok());
-    // No capture, an unpublished one (a failed republish or a codec
-    // switch in flight), or a stale id (a source change or stop came
-    // first).
     assert!(refused(quality_gate(None, false, false, 4)));
     assert!(refused(quality_gate(Some(4), false, false, 4)));
     assert!(refused(quality_gate(Some(5), true, false, 4)));
-    // A pending source change keeps the options it started with.
     assert!(refused(quality_gate(Some(4), true, true, 4)));
 }
 
@@ -105,7 +117,7 @@ fn screen_share_without_simulcast_is_one_layer() {
 }
 
 #[test]
-fn every_screen_share_rate_keeps_its_frame_rate() {
+fn screen_share_degradation_preference_respects_mode_and_defaults_to_framerate() {
     let mut opts = screen(false);
     for fps in [30.0, 60.0, 120.0] {
         opts.max_framerate = fps;
@@ -114,6 +126,11 @@ fn every_screen_share_rate_keeps_its_frame_rate() {
             Some(DegradationPreference::MaintainFramerate)
         );
     }
+    opts.degradation_preference = Some(PublishDegradationPreference::MaintainResolution);
+    assert_eq!(
+        screen_publish_options(&opts).degradation_preference,
+        Some(DegradationPreference::MaintainResolution)
+    );
 }
 
 fn camera(height: u32, simulcast: bool) -> CameraOptions {
@@ -144,18 +161,22 @@ fn screen_publish_options_carry_the_codec() {
 }
 
 #[test]
-fn vp9_publish_is_one_svc_layer_without_simulcast() {
-    // Camera: a 1080p simulcast request, which would add two layers for
-    // VP8, is one L1T3 encoding for VP9.
+fn vp9_publish_uses_spatial_svc_without_rid_simulcast() {
     let mut cam = camera(1080, true);
     cam.codec = PublishCodec::Vp9;
     let opts = camera_publish_options(&cam);
     assert_eq!(opts.video_codec, VideoCodec::VP9);
-    assert_eq!(opts.scalability_mode.as_deref(), Some("L1T3"));
+    assert_eq!(opts.scalability_mode.as_deref(), Some("L3T3_KEY"));
     assert!(!opts.simulcast);
     assert!(opts.simulcast_layers.is_none());
 
-    // Screen share, the same.
+    let mut cam720 = camera(720, true);
+    cam720.codec = PublishCodec::Vp9;
+    assert_eq!(
+        camera_publish_options(&cam720).scalability_mode.as_deref(),
+        Some("L2T3_KEY")
+    );
+
     let mut share = screen(true);
     share.codec = PublishCodec::Vp9;
     let opts = screen_publish_options(&share);
@@ -164,14 +185,23 @@ fn vp9_publish_is_one_svc_layer_without_simulcast() {
     assert!(!opts.simulcast);
     assert!(opts.simulcast_layers.is_none());
 
-    // VP8 and H.264 keep their simulcast and set no scalability mode.
+    let mut share120 = screen(true);
+    share120.codec = PublishCodec::Vp9;
+    share120.max_framerate = 120.0;
+    assert_eq!(
+        screen_publish_options(&share120)
+            .scalability_mode
+            .as_deref(),
+        Some("L1T3")
+    );
+
     assert!(camera_publish_options(&camera(1080, true))
         .scalability_mode
         .is_none());
     assert!(screen_publish_options(&screen(true))
         .scalability_mode
         .is_none());
-    assert!(PublishCodec::H264.svc().is_none());
+    assert!(PublishCodec::H264.svc_for(true, 1080, 30.0).is_none());
 }
 
 #[test]

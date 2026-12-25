@@ -32,6 +32,7 @@ func decodeEmojiUpdate(t *testing.T, msg map[string]any) emojiUpdatePayload {
 }
 
 func TestBroadcastEmojiUpdate_CarriesShortcodeAndURL(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -57,6 +58,7 @@ func TestBroadcastEmojiUpdate_CarriesShortcodeAndURL(t *testing.T) {
 }
 
 func TestBroadcastEmojiUpdate_EmptySetIsAnArray(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()
@@ -79,6 +81,7 @@ func TestBroadcastEmojiUpdate_EmptySetIsAnArray(t *testing.T) {
 }
 
 func TestBroadcastEmojiUpdate_NilEntriesAreSkipped(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	defer hub.Stop()

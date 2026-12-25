@@ -40,6 +40,25 @@ server keeps just a hash of it, shows it once, and kills the old one the moment
 an admin rotates or deletes the webhook. A webhook cannot read anything, and
 it can notify everyone only when the admin switched that on.
 
+Anyone can open an invite page, `https://<server>/invite/<code>`, without
+signing in. It is the same static page for every code: it shows the server's
+name (already public), never says whether a code is valid, and only helps the
+visitor open the app or the browser client with that code filled in. The
+page never passes a certificate fingerprint to the app: it may load over a
+certificate nobody has checked yet, so the app's usual check stays.
+
+Signing in with a QR code pairs two devices: one that is signed in and one that
+is not. The code on its own signs nobody in. It works once, for two minutes, and
+only introduces the two devices to each other. The new device then shows a
+two-digit number, and the sign-in goes through only when somebody types that
+number on the signed-in device. A wrong number ends it. Whoever scans the code a
+signed-in device shows learns that account's username. Before that device shows a
+code at all, it asks for the account password. The server keeps open codes in
+memory only, as hashes.
+
+**Only scan a code that is on a screen in front of you**, and never read the
+number to somebody else: approving a sign-in gives that device your account.
+
 ## Voice, video and screen share
 
 Calls are **end-to-end encrypted**. The key is made on a participant's computer
@@ -76,6 +95,15 @@ The first time you connect, the desktop app shows the server's certificate
 fingerprint and asks you to trust it. **Compare it with the one the server
 owner gives you another way** before you accept. After that, the app checks
 every connection against it.
+
+An invite link copied from **Invite people** in the app does this comparison
+for you: it carries the fingerprint, and when you click it the app trusts that
+server on first connect without asking, as long as the certificate matches.
+So send the link through a channel you trust, like you would the fingerprint.
+
+The code under **Add a phone** carries the fingerprint too. When you scan it, a
+phone that never saw this server asks one question instead of two, and refuses
+the server if its certificate is not the one in the code.
 
 - A normal certificate renewal on a public domain is accepted without asking.
 - Any other change shows a **Certificate Changed** warning. Ask the owner

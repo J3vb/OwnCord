@@ -186,26 +186,6 @@
   display: flex;
   gap: 4px;
 }
-.header-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--interactive-normal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-  font-size: var(--font-size-md);
-}
-.header-btn:hover {
-  background: var(--bg-hover);
-  color: var(--interactive-hover);
-}
-.header-btn svg {
-  width: 14px;
-  height: 14px;
-}
 
 /* Server list */
 .server-list {
@@ -330,22 +310,6 @@
 }
 
 /* Status text labels */
-.srv-status-text {
-  font-size: var(--font-size-xxs);
-  font-weight: 600;
-  margin-left: auto;
-  flex-shrink: 0;
-  text-transform: uppercase;
-}
-.srv-status-text.online {
-  color: var(--green);
-}
-.srv-status-text.offline {
-  color: var(--text-danger);
-}
-.srv-status-text.unknown {
-  color: var(--text-micro);
-}
 
 /* Latency badge — wraps between words so "{ms}ms response time" stays inside
    the row at large or expanded text. Its colour follows the status dot. */
@@ -422,48 +386,8 @@
 }
 
 /* Auto-connect indicator */
-.srv-auto {
-  font-size: var(--font-size-xxs);
-  color: var(--accent-text);
-  margin-left: 4px;
-}
 
 /* Empty state */
-.server-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 40px;
-}
-.server-empty-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-hover);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 8px;
-}
-.server-empty-icon svg {
-  width: 28px;
-  height: 28px;
-  color: var(--text-micro);
-}
-.server-empty h3 {
-  font-size: var(--font-size-lg);
-  color: var(--text-faint);
-  font-weight: 600;
-}
-.server-empty p {
-  font-size: var(--font-size-sm);
-  color: var(--text-micro);
-  text-align: center;
-  line-height: 1.5;
-}
 
 /* Footer */
 .server-panel-footer {
@@ -490,43 +414,8 @@
   background: var(--bg-hover);
   color: var(--text-normal);
 }
-.btn-footer-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-faint);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-.btn-footer-icon:hover {
-  background: var(--bg-hover);
-  color: var(--text-normal);
-}
-.btn-footer-icon svg {
-  width: 16px;
-  height: 16px;
-}
 
 /* Protocol tip */
-.protocol-tip {
-  padding: 6px 20px 10px;
-  font-size: var(--font-size-xs);
-  color: var(--text-micro);
-  text-align: center;
-  line-height: 1.4;
-}
-.protocol-tip code {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xxs);
-  background: var(--bg-hover);
-  padding: 1px 4px;
-  border-radius: var(--radius-sm);
-  color: var(--text-faint);
-}
 
 /* ═══════════════════════════════════════════
    RIGHT PANEL — Login / Register / 2FA form
@@ -551,21 +440,6 @@
 .form-logo {
   text-align: center;
   margin-bottom: 28px;
-}
-.form-logo-mark {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-lg);
-  background: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 12px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--accent) 25%, transparent);
-}
-.form-logo-mark svg {
-  width: 32px;
-  height: 32px;
 }
 .form-logo h1 {
   font-family: var(--font-display);
@@ -599,17 +473,6 @@
 }
 .error-banner.visible {
   display: flex;
-}
-.error-banner-icon {
-  color: var(--text-danger);
-  font-size: 16px;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.error-banner-text {
-  color: var(--text-danger);
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
 }
 /* Informational notice (P4-18): a non-error fact such as pending approval,
    shown green rather than as the red error banner. */
@@ -653,27 +516,6 @@
   padding: 8px 16px;
   font-size: var(--font-size-sm);
 }
-.success-banner {
-  background: color-mix(in srgb, var(--green) 12%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  margin-bottom: 16px;
-  display: none;
-  align-items: center;
-  gap: 8px;
-}
-.success-banner.visible {
-  display: flex;
-}
-.success-banner-icon {
-  color: var(--green);
-  font-size: 16px;
-  flex-shrink: 0;
-}
-.success-banner-text {
-  color: var(--green);
-  font-size: var(--font-size-sm);
-}
 
 /* Registration policy notice (B7-15a): closed / approval, shown before submit */
 .registration-notice {
@@ -703,9 +545,6 @@
 }
 .form-row .form-group {
   flex: 1;
-}
-.form-row .form-group.port-field {
-  flex: 0 0 100px;
 }
 .form-label {
   display: block;
@@ -807,47 +646,6 @@
 }
 
 /* Checkbox */
-.form-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  margin-bottom: 16px;
-  user-select: none;
-}
-.form-checkbox input {
-  display: none;
-}
-.checkbox-box {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-sm);
-  border: 2px solid var(--border-strong);
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-.checkbox-box svg {
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.form-checkbox:hover .checkbox-box {
-  border-color: var(--accent);
-}
-.form-checkbox input:checked + .checkbox-box {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.form-checkbox input:checked + .checkbox-box svg {
-  opacity: 1;
-}
-.checkbox-label {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-}
 
 /* Remember password */
 .remember-password-group {
@@ -1061,22 +859,6 @@
 }
 
 /* ═══ 2FA / TOTP ═══ */
-.totp-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-circle);
-  background: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 20px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--accent) 25%, transparent);
-}
-.totp-icon svg {
-  width: 32px;
-  height: 32px;
-  color: var(--on-accent);
-}
 .totp-title {
   text-align: center;
   font-size: var(--font-size-xxl);
@@ -1090,31 +872,6 @@
   color: var(--text-muted);
   margin-bottom: 24px;
   line-height: 1.5;
-}
-.totp-inputs {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-bottom: 24px;
-}
-.totp-digit {
-  width: 48px;
-  height: 56px;
-  border-radius: var(--radius-md);
-  background: var(--bg-input);
-  border: 2px solid var(--border-control);
-  color: var(--header-primary);
-  font-size: 24px;
-  font-weight: 700;
-  text-align: center;
-  transition: border-color 0.2s;
-  font-family: var(--font-mono);
-}
-.totp-digit:focus {
-  border-color: var(--focus-ring);
-}
-.totp-digit.filled {
-  border-color: var(--accent);
 }
 .totp-back {
   display: block;
@@ -1150,6 +907,195 @@
 .form-recover-link {
   color: var(--text-link);
   text-align: left;
+}
+
+/* ═══ QR code sign-in ═══ */
+.btn-secondary-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-hover);
+  color: var(--text-normal);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.btn-secondary-wide:hover:not(:disabled) {
+  background: var(--bg-active);
+}
+.btn-secondary-wide:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.btn-secondary-wide[hidden] {
+  display: none;
+}
+.qr-sign-in .btn-primary {
+  margin-top: 12px;
+}
+.qr-sign-in-title {
+  color: var(--header-primary);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+}
+.qr-sign-in-note,
+.qr-sign-in-problem {
+  margin: 8px 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.qr-sign-in-problem {
+  color: var(--text-danger);
+}
+:is(.qr-sign-in-note, .qr-sign-in-problem):empty {
+  display: none;
+}
+.qr-sign-in-stage {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0;
+}
+.qr-sign-in-stage:empty,
+.qr-sign-in-stage[hidden] {
+  display: none;
+}
+/* White whatever the theme: a scanner needs dark on light. */
+.qr-sign-in-code {
+  width: 232px;
+  max-width: 100%;
+  background: #fff;
+  border-radius: var(--radius-md);
+  line-height: 0;
+  overflow: hidden;
+}
+.qr-sign-in-code svg {
+  width: 100%;
+  height: auto;
+}
+.add-phone-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.add-phone-stage > * {
+  margin: 0;
+}
+/* The phone app's scan and approve screens fill the screen. */
+.modal.qr-full-screen {
+  width: min(520px, 100%);
+  max-height: 100%;
+}
+.qr-full-screen .modal-footer > button {
+  min-height: 44px;
+}
+.qr-scan {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.qr-scan .modal-header {
+  padding-bottom: 16px;
+}
+.qr-scan .modal-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+.qr-scan-view {
+  position: relative;
+  display: flex;
+  flex: 1 1 320px;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  background: #000;
+  overflow: hidden;
+}
+.qr-scan-view video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.qr-scan-frame {
+  position: relative;
+  width: min(70%, 50vh);
+  aspect-ratio: 1;
+  border: 3px solid var(--accent);
+  border-radius: 20px;
+}
+.qr-scan-text {
+  padding: 12px 24px 20px;
+}
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 499px) {
+  .modal.qr-full-screen {
+    width: 100%;
+    height: 100%;
+    padding-top: var(--safe-top, 0px);
+    padding-bottom: var(--safe-bottom, 0px);
+    border-radius: 0;
+  }
+  .qr-full-screen > :first-child {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .qr-full-screen .modal-body {
+    flex: 1 1 auto;
+  }
+  .qr-full-screen .modal-footer {
+    flex-direction: column-reverse;
+    border-radius: 0;
+  }
+}
+.qr-request {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+.qr-request > * {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.qr-number-input {
+  width: 128px;
+  align-self: center;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  text-align: center;
+}
+.qr-warning {
+  padding-left: 12px;
+  border-left: 3px solid var(--text-warning);
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+.qr-sign-in-number {
+  color: var(--header-primary);
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  line-height: 1.2;
+  /* The spacing after the last digit would push the pair off centre. */
+  padding-left: 8px;
 }
 
 /* ═══════════════════════════════════════════
@@ -1372,12 +1318,6 @@
 }
 .cert-fingerprint {
   color: var(--yellow);
-}
-.cert-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-top: 8px;
 }
 .btn-ghost {
   padding: 8px 16px;

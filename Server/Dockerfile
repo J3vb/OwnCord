@@ -7,7 +7,7 @@
 # toolchain cross-compiles both targets natively via GOARCH below.
 # The tag is for humans; the digest is what actually builds. Dependabot's
 # `docker` block moves both together, so the tag and the digest cannot drift.
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS builder
 
 ARG VERSION=dev
 # Supplied by BuildKit per target platform ("amd64", "arm64"). Left empty by a
@@ -23,9 +23,9 @@ ARG TARGETARCH
 # with livekitproc.DefaultVersion and the livekit image in docker-compose.yml
 # (digests: the release's checksums.txt; TestDockerfileBundlesPinnedLiveKit
 # pins the version match).
-ARG LIVEKIT_VERSION=1.13.11
-ARG LIVEKIT_SHA256_AMD64=1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb
-ARG LIVEKIT_SHA256_ARM64=2af6ce091d6b3c79d1677f8ff1bbb91a8007f40b2325c059b52d38383c0830b6
+ARG LIVEKIT_VERSION=1.14.1
+ARG LIVEKIT_SHA256_AMD64=29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54
+ARG LIVEKIT_SHA256_ARM64=b1c0e69aee187f43b31bf819abd269458a1d592cea10a6b2e7b839739740d21b
 RUN set -eu; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       amd64) sha="${LIVEKIT_SHA256_AMD64}" ;; \
@@ -70,11 +70,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 RUN mkdir -p /skel/app/data && chown -R 65532:65532 /skel/app
 
 # ─── Final stage ─────────────────────────────────────────────────────────────
-# gcr.io/distroless/static-debian12: no shell, includes CA certs (needed for
+# gcr.io/distroless/static-debian13: no shell, includes CA certs (needed for
 # TLS/ACME) and timezone data. Attack surface is minimal.
 # Pinned by digest for the same reason as the builder: the tag is a label, the
 # digest is the artifact that ships. Dependabot's `docker` block moves both.
-FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2
+FROM gcr.io/distroless/static-debian13@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
 COPY --from=builder --chown=65532:65532 /skel/app /app
 WORKDIR /app

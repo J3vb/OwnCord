@@ -1098,6 +1098,13 @@ fn portal_fake_round_trip() {
         Box::new(move |msg: Message, conn: &Connection| {
             *lock(&seen) = msg.sender().map(|s| s.to_string());
             match msg.member().as_deref() {
+                // A portal with the host Registry answers Register with an
+                // empty reply. Left unanswered, each attempt waits out its
+                // timeout, and a run that has just written the desktop entry
+                // retries it, so the probe outlasts the wait below.
+                Some("Register") => {
+                    let _ = conn.send(msg.method_return());
+                }
                 Some("Get") => {
                     let _ = conn.send(msg.method_return().append1(Variant(2u32)));
                 }

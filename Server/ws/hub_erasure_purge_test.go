@@ -15,6 +15,8 @@ func erasureColdReadsOff(t *testing.T, h *Hub) bool {
 
 // A failed erasure purge keeps cold reads off until the same job's retry succeeds, even
 // though the first attempt already dropped the ring copies the retry would have read.
+//
+//nolint:paralleltest // sets replayPurgeBeforeDelete
 func TestPurgeErasedMessages_FailedAttemptKeepsColdReadsOffUntilRetried(t *testing.T) {
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	h.SetEventStore(h.db)
@@ -42,6 +44,8 @@ func TestPurgeErasedMessages_FailedAttemptKeepsColdReadsOffUntilRetried(t *testi
 
 // With nothing in the ring there are no message ids to key the marker by; a failed sweep
 // still keeps cold reads off.
+//
+//nolint:paralleltest // sets replayPurgeBeforeDelete
 func TestPurgeErasedMessages_EmptyRingFailedSweepKeepsColdReadsOff(t *testing.T) {
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	h.SetEventStore(h.db)

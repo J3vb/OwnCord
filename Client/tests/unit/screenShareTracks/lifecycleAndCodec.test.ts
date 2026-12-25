@@ -382,10 +382,10 @@ describe("video codec", () => {
 
     await enableScreenshare({ manualScreenTracks: [] }, fakeDeps(rig.room));
 
-    // With the size box the capture was opened with (the default, medium).
+    // With the size box the capture was opened with (the default, high in Crisp Desktop).
     expect(fitGpuH264Share).toHaveBeenCalledExactlyOnceWith(
       video,
-      expect.objectContaining({ width: 1280, height: 720 }),
+      expect.objectContaining({ width: 1920, height: 1080 }),
     );
     expect(fitGpuH264Share.mock.invocationCallOrder[0]!).toBeLessThan(
       rig.publishTrack.mock.invocationCallOrder[0]!,
@@ -441,9 +441,11 @@ describe("video codec", () => {
   });
 
   it.each([
-    ["vp8", "motion"],
-    ["h264", ""],
+    ["vp8", "detail"],
+    ["h264", "detail"],
+    ["vp9", "motion"],
   ])("gives a %s share's video the %j hint before it publishes", async (codec, hint) => {
+    if (codec === "vp9") mocks.supportsVP9.value = true;
     prefs({ videoCodec: codec, screenShareQuality: "high" });
     const { rig, video } = await publishScreenWithAudio();
 

@@ -135,6 +135,23 @@ describe("wantsAppAudio", () => {
     expect(wantsAppAudio(true, mst("w", null), false)).toBe(false);
   });
 
+  it("wants all sound but OwnCord's for a screen the app captures itself", async () => {
+    const { wantsAppAudio } = await load();
+    const { markHostCaptureTrack } = await import("../../src/lib/voice/hostCaptureMark");
+    const screen = mst("screen:3", "monitor");
+    markHostCaptureTrack(screen);
+    expect(wantsAppAudio(true, screen, false)).toBe(true);
+    expect(wantsAppAudio(false, screen, false)).toBe(false);
+
+    host.start.mockResolvedValue({ ok: false, code: "unavailable" });
+    await startAppShareAudio(screen, never);
+    expect(host.start).toHaveBeenCalledExactlyOnceWith("screen:3", "monitor");
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't share your computer's sound. The picture is still shared.",
+      "warning",
+    );
+  });
+
   it("does not want it when the track cannot report its settings", async () => {
     const { wantsAppAudio } = await load();
     expect(wantsAppAudio(true, {} as unknown as MediaStreamTrack, false)).toBe(false);

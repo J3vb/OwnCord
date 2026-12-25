@@ -497,7 +497,7 @@ func (ca *testCA) checkTLSALPN01(z *caAuthz, keyAuth string) error {
 	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", ca.alpnAddr, &tls.Config{
 		ServerName:         z.domain,
 		NextProtos:         []string{"acme-tls/1"},
-		InsecureSkipVerify: true, //nolint:gosec // G402: RFC 8737 validation checks the self-signed challenge certificate below
+		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS12,
 	})
 	if err != nil {

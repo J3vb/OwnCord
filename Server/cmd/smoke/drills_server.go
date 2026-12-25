@@ -216,7 +216,7 @@ func (d *drill) stop() error {
 const (
 	// drillPassword is the throwaway accounts' password; an invite-mode install validates only its length
 	// (8-72), on a temp install never reachable off loopback.
-	drillPassword = "drill-passphrase" //nolint:gosec // throwaway accounts on a temp-dir server
+	drillPassword = "drill-passphrase"
 
 	// markerRelPath is the deletion-marker file under the data directory (internal/app/erasure.go), spelled here
 	// because importing app would drag in the whole server.

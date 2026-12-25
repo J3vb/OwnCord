@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func tempRoomHub(t *testing.T, database *db.DB) int64 {
@@ -22,7 +23,7 @@ func tempRoomHub(t *testing.T, database *db.DB) int64 {
 func TestOpenTempRoom_CreatesOnceAndCopiesOverrides(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "room-owner")
 	hub := tempRoomHub(t, database)
 	if _, err := database.ExecContext(ctx, `INSERT INTO channel_overrides (channel_id, role_id, allow, deny) VALUES (?, 4, 1, 2)`, hub); err != nil {
@@ -75,7 +76,7 @@ func TestOpenTempRoom_CreatesOnceAndCopiesOverrides(t *testing.T) {
 func TestOpenTempRoom_Refusals(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	a := seedUser(t, database, "room-a")
 	b := seedUser(t, database, "room-b")
 	hub := tempRoomHub(t, database)
@@ -114,7 +115,7 @@ func TestOpenTempRoom_Refusals(t *testing.T) {
 func TestSetChannelJoinToCreateAndUpdateTempRoom(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	owner := seedUser(t, database, "room-edit")
 	hub := tempRoomHub(t, database)
 	text := mustCreateChannel(t, database, "general", "text", "", "", 0)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // unreadCountsBeforeGuildIndexSQL is the unread-counts query as it was before
@@ -47,7 +48,7 @@ type guildIndexFixture struct {
 func seedGuildIndexFixture(t *testing.T) guildIndexFixture {
 	t.Helper()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	f := guildIndexFixture{database: database}
 	f.viewer = mustCreateUser(t, database, "viewer", "x", 4)
 	f.other = mustCreateUser(t, database, "other", "x", 4)
@@ -112,7 +113,7 @@ func unreadRows(t *testing.T, database *db.DB, query string, userID int64) []str
 	t.Helper()
 	rows, err := database.SQLReaderDB().QueryContext(context.Background(), query, userID, userID, userID, userID)
 	mustDo(t, "unread query", err)
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var id, last, unread, mentions, lastRead int64

@@ -12,6 +12,7 @@ import (
 // every path the key takes (late-joiner replay, resume, grace window).
 
 func TestSanitizeVideoDecode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   []string
@@ -32,6 +33,7 @@ func TestSanitizeVideoDecode(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := sanitizeVideoDecode(tc.in); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("sanitizeVideoDecode(%q) = %q, want %q", tc.in, got, tc.want)
 			}
@@ -40,6 +42,7 @@ func TestSanitizeVideoDecode(t *testing.T) {
 }
 
 func TestSanitizeVideoDecode_DoesNotAliasInput(t *testing.T) {
+	t.Parallel()
 	in := []string{"vp8", "h264"}
 	out := sanitizeVideoDecode(in)
 	in[0] = "zzz"
@@ -49,6 +52,7 @@ func TestSanitizeVideoDecode_DoesNotAliasInput(t *testing.T) {
 }
 
 func TestE2EEAnnounce_GetterReturnsCopy(t *testing.T) {
+	t.Parallel()
 	c := NewTestClient(newEmitTestHub(), 1, make(chan []byte, 1))
 	c.setE2EEAnnounce(e2eeAnnounce{key: "k", videoDecode: []string{"vp8"}})
 	got := c.getE2EEAnnounce()
@@ -59,6 +63,7 @@ func TestE2EEAnnounce_GetterReturnsCopy(t *testing.T) {
 }
 
 func TestBuildVoiceE2EEAnnounce_LegacyByteIdentical(t *testing.T) {
+	t.Parallel()
 	got := string(buildVoiceE2EEAnnounce(7, e2eeAnnounce{key: "k", sig: "s"}))
 	want := `{"type":"voice_e2ee_announce","payload":{"user_id":7,"public_key":"k","signature":"s"}}`
 	if got != want {
@@ -94,6 +99,7 @@ func announceVideoDecode(t *testing.T, msgs [][]byte, userID int64) ([]string, b
 }
 
 func TestSendVoicePeerKeys_IncludesVideoDecode(t *testing.T) {
+	t.Parallel()
 	h, c1, c2 := setupVoiceRoom(t)
 	want := []string{"vp8", "h264", "vp9"}
 	c1.setE2EEAnnounce(e2eeAnnounce{key: "peer-pub", sig: "peer-sig", videoDecode: want})
@@ -125,6 +131,7 @@ func drainChanTimeoutInternal(ch chan []byte) [][]byte {
 }
 
 func TestResume_ReannounceCarriesVideoDecode(t *testing.T) {
+	t.Parallel()
 	h, c1, c2 := setupVoiceRoom(t)
 	want := []string{"vp8", "h264"}
 	c1.setE2EEAnnounce(e2eeAnnounce{key: "user-pub", sig: "user-sig", videoDecode: want})
@@ -146,6 +153,7 @@ func TestResume_ReannounceCarriesVideoDecode(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_CarriesVideoDecode(t *testing.T) {
 	prev := voiceGraceWindow
 	voiceGraceWindow = time.Minute

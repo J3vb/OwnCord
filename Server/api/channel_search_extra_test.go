@@ -11,21 +11,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
-// withReplyPing adds the reply_ping column (migration 060) that the hand-rolled
-// channel test schema predates, without touching the shared helper.
-func withReplyPing(t *testing.T, f *searchFixture) *searchFixture {
-	t.Helper()
-	if _, err := f.database.ExecContext(context.Background(),
-		`ALTER TABLE message_mentions ADD COLUMN reply_ping INTEGER NOT NULL DEFAULT 0`); err != nil {
-		t.Fatalf("add reply_ping: %v", err)
-	}
-	return f
-}
-
 func TestSearch_HasMentionsPinned(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	f := withReplyPing(t, newSearchFixture(t, "hmp"))
+	f := newSearchFixture(t, "hmp")
 	ch := f.channel(t, "main", 0)
 	plain := f.say(t, ch, f.owner.ID, "plain words")
 	linked := f.say(t, ch, f.owner.ID, "docs at https://example.com/x")
@@ -77,7 +66,7 @@ func TestSearch_BadHasAndPinned400(t *testing.T) {
 func TestSearch_HasMentionsPinnedNeverLeakUnreadable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	f := withReplyPing(t, newSearchFixture(t, "hmpl"))
+	f := newSearchFixture(t, "hmpl")
 	secret := f.channel(t, "secret", 0)
 	denyReadMessages(t, f.database, secret, permissions.MemberRoleID)
 	hit, err := f.database.CreateMessageWithMentions(ctx, secret, f.owner.ID, "see https://example.com @member", nil, []int64{f.member.ID}, 0, false, nil)

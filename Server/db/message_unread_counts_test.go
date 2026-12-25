@@ -3,13 +3,15 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── UpdateReadState ──────────────────────────────────────────────────────────
 
 func TestUpdateReadState_Upsert(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "ella")
 	chID := seedChannel(t, database, "ch")
 	msgID, _ := database.CreateMessage(context.Background(), chID, userID, "msg", nil)
@@ -25,7 +27,7 @@ func TestUpdateReadState_Upsert(t *testing.T) {
 
 func TestGetChannelUnreadCounts_NoMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unreaduser")
 	_ = seedChannel(t, database, "unreadchan")
 
@@ -39,7 +41,7 @@ func TestGetChannelUnreadCounts_NoMessages(t *testing.T) {
 
 func TestGetChannelUnreadCounts_WithUnreadMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unreaduser2")
 	chID := seedChannel(t, database, "unreadchan2")
 
@@ -67,7 +69,7 @@ func TestGetChannelUnreadCounts_WithUnreadMessages(t *testing.T) {
 // A small channel is unaffected.
 func TestGetChannelUnreadCounts_CapsAt100(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unreadcap")
 	bigChID := seedChannel(t, database, "bigchan")
 	smallChID := seedChannel(t, database, "smallchan")
@@ -94,7 +96,7 @@ func TestGetChannelUnreadCounts_CapsAt100(t *testing.T) {
 // payload's unread map.
 func TestGetChannelUnreadCounts_ZeroMessageChannelYieldsZeros(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unreadzero")
 	chID := seedChannel(t, database, "emptychan")
 
@@ -111,7 +113,7 @@ func TestGetChannelUnreadCounts_ZeroMessageChannelYieldsZeros(t *testing.T) {
 
 func TestGetChannelUnreadCounts_IncludesAnnouncementChannels(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unreadann")
 	annID := mustCreateChannel(t, database, "announcements", "announcement", "", "", 0)
 
@@ -134,7 +136,7 @@ func TestGetChannelUnreadCounts_IncludesAnnouncementChannels(t *testing.T) {
 // Deleted messages count neither toward unread nor toward last_msg_id.
 func TestGetChannelUnreadCounts_ExcludesDeleted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "unreaddel")
 	chID := seedChannel(t, database, "unreaddelchan")
 
@@ -157,7 +159,7 @@ func TestGetChannelUnreadCounts_ExcludesDeleted(t *testing.T) {
 
 func TestGetLatestMessageID_Empty(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	chID := seedChannel(t, database, "latestchan")
 
 	id, err := database.GetLatestMessageID(context.Background(), chID)
@@ -169,7 +171,7 @@ func TestGetLatestMessageID_Empty(t *testing.T) {
 
 func TestGetLatestMessageID_ReturnsHighest(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "latestuser")
 	chID := seedChannel(t, database, "latestchan2")
 
@@ -186,7 +188,7 @@ func TestGetLatestMessageID_ReturnsHighest(t *testing.T) {
 
 func TestGetLatestMessageID_ExcludesDeleted(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	userID := seedUser(t, database, "latestdel")
 	chID := seedChannel(t, database, "latestdelchan")
 
@@ -208,7 +210,7 @@ func TestGetLatestMessageID_ExcludesDeleted(t *testing.T) {
 // every reconnect.
 func TestGetChannelUnreadCounts_IncludesParticipatingDMs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "dmunreadalice")
 	bob := seedUser(t, database, "dmunreadbob")
 
@@ -236,7 +238,7 @@ func TestGetChannelUnreadCounts_IncludesParticipatingDMs(t *testing.T) {
 
 func TestGetChannelUnreadCounts_ExcludesForeignDMs(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "dmforeignalice")
 	bob := seedUser(t, database, "dmforeignbob")
 	outsider := seedUser(t, database, "dmforeignoutsider")
@@ -257,7 +259,7 @@ func TestGetChannelUnreadCounts_ExcludesForeignDMs(t *testing.T) {
 func TestGetChannelUnreadCounts_LastReadMessageID(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	reader := seedUser(t, database, "pointerreader")
 	other := seedUser(t, database, "pointerother")
 	read := seedChannel(t, database, "pointer-read")

@@ -106,6 +106,7 @@ type authStore interface {
 	authCoreStore
 	twoFactorStore
 	accountRecoveryStore
+	deviceSignInStore
 	ErasureStore
 	// Second-factor state: the durable backend behind partial-auth, pending-enrolment and
 	// used-code stores. Stdlib types only, because auth cannot import db.
@@ -119,11 +120,14 @@ type AuthService struct {
 	*authCommon
 	*twoFactor
 	*accountRecovery
+	*deviceSignIn
 	st            authCoreStore
 	admissionWait time.Duration
 	// erasure runs DeleteAccount's erasure; UseErasure swaps in the shared runner.
 	erasure *ErasureService
 	welcome *WelcomeService
+	// joins counts each new account for the join alarm; nil counts nothing.
+	joins *JoinAlarm
 }
 
 // NewAuthService wires the auth slice. limiter holds the lockouts; totpKey is the AES-256
@@ -142,6 +146,7 @@ func NewAuthService(st authStore, limiter *auth.RateLimiter, totpKey []byte, bro
 			totpKey:    totpKey,
 		},
 		accountRecovery: &accountRecovery{authCommon: common, st: st},
+		deviceSignIn:    &deviceSignIn{authCommon: common, st: st, requests: auth.NewDeviceRequestStore(time.Now)},
 		st:              st,
 		admissionWait:   auth.AdmissionWait,
 		erasure:         NewErasureService(st),
@@ -154,6 +159,11 @@ func (s *AuthService) UseErasure(e *ErasureService) {
 	if e != nil {
 		s.erasure = e
 	}
+}
+
+// UseJoinAlarm makes Register count each new account toward the join alarm; nil counts nothing.
+func (s *AuthService) UseJoinAlarm(j *JoinAlarm) {
+	s.joins = j
 }
 
 // UseWelcome makes Register greet each new member through w; nil greets nobody.

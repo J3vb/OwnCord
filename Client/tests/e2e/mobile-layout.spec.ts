@@ -37,6 +37,7 @@ import {
 } from "./helpers";
 import { callLog, mountCallGrid } from "./support/callGrid";
 import { PROFILES, dragCases, holdFinger, swipeOn } from "./support/phone";
+import { requireDevGraph } from "./support/devGraph";
 
 const { defaultBrowserType: _pixelBrowser, ...pixel7 } = devices["Pixel 7"];
 const { defaultBrowserType: _iphoneBrowser, ...iphone14 } = devices["iPhone 14"];
@@ -1325,76 +1326,91 @@ for (const profile of PROFILES) {
       await expect(page.locator("[data-testid='talk-button-bar']")).toBeVisible();
     });
 
-    test("a stream on screen in a call keeps the Android app's screen on, until the picture goes", async ({
-      page,
-    }) => {
-      await joinAndOpenCallView(page);
-      test.skip(!(await mountCallGrid(page, STREAMS)), "needs the dev server's modules");
-      await expect(tile(page, 3).locator("video")).toBeVisible();
-      if (profile.name !== "Pixel 7") {
-        // A phone browser has no host to ask: its screen is the browser's.
-        expect(await callServiceStates(page)).toEqual([]);
-        return;
-      }
-      const noCall = { active: false, camera: false, videoOnScreen: false };
-      const joined = { active: true, camera: false, videoOnScreen: false };
-      const watching = { active: true, camera: false, videoOnScreen: true };
-      await expect.poll(() => callServiceStates(page)).toEqual([noCall, joined, watching]);
+    test(
+      "a stream on screen in a call keeps the Android app's screen on, until the picture goes",
+      { tag: "@dev-graph" },
+      async ({ page }) => {
+        await joinAndOpenCallView(page);
+        await requireDevGraph(page, await mountCallGrid(page, STREAMS));
+        await expect(tile(page, 3).locator("video")).toBeVisible();
+        if (profile.name !== "Pixel 7") {
+          // A phone browser has no host to ask: its screen is the browser's.
+          expect(await callServiceStates(page)).toEqual([]);
+          return;
+        }
+        const noCall = { active: false, camera: false, videoOnScreen: false };
+        const joined = { active: true, camera: false, videoOnScreen: false };
+        const watching = { active: true, camera: false, videoOnScreen: true };
+        await expect.poll(() => callServiceStates(page)).toEqual([noCall, joined, watching]);
 
-      await page.evaluate(() =>
-        (window as unknown as { __callGrid: { clearStreams(): void } }).__callGrid.clearStreams(),
-      );
-      await expect.poll(() => callServiceStates(page)).toEqual([noCall, joined, watching, joined]);
-    });
+        await page.evaluate(() =>
+          (window as unknown as { __callGrid: { clearStreams(): void } }).__callGrid.clearStreams(),
+        );
+        await expect
+          .poll(() => callServiceStates(page))
+          .toEqual([noCall, joined, watching, joined]);
+      },
+    );
 
-    test("tapping a tile focuses it, and tapping it again unfocuses it", async ({ page }) => {
-      await mockTauriFullSessionWithVoice(page);
-      await page.goto("/");
-      await navigateToMainPage(page);
-      test.skip(!(await mountCallGrid(page, STREAMS)), "needs the dev server's modules");
+    test(
+      "tapping a tile focuses it, and tapping it again unfocuses it",
+      { tag: "@dev-graph" },
+      async ({ page }) => {
+        await mockTauriFullSessionWithVoice(page);
+        await page.goto("/");
+        await navigateToMainPage(page);
+        await requireDevGraph(page, await mountCallGrid(page, STREAMS));
 
-      await tile(page, 1002).locator(".video-cell-select").tap();
-      await expect(tile(page, 1002)).toHaveClass(/focused/);
-      await expect(tile(page, 3)).not.toHaveClass(/focused/);
+        await tile(page, 1002).locator(".video-cell-select").tap();
+        await expect(tile(page, 1002)).toHaveClass(/focused/);
+        await expect(tile(page, 3)).not.toHaveClass(/focused/);
 
-      await tile(page, 1002).tap({ position: { x: 60, y: 60 } });
-      await expect(tile(page, 1002)).not.toHaveClass(/focused/);
-      await expect(page.locator("#call-grid-host .video-cell.focused")).toHaveCount(0);
+        await tile(page, 1002).tap({ position: { x: 60, y: 60 } });
+        await expect(tile(page, 1002)).not.toHaveClass(/focused/);
+        await expect(page.locator("#call-grid-host .video-cell.focused")).toHaveCount(0);
 
-      // Another tile takes the focus when tapped.
-      await tile(page, 3).locator(".video-cell-select").tap();
-      await tile(page, 4).tap();
-      await expect(tile(page, 4)).toHaveClass(/focused/);
-    });
+        // Another tile takes the focus when tapped.
+        await tile(page, 3).locator(".video-cell-select").tap();
+        await tile(page, 4).tap();
+        await expect(tile(page, 4)).toHaveClass(/focused/);
+      },
+    );
 
-    test("a focused tile's full screen button fills the screen, and Back leaves it", async ({
-      page,
-    }) => {
-      await mockTauriFullSessionWithVoice(page);
-      await page.goto("/");
-      await navigateToMainPage(page);
-      test.skip(!(await mountCallGrid(page, STREAMS)), "needs the dev server's modules");
+    test(
+      "a focused tile's full screen button fills the screen, and Back leaves it",
+      { tag: "@dev-graph" },
+      async ({ page }) => {
+        await mockTauriFullSessionWithVoice(page);
+        await page.goto("/");
+        await navigateToMainPage(page);
+        await requireDevGraph(page, await mountCallGrid(page, STREAMS));
 
-      await tile(page, 1002).locator(".video-cell-select").tap();
-      const button = tile(page, 1002).locator("[data-tile-control='fullscreen']");
-      const box = await button.boundingBox();
-      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+        await tile(page, 1002).locator(".video-cell-select").tap();
+        const button = tile(page, 1002).locator("[data-tile-control='fullscreen']");
+        const box = await button.boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-      await button.tap();
-      await expect(button).toHaveAttribute("aria-label", "Exit full screen");
-      // Back leaves full screen and leaves the focus as it was.
-      await page.goBack();
-      await expect(button).toHaveAttribute("aria-label", "Full screen");
-      await expect(tile(page, 1002)).toHaveClass(/focused/);
+        await button.tap();
+        await expect(button).toHaveAttribute("aria-label", "Exit full screen");
+        // Back leaves full screen and leaves the focus as it was.
+        await page.goBack();
+        await expect(button).toHaveAttribute("aria-label", "Full screen");
+        await expect(tile(page, 1002)).toHaveClass(/focused/);
 
-      // The button leaves it too.
-      await button.tap();
-      await expect(button).toHaveAttribute("aria-label", "Exit full screen");
-      await button.tap();
-      await expect(button).toHaveAttribute("aria-label", "Full screen");
-      expect(await callLog(page)).toEqual([]);
-    });
+        // The button leaves it too. A shared screen's controls go after an idle
+        // period (tileIdle.ts), so a finger lands on the tile first to show them.
+        const finger = { pointerId: 1, pointerType: "touch", button: 0 };
+        await tile(page, 1002).dispatchEvent("pointerdown", finger);
+        await tile(page, 1002).dispatchEvent("pointerup", finger);
+        await expect(tile(page, 1002)).toHaveClass(/focused/);
+        await button.tap();
+        await expect(button).toHaveAttribute("aria-label", "Exit full screen");
+        await button.tap();
+        await expect(button).toHaveAttribute("aria-label", "Full screen");
+        expect(await callLog(page)).toEqual([]);
+      },
+    );
   });
 }
 

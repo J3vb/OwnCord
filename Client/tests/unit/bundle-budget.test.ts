@@ -83,6 +83,7 @@ describe("bundle-budgets.json shape", () => {
   const valid = {
     startup: { budget: 1000, note: "entry" },
     css: { budget: 500 },
+    growth: { limit: 1024 },
     chunks: { MainPage: { budget: 2000, note: "page" } },
     forbidEmbeddedWasm: { marker: WASM_MARKER },
   };

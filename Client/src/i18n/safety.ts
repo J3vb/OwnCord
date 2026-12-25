@@ -17,6 +17,12 @@ export const safetyText = defineCatalog("safety", {
   "timeout.composer": "You can't send messages until {time}",
   "timeout.react": "You can't add reactions until {time}",
   "timeout.voice": "You can't join voice until {time}",
+  "voiceChat.off": "Text chat is turned off in this voice channel",
+  "refusal.TIMED_OUT": "You're timed out",
+  "refusal.SLOW_MODE": "Slow mode is on. Try again in a moment",
+  "newMemberWait.composer": "New members can post in {time}",
+  "newMemberWait.react": "New members can add reactions at {time}",
+  "newMemberWait.voice": "New members can join voice at {time}",
   "tab.standingOk": "Your account is in good standing.",
   "tab.activeRestrictions": {
     one: "{count} active restriction",

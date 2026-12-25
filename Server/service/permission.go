@@ -26,6 +26,10 @@ type cachedPerms struct {
 	// grants carries the per-channel overrides and per-role breakdown (zero for an Administrator).
 	grants      permissions.MemberGrants
 	populatedAt time.Time
+	// waitCandidate is a non-admin holding only the default role, the one kind of member the new-member wait
+	// applies to; createdAt is then the account's creation time.
+	waitCandidate bool
+	createdAt     time.Time
 }
 
 const permCacheTTL = 30 * time.Second
@@ -39,7 +43,14 @@ type permissionStore interface {
 	GetMemberGrants(ctx context.Context, userID int64) (permissions.MemberGrants, error)
 	GetMemberRoles(ctx context.Context, userID int64) (*db.MemberRoles, error)
 	ListActiveTimeoutExpiries(ctx context.Context) ([]db.ActiveTimeoutExpiry, error)
+	// GetSetting and GetAccountCreatedAt feed the new-member wait.
+	GetSetting(ctx context.Context, key string) (string, error)
+	GetAccountCreatedAt(ctx context.Context, userID int64) (time.Time, error)
 }
+
+// permBeforeFlightHook runs between getOrPopulate's cache miss and its flight, so a test can finish another
+// caller's load in that gap. Nil outside tests.
+var permBeforeFlightHook func()
 
 // PermissionService wraps the stateless permissions.Checker with per-user caching, invalidated on role or
 // channel override changes.
@@ -67,6 +78,9 @@ type PermissionService struct {
 	timeouts atomic.Pointer[map[int64]time.Time]
 	// timeoutsReload serializes reloads so an older reload can never overwrite a newer one.
 	timeoutsReload syncutil.Mutex
+
+	// waitCache is the new-member wait in force (new_member_wait.go); nil means read it.
+	waitCache settingCache[time.Duration]
 
 	// parents maps a channel id to its overrideKey; written once per channel, never changed.
 	parents sync.Map
@@ -125,6 +139,15 @@ func (s *PermissionService) Subject(ctx context.Context, userID, channelID int64
 			return permissions.Subject{}, toErr
 		}
 		sub.TimedOut = timedOut
+		if !timedOut {
+			until, waitErr := s.newMemberUntil(ctx, cp)
+			if waitErr != nil {
+				return permissions.Subject{}, waitErr
+			}
+			if !until.IsZero() {
+				sub.TimedOut, sub.NewMemberUntil = true, until
+			}
+		}
 	}
 	return sub, nil
 }
@@ -300,6 +323,9 @@ func (s *PermissionService) getOrPopulate(ctx context.Context, userID int64) (*c
 	// The key carries the generation snapshot, so a load begun before an invalidation is never shared with a
 	// later caller.
 	key := strconv.FormatInt(userID, 10) + ":" + strconv.FormatUint(startGen, 10)
+	if permBeforeFlightHook != nil {
+		permBeforeFlightHook()
+	}
 	ch := s.loads.DoChan(key, func() (v any, err error) {
 		// singleflight re-panics a load panic on a goroutine nothing can recover, so turn it into a load error for
 		// every waiter.
@@ -308,6 +334,14 @@ func (s *PermissionService) getOrPopulate(ctx context.Context, userID int64) (*c
 				v, err = nil, fmt.Errorf("permission load panicked: %v", r)
 			}
 		}()
+		// singleflight joins only overlapping calls: a load may have cached its snapshot after the miss above
+		// and finished before this flight began. Invalidation deletes the entry, so one still present is current.
+		s.mu.RLock()
+		cached, ok := s.cache[userID]
+		s.mu.RUnlock()
+		if ok && time.Since(cached.populatedAt) < permCacheTTL {
+			return cached, nil
+		}
 		return s.loadPerms(ctx, userID, startGen)
 	})
 	select {
@@ -330,6 +364,7 @@ func (s *PermissionService) loadPerms(parent context.Context, userID int64, star
 	// re-reading.
 	var roles *db.MemberRoles
 	var grants permissions.MemberGrants
+	var admin bool
 	for attempt := 0; ; attempt++ {
 		var err error
 		roles, err = s.st.GetMemberRoles(ctx, userID)
@@ -340,7 +375,8 @@ func (s *PermissionService) loadPerms(parent context.Context, userID int64, star
 			return nil, nil
 		}
 		grants = permissions.MemberGrants{Perms: roles.Perms, RoleIDs: roles.IDs}
-		if permissions.HasAdmin(roles.Perms) {
+		admin = permissions.HasAdmin(roles.Perms)
+		if admin {
 			break
 		}
 		g, oErr := s.st.GetMemberGrants(ctx, userID)
@@ -364,6 +400,18 @@ func (s *PermissionService) loadPerms(parent context.Context, userID int64, star
 		roles:       *cloneMemberRoles(roles),
 		grants:      grants,
 		populatedAt: time.Now(),
+	}
+	// Any role besides the default one, and Administrator, skips the new-member wait, so only the plain
+	// member's account age is read. Creation time never changes, so caching it is safe.
+	// An account older than the longest possible wait never waits again, so the setting is not read for it.
+	if !admin && len(roles.IDs) == 1 && roles.Top.IsDefault {
+		createdAt, err := s.st.GetAccountCreatedAt(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if time.Since(createdAt) < NewMemberWaitMaxMinutes*time.Minute {
+			cp.waitCandidate, cp.createdAt = true, createdAt
+		}
 	}
 
 	s.mu.Lock()

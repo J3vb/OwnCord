@@ -15,6 +15,9 @@ func wirePermissionNotifiers(svc *service.Services, hub *ws.Hub) {
 	if svc.Channels != nil {
 		svc.Channels.SetPermissionNotifier(hub)
 	}
+	if svc.Settings != nil {
+		svc.Settings.SetPermissionNotifier(hub)
+	}
 	if svc.Moderation != nil {
 		svc.Moderation.SetPermissionNotifier(hub)
 	}

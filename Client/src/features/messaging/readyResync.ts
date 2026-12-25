@@ -1,6 +1,7 @@
 // The message slices of a `ready` frame: resuming queued sends and the refetch after a full resync.
 import { authStore } from "../../stores/auth.store";
 import { channelsStore } from "../../stores/channels.store";
+import { popupSurfaceId } from "../../stores/popupSurface";
 import {
   setMessages,
   setAroundMessages,
@@ -141,6 +142,10 @@ export function applyReadyMessageResync(api: DispatchApi | undefined, clock: Rec
           showToast(connectText("app.loadHistoryFailed"), "error");
         }
       });
+    } else if (activeAfterReady === null && popupSurfaceId() !== null) {
+      // With a view over the main chat, the Deck's expanded popup chat is the
+      // one list on screen: it reloads its own DM once its window is dropped.
+      invalidateLoadedMessageWindows();
     }
   }
   clock.hasReceivedReadyBefore = true;

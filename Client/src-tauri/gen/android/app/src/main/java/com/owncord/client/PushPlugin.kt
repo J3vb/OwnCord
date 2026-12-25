@@ -77,13 +77,24 @@ object PushHub {
     main.postDelayed(timeout, REGISTER_TIMEOUT_MS)
   }
 
+  // The endpoint and keys each registration last reported, so a push app
+  // that answers one registration more than once is heard only once.
+  private val lastEndpoint = HashMap<String, String>()
+
   fun endpoint(instance: String, endpoint: PushEndpoint) = main.post {
     val keys = endpoint.pubKeySet
+    val seen = "${endpoint.url}\n${keys?.pubKey}\n${keys?.auth}"
+    val repeat = lastEndpoint.put(instance, seen) == seen
     val invoke = take(instance)
     if (invoke == null) {
+      if (repeat) return@post
       // The push app moved this server's registration by itself: the page
-      // sends the new one to the server at its next sign-in, or now.
-      plugin?.trigger("endpoint", JSObject().put("instance", instance))
+      // sends the new endpoint and keys to the server.
+      val event = JSObject().put("instance", instance)
+      if (keys != null) {
+        event.put("endpoint", endpoint.url).put("p256dh", keys.pubKey).put("auth", keys.auth)
+      }
+      plugin?.trigger("endpoint", event)
       return@post
     }
     if (keys == null) {
@@ -102,7 +113,11 @@ object PushHub {
     take(instance)?.reject(PushErrors.FAILED_PREFIX + reason.name)
   }
 
+  // The page dropped the registration: its next endpoint is news again.
+  fun forget(instance: String) = main.post { lastEndpoint.remove(instance) }
+
   fun unregistered(instance: String) = main.post {
+    lastEndpoint.remove(instance)
     take(instance)?.reject(PushErrors.UNREGISTERED)
     plugin?.trigger("unregistered", JSObject().put("instance", instance))
   }
@@ -289,8 +304,10 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun drop(instance: String) {
+    PushHub.forget(instance)
     PushAlerts.clear(context, instance)
     PushAttention.clear(context, instance)
+    PushJoinAlarm.clear(context, instance)
     PushStore.forget(context, instance)
     try {
       UnifiedPush.unregister(context, instance)

@@ -106,11 +106,37 @@ const inboxReads = async (page: Page): Promise<number> =>
 /** Go to DM mode, where "Message requests" and its count sit at the top. */
 async function toDmMode(page: Page): Promise<void> {
   await openDmRow(page);
+  // Opening a DM closes Command Deck's Direct panel; the requests row lives in it.
+  await openHome(page);
   await expectDmMode(page);
 }
 
 const view = (page: Page) => page.getByRole("region", { name: "Message Requests" });
 const entry = (page: Page) => page.locator("[data-testid='dm-requests-entry']");
+
+// Under Command Deck (`deck`) the inbox is the Direct panel's Requests tab: the same Inbox
+// code, compact, so its Ignore reads "Decline" and it has no intro text.
+const panelInbox = (page: Page) => page.getByTestId("deck-direct-requests");
+const inbox = (page: Page, deck: boolean) => (deck ? panelInbox(page) : view(page));
+const waitingEntry = (page: Page, deck: boolean) =>
+  deck ? page.getByTestId("deck-direct-tab-requests") : entry(page);
+const waitingName = (deck: boolean, n: number): string =>
+  deck ? `Requests, ${n} waiting` : `Message requests, ${n} waiting`;
+const ignoreWord = (deck: boolean): string => (deck ? "Decline" : "Ignore");
+const ignoredWord = (deck: boolean): string => (deck ? "Declined" : "Ignored");
+
+/** Show the entry that carries the pending count: the Direct panel, or DM mode. */
+async function toRequestsEntry(page: Page, deck: boolean): Promise<void> {
+  if (deck) await openHome(page);
+  else await toDmMode(page);
+}
+
+/** Open the inbox: the panel's Requests tab, or the full page. */
+async function openInbox(page: Page, deck: boolean): Promise<void> {
+  await toRequestsEntry(page, deck);
+  await waitingEntry(page, deck).click();
+  if (deck) await expect(panelInbox(page)).toBeVisible();
+}
 const items = (page: Page) => page.locator("[data-testid='request-item']");
 
 test.describe("Message Requests inbox", () => {
@@ -206,9 +232,11 @@ test.describe("Message Requests inbox", () => {
 
   test("live frames update the count, and a reconnect restores the server's inbox", async ({
     page,
+    screenLayout,
   }) => {
-    await toDmMode(page);
-    await expect(entry(page)).toHaveAccessibleName("Message requests, 2 waiting");
+    const deck = screenLayout === "deck";
+    await toRequestsEntry(page, deck);
+    await expect(waitingEntry(page, deck)).toHaveAccessibleName(waitingName(deck, 2));
     const pending = {
       id: 9,
       state: "pending",
@@ -219,9 +247,9 @@ test.describe("Message Requests inbox", () => {
       decided_at: null,
     };
     await emitWsMessage(page, { type: "dm_request", payload: pending });
-    await expect(entry(page)).toHaveAccessibleName("Message requests, 3 waiting");
+    await expect(waitingEntry(page, deck)).toHaveAccessibleName(waitingName(deck, 3));
 
-    await entry(page).click();
+    await waitingEntry(page, deck).click();
     await expect(items(page)).toHaveCount(3);
     await expect(items(page).first().getByRole("heading", { level: 3 })).toHaveText("newcomer");
 
@@ -245,29 +273,38 @@ test.describe("Message Requests inbox", () => {
     await expect(items(page)).toHaveCount(2);
     await expect(page.locator("[data-testid='requests-status']")).toHaveText("");
     // The reconnect keeps the view open, with its return channel.
-    await expect(view(page)).toBeVisible();
-    await page.locator("[data-testid='feature-view-close']").click();
+    await expect(inbox(page, deck)).toBeVisible();
+    if (deck) {
+      // The panel closes with Escape and the channel is still there.
+      await page.keyboard.press("Escape");
+      await expect(panelInbox(page)).toBeHidden();
+    } else {
+      await page.locator("[data-testid='feature-view-close']").click();
+    }
     await expect(page.locator("[data-testid='chat-header-name']")).toHaveText("general");
   });
 
-  test("text contrast meets Q1 in every built-in theme and High contrast", async ({ page }) => {
+  test("text contrast meets Q1 in every built-in theme and High contrast", async ({
+    page,
+    screenLayout,
+  }) => {
+    const deck = screenLayout === "deck";
     const themes = ["neon-glow", "dark", "midnight", "gunmetal", "light"] as const;
     for (const theme of themes) {
       for (const highContrast of [false, true]) {
         await setAppearance(page, { theme, highContrast });
         await signIn(page);
-        await toDmMode(page);
-        await entry(page).click();
+        await openInbox(page, deck);
         await expect(items(page)).toHaveCount(2);
         for (const sel of [
-          ".requests-intro",
+          ...(deck ? [] : [".requests-intro"]),
           ".requests-sender",
           ".requests-username",
           ".requests-time",
           ".requests-preview",
           ".requests-preview-empty",
         ]) {
-          const { ratio, fg, bg } = await textContrast(view(page).locator(sel).first());
+          const { ratio, fg, bg } = await textContrast(inbox(page, deck).locator(sel).first());
           expect(
             ratio,
             `${theme}${highContrast ? "+HC" : ""} ${sel}: ${fg} on ${bg}`,
@@ -307,7 +344,11 @@ test.describe("DM header badge at narrow width", () => {
 test.describe("inbox at the minimum window with 20px Large font", () => {
   test.use({ viewport: { width: 940, height: 500 } });
 
-  test("keeps every request reachable, wrapped and still", async ({ page }, testInfo) => {
+  test("keeps every request reachable, wrapped and still", async ({
+    page,
+    screenLayout,
+  }, testInfo) => {
+    const deck = screenLayout === "deck";
     await page.addInitScript(() => {
       localStorage.setItem("owncord:settings:fontSize", "20");
       localStorage.setItem("owncord:settings:largeFont", "true");
@@ -316,8 +357,7 @@ test.describe("inbox at the minimum window with 20px Large font", () => {
     await page.addInitScript(mockScript());
     await page.goto("/");
     await signIn(page);
-    await toDmMode(page);
-    await entry(page).click();
+    await openInbox(page, deck);
     await expect(items(page)).toHaveCount(2);
 
     const list = page.locator("[data-testid='requests-list']");
@@ -337,10 +377,12 @@ test.describe("inbox at the minimum window with 20px Large font", () => {
         expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
       }
     }
-    await expect(page.locator("[data-testid='feature-view-close']")).toBeInViewport();
+    if (!deck) await expect(page.locator("[data-testid='feature-view-close']")).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     // Nothing in the inbox animates.
-    expect(await view(page).evaluate((n) => n.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(await inbox(page, deck).evaluate((n) => n.getAnimations({ subtree: true }).length)).toBe(
+      0,
+    );
     await testInfo.attach("message-requests-940x500-20px.png", {
       body: await page.screenshot(),
       contentType: "image/png",
@@ -365,23 +407,24 @@ test.describe("Message Request decisions", () => {
 
   test("decide by keyboard: named, ringed controls; the confirm holds focus and Escape cancels only it", async ({
     page,
+    screenLayout,
   }) => {
+    const deck = screenLayout === "deck";
     await page.addInitScript(
       mockScript([decided(1, "delete", "deleted"), decided(2, "ignore", "ignored")]),
     );
     await page.goto("/");
     await signIn(page);
-    await toDmMode(page);
-    await entry(page).click();
+    await openInbox(page, deck);
     await expect(items(page)).toHaveCount(2);
-    expect(await findUnnamedControls(view(page))).toEqual([]);
+    expect(await findUnnamedControls(inbox(page, deck))).toEqual([]);
     const before = (await ipcLog(page)).length;
 
     // From the list, Tab walks the first request's four decisions in order.
     await page.locator("[data-testid='requests-list']").focus();
     const first = items(page).nth(0);
     await expect(first.getByRole("group", { name: "Request from A Stranger" })).toBeVisible();
-    for (const name of ["Accept", "Ignore", "Delete…", "Block…"]) {
+    for (const name of ["Accept", ignoreWord(deck), "Delete…", "Block…"]) {
       await page.keyboard.press("Tab");
       await expect(first.getByRole("button", { name })).toBeFocused();
       expect((await focusIndicator(page)).problems).toEqual([]);
@@ -403,7 +446,7 @@ test.describe("Message Request decisions", () => {
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await expect(view(page)).toBeVisible();
+    await expect(inbox(page, deck)).toBeVisible();
     await expect(del).toBeFocused();
 
     await page.keyboard.press("Enter");
@@ -415,15 +458,18 @@ test.describe("Message Request decisions", () => {
     await expect(first).toBeFocused();
     expect((await focusIndicator(page)).problems).toEqual([]);
 
-    // Ignore the last one with Space: focus falls back to the heading.
-    await first.getByRole("button", { name: "Ignore" }).focus();
+    // Ignore (Decline) the last one with Space.
+    await first.getByRole("button", { name: ignoreWord(deck) }).focus();
     await page.keyboard.press(" ");
     await expect(items(page)).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 2, name: "Message Requests" })).toBeFocused();
+    // Focus falls back to the heading; the panel has none, so its pane keeps it.
+    await expect(
+      deck ? panelInbox(page) : page.getByRole("heading", { level: 2, name: "Message Requests" }),
+    ).toBeFocused();
     await expect(page.locator("[data-testid='requests-status']")).toHaveText(
       "No pending message requests.",
     );
-    await expect(outcome(page)).toHaveText("Ignored A Stranger's request.");
+    await expect(outcome(page)).toHaveText(`${ignoredWord(deck)} A Stranger's request.`);
 
     // Exactly the two decisions went out, and nothing on the strangers' behalf.
     const urls = httpUrls((await ipcLog(page)).slice(before));
@@ -438,7 +484,9 @@ test.describe("Message Request decisions", () => {
 
   test("decision controls, the confirm and a failure meet Q1 contrast in every theme and custom accent", async ({
     page,
+    screenLayout,
   }) => {
+    const deck = screenLayout === "deck";
     // Ten sign-in and theme cycles: ~22s on an idle machine, past 30s on a loaded CI worker.
     test.setTimeout(90_000);
     const failing: Route = {
@@ -455,8 +503,7 @@ test.describe("Message Request decisions", () => {
         const label = `${theme}${highContrast ? "+HC" : ""}`;
         await setAppearance(page, { theme, highContrast });
         await signIn(page);
-        await toDmMode(page);
-        await entry(page).click();
+        await openInbox(page, deck);
         await expect(items(page)).toHaveCount(2);
         const first = items(page).nth(0);
         await first.getByRole("button", { name: "Block…" }).click();
@@ -482,8 +529,8 @@ test.describe("Message Request decisions", () => {
         for (const target of [
           error,
           outcome(page),
-          page.locator(".requests-intro").nth(1),
-          ...["Accept", "Ignore", "Delete…", "Block…"].map((name) =>
+          ...(deck ? [] : [page.locator(".requests-intro").nth(1)]),
+          ...["Accept", ignoreWord(deck), "Delete…", "Block…"].map((name) =>
             first.getByRole("button", { name }),
           ),
         ]) {
@@ -497,8 +544,7 @@ test.describe("Message Request decisions", () => {
     for (const accent of ["#ffe600", "#1a1a40"]) {
       await setAppearance(page, { theme: "dark", highContrast: false, accent });
       await signIn(page);
-      await toDmMode(page);
-      await entry(page).click();
+      await openInbox(page, deck);
       const accept = items(page).nth(0).getByRole("button", { name: "Accept" });
       const { ratio, fg, bg } = await textContrast(accept);
       expect(ratio, `accent ${accent}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(Q1.text);

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // fakeAuditStore records the batches handed to PersistAudits so tests can
@@ -381,7 +382,7 @@ func TestAuditWriter_ConcurrentEnqueue(t *testing.T) {
 
 func TestPersistAudits_SingleTransaction(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "batchactor")
 
 	entries := []db.AuditEntry{
@@ -411,11 +412,16 @@ func TestPersistAudits_SingleTransaction(t *testing.T) {
 
 func TestPersistAudits_PoisonRowFallsBackPerRow(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "poisonactor")
 
-	// The admin test schema declares actor_id REFERENCES users(id) and Open
-	// enables foreign_keys, so a nonexistent actor poisons the transaction.
+	// audit_log carries no foreign key on actor_id, so the poison row is a
+	// trigger that rejects its action and aborts the batch transaction.
+	if _, err := database.ExecContext(context.Background(),
+		`CREATE TRIGGER audit_poison BEFORE INSERT ON audit_log WHEN NEW.action = 'poison'
+		 BEGIN SELECT RAISE(ABORT, 'poison row'); END`); err != nil {
+		t.Fatalf("create poison trigger: %v", err)
+	}
 	entries := []db.AuditEntry{
 		{ActorID: uid, Action: "good_one", TargetType: "user", TargetID: 1},
 		{ActorID: 999999, Action: "poison", TargetType: "user", TargetID: 2},
@@ -443,7 +449,7 @@ func TestPersistAudits_PoisonRowFallsBackPerRow(t *testing.T) {
 
 func TestPersistAudits_EmptyBatch(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	persisted, err := database.PersistAudits(context.Background(), nil)
 	if err != nil || persisted != 0 {
 		t.Errorf("PersistAudits(nil) = (%d, %v), want (0, nil)", persisted, err)
@@ -457,7 +463,7 @@ func TestPersistAudits_EmptyBatch(t *testing.T) {
 // entry is visible the moment WriteAudit returns.
 func TestWriteAudit_SynchronousWithoutWriter(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "syncactor")
 
 	db.WriteAudit(context.Background(), database, uid, "cli_action", "api_token", 5, "label")
@@ -474,7 +480,7 @@ func TestWriteAudit_SynchronousWithoutWriter(t *testing.T) {
 // the row only lands when the writer flushes (here forced via Stop's drain).
 func TestWriteAudit_AsyncWithInstalledWriter(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "asyncactor")
 
 	// Neither flush trigger can fire before Stop, making "not yet written"
@@ -520,7 +526,7 @@ func auditActions(t *testing.T, database *db.DB) []string {
 // reading and its queue full, the next entry is written directly instead of
 // being dropped, and nothing counts as dropped.
 func TestWriteAudit_FullQueueFallsBackToSyncWrite(t *testing.T) {
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "burstactor")
 
 	w := db.NewAuditWriter(database, 2, 50, time.Hour)
@@ -556,7 +562,7 @@ func TestWriteAudit_FullQueueFallsBackToSyncWrite(t *testing.T) {
 // through the direct write while the database is still open.
 func TestWriteAudit_AfterStopFallsBackToSyncWrite(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, adminTestSchema)
+	database := testdb.Open(t)
 	uid := seedUser(t, database, "lateactor")
 
 	w := db.NewAuditWriter(database, 16, 50, time.Hour)
@@ -581,7 +587,7 @@ func TestWriteAudit_AfterStopFallsBackToSyncWrite(t *testing.T) {
 // installed and keeps its rule set.
 func TestWriteAudit_FallbackKeepsUnlinkRules(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	const uid = int64(42)
 
 	w := db.NewAuditWriter(database, 16, 50, time.Hour)
@@ -638,4 +644,57 @@ func TestAuditWriter_TryEnqueueRacingStopNeverStrands(t *testing.T) {
 			t.Fatal("TryEnqueue accepted an entry after Stop returned")
 		}
 	}
+}
+
+// Stop without Start closes only the stop signal; an entry after it is a loud drop.
+func TestAuditWriter_EnqueueAfterStopWithoutStartDropsLoudly(t *testing.T) {
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(store, 64, 50, time.Hour)
+	w.Stop(context.Background())
+
+	out := captureLogs(t, func() {
+		w.Enqueue(3, "never_started_action", "user", 30, "")
+	})
+
+	if _, dropped, _, _ := w.Stats(); dropped != 1 {
+		t.Errorf("dropped = %d, want 1", dropped)
+	}
+	if !strings.Contains(out, "audit log dropped: writer stopped") {
+		t.Errorf("drop log missing the stopped reason; got: %s", out)
+	}
+	if batches, _ := store.snapshot(); batches != 0 {
+		t.Errorf("entry reached the store via %d batch(es); want it dropped", batches)
+	}
+}
+
+// When the owner's context ends, run exits without Stop; an entry after that is a loud
+// drop rather than a send into a queue nobody reads.
+func TestAuditWriter_EnqueueAfterOwnerEndsDropsLoudly(t *testing.T) {
+	store := &fakeAuditStore{}
+	w := db.NewAuditWriter(store, 1<<16, 50, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	cancel()
+
+	probe := db.AuditEntry{ActorID: 1, Action: "probe", TargetType: "user", TargetID: 1}
+	deadline := time.Now().Add(5 * time.Second)
+	for w.TryEnqueue(probe) {
+		if time.Now().After(deadline) {
+			t.Fatal("writer kept accepting entries after its owner's context ended")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	_, droppedBefore, _, _ := w.Stats()
+
+	out := captureLogs(t, func() {
+		w.Enqueue(4, "owner_gone_action", "user", 40, "")
+	})
+
+	if _, dropped, _, _ := w.Stats(); dropped != droppedBefore+1 {
+		t.Errorf("dropped = %d, want %d", dropped, droppedBefore+1)
+	}
+	if !strings.Contains(out, "audit log dropped: writer stopped") {
+		t.Errorf("drop log missing the stopped reason; got: %s", out)
+	}
+	w.Stop(context.Background())
 }

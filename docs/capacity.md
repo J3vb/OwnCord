@@ -68,12 +68,11 @@ stolen password files are hard to crack.
 - Normal chat is fast: at 2,000 online a message reaches everyone in about
   16 ms, and the server uses less than a fifth of its CPU.
 - A burst of four times the normal chat rate is still well inside every limit.
-- **A rush of 500 sign-ins in 10 seconds is slow, but everyone gets in.**
-  Checking a password is expensive on purpose, and 2 vCPU check about 8 a
-  second, so the last of the 500 is in after about a minute. The app keeps
-  retrying while the server is busy, so nobody has to try again by hand. At
-  2,000 online this is close to the 70-second limit: one test run had 39 of
-  500 give up.
+- **A rush of 500 sign-ins in 10 seconds is slow, and some people may have to
+  try again.** Checking a password is expensive on purpose, and 2 vCPU check
+  about 6 to 8 a second, so the last of the 500 needs 60 to 85 seconds. The app
+  keeps retrying for 70 seconds while the server is busy. At 2,000 online some
+  test runs got everyone in, and others had up to 39 of 500 give up.
 - **When everyone reconnects at once** (for example after a restart), 99 in
   100 people are back within 0.2 seconds of reconnecting, at 1,000 and at
   2,000.
@@ -154,6 +153,22 @@ What it means for an owner:
 The full run and the method are in
 [Voice scale](architecture/capacity-measurements.md#voice-scale) on the
 measurements page.
+
+### The room limit
+
+These numbers set the default: **one voice room holds at most 200 people**.
+The owner changes it in the admin panel under Settings, Voice, "Largest voice
+room": 0 is no limit, and up to 1,000 can be set. The panel shows the
+measured sizes beside the field and warns when the value goes past 200. A
+channel's own user limit can only make a room smaller, and voice moderators
+can still join a full room.
+
+When a room reaches 80% of the limit (160 people by default), everyone with
+the Administrator permission who is online gets a warning in the app, at most
+once per room every 30 minutes. The server log records it as
+`voice_room_nearing_limit`. On 2 vCPU, keep it at 200 or lower. A bigger
+server can raise it, but rooms past 200 have not been measured on more than
+2 vCPU yet.
 
 ## Limits you can set
 

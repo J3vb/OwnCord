@@ -211,4 +211,19 @@ describe("VideoGrid packed layout", () => {
     expect(aspectMoved(1.5, 1.52)).toBe(false);
     expect(aspectMoved(1.5, 1.54)).toBe(true);
   });
+
+  it("snaps packed tile coordinates to physical device pixels on fractional DPI", () => {
+    vi.stubGlobal("devicePixelRatio", 1.5);
+    gridSize = { width: 1001, height: 551 };
+    addCamera(2);
+    addCamera(3);
+    vi.advanceTimersByTime(50);
+    for (const id of [2, 3]) {
+      const el = tile(id);
+      for (const prop of ["left", "top", "width", "height"] as const) {
+        const physical = px(el, prop) * 1.5;
+        expect(Math.abs(physical - Math.round(physical))).toBeLessThan(1e-3);
+      }
+    }
+  });
 });

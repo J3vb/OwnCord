@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -65,7 +66,7 @@ func decodeReactionUsers(t *testing.T, rr *httptest.ResponseRecorder) reactionUs
 
 func TestReactionUsers_Unauthenticated(t *testing.T) {
 	t.Parallel()
-	router := buildChannelRouter(newChannelTestDB(t))
+	router := buildChannelRouter(testdb.Open(t))
 	rr := chGet(t, router, reactionUsersPath(1, 1, "👍"), "")
 	expectStatus(t, rr, http.StatusUnauthorized)
 }
@@ -74,7 +75,7 @@ func TestReactionUsers_Unauthenticated(t *testing.T) {
 // handler must unescape it or every non-ASCII emoji looks like a different one.
 func TestReactionUsers_PercentEncodedEmojiResolves(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "ru-author", 4)
 	_ = chTestCreateToken(t, database, "ru-bob", 4)
 	chID, msgID := seedReactedMessage(t, database, "ru-chan", "ru-author", "👍", "ru-author", "ru-bob")
@@ -98,7 +99,7 @@ func TestReactionUsers_PercentEncodedEmojiResolves(t *testing.T) {
 
 func TestReactionUsers_EmojiWithNoReactorsIsEmptyList(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "ru-empty", 4)
 	chID, msgID := seedReactedMessage(t, database, "ru-emptychan", "ru-empty", "👍", "ru-empty")
 
@@ -116,7 +117,7 @@ func TestReactionUsers_EmojiWithNoReactorsIsEmptyList(t *testing.T) {
 
 func TestReactionUsers_DeniedChannelIsForbidden(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "ru-denied", 4)
 	chID, msgID := seedReactedMessage(t, database, "ru-deniedchan", "ru-denied", "👍", "ru-denied")
 	denyReadMessages(t, database, chID, permissions.MemberRoleID)
@@ -127,7 +128,7 @@ func TestReactionUsers_DeniedChannelIsForbidden(t *testing.T) {
 
 func TestReactionUsers_MessageFromAnotherChannelIsNotFound(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "ru-cross", 4)
 	_, msgID := seedReactedMessage(t, database, "ru-crossA", "ru-cross", "👍", "ru-cross")
 	otherID, _ := database.CreateChannel(context.Background(), "ru-crossB", "text", "", "", 1)
@@ -138,7 +139,7 @@ func TestReactionUsers_MessageFromAnotherChannelIsNotFound(t *testing.T) {
 
 func TestReactionUsers_InvalidIDs(t *testing.T) {
 	t.Parallel()
-	database := newChannelTestDB(t)
+	database := testdb.Open(t)
 	router, token := newChannelRouterAs(t, database, "ru-badid", 4)
 
 	for _, path := range []string{

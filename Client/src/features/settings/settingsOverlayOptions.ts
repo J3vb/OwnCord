@@ -8,6 +8,8 @@ import type {
   RevokeAllSessionsResponse,
   SessionInfo,
 } from "@lib/api";
+import type { AddPhoneSource } from "../device-sign-in/addPhoneDialog";
+import type { ApproveComputerSource } from "../device-sign-in/approveComputerDialog";
 
 export interface SettingsOverlayOptions {
   onClose(): void;
@@ -69,6 +71,10 @@ export interface SettingsOverlayOptions {
   onListSessions(): Promise<readonly SessionInfo[]>;
   /** Sign one device out; it can no longer connect. */
   onRevokeSession(id: number): Promise<void>;
+  /** Sign a new phone in with a QR code. Omitted: no "Add a phone" button. */
+  addPhone?: AddPhoneSource;
+  /** Sign a computer in by scanning its QR code (the phone app). Omitted: no "Scan QR code" button. */
+  scanCode?: ApproveComputerSource;
   /** Sign out every device, this one included. The page clears local auth
    *  when the response reports the current session revoked. */
   onRevokeAllSessions(): Promise<RevokeAllSessionsResponse>;

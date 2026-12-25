@@ -14,6 +14,7 @@ import (
 // ─── handleChatSend additional branches (handlers.go:127 — 76.2%) ────────────
 
 func TestHandleChatSend_EmptyContent(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "empty-content-user")
 	chID := seedTestChannel(t, database, "empty-content-chan")
@@ -32,6 +33,7 @@ func TestHandleChatSend_EmptyContent(t *testing.T) {
 }
 
 func TestHandleChatSend_ContentTooLong(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "long-content-user")
 	chID := seedTestChannel(t, database, "long-content-chan")
@@ -52,6 +54,7 @@ func TestHandleChatSend_ContentTooLong(t *testing.T) {
 }
 
 func TestHandleChatSend_InvalidChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "bad-chid-user")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -69,6 +72,7 @@ func TestHandleChatSend_InvalidChannelID(t *testing.T) {
 }
 
 func TestHandleChatSend_ChannelNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "notfound-chan-user")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -86,6 +90,7 @@ func TestHandleChatSend_ChannelNotFound(t *testing.T) {
 }
 
 func TestHandleChatSend_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "bad-payload-user")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -100,6 +105,7 @@ func TestHandleChatSend_InvalidPayload(t *testing.T) {
 }
 
 func TestHandleChatSend_NegativeChannelID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "neg-chid-user")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -119,6 +125,7 @@ func TestHandleChatSend_NegativeChannelID(t *testing.T) {
 // ─── handleChatSend with reply_to (handlers.go:127 — covers reply_to path) ──
 
 func TestHandleChatSend_WithReplyTo(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "reply-user")
 	chID := seedTestChannel(t, database, "reply-chan")
@@ -198,6 +205,7 @@ drainReply:
 // ─── handleChatSend slow mode for non-mod user (handlers.go:164) ────────────
 
 func TestHandleChatSend_SlowMode_EnforcedForMember(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedUserWithRole(t, database, "slow-member-user", 4)
 
@@ -234,6 +242,7 @@ func TestHandleChatSend_SlowMode_EnforcedForMember(t *testing.T) {
 // ─── handleChatEdit more paths (handlers.go:249 — 89.7%) ────────────────────
 
 func TestHandleChatEdit_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "edit-bad-payload")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -248,6 +257,7 @@ func TestHandleChatEdit_InvalidPayload(t *testing.T) {
 }
 
 func TestHandleChatEdit_InvalidMessageID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "edit-bad-msgid")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -265,6 +275,7 @@ func TestHandleChatEdit_InvalidMessageID(t *testing.T) {
 }
 
 func TestHandleChatEdit_EmptyContent(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "edit-empty")
 	chID := seedTestChannel(t, database, "edit-empty-chan")
@@ -286,6 +297,7 @@ func TestHandleChatEdit_EmptyContent(t *testing.T) {
 // ─── handleChatDelete more paths (handlers.go:298) ───────────────────────────
 
 func TestHandleChatDelete_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "delete-bad-payload")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -300,6 +312,7 @@ func TestHandleChatDelete_InvalidPayload(t *testing.T) {
 }
 
 func TestHandleChatDelete_InvalidMessageID(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "delete-bad-msgid")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -316,6 +329,7 @@ func TestHandleChatDelete_InvalidMessageID(t *testing.T) {
 }
 
 func TestHandleChatDelete_MessageNotFound(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "delete-notfound")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -335,6 +349,7 @@ func TestHandleChatDelete_MessageNotFound(t *testing.T) {
 // ─── handleReaction more paths (handlers.go:337) ─────────────────────────────
 
 func TestHandleReaction_InvalidPayload(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "react-bad-payload")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -349,6 +364,7 @@ func TestHandleReaction_InvalidPayload(t *testing.T) {
 }
 
 func TestHandleReaction_EmptyEmoji(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "react-empty-emoji")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -366,6 +382,7 @@ func TestHandleReaction_EmptyEmoji(t *testing.T) {
 }
 
 func TestHandleReaction_EmojiTooLong(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "react-long-emoji")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -383,6 +400,7 @@ func TestHandleReaction_EmojiTooLong(t *testing.T) {
 }
 
 func TestHandleReaction_ControlCharInEmoji(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "react-ctrl-emoji")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -402,6 +420,7 @@ func TestHandleReaction_ControlCharInEmoji(t *testing.T) {
 // ─── handleChannelFocus with message marking (handlers.go:507) ───────────────
 
 func TestHandleChannelFocus_UpdatesReadState(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "cf-readstate-user")
 	chID := seedTestChannel(t, database, "cf-readstate-chan")
@@ -424,6 +443,7 @@ func TestHandleChannelFocus_UpdatesReadState(t *testing.T) {
 }
 
 func TestHandleChatSend_WithNilAvatar(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "nil-avatar-user")
 	chID := seedTestChannel(t, database, "nil-avatar-chan")
@@ -446,6 +466,7 @@ func TestHandleChatSend_WithNilAvatar(t *testing.T) {
 }
 
 func TestHandleChatSend_WithNonNilAvatar(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	user := seedCoverageOwner(t, database, "avatar-user")
 	// Set a non-nil avatar on the user.

@@ -30,6 +30,8 @@ import (
 // Before the fix, the sweep deleted the row unconditionally once it was
 // snapshotted stale, leaving the client "in voice" in memory with no DB row
 // — the one ghost state nothing else heals.
+//
+//nolint:paralleltest // sets sweepStaleVoiceJoinRaceHook
 func TestSweepStaleVoiceStates_JoinCatchesUpDuringDeleteWindow(t *testing.T) {
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
@@ -89,6 +91,7 @@ func TestSweepStaleVoiceStates_JoinCatchesUpDuringDeleteWindow(t *testing.T) {
 // earlier hears nothing, and keeps the departed participants in their client
 // voice store indefinitely.
 func TestCleanupVoiceForChannel_NotifiesReadAudienceOfArchivedChannel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	userA := seedHarvestVoiceUser(t, database, "cleanup-audience-a")

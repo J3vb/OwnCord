@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Both message subqueries of the unread counts, in its guild and its DM branch,
@@ -14,7 +15,7 @@ import (
 // slower on a large channel.
 func TestChannelUnreadCounts_PlanUsesLiveIndex(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	plan := queryPlan(t, database, db.ChannelUnreadCountsSQLForTest, 1, 1, 1, 1)
 	covering := 0
 	for _, step := range plan {
@@ -32,7 +33,7 @@ func TestChannelUnreadCounts_PlanUsesLiveIndex(t *testing.T) {
 // mark-read, so each must read its index alone, never fetch message rows.
 func TestMoveReadPointer_BoundsPlansUseIndexes(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	for name, tc := range map[string]struct{ sql, index string }{
 		"any":  {db.ChannelMaxAnySQLForTest, "idx_messages_channel "},
 		"live": {db.ChannelMaxLiveSQLForTest, "idx_messages_channel_live "},
@@ -48,7 +49,7 @@ func queryPlan(t *testing.T, database *db.DB, query string, args ...any) []strin
 	t.Helper()
 	rows, err := database.SQLReaderDB().QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+query, args...)
 	mustDo(t, "EXPLAIN QUERY PLAN", err)
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	var plan []string
 	for rows.Next() {
 		var id, parent, notUsed int

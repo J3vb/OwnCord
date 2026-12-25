@@ -138,18 +138,18 @@ describe("auth frame: features", () => {
     return features;
   }
 
-  it("declares no features on a desktop: forums and own declines need none since epoch 2", async () => {
-    expect(await dial()).toBeUndefined();
+  it("declares only voice_roster on a desktop: forums and own declines need none since epoch 2", async () => {
+    expect(await dial()).toEqual(["voice_roster"]);
   });
 
   it("adds mobile only in the Android app, not in a phone browser", async () => {
     // A phone browser: Android user agent, no native host.
     vi.stubGlobal("navigator", { ...navigator, userAgent: "Mozilla/5.0 (Linux; Android 14)" });
-    expect(await dial()).toBeUndefined();
+    expect(await dial()).toEqual(["voice_roster"]);
 
     // The Android app: a Tauri host on an Android user agent.
     vi.stubGlobal("__TAURI_INTERNALS__", {});
-    expect(await dial()).toEqual(["mobile"]);
+    expect(await dial()).toEqual(["mobile", "voice_roster"]);
 
     vi.unstubAllGlobals();
   });

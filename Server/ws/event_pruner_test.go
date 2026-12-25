@@ -53,6 +53,7 @@ func (f *fakeEventStore) LastCutoff() time.Time {
 }
 
 func TestRunPruneCutoffCalculation(t *testing.T) {
+	t.Parallel()
 	s := &fakeEventStore{pruneReturn: 3}
 	retention := 24 * time.Hour
 
@@ -73,6 +74,7 @@ func TestRunPruneCutoffCalculation(t *testing.T) {
 }
 
 func TestRunPruneErrorDoesNotPanic(t *testing.T) {
+	t.Parallel()
 	s := &fakeEventStore{pruneErr: errors.New("boom")}
 	// Must not panic, must not propagate — error is logged and swallowed
 	// so the background goroutine keeps ticking.
@@ -83,6 +85,7 @@ func TestRunPruneErrorDoesNotPanic(t *testing.T) {
 }
 
 func TestStartEventPrunerNilStoreIsNoop(t *testing.T) {
+	t.Parallel()
 	// Should not spawn a goroutine, should not panic.
 	ctx := t.Context()
 	StartEventPruner(ctx, nil, time.Hour, time.Hour)
@@ -92,6 +95,7 @@ func TestStartEventPrunerNilStoreIsNoop(t *testing.T) {
 }
 
 func TestStartEventPrunerContextCancellation(t *testing.T) {
+	t.Parallel()
 	s := &fakeEventStore{pruneSignal: make(chan struct{})}
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -118,6 +122,7 @@ func TestStartEventPrunerContextCancellation(t *testing.T) {
 }
 
 func TestStartEventPrunerStartupDelayBoundedByInterval(t *testing.T) {
+	t.Parallel()
 	// With interval=20ms and the uncapped startup delay of 1 minute, the
 	// test would have to wait a full minute for the first prune. The
 	// Copilot-review fix caps the startup delay at min(interval, 1min),

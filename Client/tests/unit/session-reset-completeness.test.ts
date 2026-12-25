@@ -8,15 +8,23 @@
  */
 import { makeChannel } from "../helpers/channelFactory";
 import { makeDm } from "../helpers/dmHarness";
+import { openTab, openTabIds } from "../../src/features/direct-messages/dmTabs/openTabs";
 import { hasWaved, markWaved } from "../../src/features/messaging/message-list/welcomeRows";
 import {
   rememberReadingPosition,
   takeReadingPosition,
 } from "../../src/features/messaging/message-list/readingPositions";
+import { noteTrustedCert, trustedCertForLink } from "@lib/net/trustedCerts";
 import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims";
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
 import { createThreadSender, holdsThreadDrafts } from "../../src/features/threads/threadSender";
+import { holdDraft, stashDraft, takeDraft } from "../../src/features/messaging/draftStash";
+import { popupSurfaceId, setPopupSurface } from "../../src/stores/popupSurface";
+import { readCallClock, resetCallClock } from "../../src/features/direct-messages/callClock";
+import { callSurfaces, noteRinging } from "../../src/features/direct-messages/callSurfaces";
+import type { VoiceState } from "../../src/stores/voice.store";
+import { claimListSurface, isListSurfaceHeld } from "../../src/features/messaging/listSurfaces";
 import { createMockWsClient } from "../helpers/mock-ws";
 import type { ApiClient } from "../../src/lib/api";
 import { withThreadsStore } from "../../src/stores/threadsLoader";
@@ -100,7 +108,13 @@ import { membersStore, setMembers, setTyping } from "../../src/stores/members.st
 import { hasMemberModelMemo, memberModelFor } from "../../src/features/members/memberListModel";
 import { dmStore, setDmChannels } from "../../src/stores/dm.store";
 import { safetyStore, setReadyNotices } from "../../src/features/safety/store";
-import { memberTimeoutsStore, setMemberTimeouts } from "../../src/features/moderation/store";
+import {
+  joinAlarmStore,
+  memberTimeoutsStore,
+  raiseJoinAlarm,
+  setMemberTimeouts,
+} from "../../src/features/moderation/store";
+import { newMemberWaitStore, setNewMemberWait } from "../../src/features/safety/newMemberWait";
 // Loaded for its registrations: the two notification resets.
 import "../../src/features/notifications/notifications";
 import {
@@ -115,12 +129,17 @@ import { isVoiceLeaveOwed, noteVoiceLeave } from "../../src/features/voice/leave
 import { noteJoinSent, takeJoinRefusal } from "../../src/features/voice/joinRequest";
 import { noteWatchSent, takeWatchRefusal } from "../../src/lib/voice/watchRequest";
 import {
+  notifyActiveHostCaptureCursor,
+  registerHostCaptureCursorUpdater,
+} from "../../src/lib/voice/hostCaptureMark";
+import {
   getChannelNotificationDefault,
   getServerNotificationDefault,
   setChannelNotificationDefault,
   setServerNotificationDefault,
 } from "../../src/lib/prefs/notificationDefaults";
 import { applyVideoBitrateCap, videoBitrateCap } from "../../src/features/voice/videoBitrateCap";
+import { applyVideoFec, FEC_MODE_OFF, videoFecMode } from "../../src/features/voice/videoFec";
 import { getChannelMutesHost, setChannelMutesHost } from "../../src/lib/prefs/channelMutes";
 import {
   bindGifFavoritesApi,
@@ -235,6 +254,21 @@ function unblockButtonFor5(): HTMLButtonElement | null {
 const mentionChannel: Channel = makeChannel({ id: 77 });
 
 let threadsJobRan = false;
+let hostCaptureCursorCalls = 0;
+let draftHandedOver = false;
+
+/** A voice state in call room `id`: you (user 1) alone, or with someone else (user 2). */
+function callRoom(id: number, withPeer = true): VoiceState {
+  const roster = new Map<number, unknown>(
+    withPeer
+      ? [
+          [1, {}],
+          [2, {}],
+        ]
+      : [[1, {}]],
+  );
+  return { currentChannelId: id, voiceUsers: new Map([[id, roster]]) } as unknown as VoiceState;
+}
 
 const PROBES: readonly Probe[] = [
   {
@@ -278,6 +312,17 @@ const PROBES: readonly Probe[] = [
     name: "blocks:store",
     mutate: () => setUserBlockedByMe(5, true),
     isInitial: () => blocksStore.getState().blockedByMe.size === 0,
+  },
+  {
+    // The saved list stays on the device; only the held copy goes, so the probe
+    // drops the saved one to see that nothing is still held.
+    name: "dm-tabs:open",
+    mutate: () => {
+      openTab(7);
+      localStorage.removeItem("owncord:settings:deckDmTabs");
+      expect(openTabIds()).toEqual([7]);
+    },
+    isInitial: () => openTabIds().length === 0,
   },
   {
     name: "sidebar-pins:store",
@@ -616,6 +661,13 @@ const PROBES: readonly Probe[] = [
     isInitial: () => videoBitrateCap() === 0,
   },
   {
+    name: "voice:video-fec",
+    mutate: () => {
+      applyVideoFec(true);
+    },
+    isInitial: () => videoFecMode() === FEC_MODE_OFF,
+  },
+  {
     name: "notificationDefaults:holder",
     mutate: () => {
       setServerNotificationDefault("all");
@@ -722,6 +774,17 @@ const PROBES: readonly Probe[] = [
     isInitial: () => memberTimeoutsStore.getState() === null,
   },
   {
+    name: "moderation:joinAlarm",
+    mutate: () => raiseJoinAlarm({ count: 12, minutes: 5, lockdown: false }),
+    isInitial: () => joinAlarmStore.getState() === null,
+  },
+  {
+    name: "safety:newMemberWait",
+    // The reset also stops the countdown's ticker.
+    mutate: () => setNewMemberWait(new Date(Date.now() + 300_000).toISOString()),
+    isInitial: () => newMemberWaitStore.getState() === null,
+  },
+  {
     name: "serverClock:offset",
     mutate: () => applyServerTime(Date.now() - 3_600_000),
     isInitial: () => Math.abs(serverNow() - Date.now()) < 1000,
@@ -739,6 +802,15 @@ const PROBES: readonly Probe[] = [
       answerLookup(makePost(41));
       return (await lookupResult).kind === "stale";
     },
+  },
+  {
+    name: "net:trustedCerts",
+    mutate: () =>
+      noteTrustedCert(
+        "probe.test:8443",
+        "ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01",
+      ),
+    isInitial: () => trustedCertForLink("probe.test:8443") === undefined,
   },
   {
     name: "net:requestClaims",
@@ -789,6 +861,41 @@ const PROBES: readonly Probe[] = [
     isInitial: () => !holdsThreadDrafts(9_002),
   },
   {
+    name: "messaging:draftStash",
+    // A held composer's hand-over is dropped too: taking the draft after the reset runs none.
+    mutate: () => {
+      stashDraft(9_003, { content: "probe", replyTo: null, attachments: [] });
+      draftHandedOver = false;
+      holdDraft(9_003, () => {
+        draftHandedOver = true;
+      });
+    },
+    isInitial: () => takeDraft(9_003) === undefined && !draftHandedOver,
+  },
+  {
+    name: "callClock:stamp",
+    mutate: () => {
+      resetCallClock();
+      readCallClock(callRoom(9_006), 1);
+    },
+    isInitial: () => readCallClock(callRoom(9_006, false), 1) === null,
+  },
+  {
+    name: "callSurfaces:ringing",
+    mutate: () => noteRinging(9_006),
+    isInitial: () => callSurfaces.getState().ringingChannelId === null,
+  },
+  {
+    name: "popup-surface",
+    mutate: () => setPopupSurface(9_005),
+    isInitial: () => popupSurfaceId() === null,
+  },
+  {
+    name: "messaging:listSurfaces",
+    mutate: () => void claimListSurface(9_004),
+    isInitial: () => !isListSurfaceHeld(9_004),
+  },
+  {
     name: "share-inbox",
     mutate: () => sendShareTo(9_001, { files: [], text: "probe" }),
     isInitial: () => {
@@ -822,6 +929,23 @@ const PROBES: readonly Probe[] = [
     },
     isInitial: () =>
       threadsStore.getState().byId.size === 0 && threadsStore.getState().focusedThreadId === null,
+  },
+  {
+    name: "voice:host-capture-cursor",
+    mutate: () => {
+      hostCaptureCursorCalls = 0;
+      registerHostCaptureCursorUpdater(() => {
+        hostCaptureCursorCalls += 1;
+        return Promise.resolve();
+      });
+      notifyActiveHostCaptureCursor(true);
+      expect(hostCaptureCursorCalls).toBe(1);
+    },
+    isInitial: () => {
+      hostCaptureCursorCalls = 0;
+      notifyActiveHostCaptureCursor(true);
+      return hostCaptureCursorCalls === 0;
+    },
   },
   // Last: a block makes the media loaders of the probes before it wait.
   {

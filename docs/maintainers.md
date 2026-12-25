@@ -6,12 +6,12 @@ For the people who cut releases. Everyone else wants
 The Linux checks every release must pass are in the
 [Linux release checklist](linux-release-checklist.md).
 
-## Release lines (3.0.x)
+## Release lines (3.1.x)
 
-3.0.0 is the first stable release and 3.0.x is the supported line. Feature work
-lands on `dev` and ships in a minor release (3.1.0, 3.2.0 and so on) when the
+3.0.0 was the first stable release and 3.1.x is the supported line. Feature work
+lands on `dev` and ships in a minor release (3.2.0, 3.3.0 and so on) when the
 owner says so. Between those, `main` takes **only fixes**, shipped as patch
-releases cut from `main` (3.0.1, 3.0.2 and so on).
+releases cut from `main` (3.1.1, 3.1.2 and so on).
 
 What counts as a fix:
 
@@ -131,8 +131,18 @@ beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
      are the only place they run. For the rehearsal only scheduled runs count.
      For Nightly Test Depth a run you start on `dev`
      (`gh workflow run nightly-test-depth.yml --ref dev`) counts too, so a fix
-     can be proven the same day. A run cancelled by a newer one counts as red until
-     that newer run finishes.
+     can be proven the same day. A cancelled newest run counts as red until a
+     newer one finishes.
+   - Nightly Test Depth must also show its full-surface mutation score. The
+     gate reads the newest run whose `Nightly full-surface mutation score` job
+     ran: that job must have passed, the run must be under 72 hours old, and it
+     must have started after the `dev` commit the release merges (the second
+     parent of the release commit). A scheduled run that started in the
+     daytime skips the mutation matrix and a dispatch with the `shards` input
+     skips the score; the gate passes over both. So after the release PR
+     merges into `main`, start a full run on `dev` and tag once it is green.
+     A second dispatch on `dev` waits for the running one; it does not cancel
+     it.
    - Before tagging, the [Linux release checklist](linux-release-checklist.md)
      must pass on all three sessions: X11, GNOME Wayland (48 or newer) and KDE
      Plasma Wayland. If any item fails on any session, do not tag. Keep the
@@ -143,6 +153,19 @@ beta; from 3.0.0 on, releases are stable and keep the hobby-project disclaimer.
      warning. After a fix for a red rehearsal merges, wait for the next
      nightly rather than using the override; after a fix for a red Nightly
      Test Depth, start a run on `dev`.
+     The same override carries a release past advisories reported by the
+     dependency scan (the "Dependencies carry no known advisories" job): the
+     job passes with a warning and a step-summary line saying the release
+     went out with advisories overridden. A scanner that cannot be installed
+     or cannot run still fails the job.
+
+   - Before anything is published, the release's "Smoke Android on an
+     Emulator" job builds the x86_64 release APK from the tagged commit and
+     starts it on an emulator. If it is red for a reason outside the app (the
+     emulator did not boot, a runner fault), use "Re-run failed jobs" on the
+     run; logcat, the UI tree and a screenshot are uploaded as the
+     `android-emulator-smoke-<attempt>` artifact. A crash in the app is a
+     release blocker: fix it on `dev`.
 
 8. **Approve the two `environment: release` stops.** The
    `release-server-docker` and `publish` jobs each wait for the required
@@ -255,6 +278,12 @@ needs these GitHub Actions secrets:
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 - `SERVER_UPDATE_SIGNING_PRIVATE_KEY`
 - `SERVER_UPDATE_SIGNING_PRIVATE_KEY_PASSWORD`
+
+`release.yml` gives a key only to the steps that run `tauri signer sign`. The
+client builds run with `--no-sign` and the dependency installs run in their
+own steps, so no build script or install script sees a key;
+`scripts/checks/check-workflow-guards.mjs` fails a step that holds a key and
+also installs or builds.
 
 Each side trusts exactly one key, and a release carries one signature per
 file. A server checks updates against the key embedded from

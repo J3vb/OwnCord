@@ -31,6 +31,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 )
 
+//nolint:paralleltest // sets handleReconnectPostCheckPreRegisterRaceHook
 func TestHandleReconnect_ConcurrentVisibilityBumpBlocksUntilRegistered(t *testing.T) {
 	database := newTeardownTestDB(t)
 	ctx := context.Background()

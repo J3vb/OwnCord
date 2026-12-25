@@ -111,6 +111,12 @@ var ErrMarkerKeyUnverified = errors.New("marker store: the marker file holds mar
 // OpenMarkerStore opens (creating if absent) the marker file with the 32-byte erasure
 // key; ":memory:" is for tests.
 func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
+	return openMarkerStore(path, path, key)
+}
+
+// openMarkerStore is OpenMarkerStore for a path that may be a scratch copy of source, the file a
+// refusal names.
+func openMarkerStore(path, source string, key []byte) (*MarkerStore, error) {
 	if len(key) != sha256.Size {
 		return nil, fmt.Errorf("marker store: key must be %d bytes, got %d", sha256.Size, len(key))
 	}
@@ -119,7 +125,7 @@ func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return nil, fmt.Errorf("marker store: creating %s: %w", filepath.Dir(path), err)
 		}
-		dsn = "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
+		dsn = fileURI(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
 	}
 	sqlDB, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -136,7 +142,7 @@ func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
 		_ = sqlDB.Close()
 		return nil, err
 	}
-	if err := bindMarkerKey(sqlDB, path, markerKeyFingerprint(key)); err != nil {
+	if err := bindMarkerKey(sqlDB, source, markerKeyFingerprint(key), path == source); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
@@ -166,7 +172,15 @@ const markerFileEscapeHatch = "do not delete or move markers.sqlite to get past 
 // bindMarkerKey holds the file to one erasure key: an empty file adopts it, a file
 // with markers must prove it, one without a fingerprint is refused
 // (ErrMarkerKeyUnverified).
-func bindMarkerKey(sqlDB *sql.DB, path, fp string) error {
+// The statement that overrides a refusal is offered only for the store itself, not for a file whose
+// markers are being taken over: that can be the main database or another server's.
+func bindMarkerKey(sqlDB *sql.DB, path, fp string, isStore bool) error {
+	override := func(stmt string) string {
+		if isStore {
+			return stmt
+		}
+		return "not for this file: start with the key it was written under"
+	}
 	var stored string
 	err := sqlDB.QueryRow(`SELECT value FROM marker_meta WHERE name = ?`, markerKeyFingerprintName).Scan(&stored)
 	switch {
@@ -179,7 +193,7 @@ func bindMarkerKey(sqlDB *sql.DB, path, fp string) error {
 			"file_key_fingerprint", fingerprintPrefix(stored),
 			"running_key_fingerprint", fingerprintPrefix(fp),
 			"restore_the_original_key", "put the erasure.key whose fingerprint begins "+fingerprintPrefix(stored)+" back at <data-dir>/erasure.key, or point OWNCORD_ERASURE_KEY at it",
-			"adopt_this_key_instead", fmt.Sprintf("UPDATE marker_meta SET value = '%s' WHERE name = '%s';  -- only if the original key is gone for good: the markers become unmatchable, so a restore can resurrect the accounts they guard", fp, markerKeyFingerprintName),
+			"adopt_this_key_instead", override(fmt.Sprintf("UPDATE marker_meta SET value = '%s' WHERE name = '%s';  -- only if the original key is gone for good: the markers become unmatchable, so a restore can resurrect the accounts they guard", fp, markerKeyFingerprintName)),
 			"warning", markerFileEscapeHatch)
 		return fmt.Errorf("%w: %s", ErrMarkerKeyMismatch, path)
 	case errors.Is(err, sql.ErrNoRows):
@@ -192,7 +206,7 @@ func bindMarkerKey(sqlDB *sql.DB, path, fp string) error {
 				"marker_file", path,
 				"markers", markers,
 				"running_key_fingerprint", fingerprintPrefix(fp),
-				"acknowledge", fmt.Sprintf("INSERT INTO marker_meta (name, value) VALUES ('%s', '%s');", markerKeyFingerprintName, fp),
+				"acknowledge", override(fmt.Sprintf("INSERT INTO marker_meta (name, value) VALUES ('%s', '%s');", markerKeyFingerprintName, fp)),
 				"warning", markerFileEscapeHatch)
 			return fmt.Errorf("%w: %s", ErrMarkerKeyUnverified, path)
 		}

@@ -332,6 +332,8 @@ func writeAuthError(ctx context.Context, w http.ResponseWriter, err error) {
 		status, code = http.StatusBadRequest, httperr.CodeInvalidCredentials
 	case errors.Is(err, service.ErrTOTPAlreadyEnabled):
 		status, code = http.StatusConflict, httperr.CodeTOTPAlreadyEnabled
+	case errors.Is(err, service.ErrRegistrationPaused):
+		status, code = http.StatusForbidden, httperr.CodeRegistrationPaused
 	case errors.Is(err, service.ErrLoginSessionRequired):
 		status, code = http.StatusForbidden, httperr.CodeLoginSessionRequired
 	case errors.Is(err, service.ErrConflict):
@@ -347,6 +349,8 @@ func writeAuthError(ctx context.Context, w http.ResponseWriter, err error) {
 		status, code = http.StatusUnauthorized, httperr.CodeUnauthorized
 	case errors.Is(err, service.ErrForbidden):
 		status, code = http.StatusForbidden, httperr.CodeForbidden
+	case errors.Is(err, service.ErrNotFound):
+		status, code = http.StatusNotFound, httperr.CodeNotFound
 	case errors.Is(err, service.ErrInvalidInput):
 		status, code = http.StatusBadRequest, httperr.CodeInvalidInput
 	case errors.Is(err, service.ErrBadRequest):

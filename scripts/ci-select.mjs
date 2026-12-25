@@ -9,8 +9,8 @@
 // that is true RUNS it.
 //
 // ─── Why a hand-written classifier rather than a paths-filter action ────────
-// Every gate in this repository is self-tested on every PR (check-doc-counts,
-// check-migrations, npm-audit-gate, verify-gate-evidence), because a gate whose
+// Every gate in this repository is self-tested on every PR (check-migrations,
+// check-doc-citations, npm-audit-gate, verify-gate-evidence), because a gate whose
 // own logic is never exercised rots silently. The selection rules ARE a gate —
 // a wrong `false` here stops tests from running — so they live in a pure
 // function with a unit suite next to them (scripts/ci-select.test.mjs) rather
@@ -45,8 +45,16 @@
 //
 //   Client reads outside Client/:
 //     docs/api.md                              tests/contract/api-profile-route.test.ts
+//     Server/ws/ready_capabilities.go          tests/contract/ready-capabilities.test.ts
+//     Server/api/batch_handler.go              tests/contract/batch-allow-list.test.ts
+//     Server/api/router_health.go              tests/contract/e2eHandshakeMocks.test.ts
+//     Server/admin/support_event_codes*.go,    src/lib/diagnostics/eventCodes.test.ts
+//       Server/admin/support_redaction.go,
+//       docs/architecture/client-diagnostics.md
 //     docs/architecture/platform-contracts.md  tests/unit/platform-contracts-counts.test.ts
 //     Server/admin/static/ (all of it)         tests/contract/server-admin-*.test.ts
+//     Server/admin/testdata/settings-schema.json  tests/helpers/adminPanelFetch.ts
+//     Server/invitepage/static/                tests/contract/server-admin-invite-page.test.ts
 //     CHANGELOG.md                             bundled by vite.config.ts (About tab)
 //     protocol/schema.json                     src/lib/protocolTypes.ts is generated from it
 //
@@ -55,6 +63,19 @@
 //     Client/scripts/linux-webrtc-toolchain.sh         rust-tests / tauri-build run it
 //     Client/scripts/check-glibc-floor.sh              rust-tests runs its --selftest
 //     Client/scripts/check-nvenc-linked.sh             tauri-build runs it on the built binary
+//     Client/package.json, package-lock.json,          rust-tests installs the client npm tree
+//       .npmrc, patches/                               and loads livekit-client from it
+//     Client/tests/e2e/support/process.ts,             the native-voice interop spec and its
+//       scripts/check-quarantine.mjs,                  Playwright config import or read them
+//       tests/e2e/quarantine.json
+//     Client/tests/e2e/scripts/install-livekit.mjs     rust-tests runs it for the interop test
+//
+//   Browser (mocked Playwright) reads outside its prefixes:
+//     Client/src-tauri/tauri.conf.json         tests/e2e/stream-popout.spec.ts (app CSP)
+//
+// scripts/ci-select.test.mjs scans the test trees for literal reads of
+// repository paths and fails when one of them does not select the job that
+// runs the reading test, so a new cross-component read has to land here too.
 //
 // The two architecture docs are the trap this table exists for: they are
 // Markdown, so a docs-only rule would skip them, and the Go tests that read
@@ -67,14 +88,14 @@ import { pathToFileURL } from "node:url";
 /** Every capability the workflow can gate a job on. */
 export const CAPABILITIES = [
   "server", // Server Build & Test (both OS legs), Server Deadlock & Tag Tests, Server Race Tests, Server Coverage Floor
-  "client", // Client Static Checks, Client Unit Tests, Node policy
-  "rust", // Rust Unit Tests
+  "client", // Client Static Checks, Client Unit Tests (both zones), Node policy
+  "rust", // Rust Unit Tests, Client Rust checks (Windows)
   "livekitvendor", // the vendored livekit patch tests, a step inside Rust Unit Tests
   "browser", // Client E2E (Playwright) + Client E2E (parity subset) + Client E2E (Deck)
   "integration", // Client E2E (real server and media) + Admin Panel E2E
-  "native", // Client E2E (Windows native)
+  "native", // Client E2E (Windows native), its app, installer and Rust jobs
   "webclient", // Client E2E (web portal against a real server and LiveKit)
-  "workflows", // Workflow Security Lint (zizmor over .github/workflows/)
+  "workflows", // Workflow Security Lint (zizmor over .github/workflows/ and .github/actions/)
   "deps", // Supply-chain Scan (osv-scanner + cargo-deny over the lockfiles)
   "permissions", // the permissions.ts mutation hotspot step inside Client Static Checks
   "changelog", // TestBundledChangelog alone, without the race legs (see CHANGELOG_PATH)
@@ -124,10 +145,23 @@ const CLIENT_READS_OUTSIDE = new Set([
   "docs/api.md",
   "docs/architecture/platform-contracts.md",
   "Server/admin/static/index.html",
+  "Server/ws/ready_capabilities.go",
+  "Server/api/batch_handler.go",
+  "Server/api/router_health.go",
+  "Server/admin/support_redaction.go",
+  "docs/architecture/client-diagnostics.md",
+  // The settings schema the admin panel's contract tests answer GET /settings/schema with.
+  "Server/admin/testdata/settings-schema.json",
   // Built into the About tab and the What's new dialog, and parsed by
   // tests/unit/whats-new-changelog.test.ts.
   "CHANGELOG.md",
 ]);
+
+/**
+ * eventCodes.test.ts reads every Server/admin/support_event_codes*.go file, so
+ * a new file in that family is an input before anyone lists it.
+ */
+const CLIENT_READS_OUTSIDE_PREFIXES = ["Server/admin/support_event_codes"];
 
 /** Paths outside Client/src-tauri/ that a Rust test reads or runs. */
 const RUST_READS_OUTSIDE = new Set([
@@ -145,6 +179,19 @@ const RUST_READS_OUTSIDE = new Set([
   "Client/scripts/linux-webrtc-toolchain.sh",
   "Client/scripts/check-glibc-floor.sh",
   "Client/scripts/check-nvenc-linked.sh",
+  // rust-tests runs `npm ci` in Client/ and the interop spec loads
+  // livekit-client's UMD build and E2EE worker from Client/node_modules, so the
+  // manifests, the npm config and the patch-package patches decide which SDK
+  // the Rust peer is tested against.
+  "Client/package.json",
+  "Client/package-lock.json",
+  "Client/.npmrc",
+  // The livekit-server binary the interop test runs against.
+  "Client/tests/e2e/scripts/install-livekit.mjs",
+  // Imported by the interop spec and its Playwright config.
+  "Client/tests/e2e/support/process.ts",
+  "Client/scripts/check-quarantine.mjs",
+  "Client/tests/e2e/quarantine.json",
 ]);
 
 /**
@@ -168,7 +215,17 @@ const RUST_HARNESS_PREFIXES = [
   "Client/tests/e2e/native-voice/",
   "Client/tests/e2e/config/playwright.config.native-voice.ts",
   "Client/tests/e2e/config/clientRoot.ts",
+  // patch-package rewrites livekit-client during `npm ci`; the interop spec
+  // loads that patched build.
+  "Client/patches/",
 ];
+
+/**
+ * The mocked Playwright suite runs the TS app under a vite server and never
+ * loads the crate, but stream-popout.spec.ts applies the app CSP read from this
+ * file and asserts what it blocks.
+ */
+const BROWSER_READS_SRC_TAURI = new Set(["Client/src-tauri/tauri.conf.json"]);
 
 /**
  * What the browser portal suite (`npm run test:e2e:web`) exercises: the
@@ -194,7 +251,13 @@ const WEBCLIENT_PREFIXES = [
   "Client/tests/e2e/scripts/build-server.mjs",
   "Client/tests/e2e/scripts/install-livekit.mjs",
   "Server/webclient/",
-  "Server/api/portal",
+  // The portal is served by the real server: the WebSocket origin check and
+  // hub (ws/), the route groups that mount it (api/), the config that enables
+  // it (config/) and the session it signs in with (auth/).
+  "Server/ws/",
+  "Server/api/",
+  "Server/config/",
+  "Server/auth/",
   "protocol/",
 ];
 
@@ -213,6 +276,11 @@ const ANDROID_PREFIXES = [
   "Client/package-lock.json",
   "Client/vite.config",
   "Client/tsconfig",
+  "Client/.npmrc",
+  // vite.config.ts imports build plugins from scripts/ (third-party-notices.mjs
+  // has a branch only the Android build takes), and npm ci applies patches/.
+  "Client/scripts/",
+  "Client/patches/",
 ];
 
 /**
@@ -238,6 +306,7 @@ const DEPS_FILES = new Set([
   "tools/mcp-introspect/package-lock.json",
   "osv-scanner.toml", // the scan's ignore baseline
   "Client/src-tauri/deny.toml", // cargo-deny's policy
+  "Client/src-tauri/.cargo/audit.toml", // cargo audit's ignores, held to osv-scanner.toml's
   "scripts/checks/osv-pr-diff.mjs", // the PR verdict of the osv-scanner step
   "scripts/checks/osv-stale-ignores.mjs", // fails on an osv-scanner.toml ignore that matches nothing
 ]);
@@ -351,6 +420,8 @@ export function classify(paths) {
     if (SERVER_READS_OUTSIDE.has(path)) add("server", "integration");
     if (path === CHANGELOG_PATH) add("changelog");
     if (CLIENT_READS_OUTSIDE.has(path)) add("client", "browser");
+    if (CLIENT_READS_OUTSIDE_PREFIXES.some((p) => path.startsWith(p))) add("client", "browser");
+    if (BROWSER_READS_SRC_TAURI.has(path)) add("browser");
     if (RUST_READS_OUTSIDE.has(path)) add("rust");
     if (RUST_HARNESS_PREFIXES.some((p) => path.startsWith(p))) add("rust");
     if (path.startsWith(LIVEKIT_VENDOR_PREFIX) || LIVEKIT_VENDOR_PATHS.has(path)) {
@@ -373,7 +444,8 @@ export function classify(paths) {
       // The admin panel (index.html, admin.css, js/) is run by the client's
       // contract specs, so a Server change to it is also a client-unit-test
       // change.
-      if (path.startsWith("Server/admin/static/")) add("client");
+      if (path.startsWith("Server/admin/static/") || path.startsWith("Server/invitepage/static/"))
+        add("client");
       continue;
     }
 
@@ -381,7 +453,8 @@ export function classify(paths) {
       // The Rust shell: rust-tests compiles it and the native job builds it.
       // It is NOT a browser-suite input — the mocked suite runs the TS app
       // under Chromium against a vite server and never loads the crate — so a
-      // Rust-only change must not spend the two browser jobs. `client` does run:
+      // Rust-only change must not spend the two browser jobs (tauri.conf.json,
+      // whose CSP a mocked spec reads, is selected above). `client` does run:
       // the unit suite reads src-tauri (check-tauri-versions.mjs compares the
       // npm and Cargo pins).
       add("client", "rust", "native");

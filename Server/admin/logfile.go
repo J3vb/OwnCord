@@ -314,7 +314,7 @@ func (lf *LogFile) rotate(day string) error {
 }
 
 func endsWithNewline(path string, size int64) bool {
-	f, err := os.Open(path) //nolint:gosec // G304: path is built from a date and a counter, not from input
+	f, err := os.Open(path)
 	if err != nil {
 		return true
 	}

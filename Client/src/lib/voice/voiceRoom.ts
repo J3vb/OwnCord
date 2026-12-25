@@ -90,6 +90,11 @@ export interface VoiceRemotePublication {
   setEnabled(enabled: boolean): void;
   setVideoQuality(quality: VideoQuality): void;
   setVideoDimensions(dimensions: { width: number; height: number }): void;
+  /** The downstream FlexFEC mode to ask for (0 off, 1 adaptive); the native
+   *  room has none. */
+  setFECProtection?(mode: number): void;
+  /** Batch view setting updates (enabled, dimensions, FEC) into one signal message. */
+  updateViewSettings?(fn: () => void): void;
 }
 
 export interface VoiceRemoteParticipant {

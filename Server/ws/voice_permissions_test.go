@@ -61,6 +61,7 @@ func assertVoicePermissionSources(t *testing.T, req *livekit.UpdateParticipantRe
 // Reconciliation changes active SFU source permissions even when CONNECT_VOICE
 // remains granted. UI state and future-token checks alone cannot do this.
 func TestVoicePermissions_SweepReconcilesCurrentRole(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	base := permissions.ReadMessages | permissions.ConnectVoice
@@ -100,6 +101,7 @@ func TestVoicePermissions_SweepReconcilesCurrentRole(t *testing.T) {
 }
 
 func TestVoicePermissions_RejectsStaleMembershipAndReadErrors(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	lk, updates, _ := voicePermissionSFU(t)
@@ -132,6 +134,7 @@ func TestVoicePermissions_RejectsStaleMembershipAndReadErrors(t *testing.T) {
 }
 
 func TestVoicePermissions_SelfControlsPreservePublishing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	seedVoiceOnlyRole(t, database, voiceOnlyRoleID, permissions.ReadMessages|permissions.ConnectVoice|permissions.SpeakVoice|permissions.UseVideo|permissions.ShareScreen)
@@ -152,6 +155,7 @@ func TestVoicePermissions_SelfControlsPreservePublishing(t *testing.T) {
 }
 
 func TestVoicePermissions_SweepSkipsConcurrentModeration(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, database := tokenRefreshDeps(t)
 	lk, updates, _ := voicePermissionSFU(t)
@@ -193,8 +197,10 @@ func TestVoicePermissions_SweepSkipsConcurrentModeration(t *testing.T) {
 }
 
 func TestVoicePermissions_ModerationFailureRetainsDesiredStateForRetry(t *testing.T) {
+	t.Parallel()
 	for _, deafen := range []bool{false, true} {
 		t.Run(map[bool]string{false: "mute", true: "deafen"}[deafen], func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			deps, database := tokenRefreshDeps(t)
 			seedVoiceOnlyRole(t, database, voiceOnlyRoleID, permissions.ReadMessages|permissions.ConnectVoice|permissions.SpeakVoice|permissions.UseVideo|permissions.ShareScreen)

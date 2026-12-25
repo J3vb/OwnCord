@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // rosterBroadcaster adds the optional dmVoiceRosterSender capability to the
@@ -31,7 +33,7 @@ func (b *rosterBroadcaster) SendDMVoiceRoster(_ context.Context, userID, channel
 
 func newRosterMembersFixture(t *testing.T, inCall ...int64) (*membersFixture, *recordingBroadcaster) {
 	t.Helper()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	rec := &recordingBroadcaster{}
 	bc := &rosterBroadcaster{recordingBroadcaster: rec, participants: map[int64][]int64{}}
 	router := buildLimitedDMRouter(database, bc, nil)

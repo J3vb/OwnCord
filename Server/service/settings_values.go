@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -81,49 +80,6 @@ func NormalizeVoiceQuality(v string) (string, error) {
 		return "", fmt.Errorf("voice_quality must be one of: %s", strings.Join(voiceQualityPresets, ", "))
 	}
 	return q, nil
-}
-
-// normalizeMaxUploadBytes requires whole bytes from 1 MB to MaxUploadSizeMB and returns canonical decimal
-// form.
-func normalizeMaxUploadBytes(v string) (string, error) {
-	const minBytes, maxBytes = int64(1) << 20, int64(MaxUploadSizeMB) << 20
-	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-	if err != nil || n < minBytes || n > maxBytes {
-		return "", fmt.Errorf("max_upload_bytes must be a whole number of bytes from %d (1 MB) to %d (%d MB)", minBytes, maxBytes, MaxUploadSizeMB)
-	}
-	return strconv.FormatInt(n, 10), nil
-}
-
-// normalizeValueSetting validates the settings whose limits the wizard shares (plus voice_owner_movable,
-// game_activity_enabled, the video cap and the default notification level); ok=false for any other key.
-func normalizeValueSetting(key, value string) (normalized string, ok bool, err error) {
-	switch key {
-	case "server_name":
-		normalized, err = NormalizeServerName(value)
-	case "motd":
-		normalized, err = NormalizeMotd(value)
-	case AppealContactKey:
-		normalized, err = NormalizeAppealContact(value)
-	case "voice_quality":
-		normalized, err = NormalizeVoiceQuality(value)
-	case "max_upload_bytes":
-		normalized, err = normalizeMaxUploadBytes(value)
-	case VoiceMaxVideoKbpsKey:
-		normalized, err = normalizeVoiceMaxVideoKbps(key, value)
-	case ServerUploadMbpsKey:
-		normalized, err = normalizeServerUploadMbps(key, value)
-	case DefaultNotificationLevelKey:
-		normalized, err = NormalizeDefaultNotificationLevel(key, value)
-	case VoiceOwnerMovableKey, GameActivityEnabledKey:
-		var parsed bool
-		if parsed, err = parseSettingsPatchBool(value); err != nil {
-			err = fmt.Errorf("%s: %w", key, err)
-		}
-		normalized = strconv.FormatBool(parsed)
-	default:
-		return "", false, nil
-	}
-	return normalized, true, err
 }
 
 type settingGetter interface {

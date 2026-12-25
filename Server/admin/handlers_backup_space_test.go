@@ -13,6 +13,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/httperr"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 )
 
@@ -91,7 +92,7 @@ func TestHandleRestoreBackup_LowDiskAbortsWith507(t *testing.T) {
 // new backup instead of waiting for the next minute's sample.
 func TestHandleBackup_RefreshesTheAttentionSignal(t *testing.T) {
 	tmpDir := chdirTemp(t)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	backupDir := filepath.Join(tmpDir, "data", "backups")
 	svc := newTestServices(database)
 	svc.Attention = service.NewAttentionService(service.AttentionThresholds{}, service.AttentionSources{

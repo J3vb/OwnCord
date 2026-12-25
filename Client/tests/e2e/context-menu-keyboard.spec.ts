@@ -18,6 +18,7 @@ import {
   MOCK_VOICE_STATE,
   navigateToMainPageReady,
   openDmRow,
+  openHome,
   dmRow,
   isDeckLayout,
   BASE_SESSION_ROUTES,
@@ -95,7 +96,10 @@ async function keyboardReachable(
  * Fails if the row cannot be reached either way.
  */
 async function keyboardReachableRoving(page: Page, cellSel: string, row: Locator): Promise<void> {
-  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  // An open Direct panel would close on a click away; its search box leads to the list.
+  const panel = page.getByTestId("deck-direct-panel");
+  if (await panel.isVisible()) await page.getByTestId("dm-folder-search").focus();
+  else await page.locator("body").click({ position: { x: 1, y: 1 } });
   let onCell = false;
   for (let i = 0; i < 120; i++) {
     if (
@@ -103,7 +107,7 @@ async function keyboardReachableRoving(page: Page, cellSel: string, row: Locator
         (sel) =>
           document.activeElement?.matches(sel) &&
           document.activeElement?.closest(
-            ".channel-list, .dm-conversation-list, .server-tree-direct-list",
+            ".channel-list, .dm-conversation-list, .server-tree-direct-list, .deck-direct-panel-list",
           ) !== null,
         cellSel,
       )
@@ -287,6 +291,8 @@ test.describe("context menus are keyboard-operable (A11Y-01)", () => {
 
   test("DM menu: opens from the keyboard and Enter mutes the conversation", async ({ page }) => {
     await openDmRow(page);
+    // Opening a DM closes Command Deck's Direct panel; open it again.
+    await openHome(page);
     const row = dmRow(page, ONE_TO_ONE_DM_ID);
     await expect(row).toBeVisible({ timeout: 5_000 });
 

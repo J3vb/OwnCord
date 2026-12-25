@@ -198,7 +198,7 @@ func (w *AuditWriter) Stop(ctx context.Context) {
 		w.persisted.Add(uint64(persisted))
 	}
 	if failed := len(stranded) - persisted; failed > 0 {
-		w.dropped.Add(uint64(failed)) //nolint:gosec // failed is non-negative
+		w.dropped.Add(uint64(failed))
 		slog.Error("audit writer: flush lost audit entries",
 			"failed", failed, "batch", len(stranded), "error", err)
 	}
@@ -317,7 +317,7 @@ func (w *AuditWriter) run(ctx context.Context) {
 			w.persisted.Add(uint64(persisted))
 		}
 		if failed := len(batch) - persisted; failed > 0 {
-			w.errors.Add(uint64(failed)) //nolint:gosec // failed is non-negative
+			w.errors.Add(uint64(failed))
 			slog.Error("audit writer: flush lost audit entries",
 				"failed", failed, "batch", len(batch), "error", err)
 		}

@@ -25,6 +25,7 @@ var FS embed.FS
 
 // Order is every migration reversal, newest first — the order to run them in.
 var Order = []string{
+	"103_voice_text_chat.down.sql",
 	"102_temp_voice_rooms.down.sql",
 	"101_channel_default_notifications.down.sql",
 	"100_webhooks.down.sql",

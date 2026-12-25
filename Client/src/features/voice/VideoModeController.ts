@@ -45,8 +45,10 @@ export interface VideoModeControllerOptions {
   readonly chatColumn: HTMLElement;
   readonly videoGrid: VideoGridComponent;
   readonly getCurrentUserId: () => number;
-  /** The DM call panel, once it has loaded (it is a lazy chunk). */
-  readonly panelHost?: () => VideoPanelHost | null;
+  /** The DM call panels that can host the grid, main chat's first (the Deck
+   *  popup's strip after it); null while one has not loaded. The first whose
+   *  DM is the call's hosts it, so the main chat wins a tie. */
+  readonly panelHosts?: () => readonly (VideoPanelHost | null)[];
   /** The grid opened or closed (or went to a pop-out): callChat re-reads it. */
   readonly onGridChange?: () => void;
 }
@@ -171,6 +173,18 @@ export function createVideoModeController(opts: VideoModeControllerOptions): Vid
     if (!videoMode) slot.style.display = "none";
   }
 
+  /** The panel that owns this call's video, or null. */
+  function ownerOf(channelId: number): VideoPanelHost | null {
+    const hosts = opts.panelHosts?.() ?? [];
+    return hosts.find((h): h is VideoPanelHost => h?.ownsCall(channelId) === true) ?? null;
+  }
+
+  /** The panel to route to: the owner, else the first (to switch off). */
+  function hostFor(channelId: number | null): VideoPanelHost | null {
+    const owner = channelId === null ? null : ownerOf(channelId);
+    return owner ?? opts.panelHosts?.()[0] ?? null;
+  }
+
   function tellHost(host: VideoPanelHost | null, active: boolean): void {
     if (activeHost !== null && activeHost !== host) activeHost.setActive(false);
     activeHost = active ? host : null;
@@ -225,18 +239,18 @@ export function createVideoModeController(opts: VideoModeControllerOptions): Vid
     if (videoGrid.raiseCallPopout()) return;
     videoGrid.hideMiniPlayer();
     if (videoMode) return;
+    const { currentChannelId, voiceUsers } = voiceStore.getState();
+    // A DM call's own panel (the main chat's or the popup's) is its only video
+    // surface: the grid stays in it and never takes over the chat column.
+    if (currentChannelId !== null && ownerOf(currentChannelId) !== null) return;
     videoMode = true;
     showSlots(true);
     videoGrid.setExitVisible(true);
     // Opened for a stream (Watch, back from the mini-player): everyone in
     // the call is drawn too, before the next roster change.
-    const { currentChannelId, voiceUsers } = voiceStore.getState();
     if (currentChannelId === null) return;
     const users = voiceUsers.get(currentChannelId);
-    // The DM call panel draws its own call's people.
-    if (users !== undefined && opts.panelHost?.()?.ownsCall(currentChannelId) !== true) {
-      givePeople(users);
-    }
+    if (users !== undefined) givePeople(users);
   }
 
   function givePeople(users: ReadonlyMap<number, VoiceUser>): void {
@@ -385,7 +399,7 @@ export function createVideoModeController(opts: VideoModeControllerOptions): Vid
     const voice = voiceStore.getState();
     const channelId = voice.currentChannelId;
     followChannelChange(channelId);
-    const host = opts.panelHost?.() ?? null;
+    const host = hostFor(channelId);
     if (channelId === null) {
       callOpen = false;
       returnFromPanel();

@@ -12,6 +12,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -35,7 +36,7 @@ type configOverridesFixture struct {
 func newConfigOverridesFixture(t *testing.T) configOverridesFixture {
 	t.Helper()
 	t.Cleanup(admin.ResetRestartState)
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	dataDir := t.TempDir()
 	cfg := &config.Config{}
 	cfg.Server.DataDir = dataDir

@@ -28,6 +28,7 @@ import (
 // its DB delete — the same user reconnects and takes the hub slot. The
 // defer must not go on to mark that user offline once it resumes.
 func TestReadPump_ReconnectDuringVoiceCleanup_DoesNotMarkUserOffline(t *testing.T) {
+	t.Parallel()
 	database := newHarvestVoiceDB(t)
 	uid := seedHarvestVoiceUser(t, database, "reconnect-race")
 	chID := mustCreateVoiceChannel(t, database, "voice-race")

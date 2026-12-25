@@ -12,6 +12,7 @@ import (
 // A role or override change that withdraws Video from a member who may still stay in the call
 // reaches the SFU at once, not at the next sweep.
 func TestEvictRoleRoundVoice_WithdrawsPublishSourceFromMemberAlreadyInCall(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	room := h.chanOf("perm-change-room")
@@ -41,6 +42,7 @@ func TestEvictRoleRoundVoice_WithdrawsPublishSourceFromMemberAlreadyInCall(t *te
 
 // The role edit races the member leaving: the update targets only a join that is still live.
 func TestEvictRoleRoundVoice_SkipsMemberWhoLeft(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	room := h.chanOf("perm-change-left")
@@ -58,6 +60,7 @@ func TestEvictRoleRoundVoice_SkipsMemberWhoLeft(t *testing.T) {
 
 // A member whose join was replaced between the read and the update is not touched by the old one.
 func TestReapplyVoicePermissions_IgnoresReplacedJoin(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	room := h.chanOf("perm-change-replaced")
@@ -76,6 +79,7 @@ func TestReapplyVoicePermissions_IgnoresReplacedJoin(t *testing.T) {
 // A transport failure ends the pass: members after the first failure are left to the sweep, not
 // tried one slow call at a time, and nobody is removed from the call.
 func TestReapplyVoicePermissions_StopsAtFirstSFUFailure(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 3)
 	room := h.chanOf("perm-change-sfu-down")
 	ids := make([]int64, 0, len(h.members))
@@ -101,6 +105,7 @@ func TestReapplyVoicePermissions_StopsAtFirstSFUFailure(t *testing.T) {
 
 // The override-refresh path withdraws the source from a member who may stay, after its walk.
 func TestRefreshChannelVisibility_WithdrawsPublishSourceFromMemberInCall(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	room := h.chanOf("perm-change-override")
@@ -130,6 +135,7 @@ func TestRefreshChannelVisibility_WithdrawsPublishSourceFromMemberInCall(t *test
 
 // A member whose socket dropped (call parked in the grace window) still gets the new grants, once.
 func TestEvictRoleRoundVoice_UpdatesParkedCallExactlyOnce(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	room := h.chanOf("perm-change-parked")

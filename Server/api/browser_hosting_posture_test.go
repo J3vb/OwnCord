@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/internal/app"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -223,18 +224,9 @@ func TestBrowserHostingPosture_DefaultServesNoBrowserClientAsset(t *testing.T) {
 func enabledBrowserHostingRouter(t *testing.T, bundle fs.FS) http.Handler {
 	t.Helper()
 
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 
-	dir := t.TempDir()
-	cfg := &config.Config{
-		Server: config.ServerConfig{
-			Name:                 "Test Server",
-			Port:                 8443,
-			DataDir:              dir,
-			BrowserClientEnabled: true,
-		},
-		Upload: config.UploadConfig{MaxSizeMB: 1, StorageDir: filepath.Join(dir, "uploads")},
-	}
+	cfg := browserClientTestConfig(t.TempDir())
 
 	rt, rtErr := app.StartRuntime(cfg, database, nil, testRuntimeInputs(cfg))
 	if rtErr != nil {
@@ -244,6 +236,14 @@ func enabledBrowserHostingRouter(t *testing.T, bundle fs.FS) http.Handler {
 	handler, cleanup := api.NewRouter(cfg, database, "test", nil, nil, rt)
 	t.Cleanup(cleanup)
 	return handler
+}
+
+// browserClientTestConfig is a minimal config with file storage under dir and the browser client portal on.
+func browserClientTestConfig(dir string) *config.Config {
+	return &config.Config{
+		Server: config.ServerConfig{Name: "Test Server", Port: 8443, DataDir: dir, BrowserClientEnabled: true},
+		Upload: config.UploadConfig{MaxSizeMB: 1, StorageDir: filepath.Join(dir, "uploads")},
+	}
 }
 
 // portalRouteHits is exactly what the walk may report once the key is on

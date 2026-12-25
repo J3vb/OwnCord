@@ -1,7 +1,6 @@
 package ws_test
 
 import (
-	"bytes"
 	"context"
 	"log/slog"
 	"strconv"
@@ -27,13 +26,14 @@ import (
 // returns an accessor for what was written.
 func captureLogs(t *testing.T) func() string {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf sre11LogBuffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return buf.String
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_RogueParticipantFlagged(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "joined-rogue-user")
@@ -52,6 +52,7 @@ func TestWebhook_ParticipantJoined_RogueParticipantFlagged(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_StaleTokenFlagged(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "joined-stale-user")
@@ -73,6 +74,7 @@ func TestWebhook_ParticipantJoined_StaleTokenFlagged(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_ValidJoinAccepted(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "joined-valid-user")
@@ -108,6 +110,8 @@ func TestWebhook_ParticipantJoined_ValidJoinAccepted(t *testing.T) {
 // the webhook path OR'd stateErr into the same branch as "no matching row",
 // so a transient DB error (SQLITE_BUSY, an I/O blip) ejected a legitimate
 // participant from the SFU mid-call.
+//
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_TransientReadErrorDoesNotEvict(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "joined-dberr-user")
@@ -144,6 +148,8 @@ func TestWebhook_ParticipantJoined_TransientReadErrorDoesNotEvict(t *testing.T) 
 // fails, the handler takes the "transient read failure" branch and skips the
 // rogue-participant check entirely — so a participant presenting a replayed
 // join token is never removed from the SFU.
+//
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_SurvivesCancelledRequestContext(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "joined-ctxcancel-user")
@@ -173,6 +179,7 @@ func TestWebhook_ParticipantJoined_SurvivesCancelledRequestContext(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_WrongChannelFlagged(t *testing.T) {
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "joined-wrongch-user")
@@ -198,6 +205,7 @@ func TestWebhook_ParticipantJoined_WrongChannelFlagged(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_MalformedInput(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -228,6 +236,7 @@ func TestWebhook_ParticipantJoined_MalformedInput(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestWebhook_ParticipantJoined_NilFieldsIgnored(t *testing.T) {
 	hub, _ := newVoiceHub(t)
 	logs := captureLogs(t)

@@ -18,9 +18,18 @@ var ErrPendingQueueFull = errors.New("approval queue is full")
 // exists with registration_status = 'pending' and no session, so it cannot
 // sign in until ApprovePendingUser. The queue cap is enforced by the insert
 // itself, so concurrent applications cannot overshoot it; ErrPendingQueueFull
-// when full.
+// when full, ErrRegistrationPaused while a lockdown is on.
 func (d *DB) CreatePendingUser(ctx context.Context, username, passwordHash string, roleID, maxPending int) (int64, error) {
-	res, err := d.q.CreatePendingUser(ctx, dbgen.CreatePendingUserParams{
+	tx, err := d.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("CreatePendingUser begin: %w", err)
+	}
+	defer tx.Rollback()
+	q := d.q.WithTx(tx)
+	if err := lockdownGateTx(ctx, q); err != nil {
+		return 0, fmt.Errorf("CreatePendingUser: %w", err)
+	}
+	res, err := q.CreatePendingUser(ctx, dbgen.CreatePendingUserParams{
 		Username:   username,
 		Password:   passwordHash,
 		RoleID:     int64(roleID),
@@ -36,7 +45,14 @@ func (d *DB) CreatePendingUser(ctx context.Context, username, passwordHash strin
 	if n == 0 {
 		return 0, ErrPendingQueueFull
 	}
-	return res.LastInsertId()
+	uid, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("CreatePendingUser last insert id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("CreatePendingUser commit: %w", err)
+	}
+	return uid, nil
 }
 
 // PendingUser is one approval-mode application as the admin queue lists it.

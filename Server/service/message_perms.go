@@ -131,7 +131,8 @@ func (s *MessageService) checkSendPermission(ctx context.Context, userID int64, 
 	if ch.Type == db.ForumTypeName {
 		return fmt.Errorf("%w: a forum holds no messages, post in one of its posts", ErrBadRequest)
 	}
-	return nil
+	// Also after the verdict, for the same reason. History stays readable: only new writes are refused.
+	return s.requireTextChatOpen(ctx, ch)
 }
 
 func (s *MessageService) checkSendVerdict(ctx context.Context, userID int64, ch *db.Channel) error {
@@ -186,6 +187,8 @@ func denial(err error) error {
 		return nil
 	case errors.Is(err, permissions.ErrBlocked):
 		return fmt.Errorf("%w: %s", ErrBlocked, dmUnreachableText)
+	case errors.Is(err, permissions.ErrNewMemberWait):
+		return ErrNewMemberWait
 	case errors.Is(err, permissions.ErrTimedOut):
 		return fmt.Errorf("%w: user is timed out", ErrTimedOut)
 	default:
@@ -202,7 +205,7 @@ func requireNotTimedOut(ctx context.Context, perms *PermissionService, userID in
 		return fmt.Errorf("%w: failed to resolve permissions: %w", ErrInternal, err)
 	}
 	if sub.TimedOut {
-		return denial(permissions.ErrTimedOut)
+		return denial(sub.TimeoutErr())
 	}
 	return nil
 }

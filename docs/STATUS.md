@@ -12,7 +12,7 @@ _Last updated 2026-12-05._
 
 ## Current release
 
-**v3.0.0**, published 2026-12-05. The first stable release, and still a hobby
+**v3.1.0**, published 2026-12-26. A stable release, and still a hobby
 project with no support promise: Windows and Linux desktop (x64 and ARM64), plus
 a sideloaded Android app (arm64). From 3.0.0 on, the previous release's app
 keeps working with a newer server; 2.12 and older upgrade together with their
@@ -26,7 +26,8 @@ Newest first, one line each. The full notes are the matching section of
 <!-- prettier-ignore -->
 | Version | Date | What it brought |
 | --- | --- | --- |
-| v3.0.0 | 2026-12-05 | The first stable release: one protocol version for app and server, owner recovery and full-archive restore from the command line, a bind address and connection cap, Let's Encrypt tested through renewals, Android call screens over the lock screen, less memory and idle CPU, and the fixes of a security review, adversarial bug hunts, a Linux parity review, a user-journey audit and a performance pass. |
+| v3.1.0 | 2026-12-26 | Sign in with a QR code both ways, invites as one link that opens a page on your server, Command Deck's direct messages, calls and video in a small chat window, one-step screen sharing on Windows with text and game presets, repair of lost video packets, lockdown, a join alarm, a new-member wait and a mention budget, webhooks for Slack and GitHub payloads, and one title bar on Windows and Linux. |
+| v3.0.0 | 2026-12-11 | The first stable release: one protocol version for app and server, owner recovery and full-archive restore from the command line, a bind address and connection cap, Let's Encrypt tested through renewals, Android call screens over the lock screen, less memory and idle CPU, and the fixes of a security review, adversarial bug hunts, a Linux parity review, a user-journey audit and a performance pass. |
 | v2.12.0 | 2026-12-01 | Command Deck on every desktop screen (Settings window, People list, grouped search, menus with keys, sign-in page, forum table), the denser Log chat look, a new call view with a Stage layout, and fixes for sign-in, voice access and trusted keys. |
 | v2.11.0 | 2026-11-28 | Command Deck, OwnCord's own layout, on every device with Classic one setting away, the Gunmetal theme, automatic backups of everything (uploads, keys and settings), music you choose to listen to, a speaking ring others see as the speaker does, and the fixes of a Windows and a Linux bug hunt, a full security review and a controls review. |
 | v2.10.0 | 2026-11-17 | A new look for Settings, dialogs, menus and avatars, new app sounds with a Classic style, Android message and call notifications through UnifiedPush, music sharing in voice, link previews built by the server, theme background pictures, a server icon, emoji drawn as images, soft speech through Enhanced Noise Suppression, and search in threads and forum posts. |
@@ -52,7 +53,11 @@ Checked against workflow runs on 2026-12-05.
   upgrade rehearsal and the latest Nightly Test Depth run are both green and
   under 72 hours old (`scripts/release/verify-nightly-drills.mjs`). For Nightly
   Test Depth a run started by hand on `dev` counts as well as the scheduled
-  one, since both test the same pinned `dev` revision.
+  one, since both test the same pinned `dev` revision. Its full-surface
+  mutation score must also have run and passed, in a run under 72 hours old
+  that started after the `dev` commit being released. The newest supply-chain
+  scan (`weekly-supply-chain.yml`, the Monday run on `main` or a run started
+  on `dev`) must be green as well, and under eight days old.
 - **Upgrade rehearsal and drills** (`upgrade-rehearsal.yml`): the scheduled
   runs on `main` passed every night from 2026-11-29 to 2026-12-04.
 - **Test depth** (`nightly-test-depth.yml`): red every night from 2026-11-22

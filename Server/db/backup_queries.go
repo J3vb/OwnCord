@@ -161,5 +161,5 @@ func CheckBackupIntegrity(ctx context.Context, path string) error {
 var uriPathEscaper = strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23")
 
 func readOnlyURI(abs string) string {
-	return "file:" + uriPathEscaper.Replace(filepath.ToSlash(abs)) + "?mode=ro&_pragma=busy_timeout(2000)"
+	return fileURI(filepath.ToSlash(abs)) + "?mode=ro&_pragma=busy_timeout(2000)"
 }

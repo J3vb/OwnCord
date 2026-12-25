@@ -42,3 +42,33 @@ func (d *DB) ReadModerationCoverage(ctx context.Context) (ModerationCoverage, er
 	}
 	return c, nil
 }
+
+// ListModeratorIDs returns up to limit of the accounts ReadModerationCoverage counts as
+// Moderators, lowest id first: the people a staff alert is pushed to.
+func (d *DB) ListModeratorIDs(ctx context.Context, limit int) ([]int64, error) {
+	rows, err := d.reader.QueryContext(ctx,
+		`SELECT id FROM users
+		  WHERE registration_status = 'active'
+		    AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+		                 WHERE ur.user_id = users.id AND (r.permissions & ?) != 0)
+		    AND `+notBannedClause+underErasureClause+`
+		  ORDER BY id LIMIT ?`,
+		permissions.Administrator|permissions.ModerateMembers, limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("ListModeratorIDs: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("ListModeratorIDs scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ListModeratorIDs rows: %w", err)
+	}
+	return ids, nil
+}

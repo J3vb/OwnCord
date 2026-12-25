@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/dbtime"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A subscription an API token registered ends with that token, and the account-wide sign-outs
@@ -24,7 +25,7 @@ type pushTokenFixture struct {
 func newPushTokenFixture(t *testing.T) *pushTokenFixture {
 	t.Helper()
 	ctx := context.Background()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedPushUser(t, database, 1)
 	session, err := database.CreateSession(ctx, 1, "sess-hash", "phone", "127.0.0.1")
 	mustDo(t, "CreateSession", err)

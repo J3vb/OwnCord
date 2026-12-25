@@ -426,11 +426,6 @@ func BuildDMChannelOpenForTest(channelID int64, recipient *db.User) []byte {
 	return buildDMChannelOpenFor(channelID, recipient, 0, func(int64) string { return db.StatusOnline }, nil)
 }
 
-// BuildCallSignalForTest exposes buildCallSignal for external tests.
-func BuildCallSignalForTest(msgType string, channelID, fromUserID int64, username string) []byte {
-	return buildCallSignal(msgType, channelID, fromUserID, username)
-}
-
 // HandleWebhookParticipantLeftForTest exposes handleWebhookParticipantLeft for
 // external tests so they can simulate LiveKit webhook events without HTTP.
 func (h *Hub) HandleWebhookParticipantLeftForTest(userID int64, channelID int64, joinToken string) {
@@ -743,9 +738,11 @@ func SetCommandDeadlineForTest(t interface{ Cleanup(func()) }, d time.Duration) 
 
 // CommandDeadlineExemptTypesForTest returns the exempt set's message types.
 func CommandDeadlineExemptTypesForTest() []string {
-	out := make([]string, 0, len(commandDeadlineExempt))
-	for typ := range commandDeadlineExempt {
-		out = append(out, typ)
+	var out []string
+	for typ := range CommandFacts {
+		if isCommandDeadlineExempt(typ) {
+			out = append(out, typ)
+		}
 	}
 	return out
 }
@@ -915,4 +912,10 @@ func (c *Client) setE2EEAnnounce(a e2eeAnnounce) {
 // its starting join was abandoned before it could announce it.
 func ForgetAnnouncedVoiceSessionForTest(h *Hub, channelID int64) {
 	h.voiceHub.announced.Forget(channelID)
+}
+
+// CloseVoiceRegistryForTest stops the grace timers of calls still parked, which Stop leaves
+// alone, so none runs its teardown during a later test.
+func (h *Hub) CloseVoiceRegistryForTest() {
+	h.voiceHub.reg.close()
 }

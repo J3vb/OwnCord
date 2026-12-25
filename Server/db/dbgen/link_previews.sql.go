@@ -90,17 +90,6 @@ func (q *Queries) GetLinkPreviewImage(ctx context.Context, hash string) (LinkPre
 	return i, err
 }
 
-const getMessageUnfurl = `-- name: GetMessageUnfurl :one
-SELECT message_id, unfurled_at, content_version FROM message_unfurls WHERE message_id = ?
-`
-
-func (q *Queries) GetMessageUnfurl(ctx context.Context, messageID int64) (MessageUnfurl, error) {
-	row := q.db.QueryRowContext(ctx, getMessageUnfurl, messageID)
-	var i MessageUnfurl
-	err := row.Scan(&i.MessageID, &i.UnfurledAt, &i.ContentVersion)
-	return i, err
-}
-
 const insertLinkPreviewImage = `-- name: InsertLinkPreviewImage :exec
 INSERT INTO link_preview_images (hash, mime_type, size, width, height, created_at, last_used_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)

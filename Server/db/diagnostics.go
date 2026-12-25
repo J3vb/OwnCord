@@ -57,7 +57,7 @@ func (d *DB) Diagnostics(ctx context.Context) (*DiagnosticSnapshot, error) {
 			continue
 		}
 		var count int64
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM \""+table+"\"").Scan(&count); err != nil { //nolint:gosec // identifiers exclusively from diagnosticTables, never input or schema rows
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM \""+table+"\"").Scan(&count); err != nil {
 			return nil, fmt.Errorf("diagnostics count: %w", err)
 		}
 		out.Tables = append(out.Tables, DiagnosticTable{Name: table, Rows: count})

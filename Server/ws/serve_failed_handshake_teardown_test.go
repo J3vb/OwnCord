@@ -46,6 +46,7 @@ func newTeardownTestDB(t testing.TB) *db.DB {
 // write on that new socket then fails, no readPump ever starts, so
 // unregisterFailedHandshake is the only teardown that can run.
 func TestFailedHandshake_TearsDownTransferredVoiceSession(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 
@@ -124,6 +125,7 @@ func TestFailedHandshake_TearsDownTransferredVoiceSession(t *testing.T) {
 // auth-time snapshot on c.user, matching presentableMembers' rule that a member
 // with no live connection shows no custom status.
 func TestFailedHandshake_OfflineBroadcastDropsStaleCustomStatus(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	ctx := context.Background()
 

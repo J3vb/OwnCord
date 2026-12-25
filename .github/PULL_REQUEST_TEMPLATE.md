@@ -19,7 +19,8 @@
 
 ## Pre-flight
 
-<!-- The three parts CLAUDE.md's "AI Quality Guardrails" require before code is
+<!-- Outside contributors: you may leave this section blank. Maintainers fill it.
+     The three parts CLAUDE.md's "AI Quality Guardrails" require before code is
      written. An unattended run (bughunt-fix, a routine, a CI-triggered session)
      records them here so a reviewer can see what was assumed. -->
 
@@ -30,7 +31,8 @@
 
 ## Process
 
-<!-- One line each, so the weekly setup review can count how the work was
+<!-- Outside contributors: you may leave this section blank. Maintainers fill it.
+     One line each, so the weekly setup review can count how the work was
      built and reviewed straight from the PRs. -->
 
 - Built by: <!-- Sonnet worker / main session / person -->
@@ -38,7 +40,8 @@
      Skipping is only for docs, tests, CI/config, budget or lockfile bumps, or under about 50
      changed lines with no logic. New files, new goroutines, handlers, middleware, Rust or
      call/voice lifecycle code, and anything touching server/ws, db or auth are never low-risk.
-     Keep this section even in batch PRs. -->
+     ws, db, auth, voice, migration or crypto code needs opus-reviewer or fable-reviewer here
+     (the PR Process Check fails a Sonnet review or a skip). Keep this section even in batch PRs. -->
 - Reviewed at: <!-- the commit the review read, e.g. `a1b2c3d`. If commits land after it on a
      server/ws, db, auth, voice, migration or crypto PR, the same reviewer reads
      `git diff <reviewed>..HEAD` before merge and this line moves to the new head. -->
@@ -50,9 +53,8 @@
       runs what CI gates on. `check:server` / `check:client` / `check:rust` /
       `check:hygiene` / `check:docs` run a single stack if that is all you touched
 - [ ] Manual testing done (describe below)
-- [ ] Generated files were regenerated, not hand-edited — `Server/db/dbgen/`,
-      `Server/ws/message_types.go`, `Server/httperr/codes.go`,
-      `Client/src/lib/protocolTypes.ts`. CI fails on
+- [ ] Generated files were regenerated, not hand-edited — see "Generated code"
+      in the root `CLAUDE.md` for the full list and the command for each. CI fails on
       drift. (`.superpowers/FINDINGS.md` is untracked and rendered in CI; edit the
       ledger, never the rendering)
 - [ ] Docs updated — anything under `docs/architecture/` (incl. `ux/`) whose
@@ -75,7 +77,8 @@ Not included:
 
 ## Screenshots
 
-<!-- If UI changes, add before/after screenshots -->
+<!-- If UI changes, link before/after screenshots. A PR that changes client CSS needs a link
+     or `none: <why>` here (the PR Process Check fails without it). -->
 
 ## Related Issues
 

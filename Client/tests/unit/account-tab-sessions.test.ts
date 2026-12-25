@@ -3,6 +3,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 const mockShowToast = vi.fn();
 vi.mock("@lib/ui/toast", () => ({ showToast: (...args: unknown[]) => mockShowToast(...args) }));
 
+const mockOpenAddPhone = vi.fn();
+vi.mock("../../src/features/device-sign-in/addPhoneDialog", () => ({
+  openAddPhoneDialog: (...args: unknown[]) => mockOpenAddPhone(...args),
+}));
+
+import type {
+  AddPhoneDialogOptions,
+  AddPhoneSource,
+} from "../../src/features/device-sign-in/addPhoneDialog";
 import { buildAccountTab } from "../../src/features/settings/AccountTab";
 import { setSessionReplaced } from "@stores/ui.store";
 import type { SettingsOverlayOptions } from "../../src/features/settings/SettingsOverlay";
@@ -97,6 +106,32 @@ describe("Account tab — devices", () => {
     const [other, current] = rows(tab);
     expect(other!.querySelector('[data-testid="session-revoke"]')).not.toBeNull();
     expect(current!.querySelector('[data-testid="session-revoke"]')).toBeNull();
+  });
+
+  it("offers Add a phone only when the server can do it, and lists the new phone", async () => {
+    const source = (supported: () => Promise<boolean>): AddPhoneSource => ({
+      supported,
+      server: () => ({ host: "chat.example.com", fingerprint: undefined }),
+      open: vi.fn(),
+      get: vi.fn(),
+      approve: vi.fn(),
+      cancel: vi.fn(),
+    });
+    const button = (tab: HTMLElement) =>
+      tab.querySelector<HTMLButtonElement>('[data-testid="add-phone"]');
+    expect(button(await render(makeOptions()))).toBeNull();
+    for (const no of [async () => false, () => Promise.reject(new Error("offline"))]) {
+      expect(button(await render(makeOptions({ addPhone: source(no) })))!.hidden).toBe(true);
+    }
+
+    const options = makeOptions({ addPhone: source(async () => true) });
+    const shown = button(await render(options))!;
+    expect(shown.hidden).toBe(false);
+    shown.click();
+    await vi.waitFor(() => expect(mockOpenAddPhone).toHaveBeenCalledOnce());
+    const listed = vi.mocked(options.onListSessions).mock.calls.length;
+    (mockOpenAddPhone.mock.calls[0]![0] as AddPhoneDialogOptions).onAdded();
+    expect(options.onListSessions).toHaveBeenCalledTimes(listed + 1);
   });
 
   it("signs out only the chosen device and removes its row", async () => {

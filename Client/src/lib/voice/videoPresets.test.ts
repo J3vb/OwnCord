@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { savePref } from "@lib/prefs/preferences";
-import {
-  budgetedRate,
-  cameraPublishOptions,
-  SCREENSHARE_SIMULCAST_LAYERS,
-  screenVideoPublishOptions,
-} from "./videoPresets";
+import { budgetedRate, cameraPublishOptions, screenVideoPublishOptions } from "./videoPresets";
+import { SCREENSHARE_SIMULCAST_LAYERS } from "./videoShareModes";
 import { CAMERA_BUDGET_FLOOR, shareBudgetFitsLayers, videoBudget } from "./videoBudget";
 
 const BOTH = { camera: true, screen: true };
@@ -69,37 +65,49 @@ describe("budgetedRate and the share's layer room", () => {
 });
 
 describe("publish options under a budget", () => {
+  afterEach(() => localStorage.clear());
+
   it("the camera's top rate is the lower of its preset and its budget", () => {
     expect(cameraPublishOptions("vp8", "high").videoEncoding?.maxBitrate).toBe(4_000_000);
     expect(cameraPublishOptions("vp8", "high", 1_000_000).videoEncoding?.maxBitrate).toBe(
       1_000_000,
     );
     expect(cameraPublishOptions("vp8", "low", 1_000_000).videoEncoding?.maxBitrate).toBe(600_000);
+    expect(cameraPublishOptions("vp8", "source").videoEncoding).toEqual({
+      maxBitrate: 8_000_000,
+      maxFramerate: 30,
+    });
   });
 
-  it("the share's top rate is the lower of its preset and its budget", () => {
+  it("the share's top rate is the lower of its preset and its budget across detail and motion modes", () => {
+    // Crisp Desktop / Detail default: 720p30 = 1.8 Mbps, 1080p30 = 3.0 Mbps.
     expect(screenVideoPublishOptions("vp8", "medium", 30).screenShareEncoding?.maxBitrate).toBe(
-      3_000_000,
+      1_800_000,
     );
     expect(
-      screenVideoPublishOptions("vp8", "medium", 30, 2_500_000).screenShareEncoding?.maxBitrate,
-    ).toBe(2_500_000);
-    // 60 fps asks for 1.5x its quality's rate; the budget still wins.
-    expect(screenVideoPublishOptions("vp8", "high", 60).screenShareEncoding?.maxBitrate).toBe(
-      9_000_000,
-    );
+      screenVideoPublishOptions("vp8", "medium", 30, 1_200_000).screenShareEncoding?.maxBitrate,
+    ).toBe(1_200_000);
     expect(
-      screenVideoPublishOptions("vp8", "high", 60, 5_000_000).screenShareEncoding?.maxBitrate,
+      screenVideoPublishOptions("vp8", "high", 30, 0, "detail").screenShareEncoding?.maxBitrate,
+    ).toBe(3_000_000);
+    // Smooth Game / Motion at 60 fps asks for 9 Mbps at 1080p; budget caps it.
+    expect(
+      screenVideoPublishOptions("vp8", "high", 60, 0, "motion").screenShareEncoding?.maxBitrate,
+    ).toBe(9_000_000);
+    expect(
+      screenVideoPublishOptions("vp8", "high", 60, 5_000_000, "motion").screenShareEncoding
+        ?.maxBitrate,
     ).toBe(5_000_000);
   });
 
-  afterEach(() => localStorage.clear());
-
-  it("a share goes out as one layer by default, whatever the room", () => {
+  it("shares go out as one layer by default in both detail and motion modes", () => {
     expect(screenVideoPublishOptions("vp8", "medium", 30, 4_000_000).simulcast).toBe(false);
     expect(
-      screenVideoPublishOptions("vp8", "medium", 30).screenShareSimulcastLayers,
+      screenVideoPublishOptions("vp8", "medium", 30, 0, "detail").screenShareSimulcastLayers,
     ).toBeUndefined();
+    const motionHigh = screenVideoPublishOptions("vp8", "high", 60, 0, "motion");
+    expect(motionHigh.simulcast).toBe(false);
+    expect(motionHigh.screenShareSimulcastLayers).toBeUndefined();
   });
 
   it("with the backup copy on, a share under its layer room goes out as one layer, with room as simulcast", () => {
@@ -107,9 +115,24 @@ describe("publish options under a budget", () => {
     const roomy = screenVideoPublishOptions("vp8", "medium", 30, 4_000_000);
     expect(roomy.simulcast).toBe(true);
     expect(roomy.screenShareSimulcastLayers).toHaveLength(1);
+    expect(roomy.screenShareSimulcastLayers?.[0]).toMatchObject({ width: 640, height: 360 });
     const tight = screenVideoPublishOptions("vp8", "medium", 30, 2_000_000);
     expect(tight.simulcast).toBe(false);
     expect(tight.screenShareSimulcastLayers).toBeUndefined();
     expect(screenVideoPublishOptions("vp8", "medium", 30).simulcast).toBe(true);
+  });
+
+  it("sets Web video cursor: 'never' only when Capture mouse cursor is disabled", async () => {
+    const { getScreenShareCaptureOptions, getScreenShareCursor, saveScreenShareCursor } =
+      await import("./videoPresets");
+    expect(getScreenShareCursor()).toBe(true);
+    expect(getScreenShareCaptureOptions("high", 30).video).toBeUndefined();
+    saveScreenShareCursor(false);
+    expect(getScreenShareCursor()).toBe(false);
+    expect(getScreenShareCaptureOptions("high", 30).video).toEqual({ cursor: "never" });
+    expect(getScreenShareCaptureOptions("source", 60).video).toEqual({
+      frameRate: 60,
+      cursor: "never",
+    });
   });
 });

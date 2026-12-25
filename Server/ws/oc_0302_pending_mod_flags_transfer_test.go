@@ -21,6 +21,7 @@ import "testing"
 // destroys it: the target's subsequent voice_join finds both flags false and
 // restores no mute/deafen at all.
 func TestRegisterNow_ReconnectTransfersPendingModFlags(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClient(h, 1, make(chan []byte, 8))

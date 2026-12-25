@@ -9,7 +9,7 @@
  * store write is navigateToChannel's; the choice is the `callChatOpen` pref.
  */
 
-import { channelsStore } from "@stores/channels.store";
+import { channelsStore, isTextChatOpen } from "@stores/channels.store";
 import { voiceStore } from "@stores/voice.store";
 import { Disposable } from "@lib/disposable";
 import { loadPref, savePref } from "@lib/prefs/preferences";
@@ -78,8 +78,9 @@ export function createCallChat(opts: CallChatOptions): CallChat {
     const active = channelsStore.getState().activeChannelId;
     // The call moved A -> B under the chat of A: follow, so A's chat is never
     // left beside B's grid. Leaving (B null) keeps the chat and drops the split.
+    // B with its chat off has none to follow to: the split drops below instead.
     if (call !== null && previous !== null && call !== previous && active === previous) {
-      if (opts.videoModeCtrl.isVideoMode()) {
+      if (opts.videoModeCtrl.isVideoMode() && isTextChatOpen(call)) {
         navigateToChannel(call);
         return;
       }
@@ -101,6 +102,12 @@ export function createCallChat(opts: CallChatOptions): CallChat {
   owner.onStoreChange(
     channelsStore,
     (s) => s.channels,
+    () => sync(),
+  );
+  // The server switch for voice channel chat (a channel's own choice is in `channels`).
+  owner.onStoreChange(
+    channelsStore,
+    (s) => s.voiceTextChat,
     () => sync(),
   );
   owner.onStoreChange(

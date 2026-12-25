@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func execAll(t *testing.T, database *db.DB, stmts ...string) {
@@ -84,7 +85,7 @@ func TestMigration067_DanglingRoleSkipped(t *testing.T) {
 
 func TestUserInsertTriggerAddsRole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	execAll(t, database, `INSERT INTO users (id, username, password, role_id) VALUES (7, 'raw', 'h', 3)`)
 	if got := userRoleIDs(t, database, 7); !slices.Equal(got, []int64{3}) {
 		t.Errorf("raw insert user_roles = %v, want [3]", got)
@@ -93,7 +94,7 @@ func TestUserInsertTriggerAddsRole(t *testing.T) {
 
 func TestSyncTopRole_PicksHighestPositionThenLowestID(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	execAll(t, database,
 		`INSERT INTO roles (id, name, permissions, position) VALUES (20, 'tie-high-id', 0, 50), (10, 'tie-low-id', 0, 50), (30, 'lower', 0, 5)`,
@@ -134,7 +135,7 @@ func TestSyncTopRole_PicksHighestPositionThenLowestID(t *testing.T) {
 
 func TestMemberGeneration_BumpsOnUserRolesWrite(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	execAll(t, database,
 		`INSERT INTO users (id, username, password, role_id) VALUES (1, 'u', 'h', 4)`)
@@ -175,7 +176,7 @@ func TestMemberGeneration_BumpsOnUserRolesWrite(t *testing.T) {
 
 func TestRemoveUserRole_NotHeldIsNoOp(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	execAll(t, database,
 		`INSERT INTO users (id, username, password, role_id) VALUES (1, 'u', 'h', 4)`)
@@ -191,7 +192,7 @@ func TestRemoveUserRole_NotHeldIsNoOp(t *testing.T) {
 
 func TestGrantAndRevokeUserRole_ReportRowsChanged(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	execAll(t, database,
 		`INSERT INTO users (id, username, password, role_id) VALUES (1, 'u', 'h', 4)`)

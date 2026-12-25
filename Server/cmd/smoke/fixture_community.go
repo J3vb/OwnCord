@@ -16,7 +16,7 @@ import (
 const (
 	// fixtureMember registers through an invite the owner made, the way a friend joins.
 	fixtureMember         = "rehearsal-member"
-	fixtureMemberPassword = "rehearsal-member-passphrase" //nolint:gosec // throwaway account on a temp-dir server, deleted with it
+	fixtureMemberPassword = "rehearsal-member-passphrase"
 
 	// The wizard writes these two into the settings table; they are what members see first.
 	fixtureServerName = "Upgrade Rehearsal"

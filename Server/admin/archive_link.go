@@ -251,7 +251,7 @@ func handleBackupLink(database *db.DB, paths backupPaths) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if info, err := os.Stat(target); err != nil || !info.Mode().IsRegular() || filepath.Ext(name) != ".db" { //nolint:gosec // G703: path sanitized by resolveBackupName
+		if info, err := os.Stat(target); err != nil || !info.Mode().IsRegular() || filepath.Ext(name) != ".db" {
 			writeErr(w, http.StatusNotFound, httperr.CodeNotFound, "backup not found")
 			return
 		}
@@ -320,7 +320,7 @@ func openBackupEntry(backupDir, name string) (*os.File, error) {
 	}
 	for _, e := range entries {
 		if e.Type().IsRegular() && e.Name() == name {
-			return os.Open(filepath.Join(backupDir, e.Name())) //nolint:gosec // G304: an entry of the backup directory itself
+			return os.Open(filepath.Join(backupDir, e.Name()))
 		}
 	}
 	return nil, os.ErrNotExist

@@ -218,7 +218,7 @@ func TestArchiveRestore_UndoesAnInterruptedConfigSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer zr.Close() //nolint:errcheck
+	defer zr.Close()
 	plan, err := checkArchive(&zr.Reader, l)
 	if err != nil {
 		t.Fatal(err)

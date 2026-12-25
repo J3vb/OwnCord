@@ -319,6 +319,9 @@ pub(super) trait Republished {
     fn identity(&self) -> String;
     /// Unpublish `sid` in a task of its own.
     fn spawn_unpublish(&self, sid: TrackSid);
+    /// Watch the republished stereo audio track until its answer reads
+    /// stereo (`stereo_watch.rs`), in a task of its own.
+    fn watch_stereo(&self);
     /// Stop and unpublish the republished track.
     fn withdraw(&self) -> impl std::future::Future<Output = ()> + Send;
 }
@@ -366,6 +369,13 @@ impl Republished for SdkRepublish<'_> {
                 log::warn!("[native_voice] orphan video unpublish: {e}");
             }
         });
+    }
+    fn watch_stereo(&self) {
+        super::stereo_watch::watch_stereo(
+            self.participant.clone(),
+            self.sid(),
+            "republished audio",
+        );
     }
     fn withdraw(&self) -> impl std::future::Future<Output = ()> + Send {
         withdraw_unencrypted(self.participant, self.publication)
@@ -470,6 +480,15 @@ pub(super) async fn forward_events<E: RoutedEvent>(
                     &republished.sid(),
                 )
             });
+            // A full reconnect republishes every track at once, the setup
+            // most likely to race an answer against a track's first packets.
+            if orphan.is_none()
+                && slot.is_some()
+                && matches!(source, TrackSource::ScreenshareAudio)
+                && republished.encrypted()
+            {
+                republished.watch_stereo();
+            }
             if let Some(sid) = orphan {
                 // The video was stopped (slot emptied) or replaced while the
                 // SDK was between its unpublish and publish during a full

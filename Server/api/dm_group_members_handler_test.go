@@ -14,6 +14,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 	"github.com/go-chi/chi/v5"
@@ -79,6 +80,16 @@ func (b *recordingBroadcaster) reset() {
 	b.events, b.marks, b.evicts = nil, 0, nil
 }
 
+// requireOnlyOpenThenReset checks that the only event so far is creatorID's dm_channel_open (a
+// 1:1 DM it just created; every earlier call was refused), then clears the log.
+func (b *recordingBroadcaster) requireOnlyOpenThenReset(t *testing.T, creatorID int64) {
+	t.Helper()
+	if got, want := b.kinds(), []string{fmt.Sprintf("open:%d", creatorID)}; !slices.Equal(got, want) {
+		t.Fatalf("events before the 1:1 checks = %v, want %v", got, want)
+	}
+	b.reset()
+}
+
 // kinds lists the logged event kinds with their addressee, e.g. "open:2".
 func (b *recordingBroadcaster) kinds() []string {
 	b.mu.Lock()
@@ -128,7 +139,7 @@ type membersFixture struct {
 
 func newMembersFixture(t *testing.T) *membersFixture {
 	t.Helper()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &recordingBroadcaster{}
 	router := buildLimitedDMRouter(database, bc, nil)
 	tokens := make([]string, 0, 5)
@@ -237,6 +248,7 @@ func TestAddMembers_Errors(t *testing.T) {
 	}
 
 	oneToOne := decodeCreateDM(t, dmPost(t, f.router, "/api/v1/dms", f.tokens[0], map[string]any{"recipient_id": 2}))
+	f.bc.requireOnlyOpenThenReset(t, 1)
 	rr := dmDo(t, f.router, http.MethodPost, fmt.Sprintf("/api/v1/dms/%d/members", oneToOne), f.tokens[0], map[string]any{"user_ids": []int64{4}})
 	expectStatus(t, rr, http.StatusBadRequest)
 
@@ -351,6 +363,7 @@ func TestRemoveMember_Errors(t *testing.T) {
 		t.Errorf("remove by a non-member = %d, want 404", got)
 	}
 	oneToOne := decodeCreateDM(t, dmPost(t, f.router, "/api/v1/dms", f.tokens[0], map[string]any{"recipient_id": 2}))
+	f.bc.requireOnlyOpenThenReset(t, 1)
 	rr := dmDo(t, f.router, http.MethodDelete, fmt.Sprintf("/api/v1/dms/%d/members/2", oneToOne), f.tokens[0], nil)
 	expectStatus(t, rr, http.StatusBadRequest)
 	if len(f.bc.kinds()) != 0 || f.groupRowCount(t) != 0 {
@@ -469,7 +482,7 @@ func TestRename_WritesRowAndUnchangedSendsNothing(t *testing.T) {
 
 func TestGroupRoutes_RateLimitedPerUser(t *testing.T) {
 	t.Parallel()
-	database := newDMTestDB(t)
+	database := testdb.Open(t)
 	bc := &recordingBroadcaster{}
 	limiter := auth.NewRateLimiter()
 	router := buildLimitedDMRouter(database, bc, limiter)

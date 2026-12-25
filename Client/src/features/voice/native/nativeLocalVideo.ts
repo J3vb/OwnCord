@@ -7,23 +7,20 @@ import { desktop } from "../../../platform/desktop";
 import { NativeCameraTrack } from "./nativeCameraTrack";
 import { CameraDeviceUnusable, CameraSwitchUnavailable } from "../cameraSwitch";
 import { NativeScreenAudioTrack } from "./screenAudioTrack";
-import { NativeScreenTrack, ScreenQualityError, startError, pickerDismissed } from "./screenTrack";
-import { budgetedShareEncoding } from "../videoBudgetNow";
-import {
-  noteChangedQuality,
-  noteChangedSource,
-  pickChangeSource,
-  pickScreenSource,
-  shareSettings,
-} from "./screenPicker";
-import type { StreamQuality } from "../screenShare";
-import type { PublishCodec } from "../videoCodec";
+import { NativeScreenTrack, startError, pickerDismissed } from "./screenTrack";
+import { noteChangedSource, pickChangeSource, pickScreenSource } from "./screenPicker";
 import {
   CAMERA_NO_FRAME,
   forgetCameraAndStop,
   forgetScreenAndStop,
   forgetScreenAudioAndUnpublish,
 } from "./nativeCaptureStops";
+import {
+  changeNativeScreenQuality,
+  publishNativeScreen,
+  publishNativeScreenAudio,
+  type NativeScreenDeps,
+} from "./nativeScreenPublish";
 import {
   nativeCodec,
   unsupported,
@@ -264,17 +261,22 @@ export class NativeLocalVideo {
       started,
       `${this.host.frames()}/screen`,
       (t) => this.stopScreen(session, t),
-      { maxBitrate: pick.maxBitrate, maxFramerate: pick.maxFramerate, simulcast: pick.simulcast },
+      {
+        maxBitrate: pick.maxBitrate,
+        maxFramerate: pick.maxFramerate,
+        simulcast: pick.simulcast,
+        degradationPreference: pick.degradationPreference,
+      },
       pick.capture,
       pick.quality,
       pick.fps,
       (t) => this.changeScreenSource(session, t),
-      (t, q, fps, published) => this.changeScreenQuality(session, t, q, fps, published),
+      (t, q, fps, published, mode) =>
+        changeNativeScreenQuality(this.screenDeps(), session, t, q, fps, published, mode),
       () => this.host.readStats(),
+      pick.mode,
     );
     track.describeSource(pick.sourceInfo);
-    // The old share goes first (its stop also ends its audio), then both of
-    // the new one are in place.
     this.screen?.stop();
     this.screen = track;
     if (pick.audio !== true) {
@@ -287,9 +289,6 @@ export class NativeLocalVideo {
     return [track, audioTrack];
   }
 
-  /** Change source for the live share `track`: pick a source, then let the
-   *  host move the publication onto a new capture of it, at the share's own
-   *  capture settings and encoding. */
   private async changeScreenSource(session: number, track: NativeScreenTrack): Promise<void> {
     const live = (): boolean => this.host.sessionId() === session && this.screen === track;
     // i18n-exempt: internal native-room state guard, never rendered
@@ -304,9 +303,6 @@ export class NativeLocalVideo {
         throw startError(err);
       });
     if (!live()) {
-      // The share was stopped or ended while the host swapped it in: a stop
-      // that reached the host after the swap named the old capture, so stop
-      // the new one too (a no-op when the stop came first).
       if (this.host.sessionId() === session)
         desktop.nativeVoice
           .stopScreen(session, started.capture)
@@ -319,66 +315,16 @@ export class NativeLocalVideo {
     if (this.endedCapture === track.capture) track.end();
   }
 
-  /** Run the live share `track` at `quality` and `fps`: the host re-sizes the
-   *  running capture and republishes it with the new encoding (a new size
-   *  needs new layers, which only a publish builds), at `published`, the codec the share goes
-   *  out with now (the room cannot read the share state). Viewers get a new
-   *  publication, so its sid replaces the old one. Throws a
-   *  `ScreenQualityError`: "refused" when nothing changed, "publish" when the
-   *  republish failed and the share's video is gone. */
-  private async changeScreenQuality(
-    session: number,
-    track: NativeScreenTrack,
-    quality: StreamQuality,
-    fps: number,
-    published: PublishCodec,
-  ): Promise<void> {
-    const live = (): boolean => this.host.sessionId() === session && this.screen === track;
-    // i18n-exempt: internal native-room state guard, never rendered
-    if (!live()) throw new ScreenQualityError("refused", "screen share is no longer live");
-    const settings = shareSettings(quality, fps);
-    const result = await desktop.nativeVoice.setScreenQuality(
-      session,
-      track.capture,
-      settings.capture,
-      {
-        width: track.width,
-        height: track.height,
-        ...budgetedShareEncoding(settings),
-        codec: nativeCodec({ videoCodec: published }),
-      },
-    );
-    if (!result.ok) throw new ScreenQualityError(result.stage, result.message);
-    // A stop or leave that came meanwhile released the share (a stop queued
-    // behind the command released the new publication), so the change did
-    // not take: report it as refused rather than leave the caller's state
-    // ahead of the track's.
-    if (!live()) {
-      // i18n-exempt: internal native-room state guard, never rendered
-      throw new ScreenQualityError("refused", "the share ended during the change");
-    }
-    track.retargetQuality(
-      { width: result.width, height: result.height },
-      {
-        quality,
-        fps,
-        capture: settings.capture,
-        encoding: {
-          maxBitrate: settings.maxBitrate,
-          maxFramerate: settings.maxFramerate,
-          simulcast: settings.simulcast,
-        },
-      },
-    );
-    noteChangedQuality(quality, fps);
-    const pubs = this.host.publications;
-    const old = pubs.get("screen_share");
-    if (old?.track === track) pubs.set("screen_share", { ...old, trackSid: result.sid });
-    if (this.endedCapture === track.capture) track.end();
+  private screenDeps(): NativeScreenDeps {
+    return {
+      host: this.host,
+      getScreen: () => this.screen,
+      getScreenAudio: () => this.screenAudio,
+      getEndedCapture: () => this.endedCapture,
+      stopScreenAudio: (s, t) => this.stopScreenAudio(s, t),
+    };
   }
 
-  /** A stopped screen track: stop its host capture (a no-op for a capture a
-   *  newer one replaced) and forget its publication. */
   private stopScreen(session: number, track: NativeScreenTrack): void {
     const current = this.screen === track;
     if (current) this.screen = null;
@@ -389,75 +335,13 @@ export class NativeLocalVideo {
     track: PublishableTrack,
     options: PublishOptions,
   ): Promise<NativeLocalPublication> {
-    const session = this.host.sessionId();
-    // i18n-exempt: internal native-room state guard, never rendered
-    if (session === null) throw new Error("native room is not connected");
-    if (!(track instanceof NativeScreenTrack))
-      // i18n-exempt: internal unsupported-path guard, never rendered
-      throw unsupported("publishing a browser screen track");
-    // The picker's per-share quality (not the saved one) sets the encoding, under the cap.
-    const encoding = budgetedShareEncoding(track.publishEncoding);
-    const sid = await desktop.nativeVoice.publishScreen(session, track.capture, {
-      width: track.width,
-      height: track.height,
-      maxBitrate: encoding.maxBitrate,
-      maxFramerate: encoding.maxFramerate,
-      simulcast: encoding.simulcast,
-      codec: nativeCodec(options),
-    });
-    if (this.host.sessionId() !== session)
-      // i18n-exempt: internal native-room state guard, never rendered
-      throw new Error("native room disconnected during screen publish");
-    const publication: NativeLocalPublication = {
-      trackSid: sid,
-      source: "screen_share",
-      kind: "video",
-      isMuted: false,
-      track,
-    };
-    this.host.publications.set("screen_share", publication);
-    return publication;
+    return publishNativeScreen(this.screenDeps(), track, options);
   }
 
-  /** Publish the share's audio on the running capture. A stop that lands
-   *  while the host publishes (the track is stopped, so its sid has no owner)
-   *  unpublishes the sid when it arrives, and nothing is stored. */
   async publishScreenAudio(track: PublishableTrack): Promise<NativeLocalPublication> {
-    const session = this.host.sessionId();
-    // i18n-exempt: internal native-room state guard, never rendered
-    if (session === null) throw new Error("native room is not connected");
-    if (!(track instanceof NativeScreenAudioTrack))
-      // i18n-exempt: internal unsupported-path guard, never rendered
-      throw unsupported("publishing a browser screen audio track");
-    const capture = this.screen?.capture;
-    // i18n-exempt: internal native-room state guard, never rendered
-    if (capture === undefined) throw new Error("screen share is not running");
-    // A stale track must not replace a newer share's audio on the host.
-    // i18n-exempt: internal native-room state guard, never rendered
-    if (track.isStopped || this.screenAudio !== track) throw new Error("screen audio is stale");
-    const sid = await desktop.nativeVoice.publishScreenAudio(session, capture);
-    if (this.host.sessionId() !== session)
-      // i18n-exempt: internal native-room state guard, never rendered
-      throw new Error("native room disconnected during screen audio publish");
-    const publication: NativeLocalPublication = {
-      trackSid: sid,
-      source: "screen_share_audio",
-      kind: "audio",
-      isMuted: false,
-      track,
-    };
-    if (track.isStopped || this.screenAudio !== track) {
-      await desktop.nativeVoice
-        .unpublishScreenAudio(session, sid)
-        .catch((err: unknown) => log.warn("native unpublishScreenAudio failed", { sid, err }));
-      return publication;
-    }
-    this.host.publications.set("screen_share_audio", publication);
-    return publication;
+    return publishNativeScreenAudio(this.screenDeps(), track);
   }
 
-  /** Unpublish the share's audio alone; the track is stopped next by the
-   *  shared code, and stop() is idempotent. */
   async unpublishScreenAudio(): Promise<void> {
     const pubs = this.host.publications;
     const audio = pubs.get("screen_share_audio");
@@ -467,23 +351,16 @@ export class NativeLocalVideo {
     if (id !== null) await desktop.nativeVoice.unpublishScreenAudio(id, audio.trackSid);
   }
 
-  /** A stopped audio track: unpublish its sid and forget it. Fire and forget
-   *  (stop() is synchronous); a stale sid is a no-op in the host. */
   private stopScreenAudio(session: number, track: NativeScreenAudioTrack): void {
     if (this.screenAudio === track) this.screenAudio = null;
     forgetScreenAudioAndUnpublish(this.host, session, track);
   }
 
-  /** Unpublishing a screen share stops its track, and with it the host
-   *  capture (which unpublishes): the shared code stops the track next
-   *  anyway, and stop() is idempotent. With `stopCapture` false (a codec
-   *  republish) it unpublishes alone and the capture keeps running. */
   async unpublishScreen(stopCapture = true): Promise<void> {
     const screen = this.host.publications.get("screen_share");
     if (screen === undefined) return;
     this.host.publications.delete("screen_share");
     if (!stopCapture) {
-      // A codec republish: unpublish alone, the capture publishes again next.
       const id = this.host.sessionId();
       if (id !== null && screen.track instanceof NativeScreenTrack)
         await desktop.nativeVoice.unpublishScreen(id, screen.track.capture);

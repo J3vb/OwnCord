@@ -65,6 +65,7 @@ func payloadVideoDecode(t *testing.T, msg []byte) ([]string, bool) {
 }
 
 func TestVoiceE2EEAnnounce_RelaysVideoDecode(t *testing.T) {
+	t.Parallel()
 	hub, _, _, c1, _, send2 := decodeRoom(t, "vd-relay")
 
 	want := []string{"vp8", "h264", "vp9"}
@@ -85,6 +86,7 @@ func TestVoiceE2EEAnnounce_RelaysVideoDecode(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_InvalidVideoDecodeDroppedKeyAccepted(t *testing.T) {
+	t.Parallel()
 	tooMany := []string{"vp8", "h264", "vp9", "h265", "av1", "a1", "a2", "a3", "a4"}
 	tests := []struct {
 		name string
@@ -103,6 +105,7 @@ func TestVoiceE2EEAnnounce_InvalidVideoDecodeDroppedKeyAccepted(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			hub, _, _, c1, user1, send2 := decodeRoom(t, "vd-bad-"+strings.ReplaceAll(tc.name, " ", ""))
 			key := validB64Key()
 			hub.HandleMessageForTest(c1, e2eeAnnounceMsgDecode(key, tc.list))
@@ -125,6 +128,7 @@ func TestVoiceE2EEAnnounce_InvalidVideoDecodeDroppedKeyAccepted(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_AbsentVideoDecodeOmitted(t *testing.T) {
+	t.Parallel()
 	hub, _, _, c1, _, send2 := decodeRoom(t, "vd-absent")
 	key := validB64Key()
 	hub.HandleMessageForTest(c1, e2eeAnnounceMsgDecode(key, nil))
@@ -145,6 +149,7 @@ func TestVoiceE2EEAnnounce_AbsentVideoDecodeOmitted(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_ReannounceWithoutFieldClears(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, c1, _, send2 := decodeRoom(t, "vd-clear")
 	key := validB64Key()
 
@@ -176,6 +181,7 @@ func TestVoiceE2EEAnnounce_ReannounceWithoutFieldClears(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_ReannounceWithInvalidListClears(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, c1, _, send2 := decodeRoom(t, "vd-clear-invalid")
 	key := validB64Key()
 
@@ -201,6 +207,7 @@ func TestVoiceE2EEAnnounce_ReannounceWithInvalidListClears(t *testing.T) {
 }
 
 func TestVoiceE2EEAnnounce_ReplayedVideoDecodeToLateJoiner(t *testing.T) {
+	t.Parallel()
 	hub, database, chanID, c1, _, _ := decodeRoom(t, "vd-late")
 	want := []string{"vp8", "h264"}
 	hub.HandleMessageForTest(c1, e2eeAnnounceMsgDecode(validB64Key(), want))

@@ -10,15 +10,17 @@
 
 import type { ConnectionState, WsClient } from "@lib/ws";
 import { toConnectionStatus, setActiveChannelProvider } from "@lib/ws";
-import { getActivePresenceSender } from "../features/presence/presence";
+import { getActivePresenceSender, STATUS_ROLLBACK_CODES } from "../features/presence/presence";
 import { handleActivityRefusal } from "@lib/presence/gameActivityBridge";
 import { setConnectionStatus } from "@stores/ui.store";
 import { channelsStore } from "@stores/channels.store";
+import { popupSurfaceId } from "@stores/popupSurface";
 import { serverErrorText } from "@lib/api";
 import { showToast } from "@lib/ui/toast";
 import { connectText } from "../i18n/connect";
 import { ServerMessageType as S } from "@lib/protocolTypes";
 import {
+  applyAuthOkServerSettings,
   applyReadyPush,
   handleAuthOk,
   handleConnectionError,
@@ -35,7 +37,6 @@ import {
   applyReadyReadPointer,
   resetChannelActivity,
   applyReadyGameActivities,
-  applyAuthOkChannelPolicies,
   markReadyActiveChannelRead,
   wsRoutes as channelRoutes,
 } from "../features/channels/wsHandlers";
@@ -86,7 +87,6 @@ import {
   applyReadyMemberTimeouts,
   wsRoutes as moderationRoutes,
 } from "../features/moderation/wsHandlers";
-import { WsErrorCode } from "@lib/protocolTypes";
 
 /** Every feature's own events. Each event appears in exactly one table. */
 export const featureRoutes: readonly WsRoute[] = [
@@ -155,9 +155,9 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
   unsubs.push(
     on(S.AUTH_OK, (payload) => {
       handleAuthOk(ws, clock, payload);
-      // Every connect and resume restates the channel policies; a resume
-      // gets no ready, and the frame is not replayed.
-      applyAuthOkChannelPolicies(payload);
+      // Every connect and resume restates the server settings; a resume gets
+      // no ready, and their frames are not replayed.
+      applyAuthOkServerSettings(payload);
       refreshSafetyOnResume(api, payload);
       // thread_focus is not carried across a connection: say it again, and
       // refetch the open panel's history (it missed frames while down).
@@ -196,6 +196,9 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
       // After the roster and the DM list: the games ride on both.
       applyReadyGameActivities(payload);
       markReadyActiveChannelRead(readyActive);
+      // The expanded popup chat's DM is on screen as well.
+      const popupDm = popupSurfaceId();
+      if (popupDm !== readyActive) markReadyActiveChannelRead(popupDm);
       applyReadyBlocks(api);
       applyReadyDmRequests(api);
       applyReadyEmoji(api);
@@ -277,13 +280,8 @@ export function wireDispatcher(ws: WsClient, api?: DispatchApi): DispatcherClean
       // it takes the same rollback; the toast below carries the server's text.
       // A REQUEST_TIMEOUT (the server's per-frame deadline) means the
       // frame was not applied, which leaves the same unaccepted value behind.
-      if (
-        payload.code === WsErrorCode.TIMED_OUT ||
-        payload.code === WsErrorCode.BAD_REQUEST ||
-        payload.code === WsErrorCode.REQUEST_TIMEOUT
-      ) {
-        getActivePresenceSender()?.rollbackRefused(id);
-      }
+      // The new-member wait refuses what a timeout refuses (STATUS_ROLLBACK_CODES).
+      if (STATUS_ROLLBACK_CODES.has(payload.code)) getActivePresenceSender()?.rollbackRefused(id);
       // Never consumes the frame: the refused send/reaction/join still rolls back below.
       handleTimedOutRefusal(api, payload);
       // A refused Mark Unread restores the pointer and says so.

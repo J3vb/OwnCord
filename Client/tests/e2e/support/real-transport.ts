@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { TestServer } from "./server";
+import { installHttpFetchArgs } from "./httpFetchArgs";
+import { startLiveKitTunnel, type LiveKitTunnel } from "./livekitTunnel";
 
 type TestEnvelope = { type: string; id?: string; payload?: Record<string, unknown> };
 /** What `save_credential` is called with, kept as the stored sign-in. */
@@ -36,10 +38,18 @@ function httpSends(forward: URL, method: string, data: number[] | null): HttpSen
 const selects = (filter: HttpFilter | undefined, sends: HttpSend[]): boolean =>
   filter !== undefined && sends.map(filter).some(Boolean);
 
+/** `pttKeyPolling`: the host reports that it can watch the push-to-talk key, as
+ *  the Windows app's key poller does, and `pressPttKey` sends its edges. */
+type TransportOptions = { pttKeyPolling?: boolean };
+
 /** Test-only replacement for native IPC. HTTP/WS bytes go to the real server;
  * no responses, auth, messages, membership or E2EE offers are fabricated.
  * Windows native tests separately cover the Rust IPC/TLS boundary. */
-export async function installRealTransport(page: Page, server: TestServer) {
+export async function installRealTransport(
+  page: Page,
+  server: TestServer,
+  { pttKeyPolling = false }: TransportOptions = {},
+) {
   const errors: string[] = [];
   const requests = new Map<
     number,
@@ -58,6 +68,7 @@ export async function installRealTransport(page: Page, server: TestServer) {
   let httpHold: { filter: HttpFilter; gate: Promise<void> } | undefined;
   let responseHold: { filter: HttpFilter; gate: Promise<void> } | undefined;
   const pendingEvents = new Set<Promise<void>>();
+  let livekitTunnel: Promise<LiveKitTunnel> | undefined;
   // Main-frame navigations replace the document, and with it the frontend that
   // owned the current socket. The native proxy's frames for that document then
   // have no receiver: drop the stale socket so it stops delivering, and never
@@ -97,8 +108,10 @@ export async function installRealTransport(page: Page, server: TestServer) {
     async (_source, command: string, args: Record<string, any> = {}) => {
       switch (command) {
         case "start_http_proxy":
-        case "start_livekit_proxy":
           return { port: server.port, token: TUNNEL_TOKEN };
+        case "start_livekit_proxy":
+          livekitTunnel ??= startLiveKitTunnel(server, TUNNEL_TOKEN);
+          return { port: (await livekitTunnel).port, token: TUNNEL_TOKEN };
         case "plugin:http|fetch": {
           const request = args.clientConfig;
           const url = new URL(request.url);
@@ -234,6 +247,11 @@ export async function installRealTransport(page: Page, server: TestServer) {
         // Close to tray / Start minimized (WP 2B-3): the host's defaults.
         case "get_window_prefs":
           return { minimizeToTray: true, startMinimized: false };
+        // The app's own title bar: the system frame stays, so specs keep their layout.
+        case "window_frame_info":
+          return { frameless: false, tiling: false };
+        case "window_frame_snap_target":
+          return null;
         case "set_window_pref":
         case "show_next_launch":
           return null;
@@ -258,8 +276,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "plugin:fs|read_dir":
         case "plugin:window|available_monitors":
           return [];
-        case "plugin:fs|exists":
         case "ptt_polling_supported":
+          return pttKeyPolling;
+        case "plugin:fs|exists":
         case "voice_shortcuts_supported":
         case "plugin:autostart|is_enabled":
           return false;
@@ -279,6 +298,7 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "plugin:fs|remove":
         case "stop_livekit_proxy":
         case "ptt_set_key":
+        case "ptt_start":
         case "ptt_stop":
         case "voice_shortcuts_start":
         case "voice_shortcuts_set_keys":
@@ -301,6 +321,8 @@ export async function installRealTransport(page: Page, server: TestServer) {
         case "detect_game":
         // The taskbar/tray unread badge (DP-27): nothing to draw here.
         case "set_unread_badge":
+        // A ring that ends withdraws its OS call toast; none is shown here.
+        case "clear_call_notification":
           return null;
         // The song read (WP 8.10): nothing is playing here.
         case "detect_media":
@@ -314,6 +336,9 @@ export async function installRealTransport(page: Page, server: TestServer) {
         // Windows per-app share audio (6.7): no WASAPI host here, so the
         // share picker offers no "Share the app's sound" switch.
         case "app_audio_available":
+          return false;
+        // Windows own screen capture: none here, so a share takes the web path.
+        case "host_capture_available":
           return false;
         // The window's attention request reaches the desktop (not Wayland).
         case "window_attention_supported":
@@ -331,7 +356,7 @@ export async function installRealTransport(page: Page, server: TestServer) {
       }
     },
   );
-  await page.addInitScript(() => {
+  const installInternals = () => {
     const w = window as unknown as Record<string, any>;
     w.isTauri = true;
     const callbacks = new Map<number, (event: unknown) => void>();
@@ -374,7 +399,10 @@ export async function installRealTransport(page: Page, server: TestServer) {
         return w.__ocInvoke(command, args);
       },
     };
-  });
+  };
+  await page.addInitScript(
+    `(${installInternals.toString()})();(${installHttpFetchArgs.toString()})();`,
+  );
   return {
     errors,
     /** Fail selected HTTP sends at the native transport boundary. */
@@ -407,6 +435,10 @@ export async function installRealTransport(page: Page, server: TestServer) {
     observeClientMessages(observer?: (message: TestEnvelope) => void) {
       sendObserver = observer;
     },
+    /** The native key poller's press (`true`) or release (`false`) event. */
+    pressPttKey(pressed: boolean) {
+      emit("ptt-state", pressed);
+    },
     async offline() {
       online = false;
       socket?.close();
@@ -419,6 +451,10 @@ export async function installRealTransport(page: Page, server: TestServer) {
       socket?.close();
       socket = undefined;
       await Promise.all(pendingEvents);
+      await livekitTunnel?.then(
+        (tunnel) => tunnel.close(),
+        () => undefined,
+      );
     },
   };
 }

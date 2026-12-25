@@ -12,6 +12,7 @@ import (
 )
 
 func TestExtractEventType(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		payload string
@@ -30,6 +31,7 @@ func TestExtractEventType(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			got := extractEventType([]byte(c.payload))
 			if got != c.want {
 				t.Errorf("extractEventType(%q) = %q, want %q", c.payload, got, c.want)
@@ -39,6 +41,7 @@ func TestExtractEventType(t *testing.T) {
 }
 
 func TestExtractEventTypeLengthCap(t *testing.T) {
+	t.Parallel()
 	long := `{"type":"` + strings.Repeat("a", 100) + `"}`
 	if got := extractEventType([]byte(long)); got != "" {
 		t.Fatalf("expected empty for >64-char type, got %q", got)

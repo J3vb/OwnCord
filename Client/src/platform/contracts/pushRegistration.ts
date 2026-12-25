@@ -49,11 +49,13 @@ export type PushRegisterResult =
   | { readonly ok: false; readonly reason: PushRegisterFailure };
 
 /** What the host reports while followed: the app came back into view (a push
- *  app may have been installed or chosen meanwhile), or a registration moved
- *  or ended by the push app's own doing. */
+ *  app may have been installed or chosen meanwhile), a registration moved by
+ *  the push app's own doing (with its new endpoint and keys, or null when the
+ *  push app gave none), or a registration the push app ended. */
 export type PushHostEvent =
   | { readonly kind: "resume" }
-  | { readonly kind: "endpoint" | "unregistered"; readonly instance: string };
+  | { readonly kind: "endpoint"; readonly instance: string; readonly keys: PushKeys | null }
+  | { readonly kind: "unregistered"; readonly instance: string };
 
 export interface PushRegistration {
   readonly supported: boolean;

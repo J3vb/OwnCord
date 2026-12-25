@@ -98,7 +98,7 @@ Run these from `Client/`.
 | `npm run build`              | TypeScript check and Vite production build (alias for `build:desktop`)                                                |
 | `npm run build:desktop`      | TypeScript check and production build of the Tauri target                                                             |
 | `npm run build:budget`       | Scratch `--manifest` build into `dist-budget/` (input to `check:budgets`)                                             |
-| `npm run check:budgets`      | Bundle budget gate: gzip sizes against `bundle-budgets.json`                                                          |
+| `npm run check:budgets`      | Bundle budget gate: gzip ceilings in `bundle-budgets.json`, plus the growth against `origin/dev` as a warning         |
 | `npm run preview`            | Serve the production build with `vite preview`                                                                        |
 | `npm run tauri dev`          | Launch the Tauri app in dev mode                                                                                      |
 | `npm run tauri build`        | Build the release installer (NSIS on Windows, AppImage and deb on Linux)                                              |
@@ -193,17 +193,39 @@ The browser suites (`test:browser` and every `test:e2e*`) need Chromium. Run
   runs only when a PR touches that file, its unit test or the Stryker configs.
 - **Nightly:** the full client baseline is the sharded `mutation` job in
   `.github/workflows/nightly-test-depth.yml`. It covers the base config's
-  surface, 179 files today. To run one shard locally:
+  surface. The shards are computed, not listed: `Client/tests/mutation/packShards.mjs`
+  packs the surface into shards of about `targetMinutes` of mutation work from the
+  per-file minutes in `Client/tests/mutation/shard-costs.json` and the area rules
+  in `Client/tests/mutation/shardAreas.mjs`. A new source file needs no edit: it
+  lands in its area with a cost estimated from its lines. To prove a fix on some
+  shards in CI, dispatch it on `dev` with `-f shards=<name>,<name>` (that run
+  skips the full score). To run one shard locally (names are `<area>-<n>`, for
+  example `livekit-3`; `node scripts/list-mutation-shards.mjs` prints them all):
 
   ```bash
   cd Client
-  STRYKER_SHARD=<livekit|audio-media|transport-auth|lib-rest|stores|safety-moderation> \
-    npx stryker run tests/mutation/stryker.shard.config.mjs
+  STRYKER_SHARD=livekit-3 npx stryker run tests/mutation/stryker.shard.config.mjs
   ```
 
-- `Client/scripts/check-mutation-shards.mjs` proves the shards together still
-  cover the whole surface. It runs in Client Static Checks on every PR, so a
-  new file cannot sit outside every shard until the nightly fails.
+- **Which shards run.** Full runs (every shard, and the full-surface score the
+  release gate counts) happen on Sunday and Wednesday nights (UTC) and on a manual
+  dispatch with no `shards` input. Other nights run only the shards holding a file
+  changed since the last full night began (a changed test counts for the sources it
+  names or imports) plus one rotating shard, and are not counted by the gate. A
+  change to the lockfile, a Stryker or Vitest config, `tests/helpers/` or
+  `tests/mutation/`, or a history the script cannot read, runs everything.
+  `Client/scripts/list-mutation-shards.mjs` holds the rules. Before a release,
+  dispatch a full run on the exact code.
+- `Client/scripts/check-mutation-shards.mjs` proves the shards together cover
+  the whole surface, hold no file twice and stay under a per-shard ceiling. It
+  runs in Client Static Checks on every PR.
+- To refresh the costs from a nightly run (when a shard nears its timeout, or
+  after a large change), run
+  `node scripts/update-mutation-costs.mjs --run <Nightly Test Depth run id> --overhead 5`
+  in `Client/` (needs `gh`; `--summary` weights by mutant count when you have the
+  run's `summary.json`). Commit the new `shard-costs.json`. Lowering
+  `targetMinutes` there makes shards smaller. A rename or delete needs no
+  cost-file edit: entries for missing files are ignored.
 - The measured score is recorded in `docs/archive/plans/b7-8-mutation-baseline-*.md`.
 
 **Type checking and linting**
@@ -229,12 +251,30 @@ The Android app is the same client and Rust crate, built by Tauri into an APK.
 The Gradle project is committed under `Client/src-tauri/gen/android/`; edit it
 there (the manifest, `app/build.gradle.kts`), never regenerate it with
 `tauri android init`, which would overwrite those edits.
+`app/build.gradle.kts` also lifts libraries Tauri's own Android module brings
+in at an older version (Jackson, in its `constraints` block); each says when
+it can go, and each needs a row in `Client/scripts/third-party-notices.mjs`.
 
 - **Get an APK:** every PR that touches the client source or the Rust shell
   runs the `Android APK` job in CI. It builds a signed arm64 APK and uploads it
   as the `owncord-android-<sha>` artifact (kept 14 days) on the run's Summary
   page. Runs from a fork or from Dependabot have no signing secrets, so they
-  build an unsigned APK as a compile check and upload nothing.
+  build an unsigned APK as a compile check and upload nothing. The same job
+  runs the Kotlin unit tests (Robolectric) once per SDK level listed in
+  `app/src/test/resources/robolectric.properties`, on Java 21, then Android
+  Lint (`:app:lintArm64Debug`, configured in the `lint` block of
+  `app/build.gradle.kts`). Any Lint error fails the job, including a call to
+  an API above minSdk 28 without an `SDK_INT` check (`NewApi`, `InlinedApi`);
+  the reports are uploaded as the `android-lint-<sha>` artifact.
+  `app/lint-baseline.xml` lists accepted errors; it is empty and may only
+  shrink: a new entry needs the `raise-baseline` label.
+- **Started on an emulator:** `android-emulator-smoke.yml`, called by Nightly
+  Test Depth and by `release.yml` (whose `publish` job needs it), builds the
+  release APK for x86_64, installs it on an x86_64 emulator and fails unless
+  the page renders and the app stays up with no crash or ANR
+  (`scripts/ci/android-smoke.mjs`). On a failure the run keeps
+  logcat, the UI tree and a screenshot as the `android-emulator-smoke-*`
+  artifact.
 - **Local development:** JDK 17, the Android SDK with an NDK, `ANDROID_HOME`
   and `NDK_HOME` set, and `rustup target add aarch64-linux-android` (add
   `x86_64-linux-android` for an emulator). Then `npx tauri android dev` from
@@ -335,46 +375,67 @@ push.
   per name, then a last line that starts `ci-select: N path(s) ->` and holds
   the same answer as JSON. This is what each name runs:
 
-  | Name          | CI job(s) it gates                                                                                                                                                                   | Run it locally                                                                           | Covered by `npm run check`?                                      |
-  | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-  | `server`      | Server Lint & Invariants; Server Deadlock & Tag Tests; Server Race Tests (db, service, api); Server Coverage Floor; the steps of Server Build & Test (ubuntu-latest, windows-latest) | `npm run check:server`                                                                   | Yes, except the optional `golangci-lint` and `sqlc`; one OS only |
-  | `client`      | Client Static Checks; Client Unit Tests; Node policy (refused major)                                                                                                                 | `npm run check:client`                                                                   | Mostly. Not run: the npm security audit and `typecheck:e2e`      |
-  | `rust`        | Rust Unit Tests                                                                                                                                                                      | `npm run check:rust`                                                                     | Yes, on your OS only. Linux also needs the WebRTC toolchain      |
-  | `browser`     | Client E2E (Playwright); Client E2E (parity subset, blocking); Client E2E (Deck)                                                                                                     | In `Client/`: `npm run test:e2e:smoke`, `test:browser`, `test:e2e:prod`, `test:e2e:deck` | No                                                               |
-  | `integration` | Client E2E (real server and media); Admin Panel E2E (real server)                                                                                                                    | In `Client/`: `npm run test:e2e:fullstack`, `npm run test:e2e:admin`                     | No                                                               |
-  | `native`      | Client E2E (Windows native)                                                                                                                                                          | Windows only: `npm run test:e2e:native` in `Client/` after a Tauri build                 | No. No local equivalent off Windows                              |
-  | `webclient`   | Client E2E (web portal)                                                                                                                                                              | In `Client/`: `npm run test:e2e:web`                                                     | No                                                               |
-  | `android`     | Android APK (a signed arm64 build of the client). Gated by `Client/src/`, `Client/src-tauri/`, `Client/public/` and the client build configs; a test-only change skips it            | See [Android](#android). Needs the Android SDK and NDK                                   | No                                                               |
-  | `workflows`   | Workflow Security Lint                                                                                                                                                               | `zizmor --offline .github/workflows/`                                                    | No. `actionlint` runs in `check:hygiene` if installed            |
-  | `deps`        | Supply-chain Scan                                                                                                                                                                    | `osv-scanner` and `cargo deny`; see `osv-scanner.toml`                                   | No                                                               |
-  | `permissions` | The "Permissions mutation hotspot" step of Client Static Checks                                                                                                                      | In `Client/`: `npx stryker run tests/mutation/stryker.ci.config.mjs`                     | No                                                               |
-  | `changelog`   | The "Changelog gate" step of Server Build & Test (ubuntu-latest); Server Lint & Invariants                                                                                           | In `Server/`: `go test -count=1 -run TestBundledChangelog ./admin/`                      | Yes, as part of `check:server`                                   |
+  | Name          | CI job(s) it gates                                                                                                                                                                                                   | Run it locally                                                                           | Covered by `npm run check`?                                      |
+  | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+  | `server`      | Server Lint & Invariants; Server Deadlock & Tag Tests; Server Race Tests (db, service, api), its shards and its Windows job; Server Coverage Floor; the steps of Server Build & Test (ubuntu-latest, windows-latest) | `npm run check:server`                                                                   | Yes, except the optional `golangci-lint` and `sqlc`; one OS only |
+  | `client`      | Client Static Checks; Client Unit Tests; Client Unit Tests (half-hour time zone); Node policy (refused major)                                                                                                        | `npm run check:client`                                                                   | Mostly. Not run: the npm security audit and `typecheck:e2e`      |
+  | `rust`        | Rust Unit Tests; Client Rust checks (Windows)                                                                                                                                                                        | `npm run check:rust`                                                                     | Yes, on your OS only. Linux also needs the WebRTC toolchain      |
+  | `browser`     | Client E2E (Playwright); Client E2E (parity subset, blocking); Client E2E (Deck)                                                                                                                                     | In `Client/`: `npm run test:e2e:smoke`, `test:browser`, `test:e2e:prod`, `test:e2e:deck` | No                                                               |
+  | `integration` | Client E2E (real server and media); Admin Panel E2E (real server)                                                                                                                                                    | In `Client/`: `npm run test:e2e:fullstack`, `npm run test:e2e:admin`                     | No                                                               |
+  | `native`      | Client E2E (Windows native)                                                                                                                                                                                          | Windows only: `npm run test:e2e:native` in `Client/` after a Tauri build                 | No. No local equivalent off Windows                              |
+  | `webclient`   | Client E2E (web portal)                                                                                                                                                                                              | In `Client/`: `npm run test:e2e:web`                                                     | No                                                               |
+  | `android`     | Android APK (a signed arm64 build of the client). Gated by `Client/src/`, `Client/src-tauri/`, `Client/public/` and the client build configs; a test-only change skips it                                            | See [Android](#android). Needs the Android SDK and NDK                                   | No                                                               |
+  | `workflows`   | Workflow Security Lint                                                                                                                                                                                               | `zizmor --offline .github/workflows/`                                                    | No. `actionlint` runs in `check:hygiene` if installed            |
+  | `deps`        | Supply-chain Scan                                                                                                                                                                                                    | `osv-scanner` and `cargo deny`; see `osv-scanner.toml`                                   | No                                                               |
+  | `permissions` | The "Permissions mutation hotspot" step of Client Static Checks                                                                                                                                                      | In `Client/`: `npx stryker run tests/mutation/stryker.ci.config.mjs`                     | No                                                               |
+  | `changelog`   | The "Changelog gate" step of Server Build & Test (ubuntu-latest); Server Lint & Invariants                                                                                                                           | In `Server/`: `go test -count=1 -run TestBundledChangelog ./admin/`                      | Yes, as part of `check:server`                                   |
 
-  Docs & Ledger Consistency and Repository Hygiene always run. A skipped
+  Docs & Ledger Consistency and Repository Hygiene always run. So does
+  Baseline Raise Label, from its own workflow (`baseline-label.yml`) on every
+  PR into `dev` and on each label change: it fails when the PR loosens a
+  baseline without the `raise-baseline` label
+  ([Raising a baseline](contributing.md#raising-a-baseline-the-raise-baseline-label)).
+  It never runs on a push, so release evidence does not ask for it. A skipped
   optional tool is a verification limitation, not a pass: `run.mjs` names it
   at the end of the task.
 
   A PR into `main` always runs every job. Release evidence needs every
   required check to pass on the tagged commit, so a skipped check would block
-  the release. A **push to `dev`** also runs every job. That push is the
-  squash-merged tree, and it catches two PRs that are green alone but red
-  together. While a `dev` → `main` release PR is open, a push to `dev` runs the
-  suite twice, once for the push and once for the PR update. That is accepted
-  for that short window.
+  the release. A **push to `dev`** makes sure every job has run on the
+  squash-merged tree, which catches two PRs that are green alone but red
+  together. When a green PR run already tested exactly those files (`dev` had
+  not moved since), the push runs only the jobs that PR run left out; otherwise
+  it runs them all. `scripts/ci/passed-tree.mjs` decides, and the run's summary
+  links the PR run it counted. A change to a lockfile, a workflow or another
+  file in a cache key always runs everything, so that `dev` saves the caches
+  other PRs restore. While a `dev` → `main` release PR is open, a push to `dev`
+  starts a second run for the PR update. That is accepted for that short window.
 
 ## Testing in detail
 
 **Coverage floors.** Never lower a floor to make a change fit.
 
-- **Client:** `Client/coverage-floor.json` sets the aggregate statement floor,
-  **93%** today. `vitest.config.ts` reads it as its statement threshold, and
-  adds 70% thresholds for branches, functions and lines.
-  `Client/scripts/coverage-floor.sh` checks the same floor in CI.
-- **Server:** `Server/coverage-floor.json` sets an aggregate floor and a floor
-  for each of five core packages (`ws`, `service`, `permissions`, `auth`,
-  `db`). `Server/scripts/coverage-floor.sh` checks them in Server Coverage Floor,
-  over the merged profile of the two Linux race runs (Server Build & Test
-  (ubuntu-latest) and Server Race Tests (db, service, api)). It fails closed: an empty or unreadable profile exits 2
+- **Client:** `Client/coverage-floor.json` holds every client floor: the
+  totals (`aggregate` is statements, **95%** today; branches 90%,
+  functions 93%, lines 96%) and per-glob floors for the voice E2EE,
+  WebSocket, session, credential, identity and permission code, each over the
+  files its glob matches taken together. `vitest.config.ts` turns them all into
+  coverage thresholds through `Client/scripts/coverage-floors.mjs`, which
+  refuses a missing floor or a glob that matches no source file.
+  `Client/scripts/coverage-floor.sh` checks the statements floor again in CI.
+  The totals are whole numbers with 0.2 to 0.8 points of headroom, because
+  PRs merge to `dev` without rebasing on each other and two that each pass
+  alone must not together drop `dev` below a floor. A glob floor is the CI
+  figure truncated to 0.1; one whose figure CI does not print (it spans
+  several files) is an estimate and sits 0.5 lower. A PR that raises a figure
+  may raise its floor.
+- **Server:** `Server/coverage-floor.json` sets an aggregate floor, a floor
+  for each core package (`ws`, `service`, `permissions`, `auth`, `db`, `api`),
+  which the script requires, and floors for further packages such as
+  `clientip`, `origincheck`, `safefetch` and `ws/voicestate`. Ratchet rule:
+  `Server/CLAUDE.md`. `Server/scripts/coverage-floor.sh` checks them in Server Coverage Floor,
+  over the merged profile of the Linux race runs (Server Build & Test
+  (ubuntu-latest) and the server race shards). It fails closed: an empty or unreadable profile exits 2
   instead of passing.
 - A PR that raises coverage also raises the floor in the same PR. The rule is
   in `Server/CLAUDE.md`. Use `make cover-all` to see the honest cross-package
@@ -426,7 +487,8 @@ the other side does not count.
    the top-level `describe` or `Test` name must name the owned file's path.
 3. **A contract test may only live in a blocking tier.** A non-blocking job is
    not coverage. Blocking means the tier's CI job is in the required checks
-   for `dev`, recorded in `docs/plans/b0-dev-branch-protection.sh`. A job in
+   for `dev`, recorded in `docs/plans/b0-dev-branch-protection.sh` (the owner
+   applies that list by running it). A job in
    `.github/workflows/ci.yml` that fails hard but is not on that list still
    blocks nothing. Every tier marked "yes" above is on it. The admin, real-media
    and Windows native jobs joined the list in #1563.
@@ -474,6 +536,10 @@ on 2026-08-05.
   - `govulncheck` for Go, in Server Build & Test.
   - `osv-scanner` over every lockfile and `cargo-deny` for Rust, in the
     Supply-chain Scan job, when a manifest or lockfile changes.
+  - `osv-scanner` over the Gradle dependencies the Android build resolves, in
+    Android APK and the release Android build, and over the server image's
+    contents (the bundled LiveKit binary and the distroless base included),
+    in the weekly scan and the release image smoke.
   - `cargo audit` for Rust, in Tauri Full Build, on PRs into `main`.
   - `knip` refuses unused client dependencies.
 - **Tool versions are pinned too.**

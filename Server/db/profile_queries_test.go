@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // ─── UpdateUserProfile tests ─────────────────────────────────────────────────
 
 func TestUpdateUserProfile_UsernameAndAvatar(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id := mustCreateUser(t, database, "profileuser", "hash", 4)
 
 	avatar := "https://example.com/avatar.png"
@@ -29,7 +30,7 @@ func TestUpdateUserProfile_UsernameAndAvatar(t *testing.T) {
 
 func TestUpdateUserProfile_UsernameOnly(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "keepavatar", "hash", 4)
 
 	mustDo(t, "UpdateUserProfile", database.UpdateUserProfile(context.Background(), id, "renamed", nil, nil, nil, nil, nil))
@@ -45,7 +46,7 @@ func TestUpdateUserProfile_UsernameOnly(t *testing.T) {
 
 func TestUpdateUserProfile_DuplicateUsername(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	database.CreateUser(context.Background(), "existing", "hash", 4)
 	id2, _ := database.CreateUser(context.Background(), "changeme", "hash", 4)
 
@@ -57,7 +58,7 @@ func TestUpdateUserProfile_DuplicateUsername(t *testing.T) {
 
 func TestUpdateUserProfile_NonExistentUser(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	err := database.UpdateUserProfile(context.Background(), 99999, "ghost", nil, nil, nil, nil, nil)
 	if err == nil {
 		t.Error("UpdateUserProfile for non-existent user should return error")
@@ -68,7 +69,7 @@ func TestUpdateUserProfile_NonExistentUser(t *testing.T) {
 
 func TestUpdateUserPassword_Success(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(context.Background(), "pwuser", "oldhash", 4)
 
 	mustDo(t, "UpdateUserPassword", database.UpdateUserPassword(context.Background(), id, "newhash"))
@@ -83,7 +84,7 @@ func TestUpdateUserPassword_Success(t *testing.T) {
 
 func TestListUserSessions_ReturnsSessions(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "sessuser", "hash", 4)
 
 	database.CreateSession(context.Background(), uid, "tok1", "Chrome", "1.2.3.4")
@@ -98,7 +99,7 @@ func TestListUserSessions_ReturnsSessions(t *testing.T) {
 
 func TestListUserSessions_EmptyArray(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "nosess", "hash", 4)
 
 	sessions, err := database.ListUserSessions(context.Background(), uid)
@@ -113,7 +114,7 @@ func TestListUserSessions_EmptyArray(t *testing.T) {
 
 func TestListUserSessions_DoesNotReturnOtherUsers(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid1, _ := database.CreateUser(context.Background(), "user1", "hash", 4)
 	uid2, _ := database.CreateUser(context.Background(), "user2", "hash", 4)
 
@@ -130,7 +131,7 @@ func TestListUserSessions_DoesNotReturnOtherUsers(t *testing.T) {
 
 func TestSignOutEverywhere_RevokesEveryOneOfTheUsersOnly(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	alice, _ := database.CreateUser(ctx, "alice-all", "hash", 4)
 	bob, _ := database.CreateUser(ctx, "bob-all", "hash", 4)
@@ -173,7 +174,7 @@ func TestSignOutEverywhere_RevokesEveryOneOfTheUsersOnly(t *testing.T) {
 // revocations commit together or not at all.
 func TestSignOutEverywhere_RollsBackAsAWhole(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid, _ := database.CreateUser(ctx, "unlucky-all", "hash", 4)
 	if _, err := database.CreateSession(ctx, uid, "tok-live", "laptop", "10.0.0.1"); err != nil {
@@ -201,7 +202,7 @@ func TestSignOutEverywhere_RollsBackAsAWhole(t *testing.T) {
 
 func TestDeleteSessionByID_Success(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "delsess", "hash", 4)
 	sessID, _ := database.CreateSession(context.Background(), uid, "deltok", "Chrome", "1.2.3.4")
 
@@ -217,7 +218,7 @@ func TestDeleteSessionByID_Success(t *testing.T) {
 
 func TestDeleteSessionByID_WrongOwner(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid1, _ := database.CreateUser(context.Background(), "owner1", "hash", 4)
 	uid2, _ := database.CreateUser(context.Background(), "owner2", "hash", 4)
 	sessID, _ := database.CreateSession(context.Background(), uid1, "ownertok", "Chrome", "1.2.3.4")
@@ -230,7 +231,7 @@ func TestDeleteSessionByID_WrongOwner(t *testing.T) {
 
 func TestDeleteSessionByID_NotFound(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	uid, _ := database.CreateUser(context.Background(), "delnf", "hash", 4)
 
 	err := database.DeleteSessionByID(context.Background(), 99999, uid)
@@ -244,7 +245,7 @@ func TestDeleteSessionByID_NotFound(t *testing.T) {
 // signed in never acknowledges itself.
 func TestMarkSessionsSeen_AcknowledgesEveryLoginButTheCallers(t *testing.T) {
 	t.Parallel()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := mustCreateUser(t, database, "seenuser", "hash", 4)
 	other := mustCreateUser(t, database, "otheruser", "hash", 4)
@@ -324,7 +325,7 @@ func TestMarkSessionsSeen_AcknowledgesEveryLoginButTheCallers(t *testing.T) {
 // both.
 func TestUpdateUserProfileAndIdentityKey_AllOrNothing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "pk-alice")
 	seedUser(t, database, "pk-bob")
@@ -353,7 +354,7 @@ func TestUpdateUserProfileAndIdentityKey_AllOrNothing(t *testing.T) {
 
 func TestUpgradeUserPasswordHash_SwapsOnlyTheCheckedHash(t *testing.T) {
 	ctx := context.Background()
-	database := newSchemaTestDB(t, testSchema)
+	database := testdb.Open(t)
 	id, _ := database.CreateUser(ctx, "upgradeuser", "oldhash", 4)
 
 	ok, err := database.UpgradeUserPasswordHash(ctx, id, "stalehash", "newhash")

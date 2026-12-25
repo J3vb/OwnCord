@@ -60,17 +60,6 @@ func sendResultEvents(d ChatDeps, info ClientInfo, clientMessageID string, chann
 }
 
 func sendResultEventsBody(d ChatDeps, info ClientInfo, clientMessageID string, channelID int64, replyTo *int64, reply []byte, result *service.SendMessageResult) Result {
-	attData := make([]map[string]any, 0, len(result.Attachments))
-	for _, ai := range result.Attachments {
-		attData = append(attData, map[string]any{
-			"id":       ai.ID,
-			"filename": ai.Filename,
-			"size":     ai.Size,
-			"mime":     ai.Mime,
-			"url":      ai.URL,
-		})
-	}
-
 	broadcast := buildChatMessage(chatMessageArgs{
 		ClientMessageID:   clientMessageID,
 		MsgID:             result.MessageID,
@@ -83,7 +72,7 @@ func sendResultEventsBody(d ChatDeps, info ClientInfo, clientMessageID string, c
 		Content:           result.Content,
 		Timestamp:         result.Timestamp,
 		ReplyTo:           replyTo,
-		Attachments:       attData,
+		Attachments:       result.Attachments,
 		Mentions:          result.Mentions,
 		MentionRoles:      result.MentionRoles,
 		MentionsEveryone:  result.MentionsEveryone,
@@ -293,6 +282,8 @@ func dmEventOrFallback(dmEvent, fallback Event, participantIDs []int64) Event {
 
 func serviceErrorToResult(err error) Result {
 	switch {
+	case errors.Is(err, service.ErrMentionLimit):
+		return Result{Error: ClientError{Code: ErrCodeMentionLimit, Message: service.MentionLimitText}}
 	case errors.Is(err, service.ErrRateLimited):
 		return Result{Error: ClientError{Code: ErrCodeRateLimited, Message: err.Error()}}
 	case errors.Is(err, service.ErrSlowMode):
@@ -309,6 +300,8 @@ func serviceErrorToResult(err error) Result {
 		return Result{Error: ClientError{Code: ErrCodeBadRequest, Message: err.Error()}}
 	case errors.Is(err, service.ErrNotFound):
 		return Result{Error: ClientError{Code: ErrCodeNotFound, Message: err.Error()}}
+	case errors.Is(err, service.ErrNewMemberWait):
+		return Result{Error: ClientError{Code: ErrCodeNewMemberWait, Message: newMemberWaitText}}
 	case errors.Is(err, service.ErrTimedOut):
 		return Result{Error: ClientError{Code: ErrCodeTimedOut, Message: err.Error()}}
 	case errors.Is(err, service.ErrCallNeedsAcceptance):

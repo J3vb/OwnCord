@@ -44,6 +44,7 @@ import { membersStore, memberDisplayName } from "../../stores/members.store";
 import { livekitSession, cancelVoiceRejoin, log, route } from "../connection/dispatchContext";
 import type { DispatchWs, Payload, ReconnectClock, WsRoute } from "../connection/dispatchContext";
 import { connectText } from "../../i18n/connect";
+import { voiceText } from "../../i18n/voice";
 import { clearRequestPending } from "../direct-messages/pendingRequests";
 import { WsErrorCode, ServerMessageType as S } from "@lib/protocolTypes";
 
@@ -277,6 +278,25 @@ export function handleVideoBitrateCap(payload: Payload<"video_bitrate_cap">): vo
   applyVideoBitrateCap(payload.max_video_bitrate);
 }
 
+/** How long the room-size warning stays up: it asks the admin to act. */
+const ROOM_WARNING_TOAST_MS = 15_000;
+
+/** `voice_room_warning`: a voice room nears its size limit; only administrators get it. */
+export function handleVoiceRoomWarning(payload: Payload<"voice_room_warning">): void {
+  const name =
+    channelsStore.getState().channels.get(payload.channel_id)?.name ??
+    voiceText("roomWarning.unknownRoom");
+  const text =
+    payload.limit > 0
+      ? voiceText("roomWarning.nearLimit", { name, users: payload.users, limit: payload.limit })
+      : voiceText("roomWarning.noLimit", {
+          name,
+          users: payload.users,
+          measured: payload.measured,
+        });
+  showToast(text, "warning", ROOM_WARNING_TOAST_MS);
+}
+
 export function handleVoiceTokenFrame(payload: Payload<"voice_token">): void {
   noteJoinAnswered(payload.channel_id);
   // The switch a live call was kept for is granted: the store follows it now,
@@ -351,6 +371,24 @@ export function handleVoiceWatching(payload: Payload<"voice_watching">): void {
   );
 }
 
+const list = <T>(value: unknown): readonly T[] => (Array.isArray(value) ? (value as T[]) : []);
+
+/** The other members of the voice channel, up to 200 per frame (a join or a resume):
+ *  applied exactly as the voice_state, voice_e2ee_announce and voice_watching
+ *  frames it replaces, in that order. The wire is untrusted: a list that is
+ *  not an array reads as empty. */
+export function handleVoiceRoster(ws: DispatchWs, payload: Payload<"voice_roster">): void {
+  const states = list<Payload<"voice_state">>(payload.states);
+  for (const state of states) handleVoiceState(ws, state);
+  if (states.length > 0) pruneEmptyVoiceSessions();
+  for (const key of list<Payload<"voice_e2ee_announce">>(payload.keys)) {
+    handleVoiceE2eeAnnounce(key);
+  }
+  for (const watching of list<Payload<"voice_watching">>(payload.watching)) {
+    handleVoiceWatching(watching);
+  }
+}
+
 /** The speaking ring a member of our channel reports for itself. The wire is
  *  untrusted: anything but a boolean counts as "no verdict", and the session
  *  ignores a user who is not in our room. */
@@ -418,9 +456,11 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.VOICE_CHANNEL_SESSION, () => handleVoiceChannelSession),
   route(S.VOICE_CONFIG, () => handleVoiceConfig),
   route(S.VIDEO_BITRATE_CAP, () => handleVideoBitrateCap),
+  route(S.VOICE_ROOM_WARNING, () => handleVoiceRoomWarning),
   voiceTokenRoute,
   route(S.VOICE_E2EE_ANNOUNCE, () => handleVoiceE2eeAnnounce),
   route(S.VOICE_E2EE_OFFER, () => handleVoiceE2eeOffer),
   route(S.VOICE_WATCHING, () => handleVoiceWatching),
+  route(S.VOICE_ROSTER, (c) => (p) => handleVoiceRoster(c.ws, p)),
   route(S.VOICE_SPEAKING, () => handleVoiceSpeaking),
 ];

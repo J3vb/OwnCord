@@ -9,6 +9,8 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { MOCK_AUTH_OK, healthReply } from "./support/handshakeMocks";
+import { installHttpFetchArgs } from "./support/httpFetchArgs";
 
 // ---------------------------------------------------------------------------
 // Mock data — basic
@@ -98,21 +100,7 @@ export const MOCK_READY_PAYLOAD = {
   },
 };
 
-export const MOCK_AUTH_OK = {
-  type: "auth_ok",
-  payload: {
-    user: {
-      id: 1,
-      username: "testuser",
-      avatar: "",
-      role: "admin",
-      status: "online",
-      role_ids: [1],
-    },
-    server_name: "Test Server",
-    motd: "Welcome to the test server",
-  },
-};
+export { MOCK_AUTH_OK, healthReply };
 
 // ---------------------------------------------------------------------------
 // Mock data — rich (for extended tests)
@@ -324,24 +312,44 @@ export const MOCK_PINNED_MESSAGES = {
   has_more: false,
 };
 
+/** GET /invites, in the server's field names (Server/api/invite_handler.go). */
 export const MOCK_INVITES = [
   {
     id: 1,
     code: "abc123",
-    url: "https://localhost:8443/invite/abc123",
-    use_count: 3,
     max_uses: 10,
+    uses: 3,
     expires_at: "2026-04-15T00:00:00Z",
+    revoked: false,
+    created_at: "2026-03-08T00:00:00Z",
+    creator_username: "admin",
   },
   {
     id: 2,
     code: "xyz789",
-    url: "https://localhost:8443/invite/xyz789",
-    use_count: 0,
     max_uses: 1,
+    uses: 0,
     expires_at: null,
+    revoked: false,
+    created_at: "2026-03-09T00:00:00Z",
+    creator_username: "admin",
   },
 ];
+
+/**
+ * POST /invites: the one invite the server made. Its creator_username is empty,
+ * as the server's create reply leaves it.
+ */
+export const MOCK_CREATED_INVITE = {
+  id: 3,
+  code: "new456",
+  max_uses: null,
+  uses: 0,
+  expires_at: null,
+  revoked: false,
+  created_at: "2026-03-10T00:00:00Z",
+  creator_username: "",
+};
 
 // ---------------------------------------------------------------------------
 // Ready payload builders
@@ -1124,6 +1132,13 @@ export function buildTauriMockScript(opts: {
         if (cmd === "ptt_polling_supported") return false;
         // Windows per-app share audio (6.7): no WASAPI host, no picker switch.
         if (cmd === "app_audio_available") return ${opts.musicApps !== undefined};
+        // Windows own screen capture: none in the mocked app, so a share
+        // takes the web path.
+        if (cmd === "host_capture_available") return false;
+        if (cmd === "list_capture_sources") throw "unavailable";
+        if (cmd === "start_host_capture") throw "unavailable";
+        if (cmd === "update_host_capture") return false;
+        if (cmd === "stop_host_capture") return null;
         // Music share host: no apps to list, nothing to capture.
         if (cmd === "list_audio_apps") return ${JSON.stringify(opts.musicApps ?? [])};
         if (cmd === "stop_music_audio") return null;
@@ -1134,6 +1149,9 @@ export function buildTauriMockScript(opts: {
         if (cmd === "check_client_update") return { available: false, version: null, body: null };
         // Close to tray / Start minimized (WP 2B-3): the host's defaults.
         if (cmd === "get_window_prefs") return { minimizeToTray: true, startMinimized: false };
+        // The app's own title bar: the system frame stays, so specs keep their layout.
+        if (cmd === "window_frame_info") return { frameless: false, tiling: false };
+        if (cmd === "window_frame_snap_target") return null;
         if (cmd === "set_window_pref" || cmd === "show_next_launch") return null;
         // A fresh start, not an app restart: no start-up link was copied.
         if (cmd === "restart_startup_link") return null;
@@ -1181,6 +1199,7 @@ export function buildTauriMockScript(opts: {
 
       convertFileSrc: (path) => path,
     };
+    ;(${installHttpFetchArgs.toString()})();
     ${(opts.wrappers ?? []).map((fn) => `;(${fn.toString()})();`).join("\n")}
   `;
 }
@@ -1194,7 +1213,7 @@ export function buildTauriMockScript(opts: {
 export const ROUTE_HEALTH = {
   pattern: "/api/v1/health",
   status: 200,
-  body: { status: "ok", version: "1.0.0" },
+  body: healthReply(),
 };
 export const ROUTE_LOGIN = {
   pattern: "/api/v1/auth/login",
@@ -1214,7 +1233,19 @@ export const ROUTE_MESSAGES_EMPTY = {
   status: 200,
   body: { messages: [], has_more: false },
 };
-const ROUTE_INVITES = { pattern: "/api/v1/invites", status: 200, body: MOCK_INVITES };
+/** The invite list and the create call. Opening the invite manager creates an
+ *  invite when the signed-in user has no open-ended one to show. */
+export const INVITE_ROUTES = inviteRoutes(MOCK_INVITES);
+
+/** INVITE_ROUTES with `list` as the GET reply. */
+export function inviteRoutes(
+  list: readonly unknown[],
+): Array<{ pattern: string; method: string; status: number; body: unknown }> {
+  return [
+    { pattern: "/api/v1/invites", method: "GET", status: 200, body: list },
+    { pattern: "/api/v1/invites", method: "POST", status: 201, body: MOCK_CREATED_INVITE },
+  ];
+}
 
 /** The three routes nearly every mocked session needs: health, login and the message history. */
 export const BASE_SESSION_ROUTES = [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES];
@@ -1353,7 +1384,7 @@ export const mockTauriFullSessionWithSessions = mock({
 });
 
 export const mockTauriFullSessionWithMessages = mock({
-  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ROUTE_INVITES],
+  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ...INVITE_ROUTES],
   simulateWsFlow: true,
   readyOverrides: READY_MULTI_ROLE,
 });
@@ -1391,7 +1422,7 @@ export const mockTauriFullSessionWithEcho = mock({
 });
 
 export const mockTauriFullSessionWithMessagesAndEcho = mock({
-  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ROUTE_INVITES],
+  httpRoutes: [ROUTE_HEALTH, ROUTE_LOGIN, ROUTE_MESSAGES_RICH, ROUTE_PINS, ...INVITE_ROUTES],
   simulateWsFlow: true,
   echoChatSend: true,
   readyOverrides: READY_MULTI_ROLE,
@@ -1609,14 +1640,28 @@ export function isDeckLayout(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.classList.contains("layout-deck"));
 }
 
+/** Command Deck's way into the DMs: the status bar's Direct button in a wide window,
+ *  else the Direct folder's header in the tree. */
+function deckDirectEntry(page: Page) {
+  return page
+    .locator("[data-testid=deck-direct-dock], .server-tree-direct-head")
+    .filter({ visible: true })
+    .first();
+}
+
 /**
  * Reach the DM list. Classic: the server rail's Home button, because at desktop
- * width DMs live behind it. Command Deck: the Direct folder is part of the
- * channel tree, so there is nothing to click; the folder header is the signal.
+ * width DMs live behind it. Command Deck: in a wide window the status bar's
+ * Direct button opens the Direct panel; folded, the Direct folder is part of
+ * the channel tree, so there is nothing to click and its header is the signal.
  */
 export async function openHome(page: Page): Promise<void> {
   if (await isDeckLayout(page)) {
-    await expect(page.locator(".server-tree-direct-head")).toBeVisible({ timeout: 5_000 });
+    const entry = deckDirectEntry(page);
+    await expect(entry).toBeVisible({ timeout: 5_000 });
+    if ((await entry.getAttribute("data-testid")) !== "deck-direct-dock") return;
+    if ((await entry.getAttribute("aria-expanded")) !== "true") await entry.click();
+    await expect(page.getByTestId("deck-direct-panel")).toBeVisible({ timeout: 5_000 });
     return;
   }
   await page.getByTestId("server-rail-home").click();
@@ -1635,12 +1680,27 @@ export function dmRows(page: Page) {
 }
 
 /**
- * Open the People view. Classic: Home shows it. Command Deck: the Direct
- * folder's People entry.
+ * Open the People view. Classic: Home shows it. Command Deck in a wide window: the Direct
+ * panel's People tab (the full page is no longer reached from there). Folded, the Direct
+ * folder's People entry opens the page.
  */
 export async function openPeople(page: Page): Promise<void> {
   await openHome(page);
-  if (await isDeckLayout(page)) await page.getByTestId("dm-people-entry").click();
+  if (!(await isDeckLayout(page))) return;
+  if (await page.getByTestId("deck-direct-dock").isVisible()) {
+    await page.getByTestId("deck-direct-tab-people").click();
+    return;
+  }
+  await page.getByTestId("dm-people-entry").click();
+}
+
+/**
+ * Open the full People page on a Command Deck desktop: the Direct panel's People
+ * tab links to it ("Open the full People list").
+ */
+export async function openPeopleRoster(page: Page): Promise<void> {
+  await openPeople(page);
+  await page.getByTestId("direct-people-full").click();
 }
 
 /**
@@ -1667,27 +1727,59 @@ export function dmRow(page: Page, channelId: number | string) {
 /** The way into the DM list is on screen: Classic's Home button or Deck's Direct folder. */
 export async function expectDirectReachable(page: Page): Promise<void> {
   const entry = (await isDeckLayout(page))
-    ? page.locator(".server-tree-direct-head")
+    ? deckDirectEntry(page)
     : page.getByTestId("server-rail-home");
   await expect(entry).toBeVisible({ timeout: 5_000 });
 }
 
 /**
  * DM mode is showing: Classic swaps the sidebar for the DM list under a back
- * header; Command Deck keeps the channel tree, with the Direct folder's
- * Message requests entry in it.
+ * header; Command Deck keeps the channel tree, with the Direct folder's (or
+ * the open Direct panel's) Message requests entry in it.
  */
 export async function expectDmMode(page: Page): Promise<void> {
   const marker = (await isDeckLayout(page))
-    ? page.getByTestId("dm-requests-entry")
+    ? page.locator("[data-testid=dm-requests-entry], [data-testid=deck-direct-tab-requests]")
     : page.getByTestId("dm-back-header");
   await expect(marker).toBeVisible();
+}
+
+/**
+ * Pick a DM row so the conversation opens in the main chat. On a Command Deck
+ * desktop a pick opens the popup chat above its tab, so this moves it over
+ * with the popup's Open in the main chat; the main chat's own DM opens no popup.
+ */
+export async function pickDmIntoMainChat(page: Page, row: Locator): Promise<void> {
+  const docked =
+    (await isDeckLayout(page)) && (await page.getByTestId("deck-direct-dock").isVisible());
+  const alreadyMain = docked && /\bactive\b/.test((await row.getAttribute("class")) ?? "");
+  await row.click();
+  if (!docked || alreadyMain) return;
+  const popup = page.getByTestId("deck-dm-popup");
+  await expect(popup).toBeVisible();
+  // From the keyboard: an incoming call's card may sit over the popup's header.
+  await popup.getByTestId("deck-dm-popup-main").press("Enter");
+  await expect(popup).toBeHidden();
+}
+
+/** Click one conversation's DM row, opening Command Deck's Direct panel first when it is shut. */
+export async function clickDmRow(page: Page, channelId: number | string): Promise<void> {
+  await openHome(page);
+  await pickDmIntoMainChat(page, dmRow(page, channelId));
+}
+
+/** Shut Command Deck's Direct panel if it is open, as a click elsewhere or Esc would. */
+export async function closeDirectPanel(page: Page): Promise<void> {
+  const panel = page.getByTestId("deck-direct-panel");
+  if (!(await panel.isVisible())) return;
+  await page.getByTestId("deck-direct-dock").click();
+  await expect(panel).toBeHidden();
 }
 
 /** Open the nth DM through Home, the way a desktop user reaches it. */
 export async function openDmRow(page: Page, index = 0): Promise<void> {
   await openHome(page);
-  await dmRows(page).nth(index).click();
+  await pickDmIntoMainChat(page, dmRows(page).nth(index));
 }
 
 /**

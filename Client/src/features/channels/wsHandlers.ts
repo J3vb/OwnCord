@@ -1,6 +1,7 @@
 // Channel, role, member, presence and emoji WebSocket handlers — extracted
 // from app/dispatcher.ts, which keeps every socket subscription and calls
 // these plain functions.
+import { isPopupSurface } from "../../stores/popupSurface";
 import { authStore, setAuth } from "../../stores/auth.store";
 import {
   channelsStore,
@@ -37,6 +38,8 @@ import {
 import { applySidebarPins } from "../../stores/sidebarPins.store";
 import { hasReceivedReady } from "../../lib/net/serverCapabilities";
 import { showToast } from "../../lib/ui/toast";
+import { noteChannelCanSend } from "../safety/newMemberWait";
+import { afterChannelTextChat, handleVoiceTextChat } from "./wsVoiceTextChat";
 import { notifyChannelActivity } from "../notifications/notifications";
 import {
   loadedThreadsStore,
@@ -70,7 +73,6 @@ export {
   applyReadyStickers,
 } from "./wsReadySlices";
 export { applyReadyGameActivities } from "./wsGameActivity";
-export { applyAuthOkChannelPolicies } from "./wsAuthOkPolicies";
 export { resetChannelActivity } from "./wsMentionAlerts";
 
 /**
@@ -103,8 +105,8 @@ export function handleReadState(payload: Payload<"read_state">): void {
   if (!acceptReadState(id, payload.last_read_message_id)) return;
   // Not a channel just marked unread: that one keeps its counts, or the click
   // would leave no badge once the reader leaves.
-  const watching =
-    channelsStore.getState().activeChannelId === id && !isChannelAway(id) && !isHeldUnread(id);
+  const onScreen = channelsStore.getState().activeChannelId === id || isPopupSurface(id);
+  const watching = onScreen && !isChannelAway(id) && !isHeldUnread(id);
   writeReadPointer(
     id,
     payload.last_read_message_id,
@@ -135,11 +137,15 @@ export function handleMarkUnreadError(payload: Payload<"error">, id: string | un
 export function handleChannelCreate(payload: Payload<"channel_create">): void {
   addChannel(payload);
   applyChannelNotificationDefault(payload);
+  // The re-sent frames at the end of the new-member wait open posting.
+  noteChannelCanSend(payload.can_send);
 }
 
 export function handleChannelUpdate(payload: Payload<"channel_update">): void {
-  updateChannel(payload);
+  // A server channel_update is the whole channel, so an absent text_chat follows the server.
+  updateChannel(payload, { wholeChannel: true });
   applyChannelNotificationDefault(payload);
+  afterChannelTextChat();
 }
 
 /** The manager's category list changed: replace what we hold. */
@@ -435,6 +441,7 @@ export const wsRoutes: readonly WsRoute[] = [
   route(S.STICKER_UPDATE, () => handleStickerUpdate),
   route(S.GAME_ACTIVITY_POLICY, () => handleGameActivityPolicy),
   route(S.NOTIFICATION_DEFAULT, () => handleNotificationDefault),
+  route(S.VOICE_TEXT_CHAT, () => handleVoiceTextChat),
   route(S.USER_UPDATE, () => handleUserUpdate),
   route(S.SIDEBAR_PINS_UPDATE, () => handleSidebarPinsUpdate),
   route(S.SIDEBAR_PIN_OK, () => handleSidebarPinOk),

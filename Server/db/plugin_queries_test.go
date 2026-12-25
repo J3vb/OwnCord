@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Plugin persistence (migration 015) had no coverage.
@@ -22,7 +24,7 @@ func installTestPlugin(t *testing.T, database interface {
 
 func TestInstallPlugin_AndGetPlugin(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	id := installTestPlugin(t, database, "hello")
@@ -48,7 +50,7 @@ func TestInstallPlugin_AndGetPlugin(t *testing.T) {
 
 func TestInstallPlugin_ReinstallUpdatesInPlace(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	first := installTestPlugin(t, database, "hello")
@@ -77,7 +79,7 @@ func TestInstallPlugin_ReinstallUpdatesInPlace(t *testing.T) {
 
 func TestEnableDisablePlugin(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := installTestPlugin(t, database, "hello")
 
@@ -98,7 +100,7 @@ func TestEnableDisablePlugin(t *testing.T) {
 
 func TestGetPluginByName(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := installTestPlugin(t, database, "hello")
 
@@ -116,7 +118,7 @@ func TestGetPluginByName(t *testing.T) {
 
 func TestGetPlugin_Missing(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	_, err := database.GetPlugin(context.Background(), 4242)
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("GetPlugin on a missing id = %v, want sql.ErrNoRows", err)
@@ -125,7 +127,7 @@ func TestGetPlugin_Missing(t *testing.T) {
 
 func TestUninstallPlugin_CascadesKV(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	id := installTestPlugin(t, database, "hello")
 
@@ -151,7 +153,7 @@ func TestUninstallPlugin_CascadesKV(t *testing.T) {
 
 func TestListPlugins_OrderedByName(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	empty, err := database.ListPlugins(ctx)
@@ -179,7 +181,7 @@ func TestListPlugins_OrderedByName(t *testing.T) {
 
 func TestInstallPlugin_ReinstallReturnsCorrectID_AfterOtherWrites(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	id1, err := database.InstallPlugin(ctx, "rowid-plugin", "1.0", "{}")

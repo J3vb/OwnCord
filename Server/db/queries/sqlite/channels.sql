@@ -25,7 +25,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.join_to_create,
        c.temp_room,
        COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
-       COALESCE(c.default_notification_level, '') AS default_notification_level
+       COALESCE(c.default_notification_level, '') AS default_notification_level,
+       COALESCE(c.text_chat, '') AS text_chat
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id
@@ -61,7 +62,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.join_to_create,
        c.temp_room,
        COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
-       COALESCE(c.default_notification_level, '') AS default_notification_level
+       COALESCE(c.default_notification_level, '') AS default_notification_level,
+       COALESCE(c.text_chat, '') AS text_chat
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.id = ? AND c.import_pending = 0;
@@ -89,7 +91,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.join_to_create,
        c.temp_room,
        COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
-       COALESCE(c.default_notification_level, '') AS default_notification_level
+       COALESCE(c.default_notification_level, '') AS default_notification_level,
+       COALESCE(c.text_chat, '') AS text_chat
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.import_pending = 0;
@@ -153,7 +156,8 @@ DELETE FROM channels WHERE id = ?;
 -- name: AdminUpdateChannel :exec
 UPDATE channels
 SET name = ?, topic = ?, category_id = ?, slow_mode = ?, position = ?, archived = ?,
-    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?
+    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?,
+    text_chat = ?
 WHERE id = ?;
 
 -- name: UpsertChannelPermission :exec

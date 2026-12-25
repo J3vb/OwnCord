@@ -6,7 +6,6 @@ import { createElement, appendChildren, setText } from "@lib/dom";
 import { REMEMBER_MUTED_STREAMS_PREF, rememberMutedStreams } from "@lib/voice/audioVolumePrefs";
 import { buildSettingRow } from "../settingRow";
 import { loadPref, savePref, createToggle } from "../helpers";
-import { SHARE_FPS_OPTIONS, offeredShareFps } from "@lib/voice/shareFps";
 import { AUTO_PLAY_CAMERAS_PREF, autoPlayCameras } from "../../voice/autoPlayCameras";
 import {
   MIRROR_SELF_CAMERA_PREF,
@@ -15,7 +14,6 @@ import {
 } from "@lib/prefs/appearance";
 import { setOutputVolume } from "../../voice/livekitSession";
 import { isLinuxDesktop } from "@lib/hostOs";
-import { SCREEN_SHARE_BACKUP_LAYER_PREF, getScreenShareBackupLayer } from "@lib/voice/videoPresets";
 import {
   getVideoCodecPref,
   h264Offered,
@@ -26,6 +24,7 @@ import {
 import { settingsText as t } from "../../../i18n/settings";
 import { micTestVolume } from "./voiceTabShared";
 import { mountGpuAdapterRow } from "./voiceGpuAdapter";
+import { mountScreenShareSettings } from "./voiceScreenSettings";
 import type { VoiceTabScope } from "./voiceTabScope";
 
 /**
@@ -144,8 +143,7 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
   rememberRow.dataset["testid"] = "remember-muted-streams";
   sc.speakersCard.appendChild(rememberRow);
 
-  // Camera and screen share quality selectors: separate prefs, because a
-  // screen share is mostly text and a camera is mostly motion.
+  // Camera and screen share quality selectors
   sc.qualityGroup = function qualityGroup(
     label: string,
     desc: string,
@@ -183,9 +181,6 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
     t("voiceAudio.cameraQuality"),
     t("voiceAudio.cameraQualityDesc"),
     "streamQuality",
-    // The defaults match getCameraQuality/getScreenShareQuality in
-    // features/voice/screenShare, which this tab does not import (it pulls in the
-    // voice store).
     loadPref<string>("streamQuality", "medium"),
     [
       ["low", t("voiceAudio.cameraQuality.low")],
@@ -194,74 +189,6 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
       ["source", t("voiceAudio.cameraQuality.source")],
     ],
   );
-
-  sc.screenQualityGroup = sc.qualityGroup(
-    t("voiceAudio.screenQuality"),
-    t("voiceAudio.screenQualityDesc"),
-    "screenShareQuality",
-    loadPref<string>("screenShareQuality", "medium"),
-    [
-      ["low", t("voiceAudio.screenQuality.low")],
-      ["medium", t("voiceAudio.screenQuality.medium")],
-      ["high", t("voiceAudio.screenQuality.high")],
-      ["source", t("voiceAudio.screenQuality.source")],
-    ],
-  );
-
-  // Screen share FPS selector
-  sc.fpsHeader = createElement("div", { class: "settings-field-label" }, t("voiceAudio.screenFps"));
-
-  sc.fpsDesc = createElement("p", { class: "setting-desc" }, t("voiceAudio.screenFpsDesc"));
-
-  sc.fpsSelect = createElement("select", {
-    class: "form-input",
-    style: "width:100%;margin-bottom:16px",
-    "aria-label": t("voiceAudio.screenFps"),
-  });
-
-  sc.fpsLabels = {
-    60: t("voiceAudio.fps.60"),
-    120: t("voiceAudio.fps.120"),
-  };
-
-  sc.fpsOptions = [
-    [30, t("voiceAudio.fps.30")],
-    ...SHARE_FPS_OPTIONS.map((fps): [number, string] => [fps, sc.fpsLabels[fps] ?? String(fps)]),
-  ];
-
-  sc.savedFps = offeredShareFps(loadPref<number>("screenShareFps", 30));
-
-  for (const [value, label] of sc.fpsOptions) {
-    const opt = createElement("option", { value: String(value) }, label);
-    if (value === sc.savedFps) opt.setAttribute("selected", "");
-    sc.fpsSelect.appendChild(opt);
-  }
-
-  sc.fpsSelect.value = String(sc.savedFps);
-
-  sc.fpsSelect.addEventListener(
-    "change",
-    () => {
-      savePref("screenShareFps", Number(sc.fpsSelect.value));
-    },
-    { signal: sc.signal },
-  );
-
-  // Linux: the Wayland portal negotiates 60 fps at most. 120 is hidden on
-  // every platform for now (SCREEN_SHARE_120_FPS in lib/voice/shareFps.ts),
-  // so the note only matters once 120 comes back; it shows on X11 too.
-  sc.fpsGroup = isLinuxDesktop()
-    ? [
-        sc.fpsHeader,
-        sc.fpsDesc,
-        createElement(
-          "p",
-          { class: "setting-desc", "data-testid": "screen-fps-wayland-note" },
-          t("voiceAudio.screenFpsWaylandNote"),
-        ),
-        sc.fpsSelect,
-      ]
-    : [sc.fpsHeader, sc.fpsDesc, sc.fpsSelect];
 
   // Video device selector
   sc.videoHeader = createElement(
@@ -343,25 +270,15 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
   );
 
   sc.previewVideo = document.createElement("video");
-
   sc.previewVideo.autoplay = true;
-
   sc.previewVideo.muted = true;
-
   sc.previewVideo.playsInline = true;
-
   sc.previewWrap.append(sc.previewVideo, sc.previewLabel);
-
   sc.cameraCard.appendChild(sc.previewWrap);
-
   sc.cameraCard.append(...sc.cameraQualityGroup);
 
-  if (!sc.android)
-    sc.cameraCard.append(...sc.screenQualityGroup, ...sc.fpsGroup, buildBackupLayerRow(sc.signal));
+  mountScreenShareSettings(sc);
 
-  // The codec choice. Off Linux the webview's own encoders decide what is
-  // offered; on Linux the native engine offers VP8, Auto (VP8), and H.264 and
-  // VP9 only when its probe says it can encode them.
   sc.codecGroup = (h264Available: boolean, vp9Native = false): HTMLElement[] => {
     const linux = isLinuxDesktop();
     const offerVp9 = linux ? vp9Native : vp9Offered();
@@ -386,8 +303,6 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
   };
 
   if (isLinuxDesktop()) {
-    // The probe is asked of the host, so the group fills a slot that holds its
-    // place (a group's height) and the cards below do not jump.
     const slot = createElement("div", { class: "voice-codec-slot", style: "min-height:104px" });
     sc.cameraCard.appendChild(slot);
     void Promise.all([h264Offered(), vp9Available()]).then(([h264, vp9]) => {
@@ -397,28 +312,5 @@ export function mountOutputAndVideo(sc: VoiceTabScope): void {
     sc.cameraCard.append(...sc.codecGroup(true));
   }
 
-  // WebView2 picks its graphics card at start. The row mounts on the
-  // Windows desktop app only.
   mountGpuAdapterRow(sc.cameraCard, sc.signal);
-}
-
-/** The "Send a backup copy" switch, read when a share starts. */
-function buildBackupLayerRow(signal: AbortSignal): HTMLDivElement {
-  const row = createElement("div", { class: "setting-row", "data-testid": "screen-backup-layer" });
-  const info = createElement("div", {});
-  appendChildren(
-    info,
-    createElement("div", { class: "setting-label" }, t("voiceAudio.screenBackupLayer")),
-    createElement("div", { class: "setting-desc" }, t("voiceAudio.screenBackupLayerDesc")),
-  );
-  appendChildren(
-    row,
-    info,
-    createToggle(getScreenShareBackupLayer(), {
-      signal,
-      label: t("voiceAudio.screenBackupLayer"),
-      onChange: (nowOn) => savePref(SCREEN_SHARE_BACKUP_LAYER_PREF, nowOn),
-    }),
-  );
-  return row;
 }

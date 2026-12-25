@@ -6,6 +6,7 @@
 // imports statically lands in the startup chunk. A member whose native module
 // was lazy before it moved keeps it a dynamic `import()` inside its methods.
 import { appAudio } from "./appAudio";
+import { hostCapture } from "./hostCapture";
 import { appMetadata } from "./appMetadata";
 import { appProcess } from "./appProcess";
 import { autostart } from "./autostart";
@@ -44,11 +45,13 @@ import { updater } from "./updater";
 import { urlOpener } from "./urlOpener";
 import { windowControl } from "./window";
 import { windowPrefs } from "./windowPrefs";
+import { windowFrame } from "./windowFrame";
 import { gpuAdapter } from "./gpuAdapter";
 import type { Platform } from "../contracts";
 
 export const desktop: Platform = {
   appAudio,
+  hostCapture,
   appMetadata,
   appProcess,
   autostart,
@@ -86,5 +89,6 @@ export const desktop: Platform = {
   urlOpener,
   window: windowControl,
   windowPrefs,
+  windowFrame,
   gpuAdapter,
 };

@@ -7,6 +7,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
@@ -29,7 +30,7 @@ func (r *recordingAuthBroadcaster) BroadcastMemberBan(userID int64) {
 // pre-deletion username in its member list until it reconnected (v068).
 func TestDeleteAccount_BroadcastsMemberBan(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	broadcaster := &recordingAuthBroadcaster{}
 
@@ -54,7 +55,7 @@ func TestDeleteAccount_BroadcastsMemberBan(t *testing.T) {
 // exactly as before: no event, no panic.
 func TestDeleteAccount_NoBroadcasterOmitted(t *testing.T) {
 	t.Parallel()
-	database := newMigratedAuthTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 
 	r := chi.NewRouter()

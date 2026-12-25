@@ -26,6 +26,7 @@ func jsonKeys(t reflect.Type) []string {
 // that each one repeats a top-level /api/v1/metrics key. A renamed source would
 // otherwise silently report a window of zeros.
 func TestHub_WindowSourcesNamesMatchJSON(t *testing.T) {
+	t.Parallel()
 	hub, _ := newTestHub(t)
 	hists, gauges, counters := hub.WindowSources()
 

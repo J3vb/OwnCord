@@ -22,7 +22,7 @@ import { requestOpenThread } from "../../src/features/threads/threadNavigation";
 import { createThreadPanelHost } from "../../src/pages/main-page/ThreadPanelHost";
 import { applyReadyCapabilities, resetServerCapabilities } from "@lib/net/serverCapabilities";
 import { authStore } from "@stores/auth.store";
-import { channelsStore } from "@stores/channels.store";
+import { channelsStore, setVoiceTextChat } from "@stores/channels.store";
 import {
   isChannelLoaded,
   isWindowDetached,
@@ -32,6 +32,7 @@ import {
   type Message,
 } from "@stores/messages.store";
 import { safetyStore } from "../../src/features/safety/store";
+import { resetNewMemberWait, setNewMemberWait } from "../../src/features/safety/newMemberWait";
 import { setConnectionStatus } from "@stores/ui.store";
 import { stickersStore, setStickers, clearStickers } from "@stores/stickers.store";
 import {
@@ -347,6 +348,45 @@ describe("read marking for the focused thread", () => {
     await flush();
     expect(noteSeen.mock.calls.some(([id]) => id === THREAD)).toBe(true);
     list.destroy?.();
+  });
+});
+
+describe("the composer's posting lock", () => {
+  const OFF = "Text chat is turned off in this voice channel";
+
+  afterEach(() => {
+    resetNewMemberWait();
+    setVoiceTextChat(true);
+    safetyStore.setState((p) => ({ ...p, timeout: null }));
+  });
+
+  it("follows the server's voice chat switch for a voice channel's thread", async () => {
+    setChannel({ type: "voice", canSend: true });
+    mountPanel();
+    expect(textarea().readOnly).toBe(false);
+    setVoiceTextChat(false);
+    channelsStore.flush();
+    await flush();
+    expect(textarea().readOnly).toBe(true);
+    expect(textarea().placeholder).toContain(OFF);
+    setVoiceTextChat(true);
+    channelsStore.flush();
+    await flush();
+    expect(textarea().readOnly).toBe(false);
+  });
+
+  it("lets go when a timeout or the new-member wait ends", async () => {
+    setChannel({ canSend: false });
+    setNewMemberWait(new Date(Date.now() + 60_000).toISOString());
+    safetyStore.setState((p) => ({ ...p, timeout: { expiresAt: "2099-01-01T00:00:00Z" } }));
+    mountPanel();
+    expect(textarea().placeholder).toMatch(/^You can't send messages until /);
+    safetyStore.setState((p) => ({ ...p, timeout: null }));
+    await flush();
+    expect(textarea().placeholder).toMatch(/^New members can post in /);
+    resetNewMemberWait();
+    await flush();
+    expect(textarea().placeholder).not.toMatch(/^New members/);
   });
 });
 

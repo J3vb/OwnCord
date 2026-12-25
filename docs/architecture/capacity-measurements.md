@@ -155,11 +155,11 @@ Everything else is the shipped default. The non-defaults are:
 | `voice.livekit_binary`                         | mounted SFU | Pins the SFU version and removes the container's need for egress and a CA bundle                                   |
 | `voice.advertise_internal_ip`                  | `true`      | See above — single-machine ICE, not a deployment setting                                                           |
 
-The SFU is **livekit-server 1.13.11**, the release the server itself downloads
+The SFU is **livekit-server 1.14.1**, the release the server itself downloads
 (`livekitproc.DefaultVersion`). Measuring a different SFU release than the product
 ships would measure something no owner ever runs. The qualifying runs recorded
-below predate the 1.13.11 pin and were measured against **1.13.5** or
-**1.13.7**; the blocks name the release each was run on.
+below predate the 1.14.1 pin and were measured against **1.13.5**,
+**1.13.7** or **1.13.11**; the blocks name the release each was run on.
 
 ## Latency budgets
 
@@ -1077,8 +1077,10 @@ uses the whole server (1.5-1.6 of 2 cores, bound by password hashing) and the
 only one near its budget. A run of the same server code from the driver's
 branch earlier that day (48605083399, 2,000) had 39 of 500 logins give up with
 a max of 73 s; the dev run above had none. Both runs are published; the burst
-is close to its 70 s edge at 2,000 on 2 vCPU, and a fairer sign-in queue is
-the next server work for it.
+is close to its 70 s edge at 2,000 on 2 vCPU. More runs of dev's
+sign-in code on 2026-12-11 had 0 to 31 give-ups, at about 5.8 to 8 sign-ins a
+second. A fairer sign-in queue was tried and did not lower that, so
+this is accepted as a limit of 2 vCPU.
 
 #### Earlier runs with k6 (2026-10-17 to 2026-11-21)
 

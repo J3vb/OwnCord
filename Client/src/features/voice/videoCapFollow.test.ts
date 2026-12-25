@@ -9,6 +9,7 @@ import {
   setLocalScreenshare,
   voiceStore,
 } from "../../stores/voice.store";
+import { savePref } from "../../lib/prefs/preferences";
 import { applyVideoBitrateCap, resetVideoBitrateCap } from "./videoBitrateCap";
 import {
   CAP_FOLLOW_BUSY_RETRY_MS,
@@ -18,7 +19,7 @@ import {
 } from "./videoCapFollow";
 import type { CameraTrackState, ScreenTrackState } from "./videoTrackState";
 
-/** Camera "medium" asks 1.7 Mbps; share "medium" at 30 fps asks 3 Mbps. */
+/** Camera "medium" asks 1.7 Mbps; share "high" (1080p) at 30 fps asks 3 Mbps. */
 const CAMERA_PRESET = 1_700_000;
 const SHARE_PRESET = 3_000_000;
 const LAYERS = [
@@ -44,7 +45,7 @@ function liveStates(camera?: Live, share?: Live) {
   };
   const screenState: ScreenTrackState = {
     manualScreenTracks: share ? [share.track] : [],
-    ...(share ? { announced: share.track, quality: "medium" as const, fps: 30 } : {}),
+    ...(share ? { announced: share.track, quality: "high" as const, fps: 30 } : {}),
   };
   return { cameraState, screenState };
 }
@@ -75,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const f of followers.splice(0)) f.stop();
   resetVideoBitrateCap();
+  localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -329,7 +331,7 @@ describe("VideoCapFollower on the Linux native path", () => {
       screenState: {
         manualScreenTracks: [share],
         announced: share,
-        quality: "medium",
+        quality: "high",
         fps: 30,
       },
     };
@@ -350,7 +352,7 @@ describe("VideoCapFollower on the Linux native path", () => {
     const share = {} as unknown as LocalTrack;
     const states: ReturnType<typeof liveStates> = {
       cameraState: { manualCameraTrack: noSender, announced: noSender, quality: "medium" },
-      screenState: { manualScreenTracks: [share], announced: share, quality: "medium", fps: 30 },
+      screenState: { manualScreenTracks: [share], announced: share, quality: "high", fps: 30 },
     };
     setLocalCamera(true);
     setLocalScreenshare(true);
@@ -404,7 +406,7 @@ describe("clampPublishedVideo", () => {
 
 describe("shareServerLimit", () => {
   it("names the budget only when it is below what the quality asks", () => {
-    const state: ScreenTrackState = { manualScreenTracks: [], quality: "medium", fps: 30 };
+    const state: ScreenTrackState = { manualScreenTracks: [], quality: "high", fps: 30 };
     expect(shareServerLimit(state)).toBe(0);
     applyVideoBitrateCap(2_000_000);
     expect(shareServerLimit(state)).toBe(2_000_000);
@@ -415,5 +417,15 @@ describe("shareServerLimit", () => {
     applyVideoBitrateCap(5_000_000);
     expect(shareServerLimit(state)).toBe(0);
     expect(shareServerLimit({ manualScreenTracks: [] })).toBe(0);
+  });
+
+  it("measures against the mode the share runs in, not the saved one", () => {
+    // High at 60 fps asks 9 Mbps in Smooth Motion and 4.05 Mbps in Crisp Text.
+    const share: ScreenTrackState = { manualScreenTracks: [], quality: "high", fps: 60 };
+    applyVideoBitrateCap(5_000_000);
+    savePref("screenShareMode", "detail");
+    expect(shareServerLimit({ ...share, mode: "motion" })).toBe(5_000_000);
+    savePref("screenShareMode", "motion");
+    expect(shareServerLimit({ ...share, mode: "detail" })).toBe(0);
   });
 });

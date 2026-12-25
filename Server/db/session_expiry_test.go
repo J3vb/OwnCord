@@ -8,6 +8,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/migrations"
 )
 
@@ -48,7 +49,7 @@ func TestDeleteExpiredSessions_SargableFormat(t *testing.T) {
 	var tokens []string
 	rows, err := database.QueryContext(ctx, `SELECT token FROM sessions ORDER BY token`)
 	mustDo(t, "query sessions", err)
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	for rows.Next() {
 		var tok string
 		mustDo(t, "Scan", rows.Scan(&tok))
@@ -161,7 +162,7 @@ func parseExpiry(t *testing.T, s string) time.Time {
 // is not signed out by age alone.
 func TestTouchSession_SlidesIdleExpiry(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedAgedSession(t, database, "active", 29*24*time.Hour, time.Now().Add(24*time.Hour))
 
 	mustDo(t, "TouchSessions", database.TouchSessions(context.Background(), []string{"active"}))
@@ -178,7 +179,7 @@ func TestTouchSession_SlidesIdleExpiry(t *testing.T) {
 // check must still refuse it.
 func TestTouchSession_NeverRevivesExpired(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	seedAgedSession(t, database, "lapsed", 31*24*time.Hour, time.Now().Add(-time.Hour))
 	before := sessionExpiresAt(t, database, "lapsed")
 
@@ -197,7 +198,7 @@ func TestTouchSession_NeverRevivesExpired(t *testing.T) {
 // never extends a session past created_at + 365 days, however active it is.
 func TestTouchSession_AbsoluteCap(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	const capAge = 365 * 24 * time.Hour
 
 	// Created 364 days ago: sliding would give now+30d, the cap allows one more day.
@@ -228,7 +229,7 @@ func TestTouchSession_AbsoluteCap(t *testing.T) {
 // statement's worth of them included, and still never revives a lapsed one.
 func TestTouchSessions_OneBatchSlidesEveryLiveSession(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	tokens := make([]string, 0, 1201)
 	for i := range 1200 {
 		tok := fmt.Sprintf("live-%d", i)

@@ -5,14 +5,16 @@ import { PROTOCOL_EPOCH } from "../../protocolTypes";
 import { IDENTITY_KEY_WAIT_MS } from "../../wsConfig";
 import type { WsState } from "./wsState";
 
-/** The `features` the auth frame declares: `mobile` in the Android app, and
- *  only there (a phone's browser is a web client and counts as a desktop). It
+/** The `features` the auth frame declares. `voice_roster` everywhere: a voice
+ *  join or resume gets the other members of the channel in a few voice_roster
+ *  frames instead of one frame per member. `mobile` in the Android app, and
+ *  only there (a phone's browser is a web client and counts as a desktop): it
  *  tells the server to show other members the phone shape on this account's
  *  status. Since protocol epoch 2 every client renders forums and ends its own
- *  declined rings, so nothing else is declared. Read per auth frame, since the
+ *  declined rings, so those are not declared. Read per auth frame, since the
  *  host does not change but tests stub it. */
-function clientFeatures(): { features?: readonly string[] } {
-  return isAndroidHost() ? { features: ["mobile"] } : {};
+function clientFeatures(): { features: readonly string[] } {
+  return { features: isAndroidHost() ? ["mobile", "voice_roster"] : ["voice_roster"] };
 }
 
 /** The server's host name for the event log: no port, and nothing for an IP address. */

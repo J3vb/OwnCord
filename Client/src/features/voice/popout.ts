@@ -21,7 +21,7 @@ import { createElement } from "../../lib/dom";
 import { Disposable } from "../../lib/disposable";
 import { createIcon } from "../../lib/icons";
 import { syncVideoSurface } from "../../lib/voice/videoSurface";
-import { bindVideoZoom } from "../../lib/ui/zoomPan";
+import { bindVideoZoom, type ZoomPan } from "../../lib/ui/zoomPan";
 import { voiceText } from "../../i18n/voice";
 import { runPopoutDocumentHooks } from "./popoutDocuments";
 
@@ -45,10 +45,14 @@ export interface PopoutOptions {
   /** Keep the window's own full-screen state with its page's: HTML full
    *  screen fills only the webview in WebView2. */
   readonly setWindowFullscreen?: (on: boolean, label: string) => Promise<void>;
+  /** Popout visibility, size, zoom, or fullscreen changed. */
+  readonly onViewChange?: () => void;
 }
 
 export interface Popout {
   close(): void;
+  isHidden?(): boolean;
+  viewSize?(): { readonly width: number; readonly height: number } | undefined;
 }
 
 /** Numbers each window: a label is never reused, since a closing window can
@@ -95,6 +99,8 @@ export interface PopoutWindow extends Popout {
   readonly label: string;
   /** Bring the window to the front. */
   focus(): void;
+  /** The window is gone (the system closed it, or close() ran). */
+  isClosed(): boolean;
 }
 
 /** Open a pop-out window with the app's theme and styles and move `content`
@@ -233,6 +239,9 @@ export function openPopoutWindow(opts: PopoutWindowOptions): PopoutWindow | null
     focus(): void {
       win.focus();
     },
+    isClosed(): boolean {
+      return win.closed;
+    },
     close(): void {
       if (!win.closed) win.close();
       finish(false);
@@ -253,6 +262,8 @@ export function openPopout(opts: PopoutOptions): Popout | null {
   });
   let fullscreen = false;
   let label = "";
+  let currentDoc: Document | null = null;
+  let zoom: ZoomPan | null = null;
 
   function setFullscreen(on: boolean): void {
     const text = on ? voiceText("tile.exitFullscreen") : voiceText("tile.fullscreen");
@@ -262,6 +273,7 @@ export function openPopout(opts: PopoutOptions): Popout | null {
     if (on === fullscreen) return;
     fullscreen = on;
     void opts.setWindowFullscreen?.(on, label).catch(() => {});
+    opts.onViewChange?.();
   }
 
   /** As a tile does: HTML full screen, the window following it; the window
@@ -301,6 +313,7 @@ export function openPopout(opts: PopoutOptions): Popout | null {
       // page drawn before the window loaded), starting unzoomed.
       drawn.destroy();
       drawn = new Disposable();
+      currentDoc = doc;
       root.style.removeProperty("--video-pan");
       root.style.removeProperty("--video-scale");
       root.classList.remove("video-zoomed", "video-panning");
@@ -310,7 +323,7 @@ export function openPopout(opts: PopoutOptions): Popout | null {
         button,
       );
       // Ctrl + wheel and drag zoom the stream here as on its tile.
-      bindVideoZoom(root, drawn.signal);
+      zoom = bindVideoZoom(root, drawn.signal, () => opts.onViewChange?.());
       button.addEventListener("click", toggleFullscreen, { signal: drawn.signal });
       // A double click on a control (mute twice, the slider's track) is the
       // control's, as on the tile.
@@ -328,6 +341,12 @@ export function openPopout(opts: PopoutOptions): Popout | null {
       doc.addEventListener("fullscreenchange", () => setFullscreen(doc.fullscreenElement != null), {
         signal,
       });
+      doc.addEventListener("visibilitychange", () => opts.onViewChange?.(), {
+        signal: drawn.signal,
+      });
+      doc.defaultView?.addEventListener("resize", () => opts.onViewChange?.(), {
+        signal: drawn.signal,
+      });
       doc.addEventListener("keydown", onKey, { signal });
       void opts.video.play()?.catch(() => {});
     },
@@ -341,5 +360,28 @@ export function openPopout(opts: PopoutOptions): Popout | null {
     return null;
   }
   label = popout.label;
-  return popout;
+  return {
+    close: () => popout.close(),
+    isHidden: () => {
+      const view = currentDoc?.defaultView;
+      if (view != null && currentDoc?.hidden === true) return true;
+      return (
+        typeof view?.innerWidth === "number" && (view.innerWidth <= 0 || view.innerHeight <= 0)
+      );
+    },
+    viewSize: () => {
+      if (fullscreen || currentDoc?.fullscreenElement != null) return undefined;
+      const view = currentDoc?.defaultView;
+      if (typeof view?.innerWidth !== "number" || typeof view?.innerHeight !== "number") {
+        return undefined;
+      }
+      if (view.innerWidth <= 0 || view.innerHeight <= 0) return { width: 0, height: 0 };
+      const ratio = Math.min(view.devicePixelRatio || 1, 2);
+      const scale = Math.max(1, zoom?.scale ?? 1);
+      return {
+        width: Math.round(view.innerWidth * ratio * scale),
+        height: Math.round(view.innerHeight * ratio * scale),
+      };
+    },
+  };
 }

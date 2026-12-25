@@ -71,7 +71,7 @@ describe("createVideoModeController", () => {
       inDmCall({}, { camera: false, screenshare: true });
       const { slots, chatArea } = mountedSlots();
       const { host, state } = panelHost();
-      const ctrl = makeController({ slots, panelHost: () => host });
+      const ctrl = makeController({ slots, panelHosts: () => [host] });
 
       ctrl.checkVideoMode();
 
@@ -92,7 +92,7 @@ describe("createVideoModeController", () => {
       const { slots } = mountedSlots();
       const { host, state } = panelHost();
       const vg = makeVideoGrid();
-      const ctrl = makeController({ slots, videoGrid: vg, panelHost: () => host });
+      const ctrl = makeController({ slots, videoGrid: vg, panelHosts: () => [host] });
 
       ctrl.checkVideoMode();
 
@@ -110,7 +110,7 @@ describe("createVideoModeController", () => {
       inDmCall({ localCamera: true });
       const { slots, chatArea } = mountedSlots();
       const { host } = panelHost({ element: null });
-      const ctrl = makeController({ slots, panelHost: () => host });
+      const ctrl = makeController({ slots, panelHosts: () => [host] });
 
       ctrl.checkVideoMode();
 
@@ -125,7 +125,7 @@ describe("createVideoModeController", () => {
       inDmCall();
       const { slots, chatArea } = mountedSlots();
       const { host } = panelHost();
-      const ctrl = makeController({ slots, panelHost: () => host });
+      const ctrl = makeController({ slots, panelHosts: () => [host] });
 
       ctrl.checkVideoMode();
 
@@ -137,7 +137,7 @@ describe("createVideoModeController", () => {
       inDmCall({}, { camera: false, screenshare: true });
       const { slots, chatArea } = mountedSlots();
       const { host, state } = panelHost();
-      const ctrl = makeController({ slots, panelHost: () => host });
+      const ctrl = makeController({ slots, panelHosts: () => [host] });
       ctrl.checkVideoMode();
       expect(state.element!.contains(slots.videoGridSlot)).toBe(true);
 
@@ -155,7 +155,7 @@ describe("createVideoModeController", () => {
       inDmCall({}, { camera: true, screenshare: false });
       const { slots, chatArea } = mountedSlots();
       const { host } = panelHost();
-      const ctrl = makeController({ slots, panelHost: () => host });
+      const ctrl = makeController({ slots, panelHosts: () => [host] });
       ctrl.checkVideoMode();
 
       mockVoiceStoreGetState.mockReturnValue(makeVoiceState());
@@ -343,7 +343,7 @@ describe("createVideoModeController", () => {
         element: () => null,
         setActive: vi.fn(),
       };
-      const ctrl = makeController({ slots, videoGrid: vg, panelHost: () => host });
+      const ctrl = makeController({ slots, videoGrid: vg, panelHosts: () => [host] });
       ctrl.openCall();
 
       expect(ctrl.isVideoMode()).toBe(false);

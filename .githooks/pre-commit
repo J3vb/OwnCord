@@ -106,17 +106,6 @@ if printf '%s\n' "$staged" | grep -qE '^\.superpowers/(findings-ledger\.json|ren
     fi
 fi
 
-# check-doc-counts.mjs is Node-stdlib-only: it compares the counts stated in the
-# watched summaries (WATCHED in the script) with the findings ledger.
-if printf '%s\n' "$changed" | grep -qE '^(docs/|CHANGELOG\.md$|README\.md$|CLAUDE\.md$|\.superpowers/findings-ledger\.json$)'; then
-    if command -v node >/dev/null 2>&1; then
-        node scripts/checks/check-doc-counts.mjs \
-            || fail "a doc states a ledger count the ledger contradicts — update the number named above (or the ledger) and re-stage; check with 'node scripts/checks/check-doc-counts.mjs'"
-    else
-        printf 'pre-commit: WARNING: node not installed; skipping the doc-counts check. CI will run it.\n' >&2
-    fi
-fi
-
 # ---------- Inventories (added, changed or deleted files) ----------
 # The db-import table in docs/architecture/server-boundaries.md goes stale
 # when a Go file starts or stops importing db; CI fails on it.
@@ -127,11 +116,11 @@ if printf '%s\n' "$changed" | grep -qE '^Server/.*\.go$|^docs/architecture/serve
     fi
 fi
 
-# Every mutated Client/src file must sit in exactly one shard of
-# Client/tests/mutation/stryker.shard.config.mjs; an added or deleted file breaks the union.
+# The mutation shards are packed from the configured surface (Client/tests/mutation/
+# packShards.mjs); this proves every mutated Client/src file sits in exactly one shard.
 if printf '%s\n' "$changed" | grep -qE '^Client/src/.*\.ts$|^Client/stryker\.(shard\.)?config\.mjs$'; then
     (cd Client && node scripts/check-mutation-shards.mjs) \
-        || fail "the mutation shards no longer match Client/src — update Client/tests/mutation/stryker.shard.config.mjs"
+        || fail "the mutation shards no longer match Client/src — see the output above (area rules: Client/tests/mutation/shardAreas.mjs)"
 fi
 
 # ---------- Formatting (repository-wide) ----------

@@ -96,6 +96,7 @@ export function createGridSizing(st: GridState, api: GridApi) {
       cards.dissolve();
       return false;
     }
+    st.stripInUse = false;
     peopleStrip.dissolve();
     st.root?.classList.remove("video-grid--packed");
     cards.seat(shown);
@@ -124,16 +125,23 @@ export function createGridSizing(st: GridState, api: GridApi) {
     api.syncTileArrange();
     const sized = cw > 0 && ch > 0;
     const shown = api.shownTiles();
-    if (seatCards(shown)) return false;
+    if (seatCards(shown)) {
+      for (const e of st.cells.values()) e.layoutRect = undefined;
+      return false;
+    }
     const barSpace = barSpaceOf(viewsAbove);
     const top = topSpaceOf(st);
     // With a video tile on show the people leave the packed area for the strip.
     const space = peopleStrip.seat(cw, ch, shown, barSpace, top);
+    st.stripInUse = space.active && [...st.personCells.values()].some((c) => !c.hidden);
     const input = packInput(space.active ? shown.filter((el) => !isAvatarCell(el)) : shown);
     // Tiles go absolute only once there is a size to place them in.
     const packed = input.length > 0 && sized;
     root.classList.toggle("video-grid--packed", packed);
-    if (!packed) return false;
+    if (!packed) {
+      for (const e of st.cells.values()) e.layoutRect = undefined;
+      return false;
+    }
     peopleStrip.place(space, cw, ch, barSpace, top);
 
     // The bar sits below the tiles, and the Deck status strip above them.
@@ -141,15 +149,24 @@ export function createGridSizing(st: GridState, api: GridApi) {
     const tiles = input.map((i) => i.tile);
     const staged = stageRects(box, input, tiles);
     const rects = staged ?? packTiles(box.width, box.height, tiles);
+    const entryByEl = new Map<HTMLElement, CellEntry>();
+    for (const entry of st.cells.values()) entryByEl.set(entry.el, entry);
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const snap = (v: number): number => Math.round(v * dpr) / dpr;
     input.forEach(({ el, tile }, i) => {
       packedAspect.set(el, tile.aspect);
       const rect = rects[i];
+      const entry = entryByEl.get(el);
+      if (entry !== undefined) {
+        entry.layoutRect =
+          rect !== undefined && rect.w > 0 && rect.h > 0 ? { w: rect.w, h: rect.h } : undefined;
+      }
       el.classList.toggle("video-cell--no-room", rect === undefined || rect.w <= 0);
       if (rect === undefined) return;
-      el.style.left = `${rect.x}px`;
-      el.style.top = `${rect.y + top}px`;
-      el.style.width = `${rect.w}px`;
-      el.style.height = `${rect.h}px`;
+      el.style.left = `${snap(rect.x)}px`;
+      el.style.top = `${snap(rect.y + top)}px`;
+      el.style.width = `${snap(rect.w)}px`;
+      el.style.height = `${snap(rect.h)}px`;
     });
     return staged !== null;
   }
@@ -158,7 +175,9 @@ export function createGridSizing(st: GridState, api: GridApi) {
    *  to match: the one exit of every layout pass. */
   function applyGridSizes(): void {
     if (st.root === null) return;
+    const hadStrip = st.stripInUse;
     const staged = placeTiles(st.root);
+    if (st.stripInUse !== hadStrip) api.redrawCallBars();
     st.root.classList.toggle("video-grid--stage", staged);
     api.redrawDeckChrome();
   }

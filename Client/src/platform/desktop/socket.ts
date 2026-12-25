@@ -8,6 +8,7 @@
 // call, because a fresh login — and every test — must not inherit the
 // previous connection's listeners or its certificate registration.
 import { createLogger } from "@lib/logger";
+import { noteTrustedCert } from "@lib/net/trustedCerts";
 import { NativeCallError } from "./nativeInvoke";
 import type {
   SocketCertEvent,
@@ -138,12 +139,13 @@ function createSocketConnection(): SocketConnection {
       lastLoggedCertStatus.set(raw.host, raw.status);
       log.info("TOFU cert event", { host: raw.host, status: raw.status });
     }
-    if (raw.status === "first_use") {
+    if (raw.status === "trusted") {
+      noteTrustedCert(raw.host, raw.fingerprint);
+    } else if (raw.status === "first_use") {
       for (const listener of certFirstUseListeners) listener(raw);
     } else if (raw.status === "mismatch") {
       for (const listener of certMismatchListeners) listener(raw);
     }
-    // "trusted" → no action
   }
 
   // Registers this attempt's native event listeners and returns the unsub
@@ -279,14 +281,22 @@ function createSocketConnection(): SocketConnection {
     }
   }
 
-  async function acceptCertificate(host: string, fingerprint: string): Promise<void> {
+  async function acceptCertificate(
+    host: string,
+    fingerprint: string,
+    scanned?: string,
+  ): Promise<void> {
     await ensureApis();
     if (tauriInvoke === null) {
       // i18n-exempt: internal desktop seam guard, never rendered
       throw new Error("Tauri APIs not available");
     }
     try {
-      await tauriInvoke("accept_cert_fingerprint", { host, fingerprint });
+      await tauriInvoke("accept_cert_fingerprint", {
+        host,
+        fingerprint,
+        ...(scanned === undefined ? {} : { scanned }),
+      });
     } catch (err) {
       throw new NativeCallError("accept_cert_fingerprint", err);
     }

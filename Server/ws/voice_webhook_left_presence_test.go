@@ -67,6 +67,7 @@ func assertTornDown(t *testing.T, f *leftFixture) {
 }
 
 func TestWebhookLeft_ReplacedSessionKeepsMembership(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_new")
 
@@ -84,6 +85,7 @@ func TestWebhookLeft_ReplacedSessionKeepsMembership(t *testing.T) {
 }
 
 func TestWebhookLeft_SameSessionStillListedTearsDown(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_old")
 	f.left()
@@ -91,6 +93,7 @@ func TestWebhookLeft_SameSessionStillListedTearsDown(t *testing.T) {
 }
 
 func TestWebhookLeft_EmptyEventSIDFallsBackToIdentity(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_new")
 	f.h.hub.HandleWebhookParticipantLeftWithSIDForTest(context.Background(), f.m.userID, f.chID, f.token, "")
@@ -100,6 +103,7 @@ func TestWebhookLeft_EmptyEventSIDFallsBackToIdentity(t *testing.T) {
 }
 
 func TestWebhookLeft_IdentityGoneTearsDown(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.remove(f.room, f.identity)
 	f.left()
@@ -107,6 +111,7 @@ func TestWebhookLeft_IdentityGoneTearsDown(t *testing.T) {
 }
 
 func TestWebhookLeft_SFUErrorTearsDown(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_new")
 	f.h.sfu.setListFailure(true)
@@ -116,6 +121,7 @@ func TestWebhookLeft_SFUErrorTearsDown(t *testing.T) {
 
 // A reappearance under another join token is another identity string and does not count.
 func TestWebhookLeft_NewTokenIdentityDoesNotCount(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.remove(f.room, f.identity)
 	f.h.sfu.addWithSID(f.room, participantIdentity(f.m.userID, "another-token"), "PA_new")
@@ -124,6 +130,7 @@ func TestWebhookLeft_NewTokenIdentityDoesNotCount(t *testing.T) {
 }
 
 func TestWebhookLeft_ClientGoneReplacedSessionKeepsRow(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_new")
 	f.h.hub.mu.Lock()
@@ -139,6 +146,7 @@ func TestWebhookLeft_ClientGoneReplacedSessionKeepsRow(t *testing.T) {
 
 // The new session's participant_joined, delivered after the skipped left, is accepted as is.
 func TestWebhookLeft_ThenJoinedKeepsNewSession(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_new")
 
@@ -158,6 +166,7 @@ func TestWebhookLeft_ThenJoinedKeepsNewSession(t *testing.T) {
 
 // After a skipped left, a session that really is gone is still reaped by the reconciler.
 func TestWebhookLeft_SkippedThenReapedByReconciler(t *testing.T) {
+	t.Parallel()
 	f := newLeftFixture(t)
 	f.h.sfu.addWithSID(f.room, f.identity, "PA_new")
 	f.left()

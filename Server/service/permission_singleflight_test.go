@@ -124,6 +124,37 @@ func TestPermissionColdCacheCoalescesLoads(t *testing.T) {
 	}
 }
 
+// A caller whose cache check missed, and which reaches the flight only after another caller's load cached its
+// snapshot and finished, reuses that snapshot: singleflight joins only overlapping calls.
+func TestPermissionLateCallerReusesAFinishedLoad(t *testing.T) {
+	svc, g := newGateService(t, false)
+	ctx := context.Background()
+
+	var fired atomic.Bool
+	permBeforeFlightHook = func() {
+		if !fired.CompareAndSwap(false, true) {
+			return
+		}
+		if !svc.HasChannelPerm(ctx, 1, 10, permissions.SendMessages) {
+			t.Error("the earlier caller was denied")
+		}
+	}
+	t.Cleanup(func() { permBeforeFlightHook = nil })
+
+	if !svc.HasChannelPerm(ctx, 1, 10, permissions.SendMessages) {
+		t.Fatal("the late caller was denied")
+	}
+	if !fired.Load() {
+		t.Fatal("the hook never ran")
+	}
+	if got := g.roleCalls.Load(); got != 1 {
+		t.Fatalf("GetMemberRoles calls = %d, want 1", got)
+	}
+	if got := g.overrideCalls.Load(); got != 1 {
+		t.Fatalf("GetMemberGrants calls = %d, want 1", got)
+	}
+}
+
 func TestPermissionInvalidationDuringLoadIsNotShared(t *testing.T) {
 	svc, g := newGateService(t, true)
 

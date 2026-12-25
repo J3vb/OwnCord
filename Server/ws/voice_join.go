@@ -168,7 +168,8 @@ func (h *Hub) voiceJoinPrecheck(ctx context.Context, c *Client, payload json.Raw
 	}
 
 	// Nobody is seated in a join-to-create channel, so its limit never refuses the hand-off to a room.
-	capacity := voiceJoinCapacity(sub, ch.VoiceMaxUsers)
+	limit, _ := h.voiceChannelLimit(ctx, ch.Type, ch.VoiceMaxUsers)
+	capacity := voiceJoinCapacity(sub, limit)
 	if !ch.JoinToCreate && !h.voiceJoinSwitchCapacityOK(ctx, c, channelID, capacity, reqID) {
 		return 0, nil, 0, false
 	}

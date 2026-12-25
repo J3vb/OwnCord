@@ -84,6 +84,9 @@ type Services struct {
 	Welcome        *WelcomeService
 	// Webhooks owns incoming webhooks; nil when the Store cannot hold them (a test double).
 	Webhooks *WebhookService
+	// Lockdown pauses new accounts and invites; JoinAlarm tells staff when many accounts arrive at once.
+	Lockdown  *LockdownService
+	JoinAlarm *JoinAlarm
 }
 
 // New creates all domain services wired together.
@@ -97,6 +100,9 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	users := NewUserService(st)
 	welcome := NewWelcomeService(st)
 	users.welcome = welcome
+	lockdown := NewLockdownService(st)
+	joinAlarm := NewJoinAlarm(st, lockdown)
+	lockdown.OnManualOff(joinAlarm.Reset)
 	moderation.users = users
 	blocks := NewBlockService(st)
 	messages := NewMessageService(st, permSvc, limiter)
@@ -141,7 +147,11 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 	threadArchiver := NewThreadArchiver(st)
 	threads.SetArchiveWake(threadArchiver.Wake)
 	emoji := NewEmojiService(st, permSvc)
+	settings := NewSettingsService(st)
+	wireSpamGuards(st, limiter, permSvc, messages, moderation, settings)
 	return &Services{
+		Lockdown:        lockdown,
+		JoinAlarm:       joinAlarm,
 		Webhooks:        newWebhooksIfStored(st, messages),
 		Welcome:         welcome,
 		Stickers:        newStickersIfStored(st, emoji),
@@ -165,7 +175,7 @@ func New(st Store, limiter *auth.RateLimiter) *Services {
 		Moderation:      moderation,
 		Roles:           NewRoleService(st, permSvc),
 		Emoji:           emoji,
-		Settings:        NewSettingsService(st),
+		Settings:        settings,
 		Uploads:         uploads,
 		Voice:           voice,
 		ChannelPrivacy:  NewChannelPrivacyService(st),
@@ -197,4 +207,14 @@ func newWebhooksIfStored(st any, messages *MessageService) *WebhookService {
 		return nil
 	}
 	return NewWebhookService(ws, messages)
+}
+
+// wireSpamGuards gives the message service its mention budget and the settings service the cache drops for
+// the new-member wait and the budget.
+func wireSpamGuards(st settingGetter, limiter *auth.RateLimiter, permSvc *PermissionService, messages *MessageService, moderation *ModerationService, settings *SettingsService) {
+	settings.onSaved(permSvc.ForgetNewMemberWait, newMemberWaitKeys...)
+	messages.mentionBudget = &mentionBudget{st: st, perms: permSvc, limiter: limiter, strike: moderation.autoMentionTimeout}
+	settings.onSaved(messages.mentionBudget.forget, MentionSpamLimitKey)
+	messages.voiceTextChat = &voiceTextChat{st: st}
+	settings.onSaved(messages.voiceTextChat.forget, VoiceTextChatEnabledKey)
 }

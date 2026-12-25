@@ -3,15 +3,15 @@ package db_test
 import (
 	"context"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
-// ApplySettings targets the real settings table, so these tests use the
-// package's full-migration opener (migrated_db_test.go), not the minimal
-// shared testSchema fixture.
+// ApplySettings targets the real settings table.
 
 func TestApplySettings_AppliesEveryKey(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	if err := database.ApplySettings(context.Background(), map[string]string{
 		"server_name": "Applied",
 		"motd":        "Hello",
@@ -28,13 +28,13 @@ func TestApplySettings_AppliesEveryKey(t *testing.T) {
 
 func TestApplySettings_EmptyMapIsNoOp(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	mustDo(t, "ApplySettings(nil)", database.ApplySettings(context.Background(), nil))
 }
 
 func TestApplySettings_RollsBackOnFailure(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	// Sabotage the table so the in-transaction upsert fails after Begin
 	// succeeded — the rollback path must surface the error, and a later
 	// repair must find no half-applied state (the transaction is the unit).
@@ -50,7 +50,7 @@ func TestApplySettings_RollsBackOnFailure(t *testing.T) {
 
 func TestApplySettings_BeginFailsOnClosedDB(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	_ = database.Close()
 	if err := database.ApplySettings(context.Background(), map[string]string{
 		"server_name": "never",

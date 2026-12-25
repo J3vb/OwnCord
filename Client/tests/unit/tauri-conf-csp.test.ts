@@ -1,5 +1,5 @@
-// Regression guard for the webview Content-Security-Policy's image and
-// connect sources.
+// Regression guard for the webview Content-Security-Policy's script, image
+// and connect sources.
 //
 // Inline images, OG images, YouTube thumbnails and GIFs are fetched by the
 // external-content broker and shown from same-origin blob: URLs; server
@@ -26,6 +26,13 @@ function directive(name: string): string[] {
 }
 
 describe("tauri.conf.json — CSP", () => {
+  // Scripts come only from the app bundle; 'wasm-unsafe-eval' lets the bundled
+  // WebAssembly (rnnoise noise suppression) compile and allows no string
+  // eval. No inline script, no remote host.
+  it("script-src allows only self and wasm-unsafe-eval", () => {
+    expect(directive("script-src").toSorted()).toEqual(["'self'", "'wasm-unsafe-eval'"].toSorted());
+  });
+
   it("img-src allows only self, blob: (broker bytes) and data: (server images)", () => {
     expect(directive("img-src").sort()).toEqual(["'self'", "blob:", "data:"].sort());
   });

@@ -36,7 +36,7 @@ func (s *groupManagement) SetGroupIcon(ctx context.Context, userID, channelID in
 	if err := requireNotTimedOut(ctx, s.perms, userID); err != nil {
 		return nil, err
 	}
-	actor, _ := s.st.GetUserByID(ctx, userID) //nolint:errcheck // a failed lookup only changes the fallback text
+	actor, _ := s.st.GetUserByID(ctx, userID)
 	change, err := s.st.SetGroupDMIcon(ctx, channelID, userID, iconID, groupIconContent(actor, iconID == nil))
 	if err != nil {
 		return nil, mapGroupDBError("failed to set group icon", err)

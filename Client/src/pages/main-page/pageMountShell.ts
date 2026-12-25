@@ -28,6 +28,8 @@ import { setChatHeaderCallChat } from "./ChatHeader";
 import { createCallChat } from "../../features/voice/callChat";
 import { createVideoModeController } from "../../features/voice/VideoModeController";
 import { mountDeckFrame } from "../../features/deck/mountDeckFrame";
+import { openDirectTab } from "../../features/direct-messages/directDock";
+import { attachTitleBar } from "../../features/window-frame/titleBar";
 import { showToast } from "@lib/ui/toast";
 import { createSidebarArea } from "./SidebarArea";
 import { createChatArea } from "./ChatArea";
@@ -120,7 +122,11 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
     },
     onOpenCall: () => st.callChat?.openVoiceCall(),
     destinations: NAVIGATION_DESTINATIONS,
-    onOpenView: (id, opener) => st.contentNav?.open(id, opener),
+    onOpenView: (id, opener) => {
+      // A wide Command Deck window has these in the Direct panel; the full pages are for the rest.
+      if ((id === "people" || id === "requests") && openDirectTab(id)) return;
+      st.contentNav?.open(id, opener);
+    },
     // The member list's profile popup Call action opens the DM then starts
     // its call through this, the same startCall the DM header uses.
     onStartCall: () => pg.startCall(),
@@ -194,8 +200,8 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
     slots: ms.chatAreaResult.slots,
     videoGrid: ms.chatAreaResult.videoGrid,
     getCurrentUserId,
-    // The DM call panel hosts the video of its own call (chat stays up).
-    panelHost: () => st.callPanelHost,
+    // The DM call panel hosts the video of its own call (chat stays up); the main chat's first.
+    panelHosts: () => [st.callPanelHost, st.popupCallHost ?? null],
     chatColumn: ms.chatAreaResult.chatArea,
     onGridChange: () => {
       st.callChat?.refresh();
@@ -377,7 +383,7 @@ export function mountLayout(st: PageState, pg: PageApi, ms: MountScope): void {
 }
 
 /** The Command Deck bars (a no-op in Classic), after the toasts so a failed bar can say so. */
-export function mountDeck(st: PageState, ms: MountScope): void {
+export function mountDeck(st: PageState, pg: PageApi, ms: MountScope): void {
   const teardown = mountDeckFrame({
     root: st.root!,
     slots: ms.sidebar.frameSlots,
@@ -386,6 +392,20 @@ export function mountDeck(st: PageState, ms: MountScope): void {
     revealSidebar: () => st.sidebarDrawer?.open(),
     serverTabs: ms.switcher,
     memberToggle: ms.chatAreaResult.chatHeaderRefs.memberListBtn,
+    serverHost: st.api.getConfig().host ?? "",
+    popup: () =>
+      st.msgCtrl === null
+        ? null
+        : {
+            ws: st.ws,
+            api: st.api,
+            msgCtrl: st.msgCtrl,
+            typingLimiter: st.limiters.typing,
+            showToast,
+            // The strip's code is in the call panel's chunk, which the page loads at mount.
+            calls: () => st.popupCallKit,
+            startCall: (channelId) => pg.startCallIn(channelId),
+          },
   });
-  if (teardown !== null) st.unsubscribers.push(teardown);
+  st.unsubscribers.push(teardown ?? attachTitleBar({ serverHost: st.api.getConfig().host ?? "" }));
 }

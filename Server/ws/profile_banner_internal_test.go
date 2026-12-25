@@ -11,6 +11,7 @@ import (
 // Profile banners on the wire (WP 6.11b).
 
 func TestEncodeRoster_SplicesWithBanner(t *testing.T) {
+	t.Parallel()
 	about := `"status":"" and "custom_status":null} tricks`
 	custom := "busy"
 	banner, color := "/api/v1/files/abc", "#112233"
@@ -53,6 +54,7 @@ func TestEncodeRoster_SplicesWithBanner(t *testing.T) {
 }
 
 func TestBuildMemberJoin_BannerOmittedWhenUnset(t *testing.T) {
+	t.Parallel()
 	decode := func(u *db.User) map[string]any {
 		raw := buildMemberJoin(u, "member", nil)
 		var env struct {
@@ -81,6 +83,7 @@ func TestBuildMemberJoin_BannerOmittedWhenUnset(t *testing.T) {
 // user_update replaces the client's copy, so the banner keys are present even
 // when unset (null = cleared).
 func TestUserUpdate_BannerFieldsAlwaysPresent(t *testing.T) {
+	t.Parallel()
 	payload := func(u UserUpdate) map[string]any {
 		var env struct {
 			Payload map[string]any `json:"payload"`

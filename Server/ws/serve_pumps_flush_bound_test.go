@@ -135,6 +135,8 @@ func queueLargeFrames(c *Client, n, size int) {
 
 // A removed client's socket closes within the flush bound (plus the library's
 // bounded close), however fast its peer reads.
+//
+//nolint:paralleltest // sets drainTimeoutNanos
 func TestKickClient_SocketClosesWithinFlushBound(t *testing.T) {
 	shortenDrainTimeout(t, 500*time.Millisecond)
 
@@ -155,6 +157,8 @@ func TestKickClient_SocketClosesWithinFlushBound(t *testing.T) {
 
 // The same holds when a new connection of the same session replaces the old
 // one: the replaced socket closes within the flush bound.
+//
+//nolint:paralleltest // sets drainTimeoutNanos
 func TestRegisterNow_ReplacedSocketClosesWithinFlushBound(t *testing.T) {
 	shortenDrainTimeout(t, 500*time.Millisecond)
 
@@ -176,6 +180,8 @@ func TestRegisterNow_ReplacedSocketClosesWithinFlushBound(t *testing.T) {
 
 // Frames already on the high-priority queue when the client is closed go through the same bounded
 // flush, and the close note (BANNED) is written ahead of them.
+//
+//nolint:paralleltest // sets drainTimeoutNanos
 func TestDisconnectUser_HighQueueClosesWithinFlushBound(t *testing.T) {
 	shortenDrainTimeout(t, 500*time.Millisecond)
 
@@ -215,6 +221,7 @@ func shortenDrainTimeout(t *testing.T, d time.Duration) {
 // The close note reaches the peer exactly once, also when the pump already wrote its queued copy
 // before the client was closed.
 func TestWritePump_CloseNoteWrittenOnce(t *testing.T) {
+	t.Parallel()
 	note := buildErrorMsg(ErrCodeSessionReplaced, "signed in on another device")
 	c := &Client{
 		userID:   1,

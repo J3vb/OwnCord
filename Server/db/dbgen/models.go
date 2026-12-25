@@ -113,6 +113,7 @@ type Channel struct {
 	JoinToCreate                   int64   `json:"joinToCreate"`
 	TempRoom                       int64   `json:"tempRoom"`
 	TempOwnerID                    *int64  `json:"tempOwnerId"`
+	TextChat                       *string `json:"textChat"`
 }
 
 type ChannelCategory struct {

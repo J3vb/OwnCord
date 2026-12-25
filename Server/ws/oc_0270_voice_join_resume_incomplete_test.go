@@ -25,6 +25,7 @@ import "testing"
 // permanently occupies a voice slot with a client that was never handed a
 // token and never joined the call.
 func TestRegisterNow_ResumeDoesNotTransferIncompleteVoiceJoin(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClient(h, 1, make(chan []byte, 8))
@@ -50,6 +51,7 @@ func TestRegisterNow_ResumeDoesNotTransferIncompleteVoiceJoin(t *testing.T) {
 // voiceJoinComplete's supersession guard, a network reconnect must still
 // hand it off to the resuming connection exactly as before.
 func TestRegisterNow_ResumeTransfersCompletedVoiceJoin(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 
 	old := NewTestClient(h, 1, make(chan []byte, 8))

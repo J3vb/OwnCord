@@ -33,7 +33,6 @@ const clientGaps: Record<string, string> = {
   "api.parseError": "REST error responses",
   "apiDms.getHealth": "server health response",
   "apiDms.getServerInfo": "server info response",
-  "profiles.pingHost": "server health response",
   "profiles.importProfiles": "a profile file the user imports",
   "credentials.parseRelayedLogin": "login response relayed by the native side",
   "attachmentMedia.requestFileLink": "REST response",
@@ -41,7 +40,7 @@ const clientGaps: Record<string, string> = {
   "api.parseAttachments": "moderation report attachments from the server",
   "requestBatcher.readEntries": "batch read responses",
 };
-const clientGapCeiling = 12;
+const clientGapCeiling = 11;
 
 /** Decoders of the client's own storage: what this client wrote earlier. */
 const clientTrusted: Record<string, string> = {
@@ -71,7 +70,7 @@ const commandCovered: Record<string, Covered> = {
     targets: [`${parseTests}/store_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   accept_cert_fingerprint: {
-    source: "host and fingerprint",
+    source: "host, fingerprint and the scanned sign-in code that named it",
     targets: [`${parseTests}/pins_properties.rs`, `${fuzzTargets}/pin_inputs.rs`],
   },
   store_identity_pin: {
@@ -131,6 +130,7 @@ const commandPassThrough: Record<string, string> = {
   push_unregister_host: "host used as a lookup key",
   push_set_live: "instance used as a lookup key",
   start_app_audio: "window label and surface name used as lookup keys",
+  start_host_capture: "source id parsed as window:<n>:<n> or screen:<n> and used as a lookup key",
   start_music_audio: "app id parsed as pid:<n> and used as a lookup key",
   native_voice_play_sound: "device id used as a lookup key",
   native_voice_set_device: "device id used as a lookup key",

@@ -261,6 +261,7 @@ func (a *App) startHub() error {
 			})
 		}
 	}
+	a.wireJoinAlarm(rt)
 	a.onClose("hub", func(ctx context.Context) error {
 		return stopHub(ctx, a.runtime.Hub, a.deps.Restart.noticeReason())
 	})

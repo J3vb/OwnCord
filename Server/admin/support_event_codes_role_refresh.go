@@ -11,4 +11,6 @@ func init() {
 	supportEventCodes["hub: role refresh client did not drain, marked to resync"] = "hub_role_refresh_client_resync"
 	// ws/hub_visibility.go: a channel visibility walk ran out of time.
 	supportEventCodes["hub: RefreshChannelVisibility timed out, unreached clients marked for resync"] = "hub_refreshchannelvisibility_timed_out"
+	// ws/hub_member_change.go: a first connect announced with the handshake's member data.
+	supportEventCodes["hub: member_join keeps the handshake's data"] = "hub_member_join_reread_failed"
 }

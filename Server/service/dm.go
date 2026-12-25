@@ -16,7 +16,7 @@ type dmCoreStore interface {
 	LeaveGroupDM(ctx context.Context, userID, channelID int64, content string) (*db.LeaveGroupResult, error)
 	GetChannel(ctx context.Context, id int64) (*db.Channel, error)
 	GetUserByID(ctx context.Context, id int64) (*db.User, error)
-	GetOrCreateDMChannelGated(ctx context.Context, callerID, recipientID int64) (ch *db.Channel, created, recipientOpened bool, accepted *db.MessageRequest, err error)
+	GetOrCreateDMChannelGated(ctx context.Context, callerID, recipientID int64) (*db.DMOpenResult, error)
 	FindDMChannelIDBetween(ctx context.Context, user1ID, user2ID int64) (int64, bool, error)
 	GetUserDMChannels(ctx context.Context, userID int64) ([]db.DMChannelInfo, error)
 	GetDMHistoryForParticipants(ctx context.Context, channelID int64, userIDs []int64) (map[int64]db.DMHistory, error)
@@ -111,6 +111,9 @@ type CreateDMResult struct {
 	// channel opens it only if they already trust the caller (decided in
 	// GetOrCreateDMChannelGated's transaction), else at acceptance (MessageRequestService.Accept).
 	RecipientOpened bool
+	// CallerOpened reports that this call opened the caller's own side (a new channel, or one they had
+	// closed), so the caller's other connections must be told.
+	CallerOpened bool
 	// AcceptedRequest is the caller's own undecided request from the other user that opening the DM just
 	// accepted (for Accept's dm_request update).
 	AcceptedRequest *db.MessageRequest
@@ -165,7 +168,7 @@ func (s *DMService) CreateDM(ctx context.Context, userID, recipientID int64) (*C
 	}
 
 	// A new channel can notify the recipient (dm_channel_open), which a timeout refuses like
-	// a send; reopening an existing one notifies nobody.
+	// a send; reopening an existing one notifies nobody else.
 	if timeoutErr := requireNotTimedOut(ctx, s.perms, userID); timeoutErr != nil {
 		if !errors.Is(timeoutErr, ErrTimedOut) {
 			return nil, timeoutErr
@@ -182,18 +185,19 @@ func (s *DMService) CreateDM(ctx context.Context, userID, recipientID int64) (*C
 	// The recipient's visibility is decided INSIDE GetOrCreateDMChannelGated's transaction
 	// and written once with the channel, leaving no post-hoc CloseDM to race a cancellation,
 	// failure or in-flight accept.
-	ch, created, recipientOpened, accepted, err := s.st.GetOrCreateDMChannelGated(ctx, userID, recipientID)
+	opened, err := s.st.GetOrCreateDMChannelGated(ctx, userID, recipientID)
 	if err != nil {
 		slog.Error("DMService.CreateDM", "err", err)
 		return nil, fmt.Errorf("%w: failed to create DM channel", ErrInternal)
 	}
 
 	return &CreateDMResult{
-		Channel:         ch,
-		Created:         created,
+		Channel:         opened.Channel,
+		Created:         opened.Created,
 		Recipient:       recipient,
-		RecipientOpened: recipientOpened,
-		AcceptedRequest: accepted,
+		RecipientOpened: opened.RecipientOpened,
+		CallerOpened:    opened.CallerOpened,
+		AcceptedRequest: opened.Accepted,
 	}, nil
 }
 
@@ -244,7 +248,7 @@ func (s *DMService) CloseDM(ctx context.Context, userID, channelID int64) (*Clos
 		return &CloseDMResult{}, nil
 	}
 
-	leaver, _ := s.st.GetUserByID(ctx, userID) //nolint:errcheck // a failed lookup only changes the fallback text
+	leaver, _ := s.st.GetUserByID(ctx, userID)
 	res, err := s.st.LeaveGroupDM(ctx, userID, channelID, groupLeaveContent(leaver))
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {

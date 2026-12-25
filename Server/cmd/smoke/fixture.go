@@ -25,7 +25,7 @@ const (
 	// fixtureUser and fixturePassword go through POST /admin/api/setup (auth.ValidatePasswordStrength, 8-72
 	// bytes); a throwaway server in a temp directory, not a secret.
 	fixtureUser     = "rehearsal-owner"
-	fixturePassword = "rehearsal-passphrase" //nolint:gosec // throwaway account on a temp-dir server, deleted with it
+	fixturePassword = "rehearsal-passphrase"
 
 	// fixturePayloadSize exceeds one filesystem block, so a truncated copy shows as a digest mismatch.
 	fixturePayloadSize = 64 * 1024
@@ -223,7 +223,7 @@ func fixturePayload() []byte {
 // request issues one call and decodes JSON into out (nil to discard); a non-2xx is reported with the server's
 // error body instead of surfacing later as a decode failure.
 func request(method, url, token, contentType string, body io.Reader, wantStatus int, out any) error {
-	req, err := http.NewRequest(method, url, body) //nolint:noctx // the client's own Timeout bounds every call
+	req, err := http.NewRequest(method, url, body)
 	if err != nil {
 		return err
 	}
@@ -423,7 +423,7 @@ func listBackups(baseURL, token string) ([]string, error) {
 // fetchAttachment re-downloads the attachment with the caller's token; hashed, not kept, since a digest plus
 // a length names every way it could come back wrong.
 func fetchAttachment(baseURL, token, id string) (download, error) {
-	req, err := http.NewRequest(http.MethodGet, baseURL+"/api/v1/files/"+id, nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodGet, baseURL+"/api/v1/files/"+id, nil)
 	if err != nil {
 		return download{}, err
 	}
@@ -464,7 +464,7 @@ func reportedVersion(baseURL, token string) (string, error) {
 }
 
 func getClient(path string) (status int, contentType, body string, err error) {
-	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+path, nil) //nolint:noctx // bounded by the client Timeout
+	req, err := http.NewRequest(http.MethodGet, defaultBaseURL+path, nil)
 	if err != nil {
 		return 0, "", "", err
 	}

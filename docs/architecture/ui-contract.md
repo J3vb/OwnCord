@@ -287,10 +287,50 @@ The Direct button is another. Classic counts unread DMs and waiting message
 requests on the server rail's Home button; Command Deck shows the same count on
 an envelope button at the right end of its top bar
 (`features/direct-messages/directButton.ts`, `data-testid="deck-direct"`),
-hidden at zero. A click moves focus to the Direct folder's header in the tree,
-opening the sidebar drawer first at 800px and below. Its rules live in
+hidden at zero, while the sidebar is folded into the drawer (800px and below,
+and the phone layout). A click moves focus to the Direct folder's header in
+the tree, opening the drawer first. Its rules live in
 `styles/app/server-tabs.css`, held to its own colour policy in
 `tests/unit/deck/server-tabs-css.test.ts`.
+
+Wider, the DMs live in the Direct dock instead
+(`features/direct-messages/directDock.ts`): the same button with a "Direct"
+label at the right end of the status bar (`data-testid="deck-direct-dock"`)
+opens the Direct panel above itself (`directPanel.ts`,
+`data-testid="deck-direct-panel"`): "+", People, Message requests, a search
+box and every DM with its last line and time. The panel is built on open and
+destroyed on close; Esc, a click away, the button again, a picked DM, "+" and
+People or Message requests close it, while a row's menu and the leave prompt
+leave it open. While the dock is on screen (`directDocked`) the tree takes its
+Direct folder out, so the tree's keys never reach a hidden row.
+
+The dock also draws chat tabs left of its button
+(`features/direct-messages/dmTabs/`, `data-testid="deck-dm-tab"`): one 200px
+tab per open conversation with its avatar, name, last line (or "typing...")
+and unread count. Picking a DM in the panel opens its tab; x, a middle click or
+Delete closes it, and a new message in a closed conversation brings it back.
+The list is kept on this device per server, newest first. The panel marks every
+conversation with a tab (`.has-tab`), so one whose tab did not fit is still
+found there. The arrow keys move between tabs, so the
+row is one Tab stop.
+
+A tab, or a DM picked in the panel, opens that conversation in the popup chat
+above its tab (`dmTabs/dmPopup.ts`, `data-testid="deck-dm-popup"`, 380x470,
+loaded on first use): a header with the avatar and name, Call (1:1 only), Open
+in the main chat, Minimise and Close, then the conversation's own message list
+and composer. One popup at a time; another tab swaps it, and the tab of the
+expanded chat folds it (`aria-expanded` on the tab). Minimise, Esc (taken by
+the popup, so the page's Escape does not mark the main chat read) or a click on
+the page minimises it: the list is destroyed and the composer stays mounted but
+hidden, so the draft survives. Close closes the tab too, and the draft goes to
+the draft stash as a channel switch leaves it. A DM that leaves the list closes
+its tab and popup. The popup never sends `channel_focus`; while expanded its DM
+is a read surface (`stores/popupSurface.ts`) beside the active channel, read by
+the list's read marking, unread counting, `read_state`, notifications, the
+notification shade, the unload mark and the ready mark. A conversation the main
+chat shows never opens in the popup: its tab or pick focuses the main chat, and
+the main chat opening the popup's DM minimises the popup (its list is displaced,
+`messaging/listSurfaces.ts`) and takes its draft (`holdDraft`).
 
 The room Info block is Command Deck only. While you are in a server voice room
 (not a DM call), the member column shows it after the Buddies scroller

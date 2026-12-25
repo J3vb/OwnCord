@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // groupDMFixture returns a migrated database with three users (ids 1..3).
 func groupDMFixture(t *testing.T) *db.DB {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	for i, name := range []string{"ga", "gb", "gc"} {
 		if got := seedUser(t, database, name); got != int64(i+1) {
 			t.Fatalf("seedUser %s: expected id %d, got %d", name, i+1, got)

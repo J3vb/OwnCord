@@ -8,6 +8,7 @@ import (
 // A ready roster carries banner and banner_color only for members who set one,
 // and a banner-only edit refreshes the cached roster.
 func TestBuildReady_BannerOmittedWhenUnset(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	viewer := seedOwnerUser(t, database, "viewer")
 	other := seedMemberUser(t, database, "other")

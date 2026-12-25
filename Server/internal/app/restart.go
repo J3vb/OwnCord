@@ -66,18 +66,11 @@ func NewRestartCoordinator(backstopDelay time.Duration, onBackstop func()) *Rest
 // NotifyContext is safe, since an already-cancelled parent starts done.
 func (rc *RestartCoordinator) Context() context.Context { return rc.ctx }
 
-// SetMode records the resolved restart mode ("spawn"/"supervised"); Mode reads
-// it back.
+// SetMode records the resolved restart mode ("spawn"/"supervised").
 func (rc *RestartCoordinator) SetMode(mode string) {
 	rc.mu.Lock()
 	rc.mode = mode
 	rc.mu.Unlock()
-}
-
-func (rc *RestartCoordinator) Mode() string {
-	rc.mu.Lock()
-	defer rc.mu.Unlock()
-	return rc.mode
 }
 
 // Request records a restart request and starts the drain. Idempotent: the first

@@ -418,7 +418,14 @@ export function createDmCallRender(st: DmCallState, dc: DmCallApi) {
     fill(topBar(connectedStatus(v, voiceStore.getState()), "", true, true), stage, controlsEl);
   }
 
-  function renderCollapsed(dm: DmChannel, ids: readonly number[], status: string): void {
+  /** The call as one row. `tail` replaces the collapse button, for a surface
+   *  that cannot collapse (the popup's strip). */
+  function renderCollapsed(
+    dm: DmChannel,
+    ids: readonly number[],
+    status: string,
+    tail?: readonly HTMLElement[],
+  ): void {
     st.root.classList.add("dm-call-panel--collapsed");
     const row = createElement("div", { class: "dcp-row" });
     const faces = createElement("div", { class: "dcp-faces" });
@@ -431,7 +438,7 @@ export function createDmCallRender(st: DmCallState, dc: DmCallApi) {
     appendChildren(text, st.statusEl, " · ", timer, st.speakingEl);
     const ctrl = callControls(true);
     ctrl.classList.add("dcp-controls--compact");
-    appendChildren(row, faces, text, ctrl, collapseButton());
+    appendChildren(row, faces, text, ctrl, ...(tail ?? [collapseButton()]));
     st.body.appendChild(row);
   }
 

@@ -5,6 +5,7 @@ import { Disposable } from "@lib/disposable";
 import type { UserStatus } from "@lib/types";
 import { errorText } from "@lib/api";
 import { loadUserStatus, onUserStatusChange, saveUserStatus } from "@lib/presence/userStatus";
+import { showToast } from "@lib/ui/toast";
 import type { SettingsOverlayOptions } from "./SettingsOverlay";
 import { platformText, outcomeEl } from "./helpers";
 import { createStatusRow, createRevealToggle, setStatusIcon, createDisclosure } from "./status";
@@ -92,6 +93,83 @@ export function revealSessions(root: ParentNode, reload: boolean): void {
   if (reload) row?.dispatchEvent(new Event(SESSIONS_RELOAD));
   row?.scrollIntoView?.({ block: "start" });
   toggle.focus();
+}
+
+/** A button for a QR code sign-in, shown once the server says it can; `open` loads its screens. */
+function buildCodeButton(
+  label: string,
+  testId: string,
+  supported: Promise<boolean>,
+  signal: AbortSignal,
+  open: (container: Element | undefined) => Promise<void>,
+): HTMLButtonElement {
+  const button = createElement(
+    "button",
+    { class: "ac-btn", type: "button", style: "margin:12px 0", "data-testid": testId },
+    label,
+  );
+  button.hidden = true;
+  supported.then(
+    (yes) => {
+      button.hidden = !yes;
+    },
+    (err: unknown) => log.debug("Could not ask the server about QR sign-in", err),
+  );
+  button.addEventListener(
+    "click",
+    () => {
+      button.disabled = true;
+      open(button.closest(".settings-overlay") ?? undefined)
+        .catch((err: unknown) => {
+          log.warn("QR sign-in failed to load", err);
+          showToast(t("devices.codeFailed"), "error");
+        })
+        .finally(() => {
+          button.disabled = false;
+        });
+    },
+    { signal },
+  );
+  return button;
+}
+
+/** "Add a phone" on a computer, "Scan QR code" in the phone app. */
+function buildCodeButtons(
+  { addPhone, scanCode }: SettingsOverlayOptions,
+  signal: AbortSignal,
+  onAdded: () => void,
+): HTMLButtonElement[] {
+  const buttons: HTMLButtonElement[] = [];
+  if (addPhone !== undefined) {
+    buttons.push(
+      buildCodeButton(
+        t("devices.addPhone"),
+        "add-phone",
+        addPhone.supported(),
+        signal,
+        async (container) => {
+          const { openAddPhoneDialog } = await import("../device-sign-in/addPhoneDialog");
+          if (!signal.aborted) openAddPhoneDialog({ source: addPhone, signal, onAdded, container });
+        },
+      ),
+    );
+  }
+  if (scanCode !== undefined) {
+    buttons.push(
+      buildCodeButton(
+        t("devices.scanCode"),
+        "scan-code",
+        scanCode.supported(),
+        signal,
+        async (container) => {
+          const { openApproveComputer } = await import("../device-sign-in/approveComputerDialog");
+          if (!signal.aborted)
+            openApproveComputer({ source: scanCode, signal, onAdded, container });
+        },
+      ),
+    );
+  }
+  return buttons;
 }
 
 export function buildSessionsSection(
@@ -229,7 +307,13 @@ export function buildSessionsSection(
     { signal },
   );
 
-  appendChildren(panel, description, list, revokeAllBtn, confirmArea);
+  panel.append(
+    description,
+    ...buildCodeButtons(options, signal, load),
+    list,
+    revokeAllBtn,
+    confirmArea,
+  );
   const tokensBlock = buildApiTokensBlock(options, signal, tokensChanged);
   if (tokensBlock !== null) {
     tokensBlock.style.marginTop = "16px";

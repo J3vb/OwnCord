@@ -280,12 +280,9 @@ async fn handle_connection(
     ));
 
     // ── 3. Connect to remote over TLS ────────────────────────────────────
-    let tls_config = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(tofu::PinnedVerifier::new(
-            pinned_fingerprint.to_string(),
-        )))
-        .with_no_client_auth();
+    let tls_config = tofu::client_config_with_verifier(Arc::new(tofu::PinnedVerifier::new(
+        pinned_fingerprint.to_string(),
+    )))?;
 
     let connector = tokio_rustls::TlsConnector::from(Arc::new(tls_config));
 
@@ -608,12 +605,10 @@ mod tests {
             std::future::pending::<()>().await;
         });
 
-        let tls_config = rustls::ClientConfig::builder()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(tofu::PinnedVerifier::new(
-                "aa:bb:cc".to_string(),
-            )))
-            .with_no_client_auth();
+        let tls_config = tofu::client_config_with_verifier(Arc::new(tofu::PinnedVerifier::new(
+            "aa:bb:cc".to_string(),
+        )))
+        .expect("tls config");
         let connector = tokio_rustls::TlsConnector::from(Arc::new(tls_config));
         let server_name = ServerName::try_from("localhost").expect("server name");
 

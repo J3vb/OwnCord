@@ -23,6 +23,7 @@ func parseThread(t *testing.T, typ, payload string) (Command, error) {
 }
 
 func TestParseThreadCommands_Fields(t *testing.T) {
+	t.Parallel()
 	cmd, err := parseThread(t, MsgTypeThreadCreate,
 		`{"client_request_id":"c","channel_id":3,"message_id":9,"name":"plans","auto_archive_minutes":60}`)
 	if err != nil {
@@ -66,6 +67,7 @@ func TestParseThreadCommands_Fields(t *testing.T) {
 }
 
 func TestParseThreadCommands_RejectsMalformedPayloads(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]string{
 		MsgTypeThreadCreate: {
 			`not json`, `{"message_id":2}`, `{"channel_id":1}`, `{"channel_id":0,"message_id":2}`,
@@ -85,6 +87,7 @@ func TestParseThreadCommands_RejectsMalformedPayloads(t *testing.T) {
 }
 
 func TestThreadFrames_Builders(t *testing.T) {
+	t.Parallel()
 	var ok struct {
 		Type    string `json:"type"`
 		ID      string `json:"id"`
@@ -179,6 +182,7 @@ func wantCode(t *testing.T, label string, res Result, code string) ClientError {
 }
 
 func TestHandleThreadCreate_RepliesNotesAndRefusals(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx := context.Background()
 	msg := e.message(t)
@@ -237,6 +241,7 @@ func TestHandleThreadCreate_RepliesNotesAndRefusals(t *testing.T) {
 }
 
 func TestHandleThreadUpdate_OwnerModeratorAndRefusals(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx := context.Background()
 	name := "renamed"
@@ -283,6 +288,7 @@ func TestHandleThreadUpdate_OwnerModeratorAndRefusals(t *testing.T) {
 }
 
 func TestHandleThreadDelete_ModeratorOnlyAndReleasesHolders(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx := context.Background()
 	wantCode(t, "owner delete", handleThreadDeleteV2(ctx, ThreadDeleteCmd{userID: e.owner, ThreadID: e.thread},
@@ -330,6 +336,7 @@ func TestHandleThreadDelete_ModeratorOnlyAndReleasesHolders(t *testing.T) {
 }
 
 func TestHandleThreadFocus_OpensClosesAndRefuses(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx := context.Background()
 	info := ClientInfo{UserID: e.member}
@@ -360,6 +367,7 @@ func TestHandleThreadFocus_OpensClosesAndRefuses(t *testing.T) {
 }
 
 func TestHandleThreadFocus_OwnRateBudget(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx := context.Background()
 	info := ClientInfo{UserID: e.member}
@@ -381,6 +389,7 @@ func TestHandleThreadFocus_OwnRateBudget(t *testing.T) {
 }
 
 func TestHandleThreadFocus_DeadlineIsReportedOtherFailuresDropped(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -390,6 +399,7 @@ func TestHandleThreadFocus_DeadlineIsReportedOtherFailuresDropped(t *testing.T) 
 	}
 }
 
+//nolint:paralleltest // sets threadChangedInterval
 func TestWireThreads_ArchiverNotifierReachesTheCoalescer(t *testing.T) {
 	old := threadChangedInterval
 	threadChangedInterval = 100 * time.Millisecond
@@ -411,6 +421,7 @@ func TestWireThreads_ArchiverNotifierReachesTheCoalescer(t *testing.T) {
 }
 
 func TestThreadChanged_SkippedForMissingThreadAndFlushReadFailure(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	c, send := f.connect(t, "ghost")
 	f.hub.pubsub.Subscribe(c, ChannelTopic(f.parent))
@@ -437,6 +448,7 @@ func TestThreadChanged_SkippedForMissingThreadAndFlushReadFailure(t *testing.T) 
 }
 
 func TestFireThreadTimer_ClosesAnIdleWindowAndIgnoresADroppedEntry(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	th := &f.hub.threadHub
 
@@ -464,6 +476,7 @@ func TestFireThreadTimer_ClosesAnIdleWindowAndIgnoresADroppedEntry(t *testing.T)
 }
 
 func TestNoteIfThread_IgnoresOrdinaryChannelsAndBareHubs(t *testing.T) {
+	t.Parallel()
 	f := newThreadWSFixture(t)
 	f.hub.noteIfThread(f.parent)
 	f.hub.mu.RLock()
@@ -483,6 +496,7 @@ func TestNoteIfThread_IgnoresOrdinaryChannelsAndBareHubs(t *testing.T) {
 }
 
 func TestHandleThreadUpdate_NoopAnnouncesNothing(t *testing.T) {
+	t.Parallel()
 	e := newThreadHandlerEnv(t)
 	ctx := context.Background()
 	cur, err := e.svc.Threads.Get(ctx, e.thread)

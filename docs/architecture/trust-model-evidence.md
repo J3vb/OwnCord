@@ -493,6 +493,12 @@ does not claim").
   and never another account's (`UserService.RevokeAllSessions`, audit
   `session_revoke_all`; test `TestRevokeAllSessions_OnlyTheCallersAccount`).
 - A password change revokes every other session (`Server/service/user.go:336`).
+- QR code sign-in: the request pairing lives in `Server/auth/device_requests.go`
+  (`TestDeviceRequests_*`), the checks around it in
+  `Server/service/auth_device_code.go` (`TestDeviceCode_*`), and the session is
+  written by `DB.CreateSessionForApprover`, which checks the approving session
+  and the account's credentials in the same transaction
+  (`TestCreateSessionForApprover_*`).
 - Account-security changes take a login session: password change, two-factor
   enable/confirm/disable, recovery codes and kit, the sessions list and
   revokes, account deletion and publishing a device key answer an API token
@@ -656,8 +662,8 @@ redirects, content types and concurrency (`Server/safefetch/classify.go`,
 `destination.go`, `body.go`; tests `TestClassifyAddr_*`, `TestFetch_*`).
 
 The **desktop client** reaches, on its own: the server; LiveKit **signalling**
-through the server's `/livekit/*` proxy for remote servers, or **directly** to
-the LiveKit URL the server hands out when the server is local and that URL is
+through the server's `/livekit/*` proxy (current servers send an empty direct URL), or, from a
+pre-3.1 server, **directly** to the LiveKit URL it hands out when the server is local and that URL is
 itself loopback `ws:`/`http:`, on every platform (`Client/src/lib/voice/livekitUrlResolver.ts` `resolve`, `direct_url`); LiveKit **media**
 always directly, to the SFU's advertised ICE endpoints on TCP 7881 and UDP
 50000–60000, or the single `voice.udp_port` when set

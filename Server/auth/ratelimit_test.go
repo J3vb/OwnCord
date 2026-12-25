@@ -445,3 +445,27 @@ func TestRateLimiter_ReserveHoldsTheLimitUnderConcurrency(t *testing.T) {
 		t.Fatalf("%d reservations granted, want %d", granted.Load(), limit)
 	}
 }
+
+// ReserveN takes all n slots or none, and its refund gives all n back.
+func TestRateLimiter_ReserveNIsAllOrNothing(t *testing.T) {
+	t.Parallel()
+	rl := auth.NewRateLimiter()
+	refund, ok := rl.ReserveN("k", 30, time.Minute, 20)
+	if !ok {
+		t.Fatal("first ReserveN(20) of 30 refused")
+	}
+	if _, ok := rl.ReserveN("k", 30, time.Minute, 11); ok {
+		t.Fatal("ReserveN(11) with 10 left was allowed")
+	}
+	if _, ok := rl.ReserveN("k", 30, time.Minute, 10); !ok {
+		t.Fatal("ReserveN(10) with 10 left was refused")
+	}
+	refund()
+	refund()
+	if _, ok := rl.ReserveN("k", 30, time.Minute, 20); !ok {
+		t.Fatal("ReserveN(20) after the refund was refused")
+	}
+	if rl.Allow("k", 30, time.Minute) {
+		t.Fatal("Allow past the full budget was allowed")
+	}
+}

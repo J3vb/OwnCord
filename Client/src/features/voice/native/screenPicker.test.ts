@@ -72,15 +72,18 @@ describe("pickScreenSource", () => {
       source: "window:81",
       quality: "high",
       fps: 30,
+      mode: "detail",
     });
     await expect(pickScreenSource()).resolves.toEqual({
       source: "window:81",
       sourceInfo: { kind: "window", title: "Terminal" },
       quality: "high",
       fps: 30,
+      mode: "detail",
       capture: { fps: 30, maxWidth: 1920, maxHeight: 1080 },
-      maxBitrate: 6_000_000,
+      maxBitrate: 3_000_000,
       maxFramerate: 30,
+      degradationPreference: "maintain-resolution",
       // One layer: the backup copy is off by default.
       simulcast: false,
     });
@@ -94,14 +97,14 @@ describe("pickScreenSource", () => {
     });
   });
 
-  it("defaults the dialog to the screen share's own quality (720p30)", async () => {
+  it("defaults the dialog to the screen share's own quality (1080p30 in Crisp Desktop)", async () => {
     let seen: unknown;
     host.pick = (opts) => {
       seen = (opts as { defaultQuality?: unknown }).defaultQuality;
       return null;
     };
     await pickScreenSource();
-    expect(seen).toBe("medium");
+    expect(seen).toBe("high");
   });
 
   it("lets the dialog's per-share quality override the saved prefs", async () => {
@@ -111,9 +114,11 @@ describe("pickScreenSource", () => {
       sourceInfo: { kind: "screen", title: "screen" },
       quality: "low",
       fps: 30,
+      mode: "detail",
       capture: { fps: 5, maxWidth: 1280, maxHeight: 720 },
-      maxBitrate: 1_500_000,
+      maxBitrate: 1_000_000,
       maxFramerate: 5,
+      degradationPreference: "maintain-resolution",
       simulcast: false,
     });
   });
@@ -125,10 +130,20 @@ describe("pickScreenSource", () => {
       sourceInfo: { kind: "screen", title: "screen" },
       quality: "source",
       fps: 60,
+      mode: "detail",
+      capture: { fps: 60, maxWidth: 0, maxHeight: 0 },
+      maxBitrate: 7_425_000,
+      maxFramerate: 60,
+      degradationPreference: "maintain-resolution",
+      simulcast: false,
+    });
+    host.pick = () => ({ source: "screen:277", quality: "source", fps: 60, mode: "motion" });
+    await expect(pickScreenSource()).resolves.toMatchObject({
+      mode: "motion",
       capture: { fps: 60, maxWidth: 0, maxHeight: 0 },
       maxBitrate: 15_000_000,
       maxFramerate: 60,
-      simulcast: false,
+      degradationPreference: "maintain-framerate",
     });
     host.pick = () => ({ source: "screen:277", quality: "source", fps: 120 });
     await expect(pickScreenSource()).resolves.toMatchObject({
@@ -248,20 +263,14 @@ describe("armScreenRestart", () => {
     await expect(armScreenRestart()).resolves.toBe(false);
   });
 
-  it("refuses on Wayland, where only the portal dialog can pick", async () => {
-    host.sources = { portal: true, sources: [], audio: false };
-    host.pick = () => ({ source: "portal", quality: "medium", fps: 30 });
-    await pickScreenSource();
-
-    await expect(armScreenRestart()).resolves.toBe(false);
-  });
-
-  it("refuses a portal pick even when the host lists a source of that name", async () => {
-    host.sources = {
-      portal: true,
-      audio: false,
-      sources: [{ id: "portal", kind: "screen", title: "portal", thumbnail: null }],
-    };
+  it.each([
+    ["on Wayland, where only the portal dialog can pick", []],
+    [
+      "for a portal pick even when the host lists a source of that name",
+      [{ id: "portal", kind: "screen" as const, title: "portal", thumbnail: null }],
+    ],
+  ])("refuses %s", async (_label, sources) => {
+    host.sources = { portal: true, audio: false, sources };
     host.pick = () => ({ source: "portal", quality: "medium", fps: 30 });
     await pickScreenSource();
 
@@ -361,13 +370,22 @@ describe("shareSettings", () => {
   it("maps a quality and frame rate onto the host capture and the publish encoding", () => {
     expect(shareSettings("high", 30)).toEqual({
       capture: { fps: 30, maxWidth: 1920, maxHeight: 1080 },
-      maxBitrate: 6_000_000,
+      maxBitrate: 3_000_000,
       maxFramerate: 30,
+      degradationPreference: "maintain-resolution",
       simulcast: false,
     });
     expect(shareSettings("source", 120)).toMatchObject({
       capture: { fps: 120, maxWidth: 0, maxHeight: 0 },
       maxFramerate: 120,
+      degradationPreference: "maintain-resolution",
+      simulcast: false,
+    });
+    expect(shareSettings("high", 60, "motion")).toEqual({
+      capture: { fps: 60, maxWidth: 1920, maxHeight: 1080 },
+      maxBitrate: 9_000_000,
+      maxFramerate: 60,
+      degradationPreference: "maintain-framerate",
       simulcast: false,
     });
   });
@@ -399,6 +417,7 @@ describe("noteChangedQuality", () => {
       sourceInfo: { kind: "window", title: "Terminal" },
       quality: "low",
       fps: 30,
+      mode: "detail",
       ...shareSettings("low", 30),
       audio: true,
     });

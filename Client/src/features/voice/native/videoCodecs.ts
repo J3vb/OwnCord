@@ -5,7 +5,7 @@ import { desktop } from "../../../platform/desktop";
 import type { NativeVoiceVideoCodecs } from "../../../platform/contracts/nativeVoice";
 import { isLinuxDesktop } from "@lib/hostOs";
 
-const NONE: NativeVoiceVideoCodecs = { h264: false, vp9: false, decode: [] };
+const NONE: NativeVoiceVideoCodecs = { h264: false, h264Hardware: false, vp9: false, decode: [] };
 
 let probe: Promise<NativeVoiceVideoCodecs> | null = null;
 
@@ -15,7 +15,10 @@ let probe: Promise<NativeVoiceVideoCodecs> | null = null;
  *  every publish on VP8 and the announce on the baseline. */
 export function nativeVideoCodecs(): Promise<NativeVoiceVideoCodecs> {
   if (!isLinuxDesktop()) return Promise.resolve(NONE);
-  probe ??= desktop.nativeVoice.videoCodecs().catch(() => NONE);
+  probe ??= Promise.resolve()
+    .then(() => desktop.nativeVoice.videoCodecs())
+    .then((res) => (res !== undefined && res !== null && typeof res === "object" ? res : NONE))
+    .catch(() => NONE);
   return probe;
 }
 

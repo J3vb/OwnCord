@@ -14,7 +14,8 @@ import (
 const adminUpdateChannel = `-- name: AdminUpdateChannel :exec
 UPDATE channels
 SET name = ?, topic = ?, category_id = ?, slow_mode = ?, position = ?, archived = ?,
-    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?
+    nsfw = ?, voice_max_users = ?, voice_max_video = ?, default_notification_level = ?,
+    text_chat = ?
 WHERE id = ?
 `
 
@@ -29,6 +30,7 @@ type AdminUpdateChannelParams struct {
 	VoiceMaxUsers            int64   `json:"voiceMaxUsers"`
 	VoiceMaxVideo            int64   `json:"voiceMaxVideo"`
 	DefaultNotificationLevel *string `json:"defaultNotificationLevel"`
+	TextChat                 *string `json:"textChat"`
 	ID                       int64   `json:"id"`
 }
 
@@ -44,6 +46,7 @@ func (q *Queries) AdminUpdateChannel(ctx context.Context, arg AdminUpdateChannel
 		arg.VoiceMaxUsers,
 		arg.VoiceMaxVideo,
 		arg.DefaultNotificationLevel,
+		arg.TextChat,
 		arg.ID,
 	)
 	return err
@@ -213,7 +216,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.join_to_create,
        c.temp_room,
        COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
-       COALESCE(c.default_notification_level, '') AS default_notification_level
+       COALESCE(c.default_notification_level, '') AS default_notification_level,
+       COALESCE(c.text_chat, '') AS text_chat
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.afk = 1 AND c.import_pending = 0
@@ -246,6 +250,7 @@ type GetAFKChannelRow struct {
 	TempRoom                       int64   `json:"tempRoom"`
 	TempOwnerID                    int64   `json:"tempOwnerId"`
 	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
+	TextChat                       string  `json:"textChat"`
 }
 
 func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
@@ -278,6 +283,7 @@ func (q *Queries) GetAFKChannel(ctx context.Context) (GetAFKChannelRow, error) {
 		&i.TempRoom,
 		&i.TempOwnerID,
 		&i.DefaultNotificationLevel,
+		&i.TextChat,
 	)
 	return i, err
 }
@@ -305,7 +311,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.join_to_create,
        c.temp_room,
        COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
-       COALESCE(c.default_notification_level, '') AS default_notification_level
+       COALESCE(c.default_notification_level, '') AS default_notification_level,
+       COALESCE(c.text_chat, '') AS text_chat
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id WHERE c.id = ? AND c.import_pending = 0
@@ -338,6 +345,7 @@ type GetChannelRow struct {
 	TempRoom                       int64   `json:"tempRoom"`
 	TempOwnerID                    int64   `json:"tempOwnerId"`
 	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
+	TextChat                       string  `json:"textChat"`
 }
 
 func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, error) {
@@ -370,6 +378,7 @@ func (q *Queries) GetChannel(ctx context.Context, id int64) (GetChannelRow, erro
 		&i.TempRoom,
 		&i.TempOwnerID,
 		&i.DefaultNotificationLevel,
+		&i.TextChat,
 	)
 	return i, err
 }
@@ -597,7 +606,8 @@ SELECT c.id, c.name, c.type, COALESCE(cc.name, '') AS category,
        c.join_to_create,
        c.temp_room,
        COALESCE(c.temp_owner_id, 0) AS temp_owner_id,
-       COALESCE(c.default_notification_level, '') AS default_notification_level
+       COALESCE(c.default_notification_level, '') AS default_notification_level,
+       COALESCE(c.text_chat, '') AS text_chat
 FROM channels c
 LEFT JOIN channels p ON p.id = c.parent_channel_id
 LEFT JOIN channel_categories cc ON cc.id = c.category_id
@@ -632,6 +642,7 @@ type ListChannelsRow struct {
 	TempRoom                       int64   `json:"tempRoom"`
 	TempOwnerID                    int64   `json:"tempOwnerId"`
 	DefaultNotificationLevel       string  `json:"defaultNotificationLevel"`
+	TextChat                       string  `json:"textChat"`
 }
 
 // import_pending = 0 keeps a channel a Discord import is still building out of
@@ -674,6 +685,7 @@ func (q *Queries) ListChannels(ctx context.Context) ([]ListChannelsRow, error) {
 			&i.TempRoom,
 			&i.TempOwnerID,
 			&i.DefaultNotificationLevel,
+			&i.TextChat,
 		); err != nil {
 			return nil, err
 		}

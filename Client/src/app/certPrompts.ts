@@ -8,6 +8,7 @@
 // order where this code used to be inline.
 
 import { reconnectAfterCertAccept } from "@lib/net/certReconnect";
+import { refuseOtherCert, scannedCertFor } from "@lib/net/scannedCert";
 import { createLogger } from "@lib/logger";
 import { isCertDeclined, normalizeHostForCertCompare } from "@lib/ws";
 import type { CertTofuEvent, WsClient } from "@lib/ws";
@@ -22,6 +23,7 @@ const log = createLogger("main");
 let ws: WsClient;
 let getPage: () => PageId;
 let navigate: (page: PageId) => void;
+let rerunHealth: (acceptedHost: string) => void;
 
 // Shared guard so the first-use and mismatch cert modals never stack.
 let certModalActive = false;
@@ -62,9 +64,37 @@ function dropSessionOnMismatch(host: string): boolean {
   return true;
 }
 
+/** Ask natively to pin a first certificate, then carry on with what it held up. `scanned` is the
+ *  code that named this certificate, when one did. */
+async function trustFirstUse(evt: CertTofuEvent, scanned?: string): Promise<void> {
+  try {
+    await ws.acceptCertFingerprint(evt.host, evt.fingerprint, scanned);
+    // Refresh server health so the now-trusted host becomes reachable,
+    // resubmit a sign-in this certificate refused, and resume a pending
+    // connect if one was in flight — but only when it was pending for
+    // THIS host. Accepting a first-use cert for one
+    // profile must not force-reconnect (or churn) a session already
+    // live for a different host.
+    rerunHealth(evt.host);
+    const target = sessionTarget();
+    if (target?.token && evt.host === normalizeHostForCertCompare(target.host)) {
+      ws.connect(target);
+    }
+  } catch (err) {
+    if (isCertDeclined(err)) {
+      log.info("First-use certificate not accepted", { host: evt.host });
+      setTransientError(connectText("cert.notAccepted"));
+    } else {
+      log.error("Failed to trust first-use certificate", err);
+    }
+  } finally {
+    certModalActive = false;
+  }
+}
+
 /**
  * Registers the certificate prompts against the ws client and starts the
- * native cert listener. `rerunHealth` re-checks the connect page's servers
+ * native cert listener. `recheck` re-checks the connect page's servers
  * and resubmits a sign-in the accepted host's certificate refused (a no-op
  * when the page is not mounted). Positional rather than an options object:
  * object keys survive minification, and this runs in the startup chunk.
@@ -73,11 +103,12 @@ export function installCertPrompts(
   wsClient: WsClient,
   currentPage: () => PageId,
   navigateTo: (page: PageId) => void,
-  rerunHealth: (acceptedHost: string) => void,
+  recheck: (acceptedHost: string) => void,
 ): void {
   ws = wsClient;
   getPage = currentPage;
   navigate = navigateTo;
+  rerunHealth = recheck;
 
   // First-use certificate confirmation (F4/F8). The Rust proxy REJECTS the first
   // connection to a server until the user confirms its fingerprint, so no
@@ -85,14 +116,21 @@ export function installCertPrompts(
   // page's health check (the first TLS contact), before login.
   ws.onCertFirstUse((evt: CertTofuEvent) => {
     if (certModalActive) return;
+    // Someone scanned a code that names this server's certificate: that comparison replaces the
+    // first prompt, and another certificate is refused without the offer to trust it.
+    const scanned = scannedCertFor(evt.host);
+    if (scanned !== null && scanned.fingerprint !== evt.fingerprint.toLowerCase()) {
+      log.warn("Certificate is not the one in the scanned code", { host: evt.host });
+      if (!refuseOtherCert(scanned)) setTransientError(connectText("cert.notTheScannedOne"));
+      return;
+    }
     certModalActive = true;
+    if (scanned !== null) {
+      void trustFirstUse(evt, scanned.text);
+      return;
+    }
     withCertModals(
       ({ createCertFirstUseModal }) => {
-        const reject = (): void => {
-          modal.destroy?.();
-          certModalActive = false;
-        };
-
         const modal = createCertFirstUseModal({
           host: evt.host,
           fingerprint: evt.fingerprint,
@@ -100,34 +138,12 @@ export function installCertPrompts(
             // The guard stays set until the native confirmation settles, so a
             // repeated event cannot mount a second modal behind the OS dialog.
             modal.destroy?.();
-            void (async () => {
-              try {
-                await ws.acceptCertFingerprint(evt.host, evt.fingerprint);
-                // Refresh server health so the now-trusted host becomes reachable,
-                // resubmit a sign-in this certificate refused, and resume a pending
-                // connect if one was in flight — but only when it was pending for
-                // THIS host. Accepting a first-use cert for one
-                // profile must not force-reconnect (or churn) a session already
-                // live for a different host.
-                rerunHealth(evt.host);
-                const target = sessionTarget();
-                if (target?.token && evt.host === normalizeHostForCertCompare(target.host)) {
-                  ws.connect(target);
-                }
-              } catch (err) {
-                if (isCertDeclined(err)) {
-                  log.info("First-use certificate not accepted", { host: evt.host });
-                  reject();
-                  setTransientError(connectText("cert.notAccepted"));
-                } else {
-                  log.error("Failed to trust first-use certificate", err);
-                }
-              } finally {
-                certModalActive = false;
-              }
-            })();
+            void trustFirstUse(evt);
           },
-          onReject: reject,
+          onReject: () => {
+            modal.destroy?.();
+            certModalActive = false;
+          },
         });
         modal.mount(document.body);
       },

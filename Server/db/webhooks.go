@@ -159,9 +159,10 @@ func (d *DB) CreateWebhook(ctx context.Context, n NewWebhook) (*Webhook, error) 
 	if err != nil {
 		return nil, fmt.Errorf("CreateWebhook begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
-	var count int64
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM webhooks`).Scan(&count); err != nil {
+	defer tx.Rollback()
+	q := d.q.WithTx(tx)
+	count, err := q.CountWebhooks(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("CreateWebhook count: %w", err)
 	}
 	if count >= MaxWebhooks {
@@ -173,7 +174,6 @@ func (d *DB) CreateWebhook(ctx context.Context, n NewWebhook) (*Webhook, error) 
 	if err := checkWebhookAvatar(ctx, tx, n.AvatarID, nil, n.CreatedBy); err != nil {
 		return nil, err
 	}
-	q := d.q.WithTx(tx)
 	id, err := q.InsertWebhook(ctx, dbgen.InsertWebhookParams{
 		ChannelID: n.ChannelID, Name: n.Name, AvatarID: n.AvatarID, TokenHash: n.TokenHash,
 		AllowEveryone: b2i64(n.AllowEveryone), CreatedBy: &n.CreatedBy,
@@ -200,7 +200,7 @@ func (d *DB) UpdateWebhook(ctx context.Context, id int64, p WebhookPatch) (*Webh
 	if err != nil {
 		return nil, fmt.Errorf("UpdateWebhook begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	q := d.q.WithTx(tx)
 	cur, err := getWebhookWith(ctx, q, id)
 	if err != nil {
@@ -317,7 +317,7 @@ func (d *DB) AuthenticateWebhook(ctx context.Context, id int64, tokenHash []byte
 	if err != nil {
 		return nil, fmt.Errorf("AuthenticateWebhook begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // read-only
+	defer tx.Rollback()
 	t, err := webhookTargetTx(ctx, tx, id, tokenHash)
 	if err != nil {
 		return nil, err
@@ -399,7 +399,7 @@ func (d *DB) CreateWebhookMessage(ctx context.Context, p WebhookPostParams) (*We
 	if err != nil {
 		return nil, fmt.Errorf("CreateWebhookMessage begin: %w", err)
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer tx.Rollback()
 	target, err := webhookTargetTx(ctx, tx, p.WebhookID, p.TokenHash)
 	if err != nil {
 		return nil, err

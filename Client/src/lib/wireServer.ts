@@ -13,6 +13,8 @@ import type {
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
   NotificationDefaultPayload,
+  VoiceTextChatPayload,
+  ServerSettingsValues,
   DmChannelPayload,
   GameActivity,
   ListeningActivity,
@@ -47,6 +49,10 @@ export interface AuthOkPayload {
   readonly video_bitrate_cap?: VideoBitrateCapPayload;
   /** The admin's server default notification level, sent on every connect and resume; absent on older servers. */
   readonly notification_default?: NotificationDefaultPayload;
+  /** The server switch for voice channel text chat, sent on every connect and resume; absent on older servers. */
+  readonly voice_text_chat?: VoiceTextChatPayload;
+  /** Every server setting the app follows, by key, on every connect and resume; absent on older servers. */
+  readonly server_settings?: ServerSettingsValues;
 }
 
 /** auth_ok's upload_policy. The server's upload route stays authoritative. */
@@ -193,6 +199,11 @@ export interface ReadyPayload {
    * does not lock it out of sending. Absent from older servers.
    */
   readonly server_time_ms?: number;
+  /**
+   * When the viewer's new-member wait ends (RFC 3339). Present only while it
+   * runs; until then every action a timeout refuses answers NEW_MEMBER_WAIT.
+   */
+  readonly new_member_wait_until?: string;
 }
 
 /** One active timeout: who, and until when (RFC 3339). Never the reason or actor. */
@@ -279,6 +290,17 @@ export interface ModQueuePayload {
   readonly state: string;
 }
 
+/**
+ * join_alarm: `count` new accounts joined within `minutes`, to
+ * MODERATE_MEMBERS holders only, unsequenced and never replayed. `lockdown`
+ * is true when the alarm switched the automatic lockdown on. Names no account.
+ */
+export interface JoinAlarmPayload {
+  readonly count: number;
+  readonly minutes: number;
+  readonly lockdown: boolean;
+}
+
 export type {
   ImportedAuthor,
   WebhookAuthor,
@@ -339,7 +361,11 @@ export type {
   VoiceTokenPayload,
   GameActivityPolicyPayload,
   VideoBitrateCapPayload,
+  VoiceRoomWarningPayload,
   NotificationDefaultPayload,
+  VoiceTextChatPayload,
+  ServerSettingsPayload,
+  ServerSettingsValues,
   DmRecipient,
   DmChannelPayload,
   GameActivity,

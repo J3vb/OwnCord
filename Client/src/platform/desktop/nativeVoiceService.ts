@@ -106,13 +106,15 @@ export const nativeVoice: NativeVoice = {
   },
   setSubscribed: (session, identity, sid, subscribed) =>
     invokeOrThrow<void>("native_voice_set_subscribed", { session, identity, sid, subscribed }),
-  setVideoView: (session, identity, sid, enabled, quality) =>
+  setVideoView: (session, identity, sid, enabled, quality, width, height) =>
     invokeOrThrow<void>("native_voice_set_video_view", {
       session,
       identity,
       sid,
       enabled,
       quality,
+      ...(width === undefined ? {} : { width }),
+      ...(height === undefined ? {} : { height }),
     }),
   setVolume: (session, identity, volume) =>
     invokeOrThrow<void>("native_voice_set_volume", { session, identity, volume }),
@@ -136,7 +138,7 @@ export const nativeVoice: NativeVoice = {
       // A failed probe reads as no H.264 or VP9 and no decode list: the
       // picker disables them, the publish stays on VP8 and the announce
       // reports the baseline.
-      return { h264: false, vp9: false, decode: [] };
+      return { h264: false, h264Hardware: false, vp9: false, decode: [] };
     }
   },
   startCamera: (session, source, capture) =>

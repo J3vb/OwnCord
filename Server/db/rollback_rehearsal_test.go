@@ -122,7 +122,6 @@ func classCounts(t *testing.T, d *DB) map[string]int {
 	out := map[string]int{}
 	for _, table := range rehearsalCountedTables {
 		var n int
-		//nolint:gosec // table names come from the constant list above.
 		if err := d.writer.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
 			t.Fatalf("counting %s: %v", table, err)
 		}

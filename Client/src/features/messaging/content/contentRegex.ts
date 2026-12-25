@@ -123,8 +123,9 @@ export function stripSpoilers(text: string): string {
 export const ANGLE_URL_REGEX = /(?<!(?:^|[^\\])\\(?:\\\\)*)<https?:\/\/[^\s<>]+>/gi;
 /** `owncord://message/<channelId>/<messageId>` pasted into a message. */
 export const MESSAGE_LINK_REGEX = /owncord:\/\/message\/\d+\/\d+/g;
-/** `owncord://invite/<code>` (optionally `?host=…`) pasted into a message. */
-export const INVITE_LINK_REGEX = /owncord:\/\/invite\/[\w%-]+(?:\?host=[\w.:%[\]-]*[\w%\]-])?/g;
+/** `owncord://invite/<code>` (optionally `?host=…`, then `&fp=…`) pasted into a message. */
+export const INVITE_LINK_REGEX =
+  /owncord:\/\/invite\/[\w%-]+(?:\?host=[\w.:%[\]-]*[\w%\]-](?:&fp=[0-9a-fA-F]{64})?)?/g;
 
 /**
  * Strip trailing punctuation that is likely sentence-level, not part of the

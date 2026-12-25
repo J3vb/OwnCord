@@ -112,6 +112,8 @@ const host = vi.hoisted(() => ({
   connectFails: false,
   /** Holds the next music starts until the test resolves it. */
   musicGate: null as Promise<string> | null,
+  /** Whether the host can encode VP9 (Auto's pick for Crisp Text). */
+  vp9: false,
   screens: { portal: true, sources: [] } as { portal: boolean; sources: Array<{ id: string }> },
   screenQuality: (): Promise<unknown> =>
     Promise.resolve({ ok: true, sid: "TR_screen2", width: 1920, height: 1080 }),
@@ -188,6 +190,13 @@ vi.mock("../../src/platform/desktop", () => ({
         host.commands.push(["setDevice", args]);
         return Promise.resolve();
       },
+      videoCodecs: () =>
+        Promise.resolve({
+          h264: false,
+          h264Hardware: false,
+          vp9: host.vp9,
+          decode: ["vp8", "vp9"],
+        }),
       screenSources: () => {
         host.commands.push(["screenSources", []]);
         return Promise.resolve(host.screens);
@@ -275,6 +284,7 @@ import { nativeCounters } from "../../src/features/voice/native/counters";
 import { initToast, teardownToast } from "@lib/ui/toast";
 import type { ToastContainer } from "@lib/ui/toastContainer";
 import { setScreenSourcePicker } from "../../src/features/voice/native/screenPickerSlot";
+import { resetNativeVideoCodecsForTest } from "../../src/features/voice/native/videoCodecs";
 import { showScreenSharePicker } from "../../src/features/voice/ScreenSharePicker";
 
 const names = () => host.commands.map(([n]) => n);
@@ -309,6 +319,8 @@ describe("LiveKitSession on the Linux native backend", () => {
     host.connectFails = false;
     host.musicGate = null;
     host.screens = { portal: true, sources: [] };
+    host.vp9 = false;
+    resetNativeVideoCodecsForTest();
     prefs.clear();
     mockVoiceState.localMuted = false;
     mockVoiceState.localDeafened = false;
@@ -614,12 +626,16 @@ describe("LiveKitSession on the Linux native backend", () => {
     });
 
     const picker = vi.fn();
-    async function shareThenDrop(source: string): Promise<void> {
+    async function shareThenDrop(
+      source: string,
+      beforeDrop: () => Promise<void> = async () => {},
+    ): Promise<void> {
       picker.mockReset().mockResolvedValue({ source, quality: "medium", fps: 30 });
       setScreenSourcePicker(picker);
       await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
       await session.enableScreenshare();
       mockVoiceState.localScreenshare = true;
+      await beforeDrop();
       host.commands.length = 0;
       emit({ session: 1, event: { type: "disconnected", reason: "ServerShutdown" } });
       mockVoiceState.localScreenshare = false;
@@ -642,6 +658,25 @@ describe("LiveKitSession on the Linux native backend", () => {
         [2, "window:81", { fps: 30, maxWidth: 1280, maxHeight: 720 }],
       ]);
       expect(toasts.show).not.toHaveBeenCalled();
+    });
+
+    it("shares again in the stream mode set on the card, not the saved one", async () => {
+      host.screens = { portal: false, sources: [{ id: "window:81" }] };
+      await shareThenDrop("window:81", async () => {
+        await session.setScreenshareMode("motion");
+        await session.setScreenshareQuality("high");
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+
+      expect(host.commands).toContainEqual([
+        "startScreen",
+        [2, "window:81", { fps: 60, maxWidth: 1920, maxHeight: 1080 }],
+      ]);
+      expect(host.commands.find(([name]) => name === "publishScreen")?.[1][2]).toMatchObject({
+        maxBitrate: 9_000_000,
+        degradationPreference: "maintain-framerate",
+      });
     });
 
     it("offers Share again on Wayland, where only the portal can pick", async () => {
@@ -791,9 +826,9 @@ describe("LiveKitSession on the Linux native backend", () => {
     // Wayland here: the portal picks, so no source list is shown.
     expect(host.commands).toEqual([
       ["screenSources", []],
-      // The default (medium) share: 3 Mbps at 30 fps as one layer (the
-      // backup copy is off by default), its capture held to 720p.
-      ["startScreen", [1, "portal", { fps: 30, maxWidth: 1280, maxHeight: 720 }]],
+      // The default (high in Crisp Desktop) share: 3 Mbps at 30 fps as one layer
+      // (the backup copy is off by default), its capture held to 1080p.
+      ["startScreen", [1, "portal", { fps: 30, maxWidth: 1920, maxHeight: 1080 }]],
       [
         "publishScreen",
         [
@@ -805,6 +840,7 @@ describe("LiveKitSession on the Linux native backend", () => {
             maxBitrate: 3_000_000,
             maxFramerate: 30,
             simulcast: false,
+            degradationPreference: "maintain-resolution",
             codec: "vp8",
           },
         ],
@@ -835,13 +871,63 @@ describe("LiveKitSession on the Linux native backend", () => {
     await sharing;
     host.commands.length = 0;
 
-    await session.setScreenshareQuality("high");
+    await session.setScreenshareQuality("medium");
 
     expect(host.commands[0]?.[0]).toBe("setScreenQuality");
-    expect(host.commands[0]?.[1][3]).toMatchObject({ maxBitrate: 6_000_000, simulcast: false });
+    expect(host.commands[0]?.[1][3]).toMatchObject({
+      maxBitrate: 1_800_000,
+      simulcast: false,
+      degradationPreference: "maintain-resolution",
+    });
   });
 
+  it.each([
+    ["detail", "motion", 9_000_000, "maintain-framerate"],
+    ["motion", "detail", 3_000_000, "maintain-resolution"],
+  ] as const)(
+    "a Linux quality change keeps the share's mode (saved %s, share %s)",
+    async (saved, shared, maxBitrate, degradationPreference) => {
+      prefs.set("screenShareMode", saved);
+      await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
+      const sharing = session.enableScreenshare();
+      await pressGoLive();
+      await sharing;
+      await session.setScreenshareMode(shared);
+      await session.setScreenshareQuality("medium");
+      host.commands.length = 0;
+
+      await session.setScreenshareQuality("high");
+
+      const change = host.commands.find(([name]) => name === "setScreenQuality");
+      expect(change?.[1][3]).toMatchObject({ maxBitrate, degradationPreference });
+    },
+  );
+
+  it.each([
+    ["detail", "motion", "vp8", 9_000_000],
+    ["motion", "detail", "vp9", 4_050_000],
+  ] as const)(
+    "a Linux share runs in the mode picked in the dialog (saved %s, picked %s)",
+    async (saved, mode, codec, maxBitrate) => {
+      prefs.set("screenShareMode", saved);
+      host.vp9 = true;
+      setScreenSourcePicker(() =>
+        Promise.resolve({ source: "portal", quality: "medium", fps: 60, mode }),
+      );
+      await session.handleVoiceToken("tok", "/livekit", 1, undefined, true);
+      await session.enableScreenshare();
+      const published = host.commands.find(([name]) => name === "publishScreen");
+      expect(published?.[1][2]).toMatchObject({ codec });
+
+      await session.setScreenshareQuality("high");
+
+      const change = host.commands.find(([name]) => name === "setScreenQuality");
+      expect(change?.[1][3]).toMatchObject({ codec, maxBitrate });
+    },
+  );
+
   it("a Linux share shows its picked quality and changes it live through the host", async () => {
+    prefs.set("screenShareQuality", "medium");
     prefs.set("screenShareBackupLayer", true);
     const ws = { send: vi.fn(() => "req-1"), on: vi.fn() };
     session.setWsClient(ws as never);
@@ -849,8 +935,7 @@ describe("LiveKitSession on the Linux native backend", () => {
     const sharing = session.enableScreenshare();
     await pressGoLive();
     await sharing;
-    // The stream card's Quality select reads this: the dialog's pick (the
-    // default, medium), not nothing.
+    // The stream card's Quality select reads this: the dialog's pick (medium), not nothing.
     expect(session.getScreenshareQuality()).toBe("medium");
     expect(session.canChangeScreenshareSource()).toBe(true);
     host.commands.length = 0;
@@ -868,9 +953,10 @@ describe("LiveKitSession on the Linux native backend", () => {
           {
             width: 1920,
             height: 1080,
-            maxBitrate: 6_000_000,
+            maxBitrate: 3_000_000,
             maxFramerate: 30,
             simulcast: true,
+            degradationPreference: "maintain-resolution",
             codec: "vp8",
           },
         ],
@@ -894,13 +980,13 @@ describe("LiveKitSession on the Linux native backend", () => {
     host.screenQuality = () =>
       Promise.resolve({ ok: false, stage: "refused", message: "a source change is pending" });
     try {
-      await session.setScreenshareQuality("high");
+      await session.setScreenshareQuality("medium");
     } finally {
       host.screenQuality = () =>
-        Promise.resolve({ ok: true, sid: "TR_screen2", width: 1920, height: 1080 });
+        Promise.resolve({ ok: true, sid: "TR_screen2", width: 1280, height: 720 });
     }
 
-    expect(session.getScreenshareQuality()).toBe("medium");
+    expect(session.getScreenshareQuality()).toBe("high");
     expect(onError).toHaveBeenCalledWith("Couldn't change the stream quality");
     expect(nativeCounters.screenTracks).toBe(1);
     expect(ws.send).toHaveBeenCalledTimes(announced);

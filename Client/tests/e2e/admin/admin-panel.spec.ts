@@ -29,7 +29,7 @@ test("admin setup, channel CRUD, audit and login journey", async ({ page, adminS
     await page.goto("/admin/");
 
     await expect(page.locator("#setupOverlay.visible")).toBeVisible();
-    await page.locator("#wizardBox .btn-accent", { hasText: "Get Started" }).click();
+    await page.locator("#wizardBox .wiz-skip", { hasText: "Choose the settings myself" }).click();
 
     // Account step.
     await page.locator("#wizToken").fill(adminServer.setupToken());

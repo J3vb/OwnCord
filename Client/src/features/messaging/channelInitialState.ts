@@ -1,7 +1,7 @@
 /** The fresh per-controller state of a channel view. */
 
 import type { QueuedSend } from "./sendQueue";
-import type { ComposerDraft, SentAttachment } from "./MessageInput";
+import type { SentAttachment } from "./MessageInput";
 import type { ThreadPanelHost } from "../../pages/main-page/ThreadPanelHost";
 import type { ChannelControllerOptions } from "../../pages/main-page/ChannelController";
 import type { ChannelState } from "../../pages/main-page/channel/channelState";
@@ -49,7 +49,6 @@ export function createChannelState(
     nsfwConsentUi: null,
     nsfwConsentUiGen: 0,
     composerGatingUnsubs: [],
-    draftByChannel: new Map<number, ComposerDraft>(),
     draftSaveTimer: null,
     draftOwner: null,
     lastSavedDraft: "",

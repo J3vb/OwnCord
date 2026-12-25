@@ -55,6 +55,38 @@ describe("MessageInput", () => {
     comp.destroy?.();
   });
 
+  it("a press on Send keeps focus in the box, so the keyboard stays open and the tap sends", () => {
+    const { opts, comp } = mountMessageInput(container);
+
+    const textarea = container.querySelector(".msg-textarea") as HTMLTextAreaElement;
+    const sendBtn = container.querySelector(".send-btn") as HTMLButtonElement;
+    textarea.focus();
+    textarea.value = "first tap";
+
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    sendBtn.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+
+    sendBtn.click();
+    expect(opts.onSend).toHaveBeenCalledWith("first tap", null, [], [], false);
+    expect(document.activeElement).toBe(textarea);
+
+    comp.destroy?.();
+  });
+
+  it("a press on Send leaves focus alone when the box does not have it", () => {
+    const { comp } = mountMessageInput(container);
+
+    const textarea = container.querySelector(".msg-textarea") as HTMLTextAreaElement;
+    const sendBtn = container.querySelector(".send-btn") as HTMLButtonElement;
+    textarea.blur();
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    sendBtn.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(false);
+
+    comp.destroy?.();
+  });
+
   it("enter key sends message", () => {
     const { opts, comp } = mountMessageInput(container);
 

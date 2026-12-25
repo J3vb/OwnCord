@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -20,7 +21,8 @@ import (
 // appeal queue frame reaches exactly them, carrying appeal_id (never
 // report_id).
 func TestBroadcastAppealQueue_ReachesConnectedModeratorsOnly(t *testing.T) {
-	database := openReportTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	ctx := context.Background()
 	modID, err := database.CreateUser(ctx, "aq-mod", "hash", 3) // Moderator: MODERATE_MEMBERS
 	if err != nil {
@@ -68,7 +70,8 @@ func TestBroadcastAppealQueue_ReachesConnectedModeratorsOnly(t *testing.T) {
 // moderator-subject. The acting moderator on the appealed action is
 // deliberately NOT excluded (decision 8): only the appellant is.
 func TestBroadcastAppealQueue_ExcludesTheAppellant(t *testing.T) {
-	database := openReportTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	ctx := context.Background()
 	// Role 1 (Owner/Administrator) so WarnUser's outrank check passes
 	// against an appellant who is a same-rank Moderator (role 3).
@@ -115,7 +118,8 @@ func TestBroadcastAppealQueue_ExcludesTheAppellant(t *testing.T) {
 // not resolve (a race with erasure, or a stale id) sends nothing to anyone,
 // rather than a frame with an empty public id.
 func TestBroadcastAppealQueue_UnknownAppealIDIsANoOp(t *testing.T) {
-	database := openReportTestDB(t)
+	t.Parallel()
+	database := testdb.Open(t)
 	ctx := context.Background()
 	modID := mustCreateUser(t, database, "aq-mod-2", 3)
 

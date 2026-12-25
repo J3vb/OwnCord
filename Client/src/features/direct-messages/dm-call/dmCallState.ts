@@ -13,6 +13,11 @@ import type { SecuredBadge } from "../../voice/securedBadge";
 
 export interface DmCallState {
   readonly options: DmCallPanelOptions;
+  /** "chat" is the main chat's panel; "popup" is the Deck popup chat's strip. */
+  readonly surface: "chat" | "popup";
+  /** The popup surface's DM, or null while its chat is minimised; the chat
+   *  surface follows the open channel instead. */
+  shownDm: number | null;
   readonly disposable: Disposable;
   readonly unsubs: Array<() => void>;
   incoming: RingState | null;
@@ -50,14 +55,6 @@ export interface DmCallState {
   timerEls: HTMLElement[];
   speakingEl: HTMLElement | null;
   timerInterval: ReturnType<typeof setInterval> | null;
-  /** The call room someone else has been in since you joined, to tell "bob
-   *  left" from "nobody has come yet". */
-  peerRoom: number | null;
-  /** When someone else was first in that room with you: the call's start, so
-   *  both sides time the same call rather than their own time in the room.
-   *  shortcut: a later joiner of a group call still counts from their
-   *  own join; matching them needs per-member join times from the server. */
-  answeredAt: number | null;
   readonly resizeOpts: { signal: AbortSignal };
   focusedShield: HTMLElement | null;
   /** Push to Talk in the Android app: a hold-to-talk button first in the
@@ -106,7 +103,13 @@ export interface DmCallApi {
   renderOutgoing(v: Extract<DmCallView, { kind: "outgoing" }>): void;
   renderUnanswered(v: Extract<DmCallView, { kind: "unanswered" }>): void;
   renderConnected(v: Extract<DmCallView, { kind: "connected" }>): void;
-  renderCollapsed(dm: DmChannel, ids: readonly number[], status: string): void;
+  renderCollapsed(
+    dm: DmChannel,
+    ids: readonly number[],
+    status: string,
+    tail?: readonly HTMLElement[],
+  ): void;
+  renderPopup(view: DmCallView): void;
   announce(): void;
   focusFallback(userId: number): HTMLElement | null;
   syncVerify(userId: number, ref: AvatarRef, voice: VoiceState, dm: DmChannel): void;

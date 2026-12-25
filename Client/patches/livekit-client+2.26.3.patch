@@ -1,0 +1,127 @@
+diff --git a/node_modules/livekit-client/dist/livekit-client.esm.mjs b/node_modules/livekit-client/dist/livekit-client.esm.mjs
+index c3d05d7..60ff741 100644
+--- a/node_modules/livekit-client/dist/livekit-client.esm.mjs
++++ b/node_modules/livekit-client/dist/livekit-client.esm.mjs
+@@ -28976,6 +28976,36 @@ class DeferrableMap extends Map {
+     this.fps = fps;
+     this.emitTrackUpdate();
+   }
++  /**
++   * OwnCord patch: the downstream FlexFEC mode to ask the media server for on
++   * this video track (a FECProtectionMode: 0 off, 1 adaptive). Sent at once
++   * when subscribed, and with every later track update.
++   */
++  setFECProtection(mode) {
++    if (this.kind !== Track.Kind.Video || this.fecMode === mode) {
++      return;
++    }
++    this.fecMode = mode;
++    if (this.isSubscribed) {
++      this.emitTrackUpdate();
++    }
++  }
++  /**
++   * OwnCord patch: batch view-setting calls (setEnabled, setVideoDimensions,
++   * setFECProtection) into at most one UpdateSettings signal message.
++   */
++  updateViewSettings(fn) {
++    this.owncordBatchDepth = (this.owncordBatchDepth || 0) + 1;
++    try {
++      fn();
++    } finally {
++      this.owncordBatchDepth -= 1;
++      if (this.owncordBatchDepth === 0 && this.owncordBatchDirty) {
++        this.owncordBatchDirty = false;
++        this.emitTrackUpdate();
++      }
++    }
++  }
+   /**
+    * The maximum video quality that was requested with `setVideoQuality()`.
+    * When no quality was requested, it is `VideoQuality.HIGH`. `setVideoDimensions()` clears the
+@@ -29015,6 +29045,12 @@ class DeferrableMap extends Map {
+       track.on(TrackEvent.VisibilityChanged, this.handleVisibilityChange);
+       track.on(TrackEvent.Ended, this.handleEnded);
+       this.emit(TrackEvent.Subscribed, track);
++      // OwnCord patch: a new subscription starts with FEC off on the media
++      // server, and the setters dedupe against what this publication kept
++      // from the last one, so state the chosen mode (and layer) again.
++      if (this.fecMode !== undefined) {
++        this.emitTrackUpdate();
++      }
+     }
+     this.emitPermissionUpdateIfChanged(prevPermission);
+     this.emitSubscriptionUpdateIfChanged(prevStatus);
+@@ -29067,6 +29103,10 @@ class DeferrableMap extends Map {
+   }
+   /* @internal */
+   emitTrackUpdate() {
++    if (this.owncordBatchDepth > 0) {
++      this.owncordBatchDirty = true;
++      return;
++    }
+     const settings = new UpdateTrackSettings({
+       trackSids: [this.trackSid],
+       disabled: !this.isEnabled,
+@@ -29109,6 +29149,12 @@ class DeferrableMap extends Map {
+         // defaults to high quality
+         settings.quality = VideoQuality.HIGH;
+       }
++      // OwnCord patch: the FlexFEC mode setFECProtection chose, if any.
++      if (this.fecMode !== undefined) {
++        settings.fec = new FECProtection({
++          mode: this.fecMode
++        });
++      }
+     }
+     this.emit(TrackEvent.UpdateSettings, settings);
+   }
+@@ -39002,10 +39048,12 @@ class E2EEManager extends eventsExports.EventEmitter {
+             }
+           } else if (data.participantIdentity) {
+             const participant = (_a = this.room) === null || _a === void 0 ? void 0 : _a.getParticipantByIdentity(data.participantIdentity);
+-            if (!participant) {
+-              throw TypeError("couldn't set encryption status, participant not found".concat(data.participantIdentity));
++            // OwnCord patch: the participant can leave between the post and
++            // this ack; there is then no status to report. Throwing here was
++            // an uncaught error from the worker's onmessage.
++            if (participant) {
++              this.reportEncryptionStatus(participant);
+             }
+-            this.reportEncryptionStatus(participant);
+           }
+           break;
+         case 'ratchetKey':
+@@ -39217,7 +39265,10 @@ class E2EEManager extends eventsExports.EventEmitter {
+         const track = pub.track;
+         // A reused receiver keeps the previous track's id until its `TrackSubscribed`, which a
+         // resume can delay, runs `handleReceiver`. That call also sends the current state.
+-        if ((track === null || track === void 0 ? void 0 : track.receiver) && E2EE_TRACK_ID in track.receiver && track.receiver[E2EE_TRACK_ID] === track.mediaStreamID) {
++        // OwnCord patch: a track set up as encrypted keeps being decrypted. An
++        // update can only turn decryption on; frames that then fail to decrypt
++        // surface as key errors.
++        if (pub.isEncrypted && (track === null || track === void 0 ? void 0 : track.receiver) && E2EE_TRACK_ID in track.receiver && track.receiver[E2EE_TRACK_ID] === track.mediaStreamID) {
+           this.postSetEncrypted(participant.identity, track.mediaStreamID, pub.isEncrypted);
+         }
+       }
+diff --git a/node_modules/livekit-client/dist/src/room/track/RemoteTrackPublication.d.ts b/node_modules/livekit-client/dist/src/room/track/RemoteTrackPublication.d.ts
+index c643b29..a5ff323 100644
+--- a/node_modules/livekit-client/dist/src/room/track/RemoteTrackPublication.d.ts
++++ b/node_modules/livekit-client/dist/src/room/track/RemoteTrackPublication.d.ts
+@@ -56,6 +56,16 @@ export default class RemoteTrackPublication extends TrackPublication {
+      */
+     setVideoDimensions(dimensions: Track.Dimensions): void;
+     setVideoFPS(fps: number): void;
++    /**
++     * OwnCord patch: the downstream FlexFEC mode to ask the media server for on
++     * this video track (a FECProtectionMode: 0 off, 1 adaptive).
++     */
++    setFECProtection(mode: number): void;
++    /**
++     * OwnCord patch: batch view-setting calls (setEnabled, setVideoDimensions,
++     * setFECProtection) into a single TrackEvent.UpdateSettings emission.
++     */
++    updateViewSettings(fn: () => void): void;
+     /**
+      * The maximum video quality that was requested with `setVideoQuality()`.
+      * When no quality was requested, it is `VideoQuality.HIGH`. `setVideoDimensions()` clears the

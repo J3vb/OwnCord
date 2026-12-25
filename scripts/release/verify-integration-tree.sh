@@ -5,11 +5,13 @@
 # to dev, so a squash commit carries its own full-matrix run — the direct catch
 # for a merge-combination break two individually-green PR heads could not see.
 # This script is the older, independent construction that predates that trigger:
-# it proves the PR-head evidence transfers to the squash commit, which
-# required_status_checks.strict makes true, because an up-to-date PR's head
-# names the same tree the squash commit lands. It turns that
-# construction into a per-commit statement a phase-exit or hold-point evidence
-# block can cite as a command with output, instead of an assumption:
+# it proves the PR-head evidence transfers to the squash commit, which holds
+# when the PR was up to date with dev at merge, because then its head names the
+# same tree the squash commit lands. dev's branch rule does not force that
+# (required_status_checks.strict is off), so a FAIL here is expected for a PR
+# merged while behind; the dev-push run is the evidence for such a commit. It
+# turns the check into a per-commit statement a phase-exit or hold-point
+# evidence block can cite as a command with output, instead of an assumption:
 #
 # SCOPE, since `dfa5f66a`. This asserts that the two commits name the same
 # TREE. It says nothing about how much of the matrix ran on that tree, and
@@ -27,8 +29,7 @@
 # For each squash commit: parse the pull-request number from the "(#N)"
 # subject suffix every squash merge carries, fetch refs/pull/N/head from
 # origin, and assert both commits name the same git tree. Exits non-zero if
-# any commit fails. Needs network access to origin; verify-gate-evidence.mjs
-# --selftest is what keeps the strict flag itself pinned.
+# any commit fails. Needs network access to origin.
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then

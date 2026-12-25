@@ -19,6 +19,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/db/audittest"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -75,7 +76,7 @@ func decodeRevokeAll(t *testing.T, body []byte) (revoked int64, current bool) {
 
 func TestRevokeAllSessions_DisconnectsTheAccountsLiveSockets(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	spy := &revokeSpy{}
 	router, _ := buildProfileRouterWithHub(database, spy)
 	ctx := context.Background()
@@ -100,7 +101,7 @@ func TestRevokeAllSessions_DisconnectsTheAccountsLiveSockets(t *testing.T) {
 
 func TestRevokeAllSessions_NothingToRevokeWritesNoAuditRow(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	spy := &revokeSpy{}
 	router, _ := buildProfileRouterWithHub(database, spy)
 	tok, uid := apiTokenFor(t, database, "token-only")
@@ -141,7 +142,7 @@ func TestRevokeAllSessions_NothingToRevokeWritesNoAuditRow(t *testing.T) {
 
 func TestRevokeAllSessions_IsRateLimitedPerAccount(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router, _ := buildProfileRouterWithHub(database, &revokeSpy{})
 	uid, err := database.CreateUser(context.Background(), "session-hammer", mustHash(t), 4)
 	if err != nil {
@@ -162,7 +163,7 @@ func TestRevokeAllSessions_IsRateLimitedPerAccount(t *testing.T) {
 // the audit row counts both.
 func TestRevokeAllSessions_RevokesTheAccountsAPITokens(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router, _ := buildProfileRouterWithHub(database, &revokeSpy{})
 	ctx := context.Background()
 
@@ -208,7 +209,7 @@ func TestPartialSessionRevokes_CheckTheAccountsLiveSocket(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			database := newAuthTestDB(t)
+			database := testdb.Open(t)
 			spy := &revokeSpy{}
 			router, _ := buildProfileRouterWithHub(database, spy)
 			token := profileCreateToken(t, database, "alice-partial", 4)

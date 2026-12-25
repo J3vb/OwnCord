@@ -183,6 +183,7 @@ func dmFindErrorCode(msgs []map[string]any) string {
 // ─── chat_send DM branch ───────────────────────────────────────────────────
 
 func TestDM_ChatSend_ParticipantSuccess(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-send-alice")
 	bob := seedMemberUser(t, database, "dm-send-bob")
@@ -205,6 +206,7 @@ func TestDM_ChatSend_ParticipantSuccess(t *testing.T) {
 }
 
 func TestDM_ChatSend_SequencedAndReplayBuffered(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-seq-alice")
 	bob := seedMemberUser(t, database, "dm-seq-bob")
@@ -237,6 +239,7 @@ func TestDM_ChatSend_SequencedAndReplayBuffered(t *testing.T) {
 }
 
 func TestDM_ChatSend_NonParticipantForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-forbid-alice")
 	bob := seedMemberUser(t, database, "dm-forbid-bob")
@@ -256,6 +259,7 @@ func TestDM_ChatSend_NonParticipantForbidden(t *testing.T) {
 }
 
 func TestDM_ChatSend_AutoReopenForRecipient(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-reopen-alice")
 	bob := seedMemberUser(t, database, "dm-reopen-bob")
@@ -284,6 +288,7 @@ func TestDM_ChatSend_AutoReopenForRecipient(t *testing.T) {
 // ─── chat_edit DM branch ────────────────────────────────────────────────────
 
 func TestDM_ChatEdit_ParticipantCanEdit(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-edit-alice")
 	bob := seedMemberUser(t, database, "dm-edit-bob")
@@ -303,6 +308,7 @@ func TestDM_ChatEdit_ParticipantCanEdit(t *testing.T) {
 }
 
 func TestDM_ChatEdit_NonParticipantForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-editforbid-alice")
 	bob := seedMemberUser(t, database, "dm-editforbid-bob")
@@ -327,6 +333,7 @@ func TestDM_ChatEdit_NonParticipantForbidden(t *testing.T) {
 // ─── chat_delete DM branch ──────────────────────────────────────────────────
 
 func TestDM_ChatDelete_ParticipantCanDeleteOwn(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-del-alice")
 	bob := seedMemberUser(t, database, "dm-del-bob")
@@ -349,6 +356,7 @@ func TestDM_ChatDelete_ParticipantCanDeleteOwn(t *testing.T) {
 }
 
 func TestDM_ChatDelete_NonParticipantForbidden(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-delforbid-alice")
 	bob := seedMemberUser(t, database, "dm-delforbid-bob")
@@ -370,6 +378,7 @@ func TestDM_ChatDelete_NonParticipantForbidden(t *testing.T) {
 }
 
 func TestDM_ChatDelete_NoModeratorOverride(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	// Even a moderator/owner cannot delete another user's message in a DM.
 	alice := seedOwnerUser(t, database, "dm-nomod-alice")
@@ -396,6 +405,7 @@ func TestDM_ChatDelete_NoModeratorOverride(t *testing.T) {
 // ─── typing DM branch ──────────────────────────────────────────────────────
 
 func TestDM_Typing_ParticipantBroadcasts(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-type-alice")
 	bob := seedMemberUser(t, database, "dm-type-bob")
@@ -413,6 +423,7 @@ func TestDM_Typing_ParticipantBroadcasts(t *testing.T) {
 }
 
 func TestDM_Typing_NonParticipantSilentlyDropped(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-typedrop-alice")
 	bob := seedMemberUser(t, database, "dm-typedrop-bob")
@@ -448,6 +459,7 @@ func TestDM_Typing_NonParticipantSilentlyDropped(t *testing.T) {
 // ─── channel_focus DM branch ────────────────────────────────────────────────
 
 func TestDM_ChannelFocus_ParticipantAllowed(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-focus-alice")
 	bob := seedMemberUser(t, database, "dm-focus-bob")
@@ -465,6 +477,7 @@ func TestDM_ChannelFocus_ParticipantAllowed(t *testing.T) {
 }
 
 func TestDM_ChannelFocus_NonParticipantRejected(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-focusforbid-alice")
 	bob := seedMemberUser(t, database, "dm-focusforbid-bob")
@@ -486,6 +499,7 @@ func TestDM_ChannelFocus_NonParticipantRejected(t *testing.T) {
 // ─── reaction DM branch ────────────────────────────────────────────────────
 
 func TestDM_ReactionAdd_ParticipantSuccess(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-react-alice")
 	bob := seedMemberUser(t, database, "dm-react-bob")
@@ -508,6 +522,7 @@ func TestDM_ReactionAdd_ParticipantSuccess(t *testing.T) {
 }
 
 func TestDM_ReactionAdd_NonParticipantError(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-reactforbid-alice")
 	bob := seedMemberUser(t, database, "dm-reactforbid-bob")
@@ -530,6 +545,7 @@ func TestDM_ReactionAdd_NonParticipantError(t *testing.T) {
 }
 
 func TestDM_ReactionRemove_ParticipantSuccess(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-reactrm-alice")
 	bob := seedMemberUser(t, database, "dm-reactrm-bob")
@@ -556,6 +572,7 @@ func TestDM_ReactionRemove_ParticipantSuccess(t *testing.T) {
 // ─── DM message delivery uses SendToUser, not BroadcastToChannel ────────────
 
 func TestDM_ChatSend_DeliveredViaSendToUser(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-delivery-alice")
 	bob := seedMemberUser(t, database, "dm-delivery-bob")
@@ -592,6 +609,7 @@ func TestDM_ChatSend_DeliveredViaSendToUser(t *testing.T) {
 // ─── Multiple DM channels isolation ─────────────────────────────────────────
 
 func TestDM_MultipleChannels_IsolatedDelivery(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	alice := seedOwnerUser(t, database, "dm-iso-alice")
 	bob := seedMemberUser(t, database, "dm-iso-bob")
@@ -624,6 +642,7 @@ func TestDM_MultipleChannels_IsolatedDelivery(t *testing.T) {
 // The dm_channel_open a send fans out carries the sender's live status, not
 // the users.status row, whose connect stamp may still be pending.
 func TestDM_ChatSend_ReopenCarriesSenderLiveStatus(t *testing.T) {
+	t.Parallel()
 	hub, database := newHandlerHub(t)
 	ctx := context.Background()
 	alice := seedOwnerUser(t, database, "dm-live-alice")

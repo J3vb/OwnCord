@@ -96,15 +96,15 @@ The sequence number system enables reconnection with state recovery.
 
 ### Which Messages Get seq
 
-| Category           | Has seq? | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Channel broadcasts | Yes      | `chat_message`, `chat_edited`, `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`, `message_link_previews`                                                                                                                                                                                                                                                                                               |
-| Global broadcasts  | Yes      | `presence`, `presence_batch` (see below), `member_join`, `member_update`, `member_update_batch`, `member_ban`, `roles_update`, `emoji_update`, `sticker_update`, `voice_state` (broadcast form; see below), `voice_leave`, `channel_update`, `channel_delete`, `server_restart`                                                                                                                                                            |
-| Ephemeral          | No       | `typing`, `upload_policy` (see below), `game_activity_policy` (see below), `video_bitrate_cap` (see below), `notification_default` (see below), a full `presence_batch` snapshot (see below), `mod_queue`, `mod_action`, `member_timeouts` (see below), `channel_categories` (see below), `appeal_status`, `mention_count`, `read_state`, `channel_activity`, `thread_follow_update`, `channel_create` (targeted per recipient; see below) |
-| DM chat events     | Yes      | DM `chat_message`, `chat_edited`, `chat_deleted`, `reaction_update`, `poll_update`, `message_link_previews` — sequenced and replayable exactly like channel broadcasts, delivered only to the DM's participants                                                                                                                                                                                                                            |
-| DM lifecycle       | No       | `dm_channel_open`, `dm_channel_close`, `dm_request` (B5-6)                                                                                                                                                                                                                                                                                                                                                                                 |
-| Call signalling    | No       | `call_incoming`, `call_declined`                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Direct responses   | No       | `auth_ok`, `auth_error`, `chat_send_ok`, `chat_forward_ok`, `poll_create_ok`, `poll_vote_ok`, `poll_end_ok`, `error`, `voice_config`, `voice_token`, `pong`                                                                                                                                                                                                                                                                                |
+| Category           | Has seq? | Examples                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel broadcasts | Yes      | `chat_message`, `chat_edited`, `chat_deleted`, `chat_bulk_deleted`, `chat_pinned`, `reaction_update`, `poll_update`, `message_link_previews`                                                                                                                                                                                                                                                                                                                                                                           |
+| Global broadcasts  | Yes      | `presence`, `presence_batch` (see below), `member_join`, `member_update`, `member_update_batch`, `member_ban`, `roles_update`, `emoji_update`, `sticker_update`, `voice_state` (broadcast form; see below), `voice_leave`, `channel_update`, `channel_delete`, `server_restart`                                                                                                                                                                                                                                        |
+| Ephemeral          | No       | `typing`, `upload_policy` (see below), `game_activity_policy` (see below), `video_bitrate_cap` (see below), `notification_default` (see below), `voice_text_chat` (see below), `server_settings` (see below), a full `presence_batch` snapshot (see below), `mod_queue`, `join_alarm`, `mod_action`, `member_timeouts` (see below), `channel_categories` (see below), `appeal_status`, `mention_count`, `read_state`, `channel_activity`, `thread_follow_update`, `channel_create` (targeted per recipient; see below) |
+| DM chat events     | Yes      | DM `chat_message`, `chat_edited`, `chat_deleted`, `reaction_update`, `poll_update`, `message_link_previews` — sequenced and replayable exactly like channel broadcasts, delivered only to the DM's participants                                                                                                                                                                                                                                                                                                        |
+| DM lifecycle       | No       | `dm_channel_open`, `dm_channel_close`, `dm_request` (B5-6)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Call signalling    | No       | `call_incoming`, `call_declined`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Direct responses   | No       | `auth_ok`, `auth_error`, `chat_send_ok`, `chat_forward_ok`, `poll_create_ok`, `poll_vote_ok`, `poll_end_ok`, `error`, `voice_config`, `voice_token`, `pong`                                                                                                                                                                                                                                                                                                                                                            |
 
 **Presence is sequenced, but droppable.** Connect and disconnect presence
 arrives as `presence_batch` (one frame per coalescing window), a status change
@@ -156,7 +156,7 @@ After the WebSocket connection is established, the client sends the first messag
 | `active_channel_id`   | int64    | No       | The channel the client had open when it disconnected. Honoured only on a resume (`last_seq > 0`) and only after the server re-checks read permission; an unknown or unreadable id is ignored. Omit when unknown.                                                                                                          |
 | `wake`                | bool     | No       | `true` marks a dial the client made on its own after its process was suspended (a laptop waking from sleep). Servers that keep one connection per device session accept it like any other dial; the flag is ignored. Older servers refused it with `ANOTHER_DEVICE_ACTIVE` while a different session held the connection. |
 | `epoch`               | int      | No       | The wire epoch this client speaks (`PROTOCOL_EPOCH`, generated from `protocol/schema.json`). Absent means 0. See [Compatibility](#compatibility-protocol-epoch).                                                                                                                                                          |
-| `features`            | string[] | No       | Optional capabilities this client has, declared once per connection (see [Client features](#client-features)). Absent means none. Only `"mobile"` is defined; unknown names are ignored. The list is untrusted input and only ever narrows what the socket is sent.                                                       |
+| `features`            | string[] | No       | Optional capabilities this client has, declared once per connection (see [Client features](#client-features)). Absent means none. `"mobile"` and `"voice_roster"` are defined; unknown names are ignored. The list is untrusted input and only ever narrows what the socket is sent.                                      |
 | `identity_public_key` | string   | No       | This device's voice E2EE identity public key (base64, at most 128 characters, same rules as `identity_public_key` on `PATCH /users/me`). See [Identity key per device](#identity-key-per-device). An invalid or wrongly typed value is ignored and logged; it never fails the handshake.                                  |
 | `full_state`          | bool     | No       | `true` asks a resume (`last_seq > 0`) for the full `ready` instead of a replay. A client sets it after it could not read a sequenced frame, since that frame is already counted into `last_seq`. The dial still counts as a resume of the same session, so a live voice call is kept. Older servers ignore it and replay. |
 
@@ -260,10 +260,38 @@ connection or a call parked in the voice grace window.
     },
     "game_activity_policy": { "enabled": true },
     "video_bitrate_cap": { "max_video_bitrate": 0 },
-    "notification_default": { "level": "" }
+    "notification_default": { "level": "" },
+    "voice_text_chat": { "enabled": true },
+    "server_settings": {
+      "default_notification_level": "",
+      "voice_text_chat_enabled": true,
+      "game_activity_enabled": true,
+      "voice_max_video_kbps": 0,
+      "voice_video_fec_enabled": true
+    }
   }
 }
 ```
+
+`server_settings` holds every server setting a client follows, keyed by its
+name in the settings table (`PATCH /admin/api/settings`), with the value the
+server uses: a missing or unreadable row is the setting's default. It rides
+every `auth_ok` for the same reason as the
+[`server_settings`](#server_settings-server---client-broadcast) frame. A client
+applies the keys it knows and ignores the rest; for a key that is absent (an
+older server) it falls back to that setting's own field below, then to the
+setting's default. Today it carries `default_notification_level`,
+`voice_text_chat_enabled`, `game_activity_enabled`, `voice_max_video_kbps` and
+`voice_video_fec_enabled`; the per-setting fields below repeat the first four
+for older apps. `voice_video_fec_enabled` has no older field: an `auth_ok`
+without it comes from a server older than the switch, whose media server was
+not set up for repair packets, so the app treats it as off (the server's own
+default is on).
+
+`voice_text_chat.enabled` is the server switch for voice channel text chat, with
+the same shape and the same reason to ride every `auth_ok` as the
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast) frame. A server
+that omits it has chat in every voice channel, which a client treats as `true`.
 
 `notification_default.level` is the admin's server default notification level
 (`"all"` or `"mentions"`, `""` for none set), with the same shape and the same
@@ -399,9 +427,10 @@ fresh `auth`, so a client that updates re-declares. Names the server does not
 know are ignored, the list is capped (32 names of at most 32 bytes each), and it
 grants nothing.
 
-| Feature  | Declared by     | Effect                                                                                                                                                                                                                                                                                                                                                                       |
-| -------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mobile` | the Android app | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop. |
+| Feature        | Declared by              | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mobile`       | the Android app          | Nothing is withheld. It decides only whether this connection can make the user's presence show the phone: the merged `presence` carries `"mobile": true` when the connection the shown status comes from declared `mobile` and every other connection in the same idle class (all active, or all idle) did too. A phone browser does not declare it and counts as a desktop.                                                                        |
+| `voice_roster` | every client after 3.0.0 | Nothing is withheld. On a `voice_join` and on a resume while in voice, the other members' states, E2EE keys and watch sets come in [`voice_roster`](#voice_roster-server---client-direct) frames of up to 200 entries instead of one `voice_state`, `voice_e2ee_announce` and `voice_watching` per member. A client without it still gets the single frames, which in a room of a few hundred can overflow its send queue and close the connection. |
 
 Epoch 1 also defined `forums` and `call_sync`, which withheld forum channels and
 the account's own `call_declined` from a client that could not handle them.
@@ -639,6 +668,14 @@ server default (see [`notification_default`](#notification_default-server---clie
 and a server older than this field never sends it; a client treats both as no
 channel default.
 
+`text_chat` is a voice channel's own text chat choice, `"on"` or `"off"`. It is
+**omitted** while the channel follows the server switch (see
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast)), and a server
+older than this field never sends it; a client treats both as following the
+switch. A voice channel whose chat is off (its own `"off"`, or no choice with the
+switch off) takes no new messages or edits: `chat_send` and `chat_edit` answer
+`FORBIDDEN`. Its history stays readable, and a client hides the chat.
+
 `password_protected` is always present on every guild channel object (`ready`
 `channels[]`, `channel_create`, `channel_update`) and is `true` only for a voice
 channel that has a password (see `voice_join`). It is the same for every viewer: there
@@ -769,6 +806,8 @@ every reconnect; the ready payload now ships the stored value. A DM's
 **activities[]:** The games connected members are playing, as `{user_id, name, started_at}` (`started_at` in unix milliseconds), sorted by `user_id`; always an array, `[]` when nobody is playing. It lists every connected member who reports a game and is not offline to this viewer, the viewer included: an invisible member appears only in their own `ready`. It is a separate array, not a field of `members[]`, and is the first key of the payload. It is `[]` while an admin has game activity switched off, and absent on a server without the `game_activity` capability; a client then treats every member as not playing. Later changes arrive as `presence`.
 
 **member_timeouts[]:** The active timeouts this viewer may see, as `{user_id, expires_at}` (RFC 3339 UTC); always an array, `[]` when there are none. A viewer who holds `MODERATE_MEMBERS` or `ADMINISTRATOR` gets every unexpired timeout, sorted by `user_id`; everyone else gets only their own entry, because a timeout is a sanction and other members are not told of it. It is the last field before `members` in the payload. An absent key means an older server: show no timeout icons. See [member_timeouts](#member_timeouts-server---client).
+
+**new_member_wait_until:** Present only while the viewer is in the new-member wait (see `new_member_wait_minutes` in the REST settings), as an RFC 3339 UTC time. Until then every action a timeout refuses answers `NEW_MEMBER_WAIT`; a client can show a countdown in the composer. Absent once the wait is over, on a server without the feature, and for a member it does not apply to. The wait ends by itself; no frame announces it.
 
 **categories[]:** The full channel category list, as `{id, name, position}` ordered by `(position, id)`. It is present **only** when the viewer holds `MANAGE_CHANNELS` or `ADMINISTRATOR`, and then always, as `[]` when no category exists. Everyone else gets no `categories` key at all: they build their sidebar groups from the `category`, `category_id` and `category_position` of the channels they can see, so the name of an empty category, or of one whose channels are all hidden from them, never reaches them. It sorts between `capabilities` and `channels` in the payload. An absent key means either an older server or a viewer who cannot manage channels: derive groups from `channels[]`. A manager who gains `MANAGE_CHANNELS` mid-session learns the empty categories at the next `ready`, or from the next `channel_categories` frame. See [channel_categories](#channel_categories-server---client).
 
@@ -1303,6 +1342,13 @@ stored or broadcast for it.
 
 `user.display_name` is the author's nickname to render instead of `username`;
 present only when the author has one, omitted otherwise (see `member_join`).
+
+`attachments` lists the message's files, each with the same fields as in
+`GET /channels/{id}/messages`: `id`, `filename`, `size`, `mime` and `url`, plus
+`width` and `height` on a picture whose size is known, and `duration_ms` and
+`waveform` on a voice message. An optional field is omitted when it does not
+apply, never `null`. Servers up to v3.0.0 leave the four optional fields out of
+this frame and send them only in history.
 
 A call log row in a DM is a `chat_message` with two more payload fields, both
 omitted for an ordinary message: `kind` (`"call"`, the closed set
@@ -2444,7 +2490,9 @@ reconnecting.
 (`"all"` or `"mentions"`) while an admin has set one for the channel and leaves
 the key out otherwise. Because this frame is the whole channel, an absent key
 means the channel now follows the server default, not "unchanged"; the same
-holds for `channel_create`.
+holds for `channel_create`, and for `text_chat` (`"on"`/`"off"` on a voice
+channel, absent while it follows the server's
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast) switch).
 
 **Category fields (WP 6.5a).** Every channel object (`ready.channels[]`,
 `channel_create`, `channel_update`) carries three category fields, identical for
@@ -2549,7 +2597,9 @@ join: every client's `ready` already lists every member, so a connect sends no
 yet: a first-ever connect (repeated on the next connect if that first
 handshake failed before the announcement, or if it comes within about 2
 seconds, before the first connect's status write), or the return of a user
-whose temporary ban lapsed. Unlike presence, `member_join` is never dropped for a
+whose temporary ban lapsed. Its data is never older than
+a `user_update`, `member_update` or `member_ban` already sent for that member (unless
+the server failed to re-read it); a later one follows it. Unlike presence, `member_join` is never dropped for a
 full send buffer. Clients that watched `member_join` to learn someone came
 online must read presence instead. On an unban, `status` is `"offline"`
 unless the user holds a live connection (a lapsed temporary ban lets them
@@ -2817,10 +2867,32 @@ the same value as `game_activity_policy` on every connect and resume, so a
 replayed older frame could only overwrite a newer one. A client whose send
 queue is full is disconnected instead, and its next `auth_ok` carries the
 current value. For operators: if the setting cannot be read at server start the
-switch starts off (the server logs `game_activity_policy_unreadable`); saving
+switch starts off (the server logs `server_setting_unreadable` with the key); saving
 it again in the admin panel recovers. A client that connects at the moment of the switch may keep
 asking once per poll; the server refuses each set with
 `GAME_ACTIVITY_DISABLED`, so nothing is shown.
+
+### voice_room_warning (Server -> Client, direct)
+
+Sent to each online client of a user holding `ADMINISTRATOR` (the owner holds
+it) when a join brings a server voice channel to 80% of the server-wide
+`voice_room_max_users` limit, rounded up, or of 200 when that setting is `0`.
+A room whose own `voice_max_users` is below that mark never sends it. At most
+one per room per 30 minutes; the server logs it too
+(`voice_room_nearing_limit`). Unsequenced and never replayed: a client that
+was offline does not get it later.
+
+```json
+{
+  "type": "voice_room_warning",
+  "payload": { "channel_id": 10, "users": 160, "limit": 200, "measured": 200 }
+}
+```
+
+`users` is the room's size after the join, `limit` its effective limit (`0`
+when `voice_room_max_users` is `0`, even if the channel has its own) and `measured` the room size measured as safe on a 2 vCPU server
+([capacity](capacity.md#big-voice-rooms)). The app shows it as a warning toast.
+An older client ignores the frame.
 
 ### video_bitrate_cap (Server -> Client, broadcast)
 
@@ -2853,7 +2925,7 @@ Unfiltered, unsequenced and never replayed, like
 new value before it lists the clients to send to, so a connection registering
 during a save either gets this frame or builds its `auth_ok` with the new value.
 If the setting cannot be read at server start there is no cap (the server logs
-`video_bitrate_cap_unreadable`); saving it again recovers.
+`server_setting_unreadable` with the key); saving it again recovers.
 
 ### notification_default (Server -> Client, broadcast)
 
@@ -2888,7 +2960,72 @@ new value before it lists the clients to send to, so a connection registering
 during a save either gets this frame or builds its `auth_ok` with the new value.
 A stored value that is not `all` or `mentions` reads as none. If the setting
 cannot be read at server start there is no default (the server logs
-`notification_default_unreadable`); saving it again recovers.
+`server_setting_unreadable` with the key); saving it again recovers.
+
+### voice_text_chat (Server -> Client, broadcast)
+
+Sent to every connected client after an admin with `MANAGE_SERVER` saves the
+`voice_text_chat_enabled` setting in the admin panel (`PATCH
+/admin/api/settings`). No row means on.
+
+```json
+{
+  "type": "voice_text_chat",
+  "payload": { "enabled": false }
+}
+```
+
+`enabled` is the server switch for the text chat of every voice channel that
+follows it. A voice channel's own `text_chat` (`"on"` or `"off"` on the channel
+object, see [`channel_update`](#channel_update-server---client-broadcast))
+overrides it. While a voice channel's chat is off a client hides that chat, and
+the server refuses new messages and edits there with `FORBIDDEN`; the messages
+already sent are kept and show again once chat is back on. A client that does
+not know the frame ignores it.
+
+Unfiltered, unsequenced and never replayed, like
+[`notification_default`](#notification_default-server---client-broadcast):
+`auth_ok` carries the value on every connect and resume, so a replayed older
+frame could only overwrite a newer one. If the setting cannot be read the
+switch counts as on (the server logs `server_setting_unreadable` with the key).
+
+### server_settings (Server -> Client, broadcast)
+
+Sent to every connected client after an admin save (`PATCH
+/admin/api/settings`) changes a server setting clients follow. It names only the
+settings the save wrote, by setting key, with the value the server now uses.
+
+```json
+{
+  "type": "server_settings",
+  "payload": { "settings": { "voice_text_chat_enabled": false } }
+}
+```
+
+The keys and values are those of `auth_ok`'s
+[`server_settings`](#step-2-success----auth_ok): `default_notification_level`
+(`"all"`, `"mentions"`, or `""` for none), `voice_text_chat_enabled` and
+`game_activity_enabled` (booleans), and `voice_max_video_kbps` (a whole number
+of kbit/s, `0` for no cap; the older frame states it in bits per second), and
+`voice_video_fec_enabled` (a boolean: whether the app asks the media server for
+FlexFEC repair packets, in adaptive mode, on the video it receives; it has no
+older frame). A client ignores a key it does not know and a value it cannot use. A
+newer setting adds a key here and in `auth_ok`, with no new frame. The server
+also sends each setting's own older frame
+([`notification_default`](#notification_default-server---client-broadcast),
+[`voice_text_chat`](#voice_text_chat-server---client-broadcast),
+[`game_activity_policy`](#game_activity_policy-server---client-broadcast),
+[`video_bitrate_cap`](#video_bitrate_cap-server---client-broadcast)) right
+after, for apps that predate this one. When a save turns game activity off, the
+hub clears every shown game and song before it sends either frame.
+
+Unfiltered, unsequenced and never replayed: `auth_ok` carries every value on
+each connect and resume, so a replayed older frame could only overwrite a newer
+one. The hub stores the new values before it lists the clients to send to, so a
+connection registering during a save either gets this frame or builds its
+`auth_ok` with the new values. If a setting cannot be re-read after the save,
+the saved value is used (the server logs `server_setting_unreadable` with the
+key).
 
 ### user_update (Server -> Client, broadcast)
 
@@ -2979,6 +3116,27 @@ no oracle to protect against for them. `state` here is one of `open`,
 `assigned`, `upheld`, `overturned`, `withdrawn` — a withdrawal broadcasts
 this frame too, so a connected moderator's queue view drops the row
 immediately rather than only on their next `GET`.
+
+### join_alarm (Server -> Client)
+
+Many new accounts joined within the join alarm's window (the `join_alarm_count`
+and `join_alarm_minutes` settings, default 10 in 5 minutes). Delivered ONLY to
+connected holders of `MODERATE_MEMBERS` (or `ADMINISTRATOR`), at most once per
+window. Unsequenced and never replayed: it is about the next few minutes. Staff
+with push set up also get a `{"t":"join_alarm"}` push that names nothing.
+
+```json
+{
+  "type": "join_alarm",
+  "payload": { "count": 12, "minutes": 5, "lockdown": false }
+}
+```
+
+`count` new accounts joined within `minutes`; `lockdown` is true when the
+alarm switched the automatic one-hour lockdown on (the
+`join_alarm_auto_lockdown` setting). The payload names no account. A client
+offers to turn lockdown on with `PUT /api/v1/server/lockdown` and to review the
+newest members.
 
 ---
 
@@ -3128,10 +3286,16 @@ the password (the server stores the grant before it sends `voice_moved`), and
 rejoin with no password gets in on the stored grant, and sees `PASSWORD_REQUIRED`
 only if the password changed meanwhile. Older servers ignore `password`.
 
-A channel with `voice_max_users` set refuses a join with `CHANNEL_FULL` once it
-holds that many users, except for a caller with `can_moderate_voice` in that
-channel (`permissions.AuthorizeVoiceModerator`): a voice moderator joins a full
-channel. Older servers apply the cap to everyone.
+A voice channel refuses a join with `CHANNEL_FULL` once it holds its limit:
+the smaller of its own `voice_max_users` and the server-wide largest-room
+setting `voice_room_max_users` (default 200, `0` = none; admin panel, Settings,
+Voice), where `0` on either side sets no limit from that side. A caller with
+`can_moderate_voice` in that channel (`permissions.AuthorizeVoiceModerator`)
+joins a full channel anyway. Older servers apply the cap to everyone and have
+no server-wide limit. A moderator move and the AFK move check the same limit.
+When a join brings a room to 80% of the server-wide limit (of 200 when there is
+none), online administrators get a
+[`voice_room_warning`](#voice_room_warning-server---client-direct).
 
 On success, server sends:
 
@@ -3140,7 +3304,11 @@ On success, server sends:
 3. `voice_channel_session` broadcast -- only when the joiner found a server
    voice channel empty, so this join starts its session, or when no one in
    the channel still holds the join that started it (see below)
-4. Existing `voice_state` messages -- one per existing participant (to joiner only)
+4. The other participants -- `voice_roster` frames for a client that declared the
+   `voice_roster` [client feature](#client-features); otherwise one
+   `voice_state` per existing participant, then one `voice_e2ee_announce` per
+   participant with a stored key and one `voice_watching` per participant who
+   watches or listens to something (to joiner only)
 5. `voice_config` -- channel audio settings (to joiner only)
 
 All five keep the order above on the joiner's own socket: items 2 and 3 are
@@ -3166,15 +3334,16 @@ return (`CHANNEL_FULL`, `VOICE_ERROR`, `FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`,
     "channel_id": 10,
     "token": "eyJhbGciOiJIUzI1NiIs...",
     "url": "/livekit",
-    "direct_url": "ws://localhost:7880",
+    "direct_url": "",
     "is_key_holder": false
   }
 }
 ```
 
-`direct_url` is the server's own `voice.livekit_url`, sent only when its host
-is loopback (`localhost`, `127.0.0.1`, `::1`) and omitted otherwise; a client
-without it connects through the `url` proxy path.
+`url` is the proxy path every client connects through. `direct_url` is always
+an empty string from 3.1 on; servers before 3.1 filled it with their own
+`voice.livekit_url` when its host was loopback, and a client that gets a
+non-empty one from such a server may still use it.
 
 `is_key_holder` tells the joiner whether they are the channel's E2EE key
 holder (see [Voice End-to-End Encryption](#voice-end-to-end-encryption)).
@@ -3196,7 +3365,9 @@ restricted by the user's permissions.
 ```
 
 `quality` is the server's `voice.quality` setting; there is no per-channel
-override.
+override. `max_users` is the channel's own `voice_max_users` (`0` = none);
+the server-wide `voice_room_max_users` applies on top of it and is not sent
+here.
 
 Quality presets:
 
@@ -3263,8 +3434,8 @@ and `voice_speaking` (below).
 
 `voice_state` also arrives **unsequenced** in one case: when a client joins a
 voice channel, the states of participants already in the room are relayed to
-it directly, one message per participant (see the `voice_join` reply order
-above) — those relayed copies carry no `seq` and are not replayed on resume.
+it directly, one message per participant, or inside
+`voice_roster` frames (see the `voice_join` reply order above) — those relayed copies carry no `seq` and are not replayed on resume.
 Every other `voice_state` — a join, a leave, a mute/unmute, anything that
 changes an existing participant's state — is the sequenced broadcast form
 shown above.
@@ -3706,6 +3877,48 @@ field.
 }
 ```
 
+### voice_roster (Server -> Client, direct)
+
+Sent instead of the per-member re-sends above to a client that declared the
+`voice_roster` [client feature](#client-features): on `voice_join` (item 4
+of its reply order) and on a resume while in voice. Unsequenced, never
+replayed. `states` holds the other members' `voice_state` payloads, `keys`
+their stored `voice_e2ee_announce` payloads and `watching` their
+`voice_watching` payloads; the client applies them in that order, exactly as
+the single frames. The joiner's own entry is never in it. On a resume `states`
+is empty (the ready snapshot or replay carries them). Each list is always an
+array, and no frame is sent when all three are empty. A frame holds at most 200
+entries over its three lists, so a big room comes in several frames, back to
+back; together they keep the order above (every state, then every key, then
+every watch set), and each stays far under the client's 1 MiB frame limit. One
+frame per member used
+to overflow the joiner's send queue in a room of a few hundred and close its
+connection.
+
+```json
+{
+  "type": "voice_roster",
+  "payload": {
+    "channel_id": 10,
+    "states": [
+      {
+        "channel_id": 10,
+        "user_id": 2,
+        "username": "sam",
+        "muted": false,
+        "deafened": false,
+        "camera": false,
+        "screenshare": false,
+        "server_muted": false,
+        "server_deafened": false
+      }
+    ],
+    "keys": [{ "user_id": 2, "public_key": "...", "signature": "..." }],
+    "watching": [{ "user_id": 2, "user_ids": [5] }]
+  }
+}
+```
+
 ### voice_speak (Client -> Server)
 
 What this participant's own speaking ring shows, as its input gate decides it.
@@ -3841,6 +4054,12 @@ its membership changed (a group created, renamed, left, a member added or remove
 or the owner or the icon changed). A group's payload carries `owner_id` and `icon` (see `ready`). It is
 always the full summary from the receiving member's seat, so a client replaces its
 stored summary wholesale.
+
+Like every targeted frame it reaches all of the receiving user's connections. When
+`POST /api/v1/dms` opens a DM for the caller (a new channel, or one they had closed),
+the caller gets it too, so their other devices list the DM; the connection that made
+the request may see it alongside the REST reply. Opening a DM that is already open
+sends nothing.
 
 The payload is the same shape as one entry of the `ready` payload's
 `dm_channels` and of `GET /api/v1/dms`, so a client has exactly one DM shape to
@@ -4233,6 +4452,8 @@ The full list is `error_codes.ws` of `protocol/schema.json`, generated into the
 | `UNKNOWN_TYPE`             | Unrecognized message type                                                                                                                                                                                                                     |
 | `SLOW_MODE`                | Channel has slow mode enabled                                                                                                                                                                                                                 |
 | `TIMED_OUT`                | A send, edit, reaction, voice join, call ring or custom status refused by an active moderator timeout (B5-9)                                                                                                                                  |
+| `NEW_MEMBER_WAIT`          | The same actions refused for a new account in its first minutes (`new_member_wait_minutes`); `ready.new_member_wait_until` says when it ends                                                                                                  |
+| `MENTION_LIMIT`            | A `chat_send` over the sender's mention budget (`mention_spam_limit`); not sent                                                                                                                                                               |
 | `CALL_REQUIRES_ACCEPTANCE` | A 1:1 `call_ring` whose recipient has not accepted the caller's message request; the ring is never delivered                                                                                                                                  |
 | `CONFLICT`                 | Duplicate reaction or constraint violation                                                                                                                                                                                                    |
 | `ALREADY_DELETED`          | The target message is already soft-deleted (the WebSocket twin of REST's `409 ALREADY_DELETED`)                                                                                                                                               |
@@ -4278,7 +4499,8 @@ is safe: `chat_send` and `chat_forward` dedupe on `client_message_id`, an edit i
 delete answers `ALREADY_DELETED`, a reaction answers `CONFLICT` and `mark_read`
 is idempotent. `voice_mod_mute`, `voice_mod_deafen`, `voice_mod_move`,
 `voice_mod_kick` and `chat_command` are exempt: they pair a database write with
-a LiveKit call or a plugin budget of their own. The retry answers differ by
+a LiveKit call or a plugin budget of their own; the exempt set is the commands
+whose `protocol/schema.json` entry declares `"deadline": "exempt"`. The retry answers differ by
 command: a retried `reaction_add` answers `CONFLICT` and a retried
 `reaction_remove` answers `BAD_REQUEST`. A timed-out send in a slow-mode channel,
 or a timed-out `voice_token_refresh`, has already spent its rate budget, so the
@@ -4459,6 +4681,7 @@ tables below add per-type behavioral notes.
 | `voice_moved`           | No       | Direct to moved user                                                                                   |
 | `voice_disconnected`    | No       | Direct to disconnected user                                                                            |
 | `voice_config`          | No       | Direct to joiner                                                                                       |
+| `voice_room_warning`    | No       | Direct to online administrators                                                                        |
 | `voice_token`           | No       | Direct to joiner                                                                                       |
 | `member_join`           | Yes      | All clients                                                                                            |
 | `member_update`         | Yes      | All clients                                                                                            |
@@ -4472,6 +4695,8 @@ tables below add per-type behavioral notes.
 | `game_activity_policy`  | No       | All clients (the game activity switch)                                                                 |
 | `video_bitrate_cap`     | No       | All clients (the video upload cap per person)                                                          |
 | `notification_default`  | No       | All clients (the admin's server default notification level)                                            |
+| `voice_text_chat`       | No       | All clients (the server switch for voice channel text chat)                                            |
+| `server_settings`       | No       | All clients (the server settings an admin save changed)                                                |
 | `dm_channel_open`       | No       | Direct to participant                                                                                  |
 | `dm_channel_close`      | No       | Direct to participant                                                                                  |
 | `dm_request`            | No       | Direct to recipient (B5-6)                                                                             |
@@ -4480,9 +4705,11 @@ tables below add per-type behavioral notes.
 | `voice_e2ee_announce`   | No       | Voice channel (excl. sender)                                                                           |
 | `voice_e2ee_offer`      | No       | Direct to target participant                                                                           |
 | `voice_watching`        | No       | Voice channel (excl. sender)                                                                           |
+| `voice_roster`          | No       | Direct to a joiner or a resumed voice member                                                           |
 | `voice_speaking`        | No       | Voice channel (excl. sender)                                                                           |
 | `server_restart`        | Yes      | All clients                                                                                            |
 | `mod_queue`             | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders only                                              |
+| `join_alarm`            | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders only                                              |
 | `mod_action`            | No       | Direct to the live target only                                                                         |
 | `member_timeouts`       | No       | Connected `MODERATE_MEMBERS`/`ADMINISTRATOR` holders (full list) and each timed-out member (own entry) |
 | `channel_categories`    | No       | Connected `MANAGE_CHANNELS`/`ADMINISTRATOR` holders only (full list, judged at send time)              |

@@ -25,6 +25,9 @@ type voiceTxn struct {
 	h      *Hub
 	userID int64
 	unlock func() // nil once end has run, and for Hub.heldTxn
+	// afterEnd runs, in order, once end has released the lock: best-effort work that must not
+	// hold up the member lock (voice_room_warning's role lookups).
+	afterEnd []func()
 }
 
 // begin takes userID's voice membership lock and returns the handle. Release with end
@@ -40,12 +43,16 @@ func (h *Hub) heldTxn(userID int64) *voiceTxn {
 }
 
 func (t *voiceTxn) end() {
-	if t.unlock == nil {
-		return
+	if t.unlock != nil {
+		unlock := t.unlock
+		t.unlock = nil
+		unlock()
 	}
-	unlock := t.unlock
-	t.unlock = nil
-	unlock()
+	after := t.afterEnd
+	t.afterEnd = nil
+	for _, f := range after {
+		f()
+	}
 }
 
 // persistJoin inserts the voice_states row under capacity, reads it back, then publishes the

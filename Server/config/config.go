@@ -73,7 +73,7 @@ func Load(cfgPath string) (*Config, error) {
 			return nil, fmt.Errorf("writing default config: %w", writeErr)
 		}
 	}
-	raw, readErr := os.ReadFile(cfgPath) //nolint:gosec // G304: path from trusted wiring
+	raw, readErr := os.ReadFile(cfgPath)
 	if readErr != nil {
 		return nil, fmt.Errorf("reading config file %s: %w", cfgPath, readErr)
 	}

@@ -52,14 +52,20 @@ func (d *PushDispatcher) SendAttention(ctx context.Context) {
 	if len(audience) == 0 {
 		return
 	}
+	d.sendFixed(ctx, audience, pushAttentionPayload, pushAttentionHeaders, "SendAttention")
+}
+
+// sendFixed delivers one fixed payload to every push subscription of audience, with the usual retries.
+// op names the caller in the log.
+func (d *PushDispatcher) sendFixed(ctx context.Context, audience []int64, payload []byte, headers pushDelivery, op string) {
 	subs, err := d.st.ListPushSubscriptionsForDispatch(ctx, audience, d.push.currentKeyID())
 	if err != nil {
-		slog.Error("PushDispatcher.SendAttention ListPushSubscriptionsForDispatch", "err", err)
+		slog.Error("PushDispatcher.sendFixed ListPushSubscriptionsForDispatch", "op", op, "err", err)
 		return
 	}
 	items := make([]pushRoundItem, 0, len(subs))
 	for _, sub := range subs {
-		if req, ok := d.prepareRequest(sub, pushAttentionPayload, pushAttentionHeaders); ok {
+		if req, ok := d.prepareRequest(sub, payload, headers); ok {
 			items = append(items, pushRoundItem{sub: sub, req: req})
 		}
 	}

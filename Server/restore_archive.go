@@ -218,7 +218,7 @@ func (l *restoreLayout) carryKeys() error {
 		if _, err := os.Lstat(staged); err == nil {
 			continue
 		}
-		data, err := os.ReadFile(current) //nolint:gosec // G304: a key file in the configured data folder
+		data, err := os.ReadFile(current)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

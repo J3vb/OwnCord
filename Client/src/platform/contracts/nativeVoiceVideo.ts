@@ -10,6 +10,8 @@ export type NativeVoiceVideoCodec = "vp8" | "h264" | "vp9";
  *  (`decode`: lowercase codec names from libwebrtc's receiver capabilities). */
 export interface NativeVoiceVideoCodecs {
   h264: boolean;
+  /** NVIDIA NVENC hardware H.264 encoder available on Linux. */
+  h264Hardware?: boolean;
   vp9: boolean;
   decode: string[];
 }
@@ -115,6 +117,8 @@ export interface NativeVoiceScreenOptions {
   /** The codec to publish with. The host defaults to VP8 when it is absent;
    *  `h264` and `vp9` only go out when `videoCodecs` said the engine can encode them. */
   codec: NativeVoiceVideoCodec;
+  /** WebRTC degradation preference mapped by the host publish options. */
+  degradationPreference?: "maintain-resolution" | "balanced" | "maintain-framerate";
 }
 
 /** What a live quality change published: the new publication's sid and the

@@ -435,6 +435,45 @@ describe("Server/admin/static — setup wizard and sign-in", () => {
     expect(doc.getElementById("setupSuccessOverlay")!.classList.contains("visible")).toBe(true);
   });
 
+  it("builds the invite link on the network address, without the fingerprint", async () => {
+    const fp = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, "0")).join(
+      ":",
+    );
+    const booted = await boot({
+      json: {
+        token: "T",
+        invite_code: "c0de1234",
+        certificate_fingerprint: fp,
+        network_address: "192.168.1.20",
+      },
+    });
+    dom = booted.dom;
+    const { doc } = booted;
+    (doc.querySelector('#wizardBox [data-action="wizSkip"]') as HTMLButtonElement).click();
+    await fillAccount(dom);
+    await submit(dom);
+
+    // The panel ran on localhost: the address and the link use the network address, same port.
+    expect(doc.getElementById("setupAddress")!.textContent).toBe("192.168.1.20:8080");
+    expect(doc.getElementById("setupInviteLink")!.classList.contains("hidden")).toBe(false);
+    expect(doc.getElementById("inviteLink")!.textContent).toBe(
+      "https://192.168.1.20:8080/invite/c0de1234",
+    );
+    expect(doc.getElementById("setupAddressHint")!.textContent).toMatch(/local network/);
+  });
+
+  it("keeps localhost in the link when the reply names no network address", async () => {
+    const booted = await boot({ json: { token: "T", invite_code: "c0de1234" } });
+    dom = booted.dom;
+    const { doc } = booted;
+    (doc.querySelector('#wizardBox [data-action="wizSkip"]') as HTMLButtonElement).click();
+    await fillAccount(dom);
+    await submit(dom);
+    expect(doc.getElementById("inviteLink")!.textContent).toBe(
+      "https://localhost:8080/invite/c0de1234",
+    );
+  });
+
   it("shows a server rejection in the alert region and re-enables Finish", async () => {
     const booted = await boot({ status: 403, json: { message: "invalid setup token" } });
     dom = booted.dom;

@@ -12,7 +12,7 @@ import (
 // missing config.yaml is read as empty, which is what `docker run --rm` with only the data volume
 // gives, so such a run uses the defaults and its -e variables and leaves no file behind.
 func LoadOffline(cfgPath string) (*Config, error) {
-	raw, err := os.ReadFile(cfgPath) //nolint:gosec // G304: path from main.go's dispatch, the operator's own --config
+	raw, err := os.ReadFile(cfgPath)
 	if errors.Is(err, os.ErrNotExist) {
 		raw = nil
 	} else if err != nil {

@@ -8,7 +8,8 @@ import type { Channel } from "@stores/channels.store";
 import { shellText } from "../../i18n/shell";
 import { categoryFields, categoryOptionValue, setCategoryValue } from "./channelCategorySelect";
 import {
-  MAX_VOICE_LIMIT,
+  MAX_VOICE_USERS,
+  MAX_VOICE_VIDEO,
   SLOW_MODE_PRESETS,
   clampSlowMode,
   clampVoiceLimit,
@@ -40,6 +41,8 @@ export interface EditChannelData {
    * password, anything else sets or changes it. Absent keeps it as it is.
    */
   readonly password?: string;
+  /** Voice channels only: "on", "off", or "" to follow the server switch. */
+  readonly text_chat?: "" | "on" | "off";
   /**
    * Not part of the PATCH: the "Join to create" flag has its own call (PUT
    * .../join-to-create), which the opener sends after the PATCH.
@@ -50,14 +53,16 @@ export interface EditChannelData {
 export type EditChannelPatch = { -readonly [K in keyof EditChannelData]: EditChannelData[K] };
 
 const slowOf = (ch: Channel): string => String(clampSlowMode(ch.slowMode ?? 0));
-const limitOf = (value: number | undefined): string => String(clampVoiceLimit(value ?? 0));
+const limitOf = (value: number | undefined, ceiling: number): string =>
+  String(clampVoiceLimit(value ?? 0, ceiling));
 
-/** A labelled number input constrained to 0…MAX_VOICE_LIMIT. */
+/** A labelled number input constrained to 0…ceiling (a user limit unless told otherwise). */
 export function buildVoiceLimitField(
   labelText: string,
   hintText: string,
   testId: string,
   value: number,
+  ceiling: number = MAX_VOICE_USERS,
 ): { group: HTMLDivElement; input: HTMLInputElement } {
   const group = createElement("div", { class: "form-group" });
   const label = createElement("label", { class: "form-label", for: testId }, labelText);
@@ -66,10 +71,10 @@ export function buildVoiceLimitField(
     class: "form-input",
     type: "number",
     min: "0",
-    max: String(MAX_VOICE_LIMIT),
+    max: String(ceiling),
     "data-testid": testId,
   });
-  input.value = String(clampVoiceLimit(value));
+  input.value = String(clampVoiceLimit(value, ceiling));
   const hint = createElement("div", { class: "form-hint" }, hintText);
   appendChildren(group, label, input, hint);
   return { group, input };
@@ -95,6 +100,41 @@ export function buildJoinToCreateField(checked: boolean): {
   );
   appendChildren(group, row, hint);
   return { group, input };
+}
+
+const TEXT_CHAT_CHOICES = [
+  ["", "channelForm.textChatFollow"],
+  ["on", "channelForm.textChatOn"],
+  ["off", "channelForm.textChatOff"],
+] as const;
+
+const textChatOf = (ch: Channel): string => ch.textChat ?? "";
+
+const asTextChat = (v: string): "" | "on" | "off" => (v === "on" || v === "off" ? v : "");
+
+/** A voice channel's text chat: follow the server switch, on, or off. */
+export function buildTextChatField(channel: Channel | undefined): {
+  group: HTMLDivElement;
+  select: HTMLSelectElement;
+} {
+  const group = createElement("div", { class: "form-group" });
+  const label = createElement(
+    "label",
+    { class: "form-label", for: "edit-channel-text-chat" },
+    shellText("channelForm.textChat"),
+  );
+  const select = createElement("select", {
+    id: "edit-channel-text-chat",
+    class: "form-input",
+    "data-testid": "edit-channel-text-chat-select",
+  });
+  for (const [value, key] of TEXT_CHAT_CHOICES) {
+    select.appendChild(createElement("option", { value }, shellText(key)));
+  }
+  select.value = channel === undefined ? "" : textChatOf(channel);
+  const hint = createElement("div", { class: "form-hint" }, shellText("channelForm.textChatHint"));
+  appendChildren(group, label, select, hint);
+  return { group, select };
 }
 
 /** Slow mode (presets; a stored off-preset value keeps its own option). */
@@ -165,6 +205,8 @@ export interface EditChannelControls {
   readonly maxVideoInput: HTMLInputElement | null;
   /** Present for a voice channel that may be a "Join to create" hub. */
   readonly joinToCreateInput?: HTMLInputElement | null;
+  /** Present for a voice channel. */
+  readonly textChatSelect?: HTMLSelectElement | null;
 }
 
 export function buildTrackedFields(controls: EditChannelControls): TrackedField[] {
@@ -224,19 +266,33 @@ export function buildTrackedFields(controls: EditChannelControls): TrackedField[
     fields.push(
       textField(
         users,
-        (ch) => limitOf(ch.voiceMaxUsers),
+        (ch) => limitOf(ch.voiceMaxUsers, MAX_VOICE_USERS),
         (d) => {
           d.voice_max_users = clampVoiceLimit(Number.parseInt(users.value, 10));
         },
       ),
       textField(
         video,
-        (ch) => limitOf(ch.voiceMaxVideo),
+        (ch) => limitOf(ch.voiceMaxVideo, MAX_VOICE_VIDEO),
         (d) => {
-          d.voice_max_video = clampVoiceLimit(Number.parseInt(video.value, 10));
+          d.voice_max_video = clampVoiceLimit(Number.parseInt(video.value, 10), MAX_VOICE_VIDEO);
         },
       ),
     );
+  }
+  const chat = controls.textChatSelect;
+  if (chat !== null && chat !== undefined) {
+    fields.push({
+      applied: chat.value,
+      read: () => chat.value,
+      write: (value) => {
+        chat.value = asTextChat(String(value));
+      },
+      fromChannel: textChatOf,
+      send: (d) => {
+        d.text_chat = asTextChat(chat.value);
+      },
+    });
   }
   const hub = controls.joinToCreateInput;
   if (hub !== null && hub !== undefined) {

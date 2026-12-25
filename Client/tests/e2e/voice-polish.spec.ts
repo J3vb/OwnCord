@@ -23,6 +23,7 @@ import {
   navigateToMainPageReady,
 } from "./helpers";
 import { findUnnamedControls, focusIndicator, textContrast } from "./support/accessibility";
+import { requireDevGraph } from "./support/devGraph";
 
 const widget = (page: Page) => page.locator("[data-testid='voice-widget']");
 
@@ -147,7 +148,7 @@ test.describe("voice widget interaction and feedback", () => {
   });
 });
 
-test.describe("video tile overlay keyboard parity", () => {
+test.describe("video tile overlay keyboard parity", { tag: "@dev-graph" }, () => {
   // The real grid component is mounted into a visible host via the dev server's
   // module graph: the mocked suite cannot create a live MediaStream track, but
   // the overlay markup and CSS are what this lane changed, so driving the
@@ -180,7 +181,7 @@ test.describe("video tile overlay keyboard parity", () => {
       });
       return true;
     }, "/src/features/voice/videoGrid/VideoGrid.ts");
-    test.skip(!mounted, "needs the dev server's modules");
+    await requireDevGraph(page, mounted);
     await expect(page.locator("#b9-grid-host .video-cell")).toBeVisible();
     // The join click leaves the pointer on the sidebar, which the host covers;
     // park it outside the host so the tile starts un-hovered.

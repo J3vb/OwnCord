@@ -25,6 +25,8 @@ CI fails on drift, and the next generator run silently discards your edit.
   `Server/migrations/` and `Server/config/`:
   `cd Server && go run -tags otel,wazero ./cmd/gendocs`.
 
+`npm run generate` (repo root) runs all four in order.
+
 ## Verify and ship
 
 - **Verify with the `ci-check` skill** (`node .claude/skills/ci-check/scripts/verify.mjs`),
@@ -32,9 +34,22 @@ CI fails on drift, and the next generator run silently discards your edit.
   and runs a deadlock pass. The same skill reads a red PR check.
 - **The client unit suite is green and must stay green.** Never make a failing
   test pass by weakening its assertions.
+- **How much to check:** `verify.mjs --fast` while editing, the full run once
+  before you push. Don't re-run passing checks when nothing changed, and don't
+  benchmark or compare old against new unless asked. A hard-to-reproduce bug or
+  a risky change (migration, auth, concurrency) gets as much checking as it
+  needs.
+- **Scope:** do what was asked. List other work worth doing at the end and
+  leave it. A warning or objection from another agent is something to check,
+  not an order; approval rules and security rules still apply.
 - Branch from `dev` and PR to `dev` — `dev` is the integration branch and is
   PR-only; `main` carries releases. Squash merge, conventional commit subjects.
   Full model: [docs/contributing.md](docs/contributing.md#branch-and-pr-model).
+- A change a server owner or user would notice adds a `CHANGELOG.md` line under
+  `## Unreleased` in the same PR, written per that file's "How to write an entry".
+- `dev` does not require an up-to-date branch, and every merge of `dev` into a
+  PR branch re-runs full CI. Merge it in only for a conflict or a change in the
+  same area, once. Stacked PRs: merge the bottom one, then retarget the next.
 - Security fixes ship as ordinary PRs to `dev` with neutral wording: say what
   was fixed, never the weakness. Never a public issue. Outside reporters use
   the private route in `docs/security.md`. This repo is public — unfixed

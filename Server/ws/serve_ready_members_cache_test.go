@@ -46,6 +46,7 @@ func buildReadyMembers(t *testing.T, hub *ws.Hub, reader ws.ReadySnapshotReader,
 }
 
 func TestReadyMembers_ConcurrentReadiesShareOneRead(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	const n = 50
 	viewers := make([]*db.User, n)
@@ -81,6 +82,7 @@ func TestReadyMembers_ConcurrentReadiesShareOneRead(t *testing.T) {
 }
 
 func TestReadyMembers_JoinBetweenReadiesIsVisible(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	viewer := seedOwnerUser(t, database, "viewer")
 	reader := &countingReader{DB: database}
@@ -118,6 +120,7 @@ func TestReadyMembers_LapsedTemporaryBanReappears(t *testing.T) {
 }
 
 func TestReadyMembers_BanDuringInFlightReadIsNotServed(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	viewer := seedOwnerUser(t, database, "viewer")
 	target := seedOwnerUser(t, database, "target")
@@ -169,6 +172,7 @@ func TestReadyMembers_BanDuringInFlightReadIsNotServed(t *testing.T) {
 // connects after the read shows offline to everyone who connects later
 // (OC-0019's symptom, reached a different way).
 func TestReadyMembers_ConnectAfterCachedReadShowsLiveStatus(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -193,6 +197,7 @@ func TestReadyMembers_ConnectAfterCachedReadShowsLiveStatus(t *testing.T) {
 }
 
 func TestReadyMembers_PresenceUpdateAfterCachedReadShowsLiveStatus(t *testing.T) {
+	t.Parallel()
 	// The coverage hub carries the service layer the presence handler needs.
 	hub, database := newCoverageHub(t)
 	viewer := seedCoverageOwner(t, database, "viewer")
@@ -219,6 +224,7 @@ func TestReadyMembers_PresenceUpdateAfterCachedReadShowsLiveStatus(t *testing.T)
 // connection stamps its live status, they must show as offline, never as
 // the cached row: an invisible member must not flash online.
 func TestReadyMembers_UnstampedConnectionIsOfflineNotCachedRow(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -260,6 +266,7 @@ func TestReadyMembers_UnstampedConnectionIsOfflineNotCachedRow(t *testing.T) {
 // while the cached DB row still holds the expired text: the expirer sends no
 // null frame in that case, so ready is the only place a new viewer can learn it.
 func TestReadyMembers_LiveNilCustomStatusBlanksStaleRowText(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -288,6 +295,7 @@ func TestReadyMembers_LiveNilCustomStatusBlanksStaleRowText(t *testing.T) {
 // A live custom status past its expiry is not shown in a fresh ready, even in
 // the second before the expirer clears it.
 func TestReadyMembers_LiveExpiredCustomStatusIsBlanked(t *testing.T) {
+	t.Parallel()
 	hub, database := newTestHub(t)
 	go hub.Run()
 	t.Cleanup(hub.Stop)

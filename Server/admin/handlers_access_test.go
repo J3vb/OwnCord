@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/admin"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -15,7 +16,7 @@ import (
 // MANAGE_CHANNELS routes over the canonical predicates.
 
 func TestAccessExplainAndPreview_Routes(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	token := createAdminUser(t, database)
 	target := seedOverrideTarget(t, database, "explained")
@@ -52,16 +53,16 @@ func TestAccessExplainAndPreview_Routes(t *testing.T) {
 	}
 
 	w = doRequest(t, handler, http.MethodPost, base+"preview", token,
-		map[string]any{"role_id": 3, "deny": permissions.ReadMessages})
+		map[string]any{"role_id": 4, "deny": permissions.ReadMessages})
 	requireStatus(t, w, http.StatusOK)
 	var pv service.AccessPreview
 	if err := json.Unmarshal(w.Body.Bytes(), &pv); err != nil {
 		t.Fatal(err)
 	}
 	if pv.Evaluated != 1 || len(pv.Members) != 1 || pv.Members[0].UserID != target {
-		t.Fatalf("preview = %+v, want the one role-3 member changed", pv)
+		t.Fatalf("preview = %+v, want the one role-4 member changed", pv)
 	}
-	if allow, deny, _ := database.GetChannelPermissions(ctx, chID, 3); allow != 0 || deny != 0 {
+	if allow, deny, _ := database.GetChannelPermissions(ctx, chID, 4); allow != 0 || deny != 0 {
 		t.Fatalf("preview wrote an override (%#x,%#x)", allow, deny)
 	}
 	if w := doRequest(t, handler, http.MethodPost, base+"preview", token, map[string]any{}); w.Code != http.StatusBadRequest {
@@ -73,7 +74,7 @@ func TestAccessExplainAndPreview_Routes(t *testing.T) {
 }
 
 func TestAccessExplainAndPreview_RequireManageChannels(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	// VIEW_AUDIT_LOG passes the admin perimeter but not MANAGE_CHANNELS.
 	uid, token := createRoleUser(t, database, 11, "Auditor", permissions.ViewAuditLog, 50, "auditor")
@@ -90,9 +91,9 @@ func TestAccessExplainAndPreview_RequireManageChannels(t *testing.T) {
 // A MANAGE_CHANNELS holder below Administrator may explain or preview only a
 // member or role ranked below them — the override editor's rank rules.
 func TestAccessExplainAndPreview_RefuseHigherRankedMember(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
-	_, modToken := createRoleUser(t, database, 10, "Moderator", moderatorMask, 60, "mod-explain")
+	_, modToken := createRoleUser(t, database, 3, "Moderator", moderatorMask, 60, "mod-explain")
 	seniorID, _ := createRoleUser(t, database, 11, "Senior", permissions.ReadMessages, 80, "senior-explain")
 	lowID, _ := createRoleUser(t, database, 12, "Junior", permissions.ReadMessages, 20, "junior-explain")
 	chID := mustCreateChannel(t, database, "general", "text")

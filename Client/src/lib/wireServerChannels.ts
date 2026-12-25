@@ -4,6 +4,7 @@ import type {
   AdminNotificationLevelWire,
   ChannelType,
   ForumSettings,
+  TextChatWire,
   UserStatus,
   VoiceQuality,
 } from "./wireCommon";
@@ -110,6 +111,8 @@ export interface ChannelCreatePayload extends ChannelTempVoiceFields {
   readonly can_bypass_slow_mode?: boolean;
   /** See ReadyChannel.default_notification_level. */
   readonly default_notification_level?: AdminNotificationLevelWire;
+  /** See ReadyChannel.text_chat. */
+  readonly text_chat?: TextChatWire;
 }
 
 export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
@@ -147,6 +150,8 @@ export interface ChannelUpdatePayload extends ChannelTempVoiceFields {
    * sends the whole channel on an update and leaves the field out when unset.
    */
   readonly default_notification_level?: AdminNotificationLevelWire;
+  /** See ReadyChannel.text_chat. Absent here means the channel now follows the server switch. */
+  readonly text_chat?: TextChatWire;
 }
 
 /** nsfw_ack — the caller acknowledged or revoked a labelled channel on another device. */
@@ -248,12 +253,53 @@ export interface VideoBitrateCapPayload {
 }
 
 /**
+ * `voice_room_warning` — a voice room reached 80% of its size limit. Sent only
+ * to online administrators, at most once per room per 30 minutes.
+ * `limit` is the room's limit after the server-wide one, 0 when the server
+ * sets none;
+ * `measured` is the room size measured on a 2 vCPU server. Unsequenced and
+ * never replayed.
+ */
+export interface VoiceRoomWarningPayload {
+  readonly channel_id: number;
+  readonly users: number;
+  readonly limit: number;
+  readonly measured: number;
+}
+
+/**
  * `notification_default` — an admin saved the server's default notification
  * level: "all", "mentions", or "" when none is set. Unsequenced and not
  * replayed; `auth_ok` carries the same value on every connect and resume.
  */
 export interface NotificationDefaultPayload {
   readonly level: "" | AdminNotificationLevelWire;
+}
+
+/**
+ * `voice_text_chat` — an admin saved the server switch for voice channel text
+ * chat. Unsequenced and not replayed; `auth_ok` carries the same value on
+ * every connect and resume.
+ */
+export interface VoiceTextChatPayload {
+  readonly enabled: boolean;
+}
+
+/**
+ * Server settings by setting key, as the server's settings table names them
+ * (`voice_text_chat_enabled`, `default_notification_level`, ...). Values are
+ * checked by each setting's own row on the client, so a key this app does not
+ * know is ignored.
+ */
+export type ServerSettingsValues = Readonly<Record<string, unknown>>;
+
+/**
+ * `server_settings` — an admin save changed these server settings. Unsequenced
+ * and not replayed; `auth_ok.server_settings` carries every one on each
+ * connect and resume.
+ */
+export interface ServerSettingsPayload {
+  readonly settings: ServerSettingsValues;
 }
 
 // -----------------------------------------------------------------------------

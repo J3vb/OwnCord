@@ -3,7 +3,7 @@
 // Capabilities are enforced by the Rust/Tauri ACL at compile time, so TS
 // cannot exercise them. What TS *can* do is lock the shape of the grant so a
 // widening (or a re-added inert scope) has to be deliberate. See
-// docs/plans/tauri-capability-narrowing.md for why only `http:allow-fetch`
+// docs/architecture/tauri-capability-narrowing.md for why only `http:allow-fetch`
 // carries a scope: tauri-plugin-http validates the URL once, in the `fetch`
 // command — `fetch_send`/`fetch_read_body` take an already-validated
 // ResourceId and never consult a scope.
@@ -105,6 +105,19 @@ describe("Tauri default capability — HTTP scope", () => {
     expect(find("core:window:allow-request-user-attention")).toBe(
       "core:window:allow-request-user-attention",
     );
+  });
+
+  it("grants the window commands the app's own title bar calls", () => {
+    // The main window has no system frame on Windows and Linux: the page's
+    // title bar drags it, and its buttons minimize, maximize and close it.
+    for (const id of [
+      "core:window:allow-start-dragging",
+      "core:window:allow-minimize",
+      "core:window:allow-toggle-maximize",
+      "core:window:allow-close",
+    ]) {
+      expect(find(id)).toBe(id);
+    }
   });
 
   it("grants core:webview:allow-set-webview-zoom (the zoom keys and slider set the webview's zoom)", () => {

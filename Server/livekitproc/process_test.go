@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -54,7 +55,7 @@ func TestLiveKitProcess_IsRunning_Default(t *testing.T) {
 func TestLiveKitProcess_PID(t *testing.T) {
 	t.Parallel()
 
-	proc := livekitproc.New(&config.VoiceConfig{}, &config.TLSConfig{}, t.TempDir())
+	proc := livekitproc.New(&config.VoiceConfig{}, t.TempDir())
 	if pid, ok := proc.PID(); ok {
 		t.Fatalf("PID before Start = %d, true", pid)
 	}
@@ -83,16 +84,23 @@ func TestLiveKitProcess_Stop_BeforeStart(t *testing.T) {
 	}
 }
 
-func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
-	t.Parallel()
-
+// defaultGeneratedConfig returns the livekit.yaml written for a minimal loopback voice config.
+func defaultGeneratedConfig(t *testing.T) []byte {
+	t.Helper()
 	proc := livekitproc.New(&config.VoiceConfig{
 		LiveKitAPIKey: "k", LiveKitAPISecret: "s", LiveKitURL: "ws://localhost:7880",
-	}, &config.TLSConfig{}, t.TempDir())
+	}, t.TempDir())
 	cfgPath, err := proc.GenerateConfigForTest()
 	mustDo(t, "generateConfig", err)
 	content, err := os.ReadFile(cfgPath)
 	mustDo(t, "ReadFile", err)
+	return content
+}
+
+func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
 	// LiveKit's defaults (400ms interval, 2 smoothing intervals, active_level 35)
 	// light the speaking ring ~0.8s late and only for loud speech. At level 60
 	// the ring the others see also lights for the soft speech a client sends.
@@ -105,12 +113,34 @@ func TestGenerateConfig_TunesSpeakerDetection(t *testing.T) {
 	}
 }
 
+// A removed participant must not reconnect on a token issued before the removal, and the
+// revocation must outlive those tokens (5 minutes, ws.tokenTTL) plus the cutoff OwnCord places
+// 30 s ahead.
+func TestGenerateConfig_RevokesRemovedParticipantsTokens(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
+	var parsed struct {
+		TokenRevocation struct {
+			Enabled bool          `yaml:"enabled"`
+			TTL     time.Duration `yaml:"ttl"`
+		} `yaml:"token_revocation"`
+	}
+	mustDo(t, "yaml.Unmarshal", yaml.Unmarshal(content, &parsed))
+	if !parsed.TokenRevocation.Enabled {
+		t.Errorf("token_revocation.enabled is off.\nGot:\n%s", content)
+	}
+	if parsed.TokenRevocation.TTL < 6*time.Minute {
+		t.Errorf("token_revocation.ttl = %v, want it to outlive 5-minute tokens", parsed.TokenRevocation.TTL)
+	}
+}
+
 func TestGenerateConfig_WritesYAML(t *testing.T) {
 	t.Parallel()
 
 	dataDir := t.TempDir()
 	cfg := testVoiceConfig("testkey", "testsecret")
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, dataDir)
+	proc := livekitproc.New(cfg, dataDir)
 
 	cfgPath, err := proc.GenerateConfigForTest()
 	mustDo(t, "generateConfig", err)
@@ -122,6 +152,7 @@ func TestGenerateConfig_WritesYAML(t *testing.T) {
 
 	for _, want := range []string{
 		"port: 7880",
+		"tcp_port: 7881",
 		`"testkey": "testsecret"`,
 		"port_range_start: 50000",
 		"port_range_end: 60000",
@@ -148,7 +179,7 @@ func TestGenerateConfig_WithNodeIP(t *testing.T) {
 		LiveKitURL:       "ws://localhost:7880",
 		NodeIP:           "203.0.113.10",
 	}
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, dataDir)
+	proc := livekitproc.New(cfg, dataDir)
 
 	cfgPath, err := proc.GenerateConfigForTest()
 	mustDo(t, "generateConfig", err)
@@ -189,7 +220,7 @@ func TestGenerateConfig_NodeIPReplacesExternalIP(t *testing.T) {
 				NodeIP:              tc.nodeIP,
 				AdvertiseInternalIP: tc.advertiseInternal,
 			}
-			proc := livekitproc.New(cfg, &config.TLSConfig{}, t.TempDir())
+			proc := livekitproc.New(cfg, t.TempDir())
 			_, content := generatedConfig(t, proc)
 			var parsed struct {
 				RTC struct {
@@ -272,7 +303,7 @@ func TestGenerateConfig_UnsafeCredentialErrorDoesNotLeakCredential(t *testing.T)
 				LiveKitAPIKey:    tt.key,
 				LiveKitAPISecret: tt.sec,
 				LiveKitURL:       "ws://localhost:7880",
-			}, &config.TLSConfig{}, t.TempDir())
+			}, t.TempDir())
 
 			_, err := proc.GenerateConfigForTest()
 			if err == nil {
@@ -320,7 +351,7 @@ func TestGenerateConfig_WithAdvertiseInternalIP(t *testing.T) {
 		NodeIP:              "203.0.113.10",
 		AdvertiseInternalIP: true,
 	}
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, t.TempDir())
+	proc := livekitproc.New(cfg, t.TempDir())
 
 	_, content := generatedConfig(t, proc)
 
@@ -337,7 +368,7 @@ func TestGenerateConfig_DefaultOmitsAdvertiseInternalIP(t *testing.T) {
 	t.Parallel()
 
 	cfg := testVoiceConfig("key1", "secret1")
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, t.TempDir())
+	proc := livekitproc.New(cfg, t.TempDir())
 
 	_, content := generatedConfig(t, proc)
 
@@ -355,7 +386,7 @@ func TestGenerateConfig_PreservesUserManagedFile(t *testing.T) {
 	mustDo(t, "writing user config", os.WriteFile(cfgPath, []byte(userContent), 0o600))
 
 	cfg := testVoiceConfig("key1", "secret1")
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, dataDir)
+	proc := livekitproc.New(cfg, dataDir)
 
 	gotPath, err := proc.GenerateConfigForTest()
 	mustDo(t, "generateConfig", err)
@@ -380,7 +411,7 @@ func TestGenerateConfig_RegeneratesEmptyFile(t *testing.T) {
 	mustDo(t, "writing empty config", os.WriteFile(cfgPath, []byte("  \n"), 0o600))
 
 	cfg := testVoiceConfig("key1", "secret1")
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, dataDir)
+	proc := livekitproc.New(cfg, dataDir)
 
 	if _, err := proc.GenerateConfigForTest(); err != nil {
 		t.Fatalf("generateConfig: %v", err)
@@ -401,7 +432,7 @@ func TestGenerateConfig_OverwritesAutoGeneratedFile(t *testing.T) {
 	mustDo(t, "writing old config", os.WriteFile(cfgPath, []byte(old), 0o600))
 
 	cfg := testVoiceConfig("key1", "secret1")
-	proc := livekitproc.New(cfg, &config.TLSConfig{}, dataDir)
+	proc := livekitproc.New(cfg, dataDir)
 
 	if _, err := proc.GenerateConfigForTest(); err != nil {
 		t.Fatalf("generateConfig: %v", err)
@@ -490,7 +521,7 @@ func TestHealthCheck_Success(t *testing.T) {
 func TestHealthCheckClientOwnsItsTransport(t *testing.T) {
 	t.Parallel()
 
-	proc := livekitproc.New(&config.VoiceConfig{}, &config.TLSConfig{}, t.TempDir())
+	proc := livekitproc.New(&config.VoiceConfig{}, t.TempDir())
 
 	tr := proc.HTTPTransportForTest()
 	if tr == nil {
@@ -530,5 +561,24 @@ func TestHealthCheck_NonOKStatus(t *testing.T) {
 	mustDo(t, "HealthCheck", err)
 	if !ok {
 		t.Error("expected HealthCheck to return true even for 500 status")
+	}
+}
+
+// TestGenerateConfig_OffersDownstreamVideoRepair: the bundled media server accepts an app's request for
+// FlexFEC on the video it receives; without the block it ignores the request.
+func TestGenerateConfig_OffersDownstreamVideoRepair(t *testing.T) {
+	t.Parallel()
+
+	content := defaultGeneratedConfig(t)
+	var parsed struct {
+		RTC struct {
+			FlexFEC struct {
+				DownstreamEnabled bool `yaml:"downstream_enabled"`
+			} `yaml:"flexfec"`
+		} `yaml:"rtc"`
+	}
+	mustDo(t, "yaml.Unmarshal", yaml.Unmarshal(content, &parsed))
+	if !parsed.RTC.FlexFEC.DownstreamEnabled {
+		t.Errorf("rtc.flexfec.downstream_enabled is not true.\nGot:\n%s", content)
 	}
 }

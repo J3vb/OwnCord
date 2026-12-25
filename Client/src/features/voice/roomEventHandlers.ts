@@ -192,16 +192,15 @@ export function createRoomEventHandlers(deps: RoomEventDeps): RoomEventHandlers 
       }
       deps.getAudioElements().handleTrackSubscribedAudio(track, publication, participant);
     } else if (track.kind === Track.Kind.Video) {
+      deps.clearVideoViewCache?.(publication);
       const cb = deps.getOnRemoteVideoCallback();
       const isScreenshare = publication.source === Track.Source.ScreenShare;
       if (userId > 0 && !deps.isWatched(userId, isScreenshare)) {
         publication.setSubscribed(false);
         return;
       }
-      if (userId > 0 && cb !== null) {
-        const stream = new MediaStream([track.mediaStreamTrack]);
-        cb(userId, stream, isScreenshare);
-      }
+      if (userId > 0 && cb !== null)
+        cb(userId, new MediaStream([track.mediaStreamTrack]), isScreenshare);
       log.debug("Remote video track subscribed", { userId, trackSid: track.sid });
     }
   };
@@ -215,9 +214,9 @@ export function createRoomEventHandlers(deps: RoomEventDeps): RoomEventHandlers 
     if (track.kind === Track.Kind.Audio) {
       deps.getAudioElements().handleTrackUnsubscribedAudio(track, publication, participant);
     } else if (track.kind === Track.Kind.Video) {
+      deps.clearVideoViewCache?.(publication);
       track.detach();
       const isScreenshare = publication.source === Track.Source.ScreenShare;
-      // Still published: its tile goes back to Watch (handleTrackUnpublished removes it).
       if (userId > 0) deps.getOnRemoteVideoCallback()?.(userId, null, isScreenshare);
       log.debug("Remote video track unsubscribed", { userId, trackSid: track.sid });
     }

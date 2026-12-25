@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
@@ -22,7 +23,7 @@ const joinPasswordSecret = "correct horse"
 // rate-limit cases.
 func newPasswordHub(t *testing.T) (*ws.Hub, *db.DB, *auth.RateLimiter) {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 	hub := newTestHubWith(t, ws.HubOptions{DB: database, Limiter: limiter, LiveKit: healthyLiveKitClient(t)})
 	go hub.Run()
@@ -108,6 +109,7 @@ func hasGrant(t *testing.T, database *db.DB, chanID, userID int64) bool {
 }
 
 func TestVoiceJoinPassword_RequiredWhenNoneSent(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-required")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -123,6 +125,7 @@ func TestVoiceJoinPassword_RequiredWhenNoneSent(t *testing.T) {
 }
 
 func TestVoiceJoinPassword_WrongPassword(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-wrong")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -138,6 +141,7 @@ func TestVoiceJoinPassword_WrongPassword(t *testing.T) {
 }
 
 func TestVoiceJoinPassword_RightPasswordJoinsAndRemembers(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-right")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -164,6 +168,7 @@ func TestVoiceJoinPassword_RightPasswordJoinsAndRemembers(t *testing.T) {
 // A reconnect rejoin sends no password: the stored grant lets it in, and once
 // the password changes the same rejoin is asked for the new one.
 func TestVoiceJoinPassword_RejoinUsesGrantUntilPasswordChanges(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-rejoin")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -209,6 +214,7 @@ func (r changingStateReader) ChannelPasswordState(ctx context.Context, channelID
 }
 
 func TestVoiceJoinPassword_ChangedBetweenHashReadAndGrantRefusesJoin(t *testing.T) {
+	t.Parallel()
 	database, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -237,6 +243,7 @@ func TestVoiceJoinPassword_ChangedBetweenHashReadAndGrantRefusesJoin(t *testing.
 }
 
 func TestVoiceJoinPassword_BypassHoldersJoinWithoutPassword(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-bypass")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -292,6 +299,7 @@ func TestVoiceJoinPassword_RateLimitedPerUserAndChannel(t *testing.T) {
 }
 
 func TestVoiceJoinPassword_RemovingPasswordOpensChannel(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-removed")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -308,6 +316,7 @@ func TestVoiceJoinPassword_RemovingPasswordOpensChannel(t *testing.T) {
 }
 
 func TestVoiceJoinPassword_ModeratorMoveIntoProtectedChannel(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	fromID := seedVoiceChan(t, database, "pw-move-from")
 	toID := seedVoiceChan(t, database, "pw-move-to")
@@ -333,6 +342,7 @@ func TestVoiceJoinPassword_ModeratorMoveIntoProtectedChannel(t *testing.T) {
 }
 
 func TestVoiceJoinPassword_PayloadsNeverCarryTheHash(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-payload")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -415,6 +425,7 @@ func TestVoiceJoinPassword_PerUserBudgetSpansChannels(t *testing.T) {
 }
 
 func TestVoiceJoinPassword_ServerWideBackstop(t *testing.T) {
+	t.Parallel()
 	hub, database, limiter := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-backstop")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -432,6 +443,7 @@ func TestVoiceJoinPassword_ServerWideBackstop(t *testing.T) {
 // An attempt the server-wide budget refuses spends nothing from the member's
 // own budgets, across channels or for this channel.
 func TestVoiceJoinPassword_ServerWideRefusalSparesTheMembersBudget(t *testing.T) {
+	t.Parallel()
 	hub, database, limiter := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-backstop-spare")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -463,6 +475,7 @@ func TestVoiceJoinPassword_ServerWideRefusalSparesTheMembersBudget(t *testing.T)
 // The gate comes after the role rules: a member who may not join the channel
 // is told so, not asked for a password.
 func TestVoiceJoinPassword_RoleRulesAnswerFirst(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	chanID := seedVoiceChan(t, database, "pw-gate-order")
 	protectVoiceChannel(t, database, chanID, joinPasswordSecret)
@@ -490,6 +503,7 @@ func TestVoiceJoinPassword_RoleRulesAnswerFirst(t *testing.T) {
 
 // A move that does not happen leaves no grant behind.
 func TestVoiceJoinPassword_FailedModeratorMoveStoresNoGrant(t *testing.T) {
+	t.Parallel()
 	hub, database, _ := newPasswordHub(t)
 	fromID := seedVoiceChan(t, database, "pw-nomove-from")
 	toID := seedVoiceChan(t, database, "pw-nomove-to")

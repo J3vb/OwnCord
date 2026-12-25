@@ -35,4 +35,7 @@ type hubVoice struct {
 
 	// tempRooms is the temporary voice room sweep's state (voice_temp_room.go).
 	tempRooms tempRoomSweepState
+
+	// roomWarnings is when each room last sent voice_room_warning (voice_room_limit.go).
+	roomWarnings voiceRoomWarnings
 }

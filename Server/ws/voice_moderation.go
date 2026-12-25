@@ -9,6 +9,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 	"github.com/J3vb/OwnCord/Server/permissions"
+	"github.com/J3vb/OwnCord/Server/service"
 )
 
 // Voice moderation handlers: server mute, server deafen, move, disconnect.
@@ -288,7 +289,8 @@ func handleVoiceModMoveV2(ctx context.Context, cmd Command, info ClientInfo, dep
 	}
 	// Advisory capacity check; the atomic one still runs on the re-join. Uses the cap the
 	// target's own re-join is held to, so a voice moderator there is not refused.
-	if destCap := voiceJoinCapacity(targetSub, dest.VoiceMaxUsers); destCap > 0 {
+	destLimit := service.EffectiveVoiceMaxUsers(dest.VoiceMaxUsers, voiceRoomMaxUsers(ctx, d.Settings))
+	if destCap := voiceJoinCapacity(targetSub, destLimit); destCap > 0 {
 		count, cErr := d.Voice.CountInChannel(ctx, c.ToChannelID)
 		if cErr != nil {
 			slog.Error("ws handleVoiceModMoveV2 CountInChannel", "err", cErr, "channel_id", c.ToChannelID)

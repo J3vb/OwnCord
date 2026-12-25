@@ -17,7 +17,7 @@ import (
 // per round. Lock order: roleRefreshState.mu is a leaf. It may be taken under seqMu (from
 // covers, via mustFullResyncAtRegister) and seqMu is never taken under it. It is never held
 // across I/O or a send, or while taking h.mu, timeoutView.mu or any Client.mu. flushMu sits
-// above everything a round takes (h.mu, ps.mu, timeoutView.mu, Client.mu);
+// above everything a round takes (h.mu, ps.mu, timeoutView.mu, presenceFeed.mu, Client.mu);
 // EnqueueRoleRefresh never takes it, and a round takes seqMu only inside
 // bumpVisibilityWatermark's lock-free CAS, never through MarkVisibilityChanged.
 

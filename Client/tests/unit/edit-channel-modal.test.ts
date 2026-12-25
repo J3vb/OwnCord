@@ -5,7 +5,8 @@ import {
   clampVoiceLimit,
   formatSlowMode,
   MAX_SLOW_MODE_SECONDS,
-  MAX_VOICE_LIMIT,
+  MAX_VOICE_USERS,
+  MAX_VOICE_VIDEO,
 } from "../../src/features/channels/editChannelLimits";
 import type {
   EditChannelModalOptions,
@@ -547,7 +548,7 @@ describe("EditChannelModal", () => {
 
       await vi.waitFor(() => {
         expect(onSave).toHaveBeenCalledWith(
-          expect.objectContaining({ voice_max_users: MAX_VOICE_LIMIT }),
+          expect.objectContaining({ voice_max_users: MAX_VOICE_USERS }),
         );
       });
       modal.destroy?.();
@@ -825,7 +826,8 @@ describe("EditChannelModal", () => {
       expect(clampVoiceLimit(-3)).toBe(0);
     });
     it("caps at the server's ceiling", () => {
-      expect(clampVoiceLimit(1000)).toBe(MAX_VOICE_LIMIT);
+      expect(clampVoiceLimit(5000)).toBe(MAX_VOICE_USERS);
+      expect(clampVoiceLimit(1000, MAX_VOICE_VIDEO)).toBe(MAX_VOICE_VIDEO);
     });
     it("treats NaN as unlimited", () => {
       expect(clampVoiceLimit(Number.NaN)).toBe(0);

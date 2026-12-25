@@ -132,7 +132,7 @@ func TestScheduledArchive_EverythingKeepsDatabaseAndArchive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stored archive does not open: %v", err)
 	}
-	defer zr.Close() //nolint:errcheck
+	defer zr.Close()
 	names := make([]string, 0, len(zr.File))
 	for _, f := range zr.File {
 		names = append(names, f.Name)
@@ -182,7 +182,7 @@ func TestScheduledArchive_OwnDatabaseNameInDataDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stored archive does not open: %v", err)
 	}
-	defer zr.Close() //nolint:errcheck
+	defer zr.Close()
 	names := make([]string, 0, len(zr.File))
 	for _, f := range zr.File {
 		names = append(names, f.Name)

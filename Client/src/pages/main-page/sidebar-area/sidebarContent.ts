@@ -142,6 +142,7 @@ export function mountMembersAndMode(sc: SidebarScope): void {
       menu: sc.dmMenuActions(),
       destinations: sc.opts.destinations,
       onOpenView: sc.opts.onOpenView,
+      messageUser: (userId) => void handleCreateDm(userId, sc.dmDeps),
     };
   };
 

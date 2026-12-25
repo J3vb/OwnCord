@@ -14,6 +14,7 @@ import {
 import { recordEvent } from "@lib/diagnostics/eventSink";
 import { pseudonym, reportHash } from "@lib/diagnostics/identifiers";
 import { Disposable } from "@lib/disposable";
+import { countPlayback } from "@lib/voice/playbackCount";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 
 type Source = "camera" | "microphone" | "screen_share" | "screen_share_audio" | "unknown";
@@ -221,7 +222,11 @@ export function recordVoiceLeft(room: VoiceRoom): void {
   recordEvent("voice.left", { channel: room.name ? pseudonym("c", room.name) : null });
 }
 
-export function attachVoiceEventLog(room: VoiceRoom, onRoomFn: OnRoom): void {
+export function attachVoiceEventLog(
+  room: VoiceRoom,
+  onRoomFn: OnRoom,
+  boostedVoices: () => number = () => 0,
+): void {
   const owners = new Map<string, Disposable>();
   let reconnectingAt: number | null = null;
   let attempt = 0;
@@ -236,6 +241,17 @@ export function attachVoiceEventLog(room: VoiceRoom, onRoomFn: OnRoom): void {
       }
     };
     onRoomFn(target, event, guarded as RoomEventCallbacks[typeof event]);
+  };
+
+  // The mute itself is worth its line in the log even when the count fails.
+  const recordMic = (code: "mic.muted" | "mic.unmuted"): void => {
+    let count = {};
+    try {
+      count = countPlayback(room, boostedVoices());
+    } catch {
+      // Recorded without the counts.
+    }
+    recordEvent(code, count);
   };
 
   const release = (sid: string): void => {
@@ -283,8 +299,11 @@ export function attachVoiceEventLog(room: VoiceRoom, onRoomFn: OnRoom): void {
     const owner = new Disposable();
     owners.set(pub.trackSid, owner);
     followLocalTrack(pub, owner);
-    // LiveKit's own reconnect republishes every track; the share went on.
-    if (source === "screen_share" && reconnectingAt === null) recordShareStarted(pub);
+    // LiveKit's own reconnect republishes every track; nobody unmuted or shared.
+    if (reconnectingAt !== null) return;
+    // A first unmute publishes the track and never fires TrackUnmuted.
+    if (source === "microphone" && !pub.isMuted) recordMic("mic.unmuted");
+    if (source === "screen_share") recordShareStarted(pub);
   });
   onRoom(room, RoomEvent.LocalTrackUnpublished, (pub: LocalTrackPublication) => {
     // Only a publication this log saw start gets a stop, so leaving voice
@@ -300,10 +319,16 @@ export function attachVoiceEventLog(room: VoiceRoom, onRoomFn: OnRoom): void {
     release(pub.trackSid);
   });
   onRoom(room, RoomEvent.TrackMuted, (pub: TrackPublication, p: Participant) => {
-    if (p.isLocal && sourceOf(pub) === "camera") recordEvent("camera.muted", { by: "user" });
+    if (!p.isLocal) return;
+    const source = sourceOf(pub);
+    if (source === "camera") recordEvent("camera.muted", { by: "user" });
+    if (source === "microphone") recordMic("mic.muted");
   });
   onRoom(room, RoomEvent.TrackUnmuted, (pub: TrackPublication, p: Participant) => {
-    if (p.isLocal && sourceOf(pub) === "camera") recordEvent("camera.unmuted", { by: "user" });
+    if (!p.isLocal) return;
+    const source = sourceOf(pub);
+    if (source === "camera") recordEvent("camera.unmuted", { by: "user" });
+    if (source === "microphone") recordMic("mic.unmuted");
   });
 
   onRoom(room, RoomEvent.TrackSubscribed, (_track, pub, p) =>

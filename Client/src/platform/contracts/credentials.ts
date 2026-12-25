@@ -45,6 +45,9 @@ export interface CredentialStore {
    * the credential for this browsing session only, not across restarts;
    * omitted, it keeps the credential where it already is. The desktop store
    * has one kind of storage and ignores it; no caller passes it yet.
+   *
+   * With no `password`, a stored one stays only if it was saved for `username`;
+   * `renamed` says it is the same account under a new name, so it stays too.
    */
   save(
     host: string,
@@ -53,6 +56,7 @@ export interface CredentialStore {
     password?: string,
     clearPassword?: boolean,
     sessionOnly?: boolean,
+    renamed?: boolean,
   ): Promise<boolean>;
   load(host: string): Promise<SavedCredential | null>;
   /**

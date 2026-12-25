@@ -129,7 +129,7 @@ func (s *Storage) Save(uuid string, r io.Reader, allowed ...string) (int64, erro
 		return 0, err
 	}
 
-	f, err := os.OpenFile(dst, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: dst is joined from the storage dir and a sanitized name
+	f, err := os.OpenFile(dst, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, fmt.Errorf("creating file %s: %w: %w", dst, ErrIO, err)
 	}

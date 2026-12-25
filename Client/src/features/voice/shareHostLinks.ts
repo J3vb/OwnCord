@@ -9,9 +9,13 @@ export {
   bumpLocalShareRev,
   voiceStore,
 } from "@stores/voice.store";
-export { isLinuxDesktop, PORTAL_NOT_STARTED, PICKER_DISMISSED } from "@lib/hostOs";
+export {
+  isLinuxDesktop,
+  isWindowsDesktop,
+  PORTAL_NOT_STARTED,
+  PICKER_DISMISSED,
+} from "@lib/hostOs";
 export { nativeCameraSupport } from "./native/devices";
 export { channelPeerDecode } from "./peerDecode";
 export { resolveCodecChoice, h264GpuPublish } from "./videoCodec";
 export { getScreenSourcePicker, screenPickGuard } from "./native/screenPickerSlot";
-export { readSenderSample } from "./shareSenderStats";

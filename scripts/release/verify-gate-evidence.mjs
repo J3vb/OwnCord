@@ -24,10 +24,12 @@
 //
 // ── What a green required check means, and where ────────────────────────────
 // Since `dfa5f66a`, ci.yml selects which jobs run from the diff, but ONLY on a
-// pull request into `dev`. On a push to `main`, a push to `dev` and a PR into
-// `main` the selector answers `--all`, so every required context really does run
-// there — and that is what keeps this gate sound, because a tagged commit sits
-// on `main` and its latest run for each context is that full one.
+// pull request into `dev`. On a push to `main` and a PR into `main` the selector
+// answers `--all`, so every required context really does run there — and that is
+// what keeps this gate sound, because a tagged commit sits on `main` and its
+// latest run for each context is that full one. A push to `dev` may leave out
+// what a pull request already passed with on the same tree
+// (scripts/ci/passed-tree.mjs), so it is not release evidence either.
 //
 // On a pull request into `dev` the same names mean less. A gated job that was
 // not selected reports `skipped`, which evaluate() already refuses. The two
@@ -59,13 +61,19 @@ export function requiredContexts(scriptSrc) {
   return [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
 
-// The identical-tree evidence model (G-03 as amended 2026-08-31) leans on
-// required_status_checks.strict: with strict off, a PR that is behind dev can
-// be squash-merged into a tree no CI run ever saw, and the PR-head evidence
-// this gate trusts stops describing what actually landed. strict: true is what
-// makes "the required matrix ran on the merged tree" a construction rather
-// than a habit — scripts/release/verify-integration-tree.sh spot-proves it per squash
-// SHA — so losing the flag must fail on a pull request, not in a later audit.
+// Required contexts that judge a pull request rather than a commit, from a
+// workflow that runs only on pull requests into dev. They never report on the
+// push-to-main run, so the release gate leaves them out; the test file pins
+// each to its workflow.
+export const PULL_REQUEST_ONLY_CONTEXTS = new Map([
+  ["Baseline Raise Label", ".github/workflows/baseline-label.yml"],
+]);
+
+// Reads required_status_checks.strict from the protection script. dev runs
+// with strict off: every push to dev completes the full suite on the merged tree,
+// and this gate trusts only the push-to-main run, so neither depends on a PR
+// head being up to date with dev. The value is still pinned by a test, so a
+// change to it is a reviewed decision rather than an accident.
 export function strictUpToDate(scriptSrc) {
   const block = scriptSrc.match(/"required_status_checks"\s*:\s*\{([\s\S]*?)\}/);
   if (!block) {
@@ -201,7 +209,9 @@ async function main() {
     console.error(`missing ${PROTECTION_SCRIPT} — it defines the required set`);
     process.exit(2);
   }
-  const required = requiredContexts(readFileSync(p, "utf8"));
+  const required = requiredContexts(readFileSync(p, "utf8")).filter(
+    (c) => !PULL_REQUEST_ONLY_CONTEXTS.has(c),
+  );
 
   const runs = await fetchCheckRuns(repo, sha, token);
   const problems = evaluate(required, runs, await fetchRunTrust(repo, sha, token));

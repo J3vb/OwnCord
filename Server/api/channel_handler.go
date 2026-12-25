@@ -407,6 +407,8 @@ type channelUpdateBroadcaster interface {
 
 func writeServiceError(ctx context.Context, w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, service.ErrMentionLimit):
+		writeErr(w, http.StatusTooManyRequests, httperr.CodeMentionLimit, service.MentionLimitText)
 	case errors.Is(err, service.ErrRateLimited):
 		writeErr(w, http.StatusTooManyRequests, httperr.CodeRateLimited, err.Error())
 	case errors.Is(err, service.ErrBadRequest):
@@ -415,6 +417,8 @@ func writeServiceError(ctx context.Context, w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, httperr.CodeNotFound, err.Error())
 	case errors.Is(err, permissions.ErrNSFWUnacknowledged):
 		writeErr(w, http.StatusForbidden, httperr.CodeNSFWAcknowledgementRequired, "")
+	case errors.Is(err, service.ErrNewMemberWait):
+		writeErr(w, http.StatusForbidden, httperr.CodeNewMemberWait, "new members wait a few minutes before posting")
 	case errors.Is(err, service.ErrTimedOut):
 		writeErr(w, http.StatusForbidden, httperr.CodeTimedOut, err.Error())
 	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrBlocked):

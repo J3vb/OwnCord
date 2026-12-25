@@ -12,7 +12,8 @@ name: Protocol N-1 Compatibility
 # on the files that change the wire. The weekly run catches a previous release
 # that moved (a new tag) with no fixture change in flight. ci.yml runs the same
 # script unfiltered on PRs into main and pushes to main ("Protocol N-1
-# Compatibility (release)"), which is the copy the release gate reads.
+# Compatibility (release)"), which is the copy the release gate reads. The
+# weekly schedule tests dev.
 
 on:
   pull_request:
@@ -46,6 +47,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A schedule runs on main, which is the newest release itself: test
+          # dev, the code the next release ships, as upgrade-rehearsal.yml does.
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
           # The previous release is a tag; the script checks it out as a
           # separate worktree, so every tag has to be present.
           fetch-depth: 0

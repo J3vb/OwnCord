@@ -23,8 +23,8 @@ export const nativeVoice: NativeVoice = {
     (await service()).setAudioProcessing(session, audio),
   setSubscribed: async (session, identity, sid, subscribed) =>
     (await service()).setSubscribed(session, identity, sid, subscribed),
-  setVideoView: async (session, identity, sid, enabled, quality) =>
-    (await service()).setVideoView(session, identity, sid, enabled, quality),
+  setVideoView: async (session, identity, sid, enabled, quality, width, height) =>
+    (await service()).setVideoView(session, identity, sid, enabled, quality, width, height),
   setVolume: async (session, identity, volume) =>
     (await service()).setVolume(session, identity, volume),
   setScreenshareVolume: async (session, identity, volume) =>

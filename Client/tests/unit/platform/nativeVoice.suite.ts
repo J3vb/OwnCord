@@ -223,6 +223,7 @@ export function describeNativeVoiceSuite(
         ctx.native.failsVideoCodecs();
         await expect(ctx.subject.videoCodecs()).resolves.toEqual({
           h264: false,
+          h264Hardware: false,
           vp9: false,
           decode: [],
         });

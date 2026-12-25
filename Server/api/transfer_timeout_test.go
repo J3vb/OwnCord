@@ -16,6 +16,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/httperr"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // A transfer the deadline cuts (no byte for transferProgressTimeout, or past
@@ -125,7 +126,7 @@ func paddedImageForm(t *testing.T, image []byte, pad int) ([]byte, string) {
 
 func TestUpload_StalledBodyAnswers408TransferTimedOut(t *testing.T) {
 	api.SetTransferProgressTimeoutForTest(t, testTransferIdle)
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	srv := startTransferServer(t, buildUploadRouter(database, store, nil))
 	token := uploadCreateToken(t, database, "stalled-upload", 1)
@@ -168,7 +169,7 @@ type profileImageRoute struct {
 
 func profileImageRoutes(t *testing.T) []profileImageRoute {
 	t.Helper()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	avatar := buildAvatarRouter(database, store)
 	banner := buildBannerRouter(database, store, &userUpdateSpy{})
@@ -228,7 +229,7 @@ func TestProfileImageUploads_StalledBodyAnswers408TransferTimedOut(t *testing.T)
 // is visibly short: the body ends before Content-Length.
 func TestServeFile_StalledClientClosesWithContentLengthMismatch(t *testing.T) {
 	api.SetTransferProgressTimeoutForTest(t, testTransferIdle)
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildUploadRouter(database, store, nil)
 	token := uploadCreateToken(t, database, "stalled-download", 1)
@@ -295,7 +296,7 @@ func TestServeFile_StalledClientClosesWithContentLengthMismatch(t *testing.T) {
 // refused before any of its body is read.
 func TestUploadAvatar_InFlightUploadsPerUserCapped(t *testing.T) {
 	t.Parallel()
-	database := newUploadTestDB(t)
+	database := testdb.Open(t)
 	store := newUploadTestStorage(t)
 	router := buildAvatarRouter(database, store)
 	token := uploadCreateToken(t, database, "busy-avatar", 4)

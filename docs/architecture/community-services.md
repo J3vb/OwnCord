@@ -71,6 +71,11 @@ channel row that the server deletes once it has been empty for 30 seconds; its d
 name carries its owner's display name and `temp_owner_id` names the owner (set to NULL
 when the account is removed). Both go with the room, which holds no messages of its
 own beyond the voice channel's, so it adds no data class here.
+**Amended 2026-12-12 (voice channel text chat):** `103_voice_text_chat.sql` adds
+`channels.text_chat` (NULL, `on` or `off`), a voice channel's own text chat choice, beside
+the server-wide `voice_text_chat_enabled` row in `settings`. Both are admin configuration
+that a backup carries and that goes with its channel. Turning chat off refuses new messages
+but deletes none, so the messages keep their existing data class; no new one here.
 **Amended 2026-10-20 (profile notes and banners):** `069_profile_notes_banners.sql`
 adds `user_notes`, `users.banner_id` and `users.banner_color` (WP 6.11). A note is
 private to the user who wrote it: no other user, administrator or moderator route

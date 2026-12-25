@@ -89,7 +89,7 @@ func (h *Hub) handleFreshConnect(ctx context.Context, conn *websocket.Conn, c *C
 	if err := h.sendFreshReady(ctx, conn, c, ready, readyErr, owedResync); err != nil {
 		return err
 	}
-	h.announceFreshConnect(c)
+	h.announceFreshConnect(ctx, c)
 
 	return nil
 }

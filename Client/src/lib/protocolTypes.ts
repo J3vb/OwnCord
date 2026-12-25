@@ -65,8 +65,12 @@ export const ServerMessageType = {
   UPLOAD_POLICY: "upload_policy", // the upload file-type lists after the owner saves them in the admin panel
   GAME_ACTIVITY_POLICY: "game_activity_policy", // WP 8.3e-2: whether game activity is shown on this server, unsequenced, after an admin saves the switch; auth_ok carries it on every connect and resume
   VIDEO_BITRATE_CAP: "video_bitrate_cap", // the per-person video upload cap in bits/s (0 = none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+  VOICE_ROOM_WARNING: "voice_room_warning", // a voice room reached 80% of its size limit; sent to online administrators at most once per room per 30 minutes, unsequenced, never replayed
   NOTIFICATION_DEFAULT: "notification_default", // the admin's server default notification level (all, mentions, or empty for none), unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+  VOICE_TEXT_CHAT: "voice_text_chat", // the server switch for voice channel text chat, unsequenced, after an admin saves it; auth_ok carries it on every connect and resume
+  SERVER_SETTINGS: "server_settings", // the server settings an admin save changed, by setting key, unsequenced; auth_ok's server_settings carries every one on each connect and resume
   SERVER_RESTART: "server_restart",
+  JOIN_ALARM: "join_alarm", // Many new accounts joined within the alarm window; to connected MODERATE_MEMBERS/Administrator holders only, unsequenced
   MOD_QUEUE: "mod_queue", // B5-8: a report queue change, to connected MODERATE_MEMBERS/Administrator holders only
   MOD_ACTION: "mod_action", // B5-9: a warning or timeout applied to the live target, targeted and unsequenced -- not replayed
   MEMBER_TIMEOUTS: "member_timeouts", // WP 3C-7c: the active-timeout list, to connected MODERATE_MEMBERS/Administrator holders (everyone) and each timed-out member (own entry only); targeted, unsequenced, never replayed -- replaces the viewer's list wholesale
@@ -83,6 +87,7 @@ export const ServerMessageType = {
   CALL_INCOMING: "call_incoming",
   CALL_DECLINED: "call_declined",
   VOICE_WATCHING: "voice_watching",
+  VOICE_ROSTER: "voice_roster", // the other members' voice_state, voice_e2ee_announce and voice_watching in frames of up to 200 entries, for a client that declares the voice_roster feature; unsequenced
   VOICE_SPEAKING: "voice_speaking",
   VOICE_E2EE_ANNOUNCE: "voice_e2ee_announce", // broadcast (same string as client msg)
   VOICE_E2EE_OFFER: "voice_e2ee_offer", // relay (same string as client msg)
@@ -235,11 +240,17 @@ export const RestErrorCode = {
   // account deletion, device key) was called with an API token; it takes a
   // login session.
   LOGIN_SESSION_REQUIRED: "LOGIN_SESSION_REQUIRED",
+  // The sender used up their mention budget (pings across recent messages);
+  // wait a moment.
+  MENTION_LIMIT: "MENTION_LIMIT",
   MISSING_ASSETS: "MISSING_ASSETS",
   NOT_FOUND: "NOT_FOUND",
   NOT_NSFW: "NOT_NSFW",
   NO_UPDATE: "NO_UPDATE",
   NSFW_ACKNOWLEDGEMENT_REQUIRED: "NSFW_ACKNOWLEDGEMENT_REQUIRED",
+  // The account is inside the server's new-member wait; it can read but not
+  // post yet.
+  NEW_MEMBER_WAIT: "NEW_MEMBER_WAIT",
   PAYLOAD_TOO_LARGE: "PAYLOAD_TOO_LARGE",
   PERMISSIONS_CHANGED: "PERMISSIONS_CHANGED",
   PLUGINS_DISABLED: "PLUGINS_DISABLED",
@@ -256,6 +267,8 @@ export const RestErrorCode = {
   // no session could be started; sign in with the new password instead of
   // retrying the recovery.
   RECOVERED_SIGN_IN_REQUIRED: "RECOVERED_SIGN_IN_REQUIRED",
+  // A lockdown is on: no new accounts and no invite codes until it ends.
+  REGISTRATION_PAUSED: "REGISTRATION_PAUSED",
   RESTART_PENDING: "RESTART_PENDING",
   REVERSAL_FAILED: "REVERSAL_FAILED",
   ROLE_CONFLICT: "ROLE_CONFLICT",
@@ -345,6 +358,12 @@ export const WsErrorCode = {
   // Returned for a send, edit, reaction, voice join, call ring or custom
   // status refused by an active moderator timeout (B5-9).
   TIMED_OUT: "TIMED_OUT",
+  // The account is inside the server's new-member wait; it can read but not
+  // post yet.
+  NEW_MEMBER_WAIT: "NEW_MEMBER_WAIT",
+  // The sender used up their mention budget (pings across recent messages);
+  // wait a moment.
+  MENTION_LIMIT: "MENTION_LIMIT",
   // Answers a 1:1 call_ring whose recipient has not accepted the caller's
   // message request. One code for every untrusted state, so it reveals nothing
   // the caller's own request does not; the ring is never delivered (DM call

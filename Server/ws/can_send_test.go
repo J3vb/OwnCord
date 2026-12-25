@@ -26,6 +26,7 @@ func grantsFor(role *db.Role, o db.ChannelOverride) permissions.MemberGrants {
 // TestChannelCanSend locks the composer-gating rule the client relies on:
 // it must mirror MessageService.checkSendPermission for non-DM channels.
 func TestChannelCanSend(t *testing.T) {
+	t.Parallel()
 	admin := &db.Role{Permissions: permissions.Administrator}
 	member := &db.Role{Permissions: permissions.ReadMessages | permissions.SendMessages}
 	reader := &db.Role{Permissions: permissions.ReadMessages}
@@ -80,6 +81,7 @@ func TestChannelCanSend(t *testing.T) {
 // affordance (B9 Q5) to the authorizer voiceModTarget enforces: base
 // MUTE_MEMBERS, then effective READ|MUTE_MEMBERS after both override layers.
 func TestChannelCanModerateVoice(t *testing.T) {
+	t.Parallel()
 	admin := &db.Role{Permissions: permissions.Administrator}
 	mod := &db.Role{Permissions: permissions.ReadMessages | permissions.ConnectVoice | permissions.MuteMembers}
 	member := &db.Role{Permissions: permissions.ReadMessages | permissions.ConnectVoice}
@@ -124,6 +126,7 @@ func TestChannelCanModerateVoice(t *testing.T) {
 // TestBuildErrorMsgWithID echoes the request id so the client can correlate a
 // failure with the specific command it sent; an empty id omits the field.
 func TestBuildErrorMsgWithID(t *testing.T) {
+	t.Parallel()
 	withID := buildErrorMsgWithID(ErrCodeSlowMode, "slow down", "req-42")
 	var env struct {
 		Type    string `json:"type"`
@@ -159,6 +162,7 @@ func TestBuildErrorMsgWithID(t *testing.T) {
 // rows are the ones the rules diverge on: a DM verdict never involves MANAGE,
 // and a timeout flips send and react but not pin or delete-others.
 func TestAffordancesFor(t *testing.T) {
+	t.Parallel()
 	const (
 		member = permissions.ReadMessages | permissions.SendMessages | permissions.AddReactions | permissions.AttachFiles
 		mod    = member | permissions.ManageMessages | permissions.MuteMembers

@@ -4,25 +4,25 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 // Fixed release and archive digests: never execute a floating download.
-const release = "1.13.11";
+const release = "1.14.1";
 // Keyed by `${platform}-${arch}`; the arm64 pair serves B7-17's ARM64
 // artifact smoke. Digests match the release's own checksums.txt.
 const archives = {
   "linux-x64": [
     "linux_amd64.tar.gz",
-    "1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb",
+    "29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54",
   ],
   "linux-arm64": [
     "linux_arm64.tar.gz",
-    "2af6ce091d6b3c79d1677f8ff1bbb91a8007f40b2325c059b52d38383c0830b6",
+    "b1c0e69aee187f43b31bf819abd269458a1d592cea10a6b2e7b839739740d21b",
   ],
   "win32-x64": [
     "windows_amd64.zip",
-    "5d071ea43339f0140d24a66f0b2ff8a7bf6c4d0dceb19b30abca835670213667",
+    "e97e314cde8907ed0a99aebca43f569f9e1ddb0a04e995c37bd04c4acf202734",
   ],
   "win32-arm64": [
     "windows_arm64.zip",
-    "47ebfaa1ef6de546bf17a6699d4d9be59693bd5c3ffbec14d0749bd396ea3875",
+    "856c0f35332630ea1ab067824a9e35b64c61b065c573bfc51ecdf87fc6960dca",
   ],
 };
 const target = archives[`${process.platform}-${process.arch}`];

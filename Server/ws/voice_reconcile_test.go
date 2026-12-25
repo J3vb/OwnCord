@@ -55,6 +55,8 @@ func (h *vmHarness) reconcile() {
 // vanished is left alone for one tick (the grace window) and reaped on the
 // second, through LeaveIfMatch with reason "reconciled", leaving no row, no
 // client voice state and no voice-topic subscription.
+//
+//nolint:paralleltest // swaps the default logger
 func TestVoiceReconcile_ReapsGhostAfterTwoTicks(t *testing.T) {
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
@@ -99,6 +101,7 @@ func TestVoiceReconcile_ReapsGhostAfterTwoTicks(t *testing.T) {
 // The room also holds a healthy member, so the orphan shares a room with a
 // legitimate membership.
 func TestVoiceReconcile_RemovesOrphanParticipant(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID := h.chanOf("rt3-orphan")
@@ -125,6 +128,7 @@ func TestVoiceReconcile_RemovesOrphanParticipant(t *testing.T) {
 // rooms with rows would never see the participant rejoining on a still-valid
 // token.
 func TestVoiceReconcile_RemovesOrphanInRoomWithNoRows(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	chID := h.chanOf("rt3-empty-room")
 
@@ -142,6 +146,7 @@ func TestVoiceReconcile_RemovesOrphanInRoomWithNoRows(t *testing.T) {
 // tick's AllStates snapshot and reaches the SFU before the room is listed is
 // absent from the snapshot, but it is a live membership, not an orphan.
 func TestVoiceReconcile_JoinDuringTickIsNotOrphan(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	chID := h.chanOf("rt3-join-race")
@@ -166,6 +171,7 @@ func TestVoiceReconcile_JoinDuringTickIsNotOrphan(t *testing.T) {
 // TestVoiceReconcile_HealthyMembershipUntouched: a completed membership whose
 // SFU participant is present survives every tick.
 func TestVoiceReconcile_HealthyMembershipUntouched(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	chID := h.chanOf("rt3-healthy")
@@ -193,6 +199,7 @@ func TestVoiceReconcile_HealthyMembershipUntouched(t *testing.T) {
 // failure must skip the room, not treat its rows as ghosts. Otherwise one
 // unavailable SFU would evict every member after two ticks.
 func TestVoiceReconcile_ListFailureDoesNotReap(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chID := h.chanOf("rt3-listfail")
@@ -217,6 +224,7 @@ func TestVoiceReconcile_ListFailureDoesNotReap(t *testing.T) {
 // key holder, the remaining participant is elected after the reap, or the
 // room's rekey offers are rejected with NOT_KEY_HOLDER until the next join.
 func TestVoiceReconcile_ReelectsKeyHolder(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	chID := h.chanOf("rt3-keyholder")

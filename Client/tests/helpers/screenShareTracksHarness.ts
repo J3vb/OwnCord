@@ -7,6 +7,7 @@ import {
   createLocalScreenTracks,
   loadPref,
   offer120,
+  supportsVP9,
   setH264GpuProfiles,
   fitGpuH264Share,
   gpuProfiles,
@@ -135,6 +136,7 @@ export function fakeDeps(
 export function useScreenShareTracksHarness(): void {
   beforeEach(() => {
     offer120.value = false;
+    supportsVP9.value = false;
     gpuProfiles.value = false;
     setH264GpuProfiles.mockReset();
     fitGpuH264Share.mockClear();

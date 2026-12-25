@@ -150,7 +150,8 @@ func (h *Hub) afkMoveAllowed(ctx context.Context, afk *db.Channel, cand afkCandi
 		slog.Debug("voice afk: member cannot join the AFK channel, left in place", "user_id", userID, "reason", joinErr)
 		return false
 	}
-	capacity := voiceJoinCapacity(sub, afk.VoiceMaxUsers)
+	limit, _ := h.voiceChannelLimit(ctx, afk.Type, afk.VoiceMaxUsers)
+	capacity := voiceJoinCapacity(sub, limit)
 	if capacity <= 0 {
 		return true
 	}

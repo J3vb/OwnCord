@@ -1,6 +1,6 @@
 // Tests for the track-publishing half of src/features/voice/screenShare.ts, continued from camera.test.ts.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as mocks from "../../helpers/screenShareTracksMocks";
 import { AudioPresets, Track } from "livekit-client";
 import type { LocalTrack } from "livekit-client";
@@ -36,6 +36,14 @@ vi.mock("livekit-client", (importOriginal) => mocks.livekitClientMock(importOrig
 vi.mock("@lib/prefs/preferences", () => mocks.prefsPreferencesMock());
 vi.mock("../../../src/features/voice/native/devices", () => mocks.nativeDevicesMock());
 
+const host = vi.hoisted(() => ({ wanted: vi.fn(), pick: vi.fn(), create: vi.fn() }));
+vi.mock("../../../src/features/voice/hostShare", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/features/voice/hostShare")>()),
+  hostShareWanted: host.wanted,
+  pickHostShare: host.pick,
+  createHostShareTracks: host.create,
+}));
+
 const { createLocalVideoTrack, createLocalScreenTracks, loadPref, offer120 } = mocks;
 
 useScreenShareTracksHarness();
@@ -46,28 +54,29 @@ const SCREEN_BLOCKED =
   "Screen sharing was blocked. Allow it in your system settings, then try again.";
 
 describe("enableScreenshare", () => {
-  it.each(["legacy", "detail-framerate"])(
-    "applies the %s content hint to the video before publishing",
-    async (policy) => {
-      loadPref.mockImplementation((key: string, fallback: unknown) =>
-        key === "shareMotionPolicy" ? policy : fallback,
-      );
-      const rig = fakeRoom();
-      const video = fakeVideoTrack();
-      const audio = fakeAudioTrack();
-      createLocalScreenTracks.mockResolvedValue([video, audio]);
-      let hintAtPublish: string | undefined;
-      rig.publishTrack.mockImplementation(async (track: LocalTrack) => {
-        if (track === video) hintAtPublish = track.mediaStreamTrack.contentHint;
-      });
+  it.each([
+    ["legacy", "detail"],
+    ["motion-framerate", "motion"],
+    ["detail-framerate", "detail"],
+  ])("applies the %s content hint to the video before publishing", async (policy, expected) => {
+    loadPref.mockImplementation((key: string, fallback: unknown) =>
+      key === "shareMotionPolicy" ? policy : fallback,
+    );
+    const rig = fakeRoom();
+    const video = fakeVideoTrack();
+    const audio = fakeAudioTrack();
+    createLocalScreenTracks.mockResolvedValue([video, audio]);
+    let hintAtPublish: string | undefined;
+    rig.publishTrack.mockImplementation(async (track: LocalTrack) => {
+      if (track === video) hintAtPublish = track.mediaStreamTrack.contentHint;
+    });
 
-      await enableScreenshare({ manualScreenTracks: [] }, fakeDeps(rig.room));
+    await enableScreenshare({ manualScreenTracks: [] }, fakeDeps(rig.room));
 
-      expect(rig.publishTrack).toHaveBeenCalledWith(video, expect.anything());
-      expect(hintAtPublish).toBe(policy === "legacy" ? "motion" : "detail");
-      expect(audio.mediaStreamTrack.contentHint).toBe("");
-    },
-  );
+    expect(rig.publishTrack).toHaveBeenCalledWith(video, expect.anything());
+    expect(hintAtPublish).toBe(expected);
+    expect(audio.mediaStreamTrack.contentHint).toBe("");
+  });
 
   it("watches the published video's resolution until the share stops", async () => {
     mocks.watchShareResolutionRecovery.mockClear();
@@ -83,7 +92,7 @@ describe("enableScreenshare", () => {
 
     expect(mocks.watchShareResolutionRecovery).toHaveBeenCalledExactlyOnceWith(
       video,
-      "maintain-framerate",
+      "maintain-resolution",
     );
     expect(mocks.stopResolutionRecovery).not.toHaveBeenCalled();
     await disableScreenshare(state, deps);
@@ -160,7 +169,7 @@ describe("enableScreenshare", () => {
     expect(audioOpts).not.toHaveProperty("screenShareEncoding");
   });
 
-  it("publishes the default (medium) share as one 720p30 layer", async () => {
+  it("publishes the default (high, Crisp Desktop) share as one 1080p30 layer", async () => {
     const { rig, video } = await publishScreenWithAudio();
 
     const videoOpts = publishedOptions(rig, video);
@@ -168,13 +177,14 @@ describe("enableScreenshare", () => {
       source: Track.Source.ScreenShare,
       simulcast: false,
       screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
+      degradationPreference: "maintain-resolution",
     });
     expect(videoOpts).not.toHaveProperty("screenShareSimulcastLayers");
   });
 
-  it("with the backup copy on, publishes the medium share as 720p30 with a 720p 15 fps simulcast layer", async () => {
+  it("with the backup copy on, publishes a medium share as 720p30 with a 360p 15 fps simulcast layer", async () => {
     loadPref.mockImplementation((key: string, fallback: unknown) =>
-      key === "screenShareBackupLayer" ? true : fallback,
+      key === "screenShareQuality" ? "medium" : key === "screenShareBackupLayer" ? true : fallback,
     );
     const { rig, video, audio } = await publishScreenWithAudio();
 
@@ -187,9 +197,9 @@ describe("enableScreenshare", () => {
     expect(videoOpts).toMatchObject({
       source: Track.Source.ScreenShare,
       simulcast: true,
-      screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
+      screenShareEncoding: { maxBitrate: 1_800_000, maxFramerate: 30 },
       screenShareSimulcastLayers: [
-        { width: 1280, height: 720, encoding: { maxBitrate: 1_200_000, maxFramerate: 15 } },
+        { width: 640, height: 360, encoding: { maxBitrate: 450_000, maxFramerate: 15 } },
       ],
     });
     const audioOpts = publishedOptions(rig, audio) as Record<string, unknown>;
@@ -214,7 +224,7 @@ describe("enableScreenshare", () => {
     );
     expect(rig.publishTrack.mock.calls[0]?.[1]).toMatchObject({
       simulcast: true,
-      screenShareEncoding: { maxBitrate: 6_000_000, maxFramerate: 30 },
+      screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 30 },
       screenShareSimulcastLayers: [{ width: 1280, height: 720 }],
     });
   });
@@ -237,7 +247,13 @@ describe("enableScreenshare", () => {
 
   it("publishes a saved 120 share at 60 fps while 120 is hidden", async () => {
     loadPref.mockImplementation((key: string) =>
-      key === "screenShareQuality" ? "high" : key === "screenShareFps" ? 120 : "",
+      key === "screenShareQuality"
+        ? "high"
+        : key === "screenShareFps"
+          ? 120
+          : key === "screenShareMode"
+            ? "motion"
+            : "",
     );
     const rig = await publishScreen([fakeVideoTrack()]);
 
@@ -248,23 +264,34 @@ describe("enableScreenshare", () => {
     });
   });
 
-  it("publishes 30 and 60 fps shares keeping their frame rate", async () => {
-    for (const fps of [30, 60]) {
-      loadPref.mockImplementation((key: string) =>
-        key === "screenShareQuality" ? "high" : key === "screenShareFps" ? fps : "",
-      );
-      const rig = fakeRoom();
-      const audio = fakeAudioTrack();
-      createLocalScreenTracks.mockResolvedValue([fakeVideoTrack(), audio]);
+  it("publishes 30 and 60 fps shares keeping their resolution in detail mode and framerate in motion mode", async () => {
+    for (const [mode, expectedDeg] of [
+      ["detail", "maintain-resolution"],
+      ["motion", "maintain-framerate"],
+    ] as const) {
+      for (const fps of [30, 60]) {
+        loadPref.mockImplementation((key: string) =>
+          key === "screenShareQuality"
+            ? "high"
+            : key === "screenShareFps"
+              ? fps
+              : key === "screenShareMode"
+                ? mode
+                : "",
+        );
+        const rig = fakeRoom();
+        const audio = fakeAudioTrack();
+        createLocalScreenTracks.mockResolvedValue([fakeVideoTrack(), audio]);
 
-      // oxlint-disable-next-line no-await-in-loop -- one frame rate at a time
-      await enableScreenshare({ manualScreenTracks: [] }, fakeDeps(rig.room));
+        // oxlint-disable-next-line no-await-in-loop -- one frame rate at a time
+        await enableScreenshare({ manualScreenTracks: [] }, fakeDeps(rig.room));
 
-      expect(rig.publishTrack.mock.calls[0]?.[1]).toMatchObject({
-        degradationPreference: "maintain-framerate",
-      });
-      const audioOpts = publishedOptions(rig, audio);
-      expect(audioOpts).not.toHaveProperty("degradationPreference");
+        expect(rig.publishTrack.mock.calls[0]?.[1]).toMatchObject({
+          degradationPreference: expectedDeg,
+        });
+        const audioOpts = publishedOptions(rig, audio);
+        expect(audioOpts).not.toHaveProperty("degradationPreference");
+      }
     }
   });
 
@@ -633,7 +660,12 @@ describe("enableScreenshare quality step", () => {
     await enableScreenshare(state, fakeDeps(rig.room));
 
     expect(picker).toHaveBeenCalledWith(
-      expect.objectContaining({ osPicker: true, defaultQuality: "medium", defaultFps: 30 }),
+      expect.objectContaining({
+        osPicker: true,
+        defaultQuality: "high",
+        defaultFps: 30,
+        defaultMode: "detail",
+      }),
     );
     expect(createLocalScreenTracks).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -641,7 +673,7 @@ describe("enableScreenshare quality step", () => {
       }),
     );
     expect(rig.publishTrack.mock.calls[0]?.[1]).toMatchObject({
-      screenShareEncoding: { maxBitrate: 9_000_000, maxFramerate: 60 },
+      screenShareEncoding: { maxBitrate: 4_050_000, maxFramerate: 60 },
     });
     expect(state.quality).toBe("high");
     expect(state.fps).toBe(60);
@@ -726,8 +758,162 @@ describe("enableScreenshare quality step", () => {
     expectConsole("warn", /Screen share quality step unavailable/);
     expect(createLocalScreenTracks).toHaveBeenCalledWith(
       expect.objectContaining({
-        resolution: expect.objectContaining({ width: 1280, height: 720, frameRate: 30 }),
+        resolution: expect.objectContaining({ width: 1920, height: 1080, frameRate: 30 }),
       }),
     );
+  });
+});
+
+const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130";
+
+function onWindows(): void {
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(WINDOWS);
+}
+
+const webStep = vi.fn();
+
+describe("enableScreenshare on Windows (OwnCord's own list)", () => {
+  beforeEach(() => {
+    host.wanted.mockReset().mockResolvedValue(true);
+    host.pick.mockReset();
+    host.create.mockReset();
+    webStep.mockReset().mockResolvedValue({ source: "os", quality: "medium", fps: 30 });
+    setScreenSourcePicker(webStep);
+  });
+
+  afterEach(() => {
+    setScreenSourcePicker(null);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function state() {
+    return { manualScreenTracks: [] as LocalTrack[] } as Parameters<typeof enableScreenshare>[0];
+  }
+
+  it("captures the source picked in OwnCord's list, with no second picker", async () => {
+    onWindows();
+    host.pick.mockResolvedValue({
+      source: "screen:7",
+      surface: "monitor",
+      quality: "high",
+      fps: 60,
+      audio: false,
+    });
+    const video = fakeVideoTrack();
+    host.create.mockResolvedValue([video]);
+    const rig = fakeRoom();
+    const deps = fakeDeps(rig.room);
+    const s = state();
+
+    await enableScreenshare(s, deps);
+
+    expect(host.pick).toHaveBeenCalledWith("high", 30, expect.any(Function), "detail");
+    expect(webStep).not.toHaveBeenCalled();
+    expect(host.create).toHaveBeenCalledWith({
+      source: "screen:7",
+      surface: "monitor",
+      fps: 60,
+      maxWidth: 1920,
+      maxHeight: 1080,
+      cursor: true,
+    });
+    expect(createLocalScreenTracks).not.toHaveBeenCalled();
+    expect(rig.publishTrack).toHaveBeenCalledWith(video, expect.anything());
+    expectAnnounced(deps, "voice_screenshare", true);
+    expect(s.quality).toBe("high");
+  });
+
+  it("asks Windows instead when the app cannot capture the pick", async () => {
+    onWindows();
+    host.pick.mockResolvedValue({
+      source: "window:5:9",
+      surface: "window",
+      quality: "medium",
+      fps: 30,
+      audio: false,
+    });
+    host.create.mockRejectedValue(new Error("host capture: failed"));
+    const web = fakeVideoTrack();
+    createLocalScreenTracks.mockResolvedValue([web]);
+    const rig = fakeRoom();
+    const toasts = { show: vi.fn() };
+    initToast(toasts as unknown as ToastContainer);
+
+    try {
+      await enableScreenshare(state(), fakeDeps(rig.room));
+    } finally {
+      teardownToast();
+    }
+
+    expectConsole("warn", /Windows' picker asks instead/);
+    expect(toasts.show).toHaveBeenCalledWith(
+      "OwnCord couldn't capture that directly, so Windows will ask what to share.",
+      "info",
+      undefined,
+    );
+    expect(createLocalScreenTracks).toHaveBeenCalledOnce();
+    expect(rig.publishTrack).toHaveBeenCalledWith(web, expect.anything());
+  });
+
+  it("opens no Windows picker when the share was stopped while the capture failed", async () => {
+    onWindows();
+    host.pick.mockResolvedValue({
+      source: "window:5:9",
+      surface: "window",
+      quality: "medium",
+      fps: 30,
+      audio: false,
+    });
+    const rig = fakeRoom();
+    const deps = fakeDeps(rig.room);
+    const s = state();
+    host.create.mockImplementation(async () => {
+      await disableScreenshare(s, deps);
+      throw new Error("host capture: failed");
+    });
+
+    await enableScreenshare(s, deps);
+
+    expectConsole("warn", /Superseded screenshare enable failed/);
+    expect(createLocalScreenTracks).not.toHaveBeenCalled();
+    expect(deps.onError).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when OwnCord's list is closed", async () => {
+    onWindows();
+    host.pick.mockResolvedValue(null);
+    const rig = fakeRoom();
+    const deps = fakeDeps(rig.room);
+
+    await enableScreenshare(state(), deps);
+
+    expect(host.create).not.toHaveBeenCalled();
+    expect(createLocalScreenTracks).not.toHaveBeenCalled();
+    expect(webStep).not.toHaveBeenCalled();
+    expect(deps.onError).not.toHaveBeenCalled();
+  });
+
+  it("takes the web path when the list has nothing or the switch is off", async () => {
+    onWindows();
+    host.pick.mockResolvedValue("unavailable");
+    createLocalScreenTracks.mockResolvedValue([fakeVideoTrack()]);
+    await enableScreenshare(state(), fakeDeps(fakeRoom().room));
+    expect(webStep).toHaveBeenCalledWith(expect.objectContaining({ osPicker: true }));
+
+    host.wanted.mockResolvedValue(false);
+    webStep.mockClear();
+    await enableScreenshare(state(), fakeDeps(fakeRoom().room));
+    expect(host.pick).toHaveBeenCalledOnce();
+    expect(webStep).toHaveBeenCalledOnce();
+    expect(host.create).not.toHaveBeenCalled();
+  });
+
+  it("is not asked off Windows", async () => {
+    createLocalScreenTracks.mockResolvedValue([fakeVideoTrack()]);
+    await enableScreenshare(state(), fakeDeps(fakeRoom().room));
+    expect(host.wanted).not.toHaveBeenCalled();
+    expect(webStep).toHaveBeenCalledOnce();
   });
 });

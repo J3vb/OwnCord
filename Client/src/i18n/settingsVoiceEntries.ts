@@ -51,10 +51,19 @@ export const settingsVoiceEntries = {
   "voiceAudio.cameraQuality.low": "Low (360p)",
   "voiceAudio.cameraQuality.medium": "Medium (720p)",
   "voiceAudio.cameraQuality.high": "High (1080p)",
-  "voiceAudio.cameraQuality.source": "Source (1080p max bitrate)",
+  "voiceAudio.cameraQuality.source": "Source (up to 4K)",
+  "voiceAudio.screenMode": "Screen share mode",
+  "voiceAudio.screenModeDesc":
+    "Choose whether screen shares prioritize razor-sharp text & desktop UI or smooth high-frame-rate motion for games and video.",
+  "voiceAudio.screenMode.detail": "Crisp Text & UI",
+  "voiceAudio.screenMode.detailDesc":
+    "Defaults to 1080p · 30 fps and holds resolution steady under load.",
+  "voiceAudio.screenMode.motion": "Smooth Game & Motion",
+  "voiceAudio.screenMode.motionDesc":
+    "Prioritizes 60 fps motion and keeps a 720p backup layer at 1080p+.",
   "voiceAudio.screenQuality": "Screen share quality",
   "voiceAudio.screenQualityDesc":
-    "Medium stays smooth on slower connections; High sends sharper text but needs a fast one. Changes take effect on your next screen share.",
+    "Medium stays smooth on slower connections; High sends sharper text and video. Changes take effect on your next screen share.",
   "voiceAudio.screenQuality.low": "Low (720p, 5 fps)",
   "voiceAudio.screenQuality.medium": "Medium (720p)",
   "voiceAudio.screenQuality.high": "High (1080p)",
@@ -64,9 +73,16 @@ export const settingsVoiceEntries = {
     "Higher frame rates use more bandwidth and depend on what the capture source and display can deliver. Takes effect the next time you start sharing.",
   "voiceAudio.screenBackupLayer": "Send a backup copy for slow connections",
   "voiceAudio.screenBackupLayerDesc":
-    "At Medium and High (up to 60 FPS), also send a lighter 720p copy, so viewers on a weak connection get a softer picture instead of stutters. It costs your computer extra encoding work, which can lower your stream's frame rate while gaming. Takes effect when you next start sharing or change its quality.",
+    "At Medium and High (up to 60 FPS), also send a lighter lower layer, so viewers on a weak connection get a softer picture instead of stutters. Takes effect when you next start sharing or change its quality.",
+  "voiceAudio.screenCursor": "Capture mouse cursor",
+  "voiceAudio.screenCursorDesc":
+    "Show the mouse pointer in shared windows and screens. Updates live on Windows desktop captures and on next share start elsewhere.",
+  "voiceAudio.windowsSharePicker": "Use the Windows share picker",
+  "voiceAudio.windowsSharePickerDesc":
+    "Let Windows ask what to share, in a second window after OwnCord's quality step, instead of picking from OwnCord's own list. Turn it on if sharing from OwnCord's list doesn't work on this computer.",
   "voiceAudio.screenFpsWaylandNote": "On a Wayland desktop, screen sharing is limited to 60 FPS.",
-  "voiceAudio.fps.30": "30 FPS (default)",
+  "voiceAudio.fps.15": "15 FPS",
+  "voiceAudio.fps.30": "30 FPS",
   "voiceAudio.fps.60": "60 FPS",
   "voiceAudio.fps.120": "120 FPS",
   "voiceAudio.videoCodec": "Video codec",

@@ -7,7 +7,8 @@
  */
 import { devices, type Page } from "@playwright/test";
 import { test, expect, signIn, sendMessage } from "./fixtures";
-import { joinVoice } from "../support/media";
+import { expectDecodedMedia, installMediaProbe, joinVoice } from "../support/media";
+import { seedScreenLayout } from "../support/screenLayoutSeed";
 import type { TestServer } from "../support/server";
 
 const general = (page: Page) =>
@@ -216,5 +217,34 @@ test.describe("voice", () => {
     await expect(general(page)).toBeVisible();
     // Chromium's fake capture device stands in for the microphone.
     await joinVoice(page, "voice-one");
+  });
+
+  // Signalling can connect while media cannot (the portal's own CSP, the
+  // LiveKit URL as the portal resolves it), so two portal members must
+  // actually decode each other.
+  test("two portal members hear each other", async ({ page, browser, server }) => {
+    await installMediaProbe(page);
+    const context = await browser.newContext({
+      baseURL: server.origin,
+      ignoreHTTPSErrors: true,
+      permissions: ["microphone", "camera"],
+    });
+    try {
+      await seedScreenLayout(context, "classic");
+      const bob = await context.newPage();
+      await installMediaProbe(bob);
+      for (const [member, name] of [
+        [page, "alice"],
+        [bob, "bob"],
+      ] as const) {
+        await member.goto("/");
+        await signIn(member, name);
+        await joinVoice(member, "voice-one");
+      }
+      await expectDecodedMedia(page);
+      await expectDecodedMedia(bob);
+    } finally {
+      await context.close();
+    }
   });
 });

@@ -1,6 +1,12 @@
 import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { buildTauriMockScript, emitWsEvent, submitLogin, ROUTE_LOGIN } from "./helpers";
+import {
+  buildTauriMockScript,
+  emitWsEvent,
+  healthReply,
+  submitLogin,
+  ROUTE_LOGIN,
+} from "./helpers";
 
 // ---------------------------------------------------------------------------
 // Tests: incompatible protocol epoch (B7-12, PRD BPR-033; spec:
@@ -17,7 +23,7 @@ import { buildTauriMockScript, emitWsEvent, submitLogin, ROUTE_LOGIN } from "./h
 const ROUTE_HEALTH = {
   pattern: "/api/v1/health",
   status: 200,
-  body: { status: "ok", uptime: 10, online_users: 0 },
+  body: healthReply(),
 };
 
 /** A server that speaks a NEWER epoch than this client build (2). */
@@ -62,7 +68,7 @@ test.describe("Incompatible protocol epoch", () => {
     await page.locator(".server-item").first().click();
 
     await expect(notice(page)).toHaveClass(/visible/);
-    await expect(notice(page)).toContainText("update the client");
+    await expect(notice(page)).toContainText("Update this app to connect");
     await expect(page.locator(".incompatible-notice-update")).toBeVisible();
 
     // Exitable: leave the state and the server list stays usable.
@@ -128,6 +134,6 @@ test.describe("Incompatible protocol epoch", () => {
     );
 
     await expect(notice(page)).toHaveClass(/visible/, { timeout: 10_000 });
-    await expect(notice(page)).toContainText("update the client");
+    await expect(notice(page)).toContainText("Update this app to connect");
   });
 });

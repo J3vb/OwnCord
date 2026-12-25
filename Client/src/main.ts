@@ -10,6 +10,7 @@ import "@styles/theme-gunmetal.css";
 import { installGlobalErrorHandlers } from "@lib/text/safeRender";
 import { createApiClient } from "@lib/api";
 import { installGlobalGuards } from "./app/globalGuards";
+import { installWindowFrame } from "./app/windowFrame";
 
 import { deactivatePendingMessages } from "./features/messaging/pendingMessages";
 import { setDiagnosticsClients } from "./features/connection/diagnosticsClients";
@@ -50,6 +51,7 @@ applyStoredLogLevel(import.meta.env.DEV ? "debug" : "info");
 const log = createLogger("main");
 
 installGlobalGuards();
+installWindowFrame();
 // Logout and push-to-talk reach the (lazy) voice session facade through this.
 registerVoiceSessionLoader(() => import("./features/voice/livekitSession"));
 installGlobalErrorHandlers();

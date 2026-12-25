@@ -3,7 +3,6 @@
 package db_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,7 +20,7 @@ func TestOpen_NewDatabaseFilesAreOwnerOnly(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	if _, err := d.ExecContext(context.Background(), `CREATE TABLE IF NOT EXISTS mode_probe (x INTEGER)`); err != nil {
+	if err := db.Migrate(d); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	for _, p := range []string{path, path + "-wal", path + "-shm"} {

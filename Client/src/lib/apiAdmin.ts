@@ -62,6 +62,8 @@ export function createAdminApi(t: ApiTransport) {
          */
         voice_max_users?: number;
         voice_max_video?: number;
+        /** A voice channel's text chat: "on", "off", or "" to follow the server switch. */
+        text_chat?: "" | "on" | "off";
         /**
          * A voice channel's join password: omitted keeps it, "" removes it,
          * anything else (1 to 64 characters) sets or changes it. Never read
@@ -217,6 +219,14 @@ export function createAdminApi(t: ApiTransport) {
      */
     adminUnbanMember(userId: number, signal?: AbortSignal): Promise<void> {
       return t.memberRequest("NoBody", "PATCH", `/${userId}`, { banned: false }, signal);
+    },
+
+    /**
+     * Turn the server lockdown on for `minutes` (30, 60, 360 or 1440; 0 lasts
+     * until turned off), replacing one already on. MANAGE_SERVER.
+     */
+    startLockdown(minutes: number, signal?: AbortSignal): Promise<void> {
+      return t.request("NoBody", "PUT", "/server/lockdown", { minutes }, signal);
     },
 
     /**

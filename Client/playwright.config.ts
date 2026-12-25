@@ -1,11 +1,20 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 import { quarantineGrepInvert } from "./scripts/check-quarantine.mjs";
+
+// Claude cloud containers ship one Chromium here, and it is rarely the build
+// this Playwright version asks for. Its ffmpeg does not match either, so no
+// video there. CI installs the matching ones itself.
+const CLOUD_CHROMIUM = "/opt/pw-browsers/chromium";
+const useCloudChromium = !process.env.CI && existsSync(CLOUD_CHROMIUM);
 
 export default defineConfig({
   outputDir: "test-results/mock",
   testDir: "./tests/e2e",
   testIgnore: [
     "**/native/**",
+    // Its own config runs it, against a real LiveKit and a native peer.
+    "**/native-voice/**",
     "**/admin/**",
     "**/fullstack/**",
     "**/web/**",
@@ -15,7 +24,7 @@ export default defineConfig({
   // Known flakes tracked in tests/e2e/quarantine.json are excluded from the
   // required run; `OWNCORD_FLAKES=1` runs them again. Policy and guard:
   // docs/testing-behavior.md, scripts/check-quarantine.mjs.
-  grepInvert: quarantineGrepInvert(),
+  grepInvert: quarantineGrepInvert({ rootDir: "tests/e2e" }),
   timeout: 30_000,
   expect: {
     timeout: 5_000,
@@ -60,8 +69,9 @@ export default defineConfig({
     navigationTimeout: 15_000,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
-    video: "retain-on-failure",
+    video: useCloudChromium ? "off" : "retain-on-failure",
     contextOptions: { reducedMotion: "reduce" },
+    launchOptions: useCloudChromium ? { executablePath: CLOUD_CHROMIUM } : {},
   },
 
   projects: [

@@ -276,7 +276,7 @@ func (h *Hub) presencePayloadLocked(userID int64, payload, bare []byte) []byte {
 	if bare == nil {
 		return payload
 	}
-	if !h.settings.gameActivity.on.Load() {
+	if !h.gameActivityOn() {
 		return bare
 	}
 	if mergeLivePresence(h.clientsOf(userID)).noActivity() {

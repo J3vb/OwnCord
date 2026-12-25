@@ -22,6 +22,7 @@ import (
 )
 
 func TestReconnect_AuthFrameActiveChannelRestoresSubscription(t *testing.T) {
+	t.Parallel()
 	rig := newServeRig(t)
 	hub := rig.hub
 	ctx := context.Background()
@@ -69,6 +70,7 @@ func TestReconnect_AuthFrameActiveChannelRestoresSubscription(t *testing.T) {
 // be honoured — it would hand out a ChannelTopic subscription (and with it the
 // channel's live message stream) that the permission set denies.
 func TestReconnect_AuthFrameActiveChannelIsReadGated(t *testing.T) {
+	t.Parallel()
 	rig := newServeRig(t)
 	hub := rig.hub
 	ctx := context.Background()

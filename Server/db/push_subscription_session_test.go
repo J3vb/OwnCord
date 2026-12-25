@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Migration 093: a subscription made by a session ends with it, and a
@@ -24,7 +26,7 @@ func countPushRows(t *testing.T, database interface {
 
 func TestPushSubscription_EndsWithItsSession(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	sessionID, err := database.CreateSession(ctx, 1, "hash-a", "phone", "127.0.0.1")
@@ -54,7 +56,7 @@ func TestPushSubscription_EndsWithItsSession(t *testing.T) {
 
 func TestPushSubscription_ResubscribeMovesToTheNewSession(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	seedPushUser(t, database, 1)
 	oldID, err := database.CreateSession(ctx, 1, "hash-old", "phone", "127.0.0.1")

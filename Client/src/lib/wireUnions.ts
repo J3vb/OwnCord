@@ -20,13 +20,17 @@ import type {
   GameActivityPolicyPayload,
   MessageLinkPreviewsPayload,
   VideoBitrateCapPayload,
+  VoiceRoomWarningPayload,
   NotificationDefaultPayload,
+  VoiceTextChatPayload,
+  ServerSettingsPayload,
   MemberTimeoutsPayload,
   SidebarPinOkPayload,
   SidebarPinsPayload,
   MentionCountPayload,
   ModActionPayload,
   ModQueuePayload,
+  JoinAlarmPayload,
   NsfwAckPayload,
   PollCreateOkPayload,
   PollEndOkPayload,
@@ -104,6 +108,7 @@ import type {
   VoiceE2EEOfferPayload,
   VoiceSpeakingPayload,
   VoiceWatchingPayload,
+  VoiceRosterPayload,
 } from "./wireVoiceDm";
 
 // -----------------------------------------------------------------------------
@@ -154,6 +159,7 @@ export type ServerMessage =
   | (WsEnvelope<VoiceE2EEAnnouncePayload> & { readonly type: "voice_e2ee_announce" })
   | (WsEnvelope<VoiceE2EEOfferPayload> & { readonly type: "voice_e2ee_offer" })
   | (WsEnvelope<VoiceWatchingPayload> & { readonly type: "voice_watching" })
+  | (WsEnvelope<VoiceRosterPayload> & { readonly type: "voice_roster" })
   | (WsEnvelope<VoiceSpeakingPayload> & { readonly type: "voice_speaking" })
   | (WsEnvelope<MemberJoinPayload> & { readonly type: "member_join" })
   | (WsEnvelope<MemberUpdatePayload> & { readonly type: "member_update" })
@@ -166,6 +172,7 @@ export type ServerMessage =
   | (WsEnvelope<ReadStatePayload> & { readonly type: "read_state" })
   | (WsEnvelope<ChannelActivityPayload> & { readonly type: "channel_activity" })
   | (WsEnvelope<ModQueuePayload> & { readonly type: "mod_queue" })
+  | (WsEnvelope<JoinAlarmPayload> & { readonly type: "join_alarm" })
   | (WsEnvelope<MemberTimeoutsPayload> & { readonly type: "member_timeouts" })
   | (WsEnvelope<RolesUpdatePayload> & { readonly type: "roles_update" })
   | (WsEnvelope<EmojiUpdatePayload> & { readonly type: "emoji_update" })
@@ -173,7 +180,10 @@ export type ServerMessage =
   | (WsEnvelope<UploadPolicyPayload> & { readonly type: "upload_policy" })
   | (WsEnvelope<GameActivityPolicyPayload> & { readonly type: "game_activity_policy" })
   | (WsEnvelope<VideoBitrateCapPayload> & { readonly type: "video_bitrate_cap" })
+  | (WsEnvelope<VoiceRoomWarningPayload> & { readonly type: "voice_room_warning" })
   | (WsEnvelope<NotificationDefaultPayload> & { readonly type: "notification_default" })
+  | (WsEnvelope<VoiceTextChatPayload> & { readonly type: "voice_text_chat" })
+  | (WsEnvelope<ServerSettingsPayload> & { readonly type: "server_settings" })
   | (WsEnvelope<DmChannelOpenPayload> & { readonly type: "dm_channel_open" })
   | (WsEnvelope<DmChannelClosePayload> & { readonly type: "dm_channel_close" })
   | (WsEnvelope<DmRequestPayload> & { readonly type: "dm_request" })

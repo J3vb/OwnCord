@@ -45,10 +45,12 @@ type voiceConfigPayload struct {
 }
 
 type voiceTokenPayload struct {
-	ChannelID   int64  `json:"channel_id"`
-	Token       string `json:"token"`
-	URL         string `json:"url"`
-	DirectURL   string `json:"direct_url,omitempty"`
+	ChannelID int64  `json:"channel_id"`
+	Token     string `json:"token"`
+	URL       string `json:"url"`
+	// DirectURL is always empty: clients of the same protocol epoch expect the field, and treat an
+	// empty one as absent.
+	DirectURL   string `json:"direct_url"`
 	IsKeyHolder bool   `json:"is_key_holder"`
 }
 
@@ -101,21 +103,33 @@ func buildVoiceChannelSession(s db.VoiceChannelSession) []byte {
 }
 
 func buildVoiceState(state db.VoiceState) []byte {
-	return buildJSON(wsMsg{
-		Type: MsgTypeVoiceState,
-		Payload: voiceStatePayload{
-			ChannelID:   state.ChannelID,
-			UserID:      state.UserID,
-			Username:    state.Username,
-			Muted:       state.Muted,
-			Deafened:    state.Deafened,
-			Camera:      state.Camera,
-			Screenshare: state.Screenshare,
+	return buildJSON(wsMsg{Type: MsgTypeVoiceState, Payload: voiceStatePayloadOf(state)})
+}
 
-			ServerMuted:    state.ServerMuted,
-			ServerDeafened: state.ServerDeafened,
-		},
-	})
+// voiceStatePayloadsExcept is states as voice_state payloads, leaving out selfID's own row.
+func voiceStatePayloadsExcept(states []db.VoiceState, selfID int64) []voiceStatePayload {
+	out := make([]voiceStatePayload, 0, len(states))
+	for _, vs := range states {
+		if vs.UserID != selfID {
+			out = append(out, voiceStatePayloadOf(vs))
+		}
+	}
+	return out
+}
+
+func voiceStatePayloadOf(state db.VoiceState) voiceStatePayload {
+	return voiceStatePayload{
+		ChannelID:   state.ChannelID,
+		UserID:      state.UserID,
+		Username:    state.Username,
+		Muted:       state.Muted,
+		Deafened:    state.Deafened,
+		Camera:      state.Camera,
+		Screenshare: state.Screenshare,
+
+		ServerMuted:    state.ServerMuted,
+		ServerDeafened: state.ServerDeafened,
+	}
 }
 
 // buildVoiceMoved constructs voice_moved. reason is "" for a moderator move and "afk" for the sweep; byUserID
@@ -146,35 +160,36 @@ func buildVoiceConfig(channelID int64, quality string, bitrate int, maxUsers int
 	})
 }
 
-// buildVoiceToken constructs voice_token. url is the proxy path ("/livekit"); direct_url is
-// the raw LiveKit URL for localhost clients, sent only when its host is loopback: anything
-// else (a docker service name, LiveKit Cloud) may not resolve on the client, which tunnels.
-func buildVoiceToken(channelID int64, token string, proxyPath string, directURL string, isKeyHolder bool) []byte { //nolint:unparam // kept configurable for proxy path flexibility
+// buildVoiceToken constructs voice_token. url is the proxy path ("/livekit"), the one way every
+// client reaches the media server: each connection through it is admitted against current state and
+// dialled with a credential issued at that moment (voice_session_admit.go), which the media server's
+// token revocation needs. Servers before 3.1 also filled direct_url for same-machine clients.
+func buildVoiceToken(channelID int64, token string, proxyPath string, isKeyHolder bool) []byte { //nolint:unparam // kept configurable for proxy path flexibility
 	return buildJSON(wsMsg{
 		Type: MsgTypeVoiceToken,
 		Payload: voiceTokenPayload{
 			ChannelID:   channelID,
 			Token:       token,
 			URL:         proxyPath,
-			DirectURL:   loopbackURLOrEmpty(directURL),
 			IsKeyHolder: isKeyHolder,
 		},
 	})
 }
 
 func buildVoiceE2EEAnnounce(userID int64, a e2eeAnnounce) []byte {
-	return buildJSON(wsMsg{
-		Type: MsgTypeVoiceE2EEAnnounceBC,
-		Payload: voiceE2EEAnnounceBroadcast{
-			UserID:            userID,
-			PublicKey:         a.key,
-			Signature:         a.sig,
-			VideoDecode:       a.videoDecode,
-			IdentityPublicKey: a.identityKey,
-			KeySlots:          a.keySlots,
-			BoundOffers:       a.boundOffers,
-		},
-	})
+	return buildJSON(wsMsg{Type: MsgTypeVoiceE2EEAnnounceBC, Payload: voiceE2EEAnnounceOf(userID, a)})
+}
+
+func voiceE2EEAnnounceOf(userID int64, a e2eeAnnounce) voiceE2EEAnnounceBroadcast {
+	return voiceE2EEAnnounceBroadcast{
+		UserID:            userID,
+		PublicKey:         a.key,
+		Signature:         a.sig,
+		VideoDecode:       a.videoDecode,
+		IdentityPublicKey: a.identityKey,
+		KeySlots:          a.keySlots,
+		BoundOffers:       a.boundOffers,
+	}
 }
 
 func buildVoiceE2EEOffer(fromUserID int64, encryptedKey, iv string) []byte {

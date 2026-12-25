@@ -51,6 +51,8 @@ import { createDmCallRefresh } from "./dm-call/dmCallRefresh";
 import { createDmCallRebuild } from "./dm-call/dmCallRebuild";
 import { createDmCallResize } from "./dm-call/dmCallResize";
 import { createDmCallVerify, identitiesOf } from "./dm-call/dmCallVerify";
+import { createDmCallPopupRender } from "./dm-call/dmCallPopupRender";
+import { readCallClock } from "./callClock";
 import { createRouteSlot } from "../voice/routeSlot";
 import { createTalkSlot } from "../voice/talkSlot";
 
@@ -77,9 +79,17 @@ export interface DmCallPanelOptions {
   readonly onVideoHostChange?: () => void;
   /** The shared video grid, which draws the panel's avatar tiles. */
   readonly videoGrid?: Pick<VideoGridComponent, "setPeople">;
+  /** "popup" is the Deck popup chat's call strip: it shows the call of the DM
+   *  it is given (`showDm`) rather than the open channel's, has no resizer and
+   *  never claims Back. It hosts the video grid above its row while video is on. */
+  readonly surface?: "chat" | "popup";
+  /** The root's test id; a second panel on the page needs its own. */
+  readonly testId?: string;
 }
 
 export interface DmCallPanelComponent extends MountableComponent {
+  /** The popup surface's DM, or null while its chat is minimised. */
+  readonly showDm: (channelId: number | null) => void;
   readonly setIncoming: (ring: RingState | null) => void;
   readonly setOutgoing: (state: OutgoingCallState | null) => void;
   /** Whether the panel is showing the ring for this channel right now. */
@@ -105,6 +115,8 @@ export {
   clearIncomingCall,
 } from "./callAlerts";
 export { followCallActions } from "./callNotificationActions";
+// The page's callbacks for the panel and the kit the popup chat's strip comes from.
+export { callPanelBase, mountCallPanels } from "./callPanelWiring";
 
 /** Outgoing and connected are the call view; the rest never collapse. */
 const isCallView = (kind: DmCallView["kind"]): boolean =>
@@ -129,8 +141,11 @@ export function panelVoiceKey(voice: VoiceState): unknown[] {
 
 export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelComponent {
   const disposable = new Disposable();
+  const popup = options.surface === "popup";
   const st: DmCallState = {
     options,
+    surface: popup ? "popup" : "chat",
+    shownDm: null,
     disposable,
     unsubs: [],
     talkSlot: createTalkSlot("bar"),
@@ -148,7 +163,7 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
     destroyed: false,
     root: createElement("section", {
       class: "dm-call-panel",
-      "data-testid": "dm-call-panel",
+      "data-testid": options.testId ?? "dm-call-panel",
       tabindex: "-1",
     }),
     body: createElement("div", { class: "dcp-body" }),
@@ -156,7 +171,7 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
       class: "sr-only",
       role: "status",
       "aria-live": "polite",
-      "data-testid": "dm-call-live",
+      "data-testid": popup ? `${options.testId ?? "dm-call-panel"}-live` : "dm-call-live",
     }),
     resizer: createElement("div", {
       class: "dcp-resize",
@@ -176,15 +191,19 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
     timerEls: [],
     speakingEl: null,
     timerInterval: null,
-    peerRoom: null,
-    answeredAt: null,
     resizeOpts: { signal: disposable.signal },
     focusedShield: null,
   };
   disposable.addCleanup(() => st.talkSlot.clear());
   disposable.addCleanup(() => st.routeSlot.clear());
   const dc = {} as DmCallApi;
-  Object.assign(dc, createDmCallRender(st, dc), createDmCallVerify(st, dc), { update });
+  Object.assign(
+    dc,
+    createDmCallRender(st, dc),
+    createDmCallVerify(st, dc),
+    createDmCallPopupRender(st, dc),
+    { update },
+  );
 
   const { applyHeight } = createDmCallResize(st);
   const { rebuild } = createDmCallRebuild(st, dc, applyHeight);
@@ -192,7 +211,8 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
 
   st.root.hidden = true;
 
-  appendChildren(st.root, st.body, st.resizer, st.live);
+  // The popup's strip has no height of its own to drag.
+  appendChildren(st.root, st.body, ...(popup ? [] : [st.resizer]), st.live);
 
   /** Back collapses the call view while it is up on a phone. */
   let backClaim: BackClaim | null = null;
@@ -205,6 +225,7 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
    *  (a ring sent again, a ring answered, a join), opens the call view. A call
    *  going from ringing to connected keeps the user's choice. */
   function expandOnReturn(): void {
+    if (popup) return;
     const dm = st.view.kind === "none" ? null : st.view.dm.channelId;
     const kind = st.view.kind;
     const returned = dm !== shownDm;
@@ -215,7 +236,7 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
   }
 
   function syncBackClaim(): void {
-    const wanted = isCallView(st.view.kind) && !st.collapsed && isPhoneLayout();
+    const wanted = !popup && isCallView(st.view.kind) && !st.collapsed && isPhoneLayout();
     if (wanted && backClaim === null) {
       backClaim = claimBack(() => {
         backClaim = null;
@@ -236,28 +257,14 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
 
   function computeView(): DmCallView {
     const voice = voiceStore.getState();
-    const room = voice.currentChannelId;
-    if (room !== st.peerRoom) {
-      st.peerRoom = null;
-      st.answeredAt = null;
-    }
-    const roster = room === null ? undefined : voice.voiceUsers.get(room);
-    if (
-      room !== null &&
-      roster !== undefined &&
-      [...roster.keys()].some((id) => id !== currentUserId())
-    ) {
-      if (st.peerRoom === null) st.answeredAt = Date.now();
-      st.peerRoom = room;
-    }
     return deriveCallView({
-      activeChannelId: channelsStore.getState().activeChannelId,
+      activeChannelId: popup ? st.shownDm : channelsStore.getState().activeChannelId,
       dms: dmStore.getState().channels,
       voice,
       selfId: currentUserId(),
       incoming: st.incoming,
       outgoing: st.outgoing,
-      peerWasHere: st.peerRoom !== null,
+      peerWasHere: readCallClock(voice, currentUserId()) !== null,
     });
   }
 
@@ -331,7 +338,8 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
    *  collapse); a stream never expands it on its own. */
   function videoElement(): HTMLElement | null {
     if (inCallChannel() === null) return null;
-    return st.collapsed && st.view.kind !== "unanswered" ? null : st.videoEl;
+    // The popup's strip has no collapsed state: its row is always under the video.
+    return !popup && st.collapsed && st.view.kind !== "unanswered" ? null : st.videoEl;
   }
 
   return {
@@ -360,7 +368,7 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
       tiles.observe(st.videoEl, { childList: true, subtree: true });
       st.disposable.addCleanup(() => tiles.disconnect());
       // Turning the device moves the window onto or off the phone layout.
-      st.disposable.onEvent(window, "resize", () => update());
+      if (!popup) st.disposable.onEvent(window, "resize", () => update());
       st.unsubs.push(
         voiceStore.subscribeSelector(panelVoiceKey, () => update()),
         channelsStore.subscribeSelector(
@@ -396,6 +404,11 @@ export function createDmCallPanel(options: DmCallPanelOptions): DmCallPanelCompo
       backClaim = null;
       st.disposable.destroy();
       st.root.remove();
+    },
+    showDm(channelId: number | null): void {
+      if (channelId === st.shownDm) return;
+      st.shownDm = channelId;
+      update();
     },
     setIncoming(ring: RingState | null): void {
       st.incoming = ring;

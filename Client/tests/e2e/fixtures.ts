@@ -1,4 +1,5 @@
 import { test as base, expect, type BrowserContext } from "@playwright/test";
+import { runtimeError, type ReplyShapeOptOut } from "./support/runtimeErrors";
 import { seedScreenLayout, type ScreenLayoutOption } from "./support/screenLayoutSeed";
 
 /**
@@ -36,16 +37,24 @@ async function seedChatDensity(context: BrowserContext, density: string): Promis
   }, density);
 }
 
-/** Unexpected mock failures must fail even when application code catches them. */
-export const test = layoutTest.extend<{ runtimeErrors: void }>({
+/**
+ * Unexpected mock failures must fail even when application code catches them,
+ * and so does a mocked WebSocket frame or REST reply the client refuses as the
+ * wrong shape (support/runtimeErrors.ts). A case that sends a mis-shaped reply
+ * on purpose names its route in `replyShapeOptOut`, as `"METHOD /path"`.
+ */
+export const test = layoutTest.extend<{
+  replyShapeOptOut: ReplyShapeOptOut;
+  runtimeErrors: void;
+}>({
+  replyShapeOptOut: [[], { option: true }],
   runtimeErrors: [
-    async ({ page }, use, testInfo) => {
+    async ({ page, replyShapeOptOut }, use, testInfo) => {
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => {
-        if (message.type() === "error" && message.text().startsWith("[tauri-mock]")) {
-          errors.push(message.text());
-        }
+        const error = runtimeError(message.type(), message.text(), replyShapeOptOut);
+        if (error !== null) errors.push(error);
       });
       await use();
       if (errors.length) {

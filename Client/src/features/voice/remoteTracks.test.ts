@@ -8,6 +8,7 @@ vi.mock("./screenShare", () => ({
 
 import { getLocalCameraStream, getLocalScreenshareStream } from "./screenShare";
 import { RemoteTracks, LISTEN_GRACE_MS } from "./remoteTracks";
+import { applyVideoFec, FEC_MODE_ADAPTIVE, FEC_MODE_OFF, resetVideoFec } from "./videoFec";
 
 function roomWith(identity: string, source: string, track: unknown): Room {
   return {
@@ -83,6 +84,15 @@ describe("RemoteTracks with music running", () => {
     expect(music).not.toHaveBeenCalled();
   });
 });
+
+function expectShareStopped(
+  t: RemoteTracks,
+  p: (name: "screen_share" | "screen_share_audio") => unknown,
+): void {
+  expect(t.isWatched(7, "screenshare")).toBe(false);
+  expect(p("screen_share")).toHaveBeenLastCalledWith(false);
+  expect(p("screen_share_audio")).toHaveBeenLastCalledWith(false);
+}
 
 describe("RemoteTracks", () => {
   it("stores and clears both remote-video callbacks", () => {
@@ -189,6 +199,36 @@ describe("RemoteTracks", () => {
       ]);
     });
 
+    it("asks for the server's repair mode before the layer, and the native room has none", () => {
+      const calls: string[] = [];
+      const publication = {
+        isSubscribed: true,
+        setFECProtection: (mode: number) => calls.push(`fec ${String(mode)}`),
+        setEnabled: (on: boolean) => calls.push(`enabled ${String(on)}`),
+        setVideoQuality: vi.fn(),
+        setVideoDimensions: vi.fn(),
+      };
+      const tracks = new RemoteTracks(() => roomWithPublication("user-7", "camera", publication));
+      tracks.setRemoteVideoView(7, "camera", { enabled: true });
+      applyVideoFec(true);
+      tracks.setRemoteVideoView(7, "camera", { enabled: true });
+      resetVideoFec();
+      expect(calls).toEqual([
+        `fec ${String(FEC_MODE_OFF)}`,
+        "enabled true",
+        `fec ${String(FEC_MODE_ADAPTIVE)}`,
+        "enabled true",
+      ]);
+
+      const native = { isSubscribed: true, setEnabled: vi.fn(), setVideoQuality: vi.fn() };
+      new RemoteTracks(() => roomWithPublication("user-7", "camera", native)).setRemoteVideoView(
+        7,
+        "camera",
+        { enabled: true },
+      );
+      expect(native.setEnabled).toHaveBeenCalledWith(true);
+    });
+
     it("does nothing without a room or a matching user", () => {
       const view = { enabled: false };
       expect(() =>
@@ -207,6 +247,67 @@ describe("RemoteTracks", () => {
         roomWithPublication("user-7", "camera", { isSubscribed: false, setEnabled }),
       ).setRemoteVideoView(7, "camera", { enabled: false });
       expect(setEnabled).not.toHaveBeenCalled();
+    });
+
+    it("batches FEC, dimensions and enabled inside updateViewSettings and ignores 0x0 enabled views", () => {
+      const calls: string[] = [];
+      const publication = {
+        isSubscribed: true,
+        setFECProtection: (mode: number) => calls.push(`fec:${String(mode)}`),
+        setEnabled: (on: boolean) => calls.push(`enabled:${String(on)}`),
+        setVideoQuality: (q: VideoQuality) => calls.push(`quality:${String(q)}`),
+        setVideoDimensions: (d: { width: number; height: number }) =>
+          calls.push(`dims:${String(d.width)}x${String(d.height)}`),
+        updateViewSettings: vi.fn((fn: () => void) => {
+          calls.push("batch:start");
+          fn();
+          calls.push("batch:end");
+        }),
+      };
+      const tracks = new RemoteTracks(() =>
+        roomWithPublication("user-7", "screen_share", publication),
+      );
+
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 0, height: 0 },
+      });
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+      // Identical repeat is deduplicated.
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+      expect(publication.updateViewSettings).toHaveBeenCalledTimes(2);
+
+      // Clearing the cache on TrackSubscribed lets the next identical tile-size
+      // request go through so Linux native small tiles do not stay on full layer.
+      tracks.clearVideoViewCache(publication);
+      tracks.setRemoteVideoView(7, "screenshare", {
+        enabled: true,
+        size: { width: 1280, height: 720 },
+      });
+
+      expect(publication.updateViewSettings).toHaveBeenCalledTimes(3);
+      expect(calls).toEqual([
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "enabled:false",
+        "batch:end",
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "dims:1280x720",
+        "enabled:true",
+        "batch:end",
+        "batch:start",
+        `fec:${String(FEC_MODE_OFF)}`,
+        "dims:1280x720",
+        "enabled:true",
+        "batch:end",
+      ]);
     });
   });
 
@@ -239,9 +340,7 @@ describe("RemoteTracks", () => {
       expect(pub("camera")).not.toHaveBeenCalled();
 
       tracks.watch(7, "screenshare", false);
-      expect(tracks.isWatched(7, "screenshare")).toBe(false);
-      expect(pub("screen_share")).toHaveBeenLastCalledWith(false);
-      expect(pub("screen_share_audio")).toHaveBeenLastCalledWith(false);
+      expectShareStopped(tracks, pub);
     });
 
     it("subscribes only the camera for a camera watch", () => {
@@ -327,9 +426,7 @@ describe("RemoteTracks", () => {
       const tracks = new RemoteTracks(() => room);
       tracks.watch(7, "screenshare", true);
       tracks.forgetWatch(7, "screenshare");
-      expect(tracks.isWatched(7, "screenshare")).toBe(false);
-      expect(pub("screen_share")).toHaveBeenLastCalledWith(false);
-      expect(pub("screen_share_audio")).toHaveBeenLastCalledWith(false);
+      expectShareStopped(tracks, pub);
     });
 
     it("with auto-play off, a camera is opt-in and forgetWatch drops its watch", () => {
@@ -736,5 +833,55 @@ describe("RemoteTracks listen (opt-in music)", () => {
 
     expect(tracks.isListening(7)).toBe(false);
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A publication that records the repair mode it is asked for. */
+const fecPub = (kind: string, isSubscribed: boolean) => ({
+  kind,
+  isSubscribed,
+  setFECProtection: vi.fn(),
+});
+
+describe("applyVideoFec", () => {
+  afterEach(resetVideoFec);
+
+  it("asks every received video track for the new mode, and leaves the rest alone", () => {
+    const camera = fecPub("video", true);
+    const share = fecPub("video", true);
+    const unwatched = fecPub("video", false);
+    const voice = fecPub("audio", true);
+    const room = {
+      remoteParticipants: new Map([
+        [
+          "user-7",
+          {
+            trackPublications: new Map([
+              ["a", camera],
+              ["b", voice],
+            ]),
+          },
+        ],
+        [
+          "user-8",
+          {
+            trackPublications: new Map([
+              ["c", share],
+              ["d", unwatched],
+            ]),
+          },
+        ],
+        ["user-9", { trackPublications: new Map([["e", { kind: "video", isSubscribed: true }]]) }],
+      ]),
+    } as unknown as Room;
+    const tracks = new RemoteTracks(() => room);
+
+    applyVideoFec(true);
+    tracks.applyVideoFec();
+    expect(camera.setFECProtection).toHaveBeenCalledWith(FEC_MODE_ADAPTIVE);
+    expect(share.setFECProtection).toHaveBeenCalledWith(FEC_MODE_ADAPTIVE);
+    expect(unwatched.setFECProtection).not.toHaveBeenCalled();
+    expect(voice.setFECProtection).not.toHaveBeenCalled();
+    expect(() => new RemoteTracks(() => null).applyVideoFec()).not.toThrow();
   });
 });

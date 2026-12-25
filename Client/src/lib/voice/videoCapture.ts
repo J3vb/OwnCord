@@ -17,6 +17,7 @@ import {
   CAMERA_PRESETS,
   CAMERA_PUBLISH_BITRATES,
   SCREENSHARE_AUDIO_PUBLISH,
+  type ScreenShareMode,
   type StreamQuality,
 } from "./videoPresets";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
@@ -80,7 +81,13 @@ export async function pickWebShareQuality(
   quality: StreamQuality,
   fps: number,
   cancelled?: () => boolean,
-): Promise<{ quality: StreamQuality; fps: number; appAudio: boolean } | null> {
+  mode?: ScreenShareMode,
+): Promise<{
+  quality: StreamQuality;
+  fps: number;
+  mode?: ScreenShareMode;
+  appAudio: boolean;
+} | null> {
   try {
     const pick = await showPicker({
       sources: [],
@@ -89,22 +96,32 @@ export async function pickWebShareQuality(
       ...(cancelled === undefined ? {} : { cancelled }),
       defaultQuality: quality,
       defaultFps: fps,
+      ...(mode === undefined ? {} : { defaultMode: mode }),
     });
     return pick === null
       ? null
-      : { quality: pick.quality, fps: pick.fps, appAudio: pick.audio === true };
+      : {
+          quality: pick.quality,
+          fps: pick.fps,
+          ...(pick.mode === undefined ? {} : { mode: pick.mode }),
+          appAudio: pick.audio === true,
+        };
   } catch (err) {
     // The dialog's chunk failed to load: share at the defaults rather than not at all.
     log.warn("Screen share quality step unavailable", err);
-    return { quality, fps, appAudio: false };
+    return { quality, fps, ...(mode === undefined ? {} : { mode }), appAudio: false };
   }
 }
 
-/** The share's quality, frame rate and app-audio switch. */
+/** The share's quality, frame rate, stream mode and app-audio switch. */
 export interface ShareSettings {
   quality: StreamQuality;
   fps: number;
+  mode?: ScreenShareMode;
   appAudioOn: boolean;
+  /** The screen or window picked in OwnCord's own list (Windows), which the
+   *  app captures itself. Absent on the web path. */
+  host?: { readonly source: string; readonly surface: "monitor" | "window" };
 }
 
 export function stopTracks(tracks: LocalTrack[]): void {

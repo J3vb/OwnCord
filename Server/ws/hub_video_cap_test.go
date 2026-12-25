@@ -26,7 +26,7 @@ func saveVideoCap(t *testing.T, h *Hub, database *db.DB, kbps int) {
 		t.Errorf("SetSetting: %v", err)
 		return
 	}
-	h.ApplyVideoBitrateCap(kbps)
+	h.ApplySavedSettings(map[string]string{service.VoiceMaxVideoKbpsKey: strconv.Itoa(kbps)})
 }
 
 // videoCapFrames returns the cap each queued video_bitrate_cap frame carries,
@@ -78,6 +78,7 @@ func authOKVideoCap(t *testing.T, h *Hub, u *db.User, replaySource string) int {
 }
 
 func TestVideoBitrateCap_FrameUnsequencedToAll(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("vcframea", true)
 	b := connect("vcframeb", true)
@@ -106,6 +107,7 @@ func TestVideoBitrateCap_FrameUnsequencedToAll(t *testing.T) {
 
 // A resume gets no ready, so auth_ok carries the cap on every tier.
 func TestVideoBitrateCap_AuthOkCarriesCap_ConnectAndResume(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	u := &db.User{ID: 1, Username: "vcauth"}
 	for _, source := range []string{"none", "buffer", "db"} {
@@ -126,6 +128,8 @@ func TestVideoBitrateCap_AuthOkCarriesCap_ConnectAndResume(t *testing.T) {
 // One connection registers before the save (it must get the frame) and one right
 // after the save's snapshot, through the hook: it is not sent the frame, so its
 // auth_ok must already read the new value. Each must end on the save.
+//
+//nolint:paralleltest // sets applyVideoCapAfterSnapshotHook
 func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 	h, database, connect := presenceBatchHub(t)
 	before := connect("vcracebefore", true)
@@ -136,7 +140,7 @@ func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 	var inWindowAuth int
 	// The connection is another goroutine, as in production: the save holds its
 	// serialiser, which a registration on the same goroutine would rank against.
-	applyVideoCapAfterSnapshotHook = func() {
+	applySettingsAfterSnapshotHook = func() {
 		var reg sync.WaitGroup
 		reg.Go(func() {
 			inWindow = connect("vcracewindow", true)
@@ -144,9 +148,9 @@ func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 		})
 		reg.Wait()
 	}
-	t.Cleanup(func() { applyVideoCapAfterSnapshotHook = nil })
+	t.Cleanup(func() { applySettingsAfterSnapshotHook = nil })
 	saveVideoCap(t, h, database, 900)
-	applyVideoCapAfterSnapshotHook = nil
+	applySettingsAfterSnapshotHook = nil
 
 	endsOn := func(auth int, c *Client) int {
 		if frames := videoCapFrames(t, c); len(frames) > 0 {
@@ -186,43 +190,30 @@ func TestVideoBitrateCap_SaveRacingConnect_EndsOnLastSave(t *testing.T) {
 	}
 }
 
-type videoCapSettingsStub struct {
-	real SettingsReader
-	err  error
-}
-
-func (s *videoCapSettingsStub) Setting(ctx context.Context, key string) (string, error) {
-	if key == service.VoiceMaxVideoKbpsKey && s.err != nil {
-		return "", s.err
-	}
-	return s.real.Setting(ctx, key)
-}
-
 // Edge case 2: the PATCH committed but the hub's re-read fails. The value the
 // admin just saved is used, and clients are still told.
+//
+//nolint:paralleltest // swaps the default logger
 func TestVideoBitrateCap_ApplyReadErrorUsesSavedValue(t *testing.T) {
-	database := newTeardownTestDB(t)
-	stub := &videoCapSettingsStub{real: service.NewSettingsService(database)}
-	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
-	buf := captureWarns(t)
-	stub.err = errors.New("settings read failed")
+	h, buf := hubWithFailedReread(t, service.VoiceMaxVideoKbpsKey)
 
-	h.ApplyVideoBitrateCap(1500)
-	if got := h.videoBitrateCap(); got != 1_500_000 {
+	h.ApplySavedSettings(map[string]string{service.VoiceMaxVideoKbpsKey: strconv.Itoa(1500)})
+	if got := testVideoBitrateCap(h); got != 1_500_000 {
 		t.Fatalf("cap after a failed re-read = %d, want the saved 1500000", got)
 	}
-	if !bytes.Contains(buf.Bytes(), []byte("video_bitrate_cap: reading the setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
+	if !bytes.Contains(buf.Bytes(), []byte("server_settings: reading a setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
 		t.Fatalf("warn log = %q, want the apply warning", buf.String())
 	}
 }
 
 func TestVideoBitrateCap_InitReadsStoredValue(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	if err := database.SetSetting(context.Background(), service.VoiceMaxVideoKbpsKey, "8000"); err != nil {
 		t.Fatal(err)
 	}
 	h := newTestHubWith(t, HubOptions{DB: database})
-	if got := h.videoBitrateCap(); got != 8_000_000 {
+	if got := testVideoBitrateCap(h); got != 8_000_000 {
 		t.Fatalf("cap at start = %d, want 8000000", got)
 	}
 	// A hand-edited row outside the range reads as no cap.
@@ -230,19 +221,20 @@ func TestVideoBitrateCap_InitReadsStoredValue(t *testing.T) {
 	if err := db2.SetSetting(context.Background(), service.VoiceMaxVideoKbpsKey, "12"); err != nil {
 		t.Fatal(err)
 	}
-	if got := newTestHubWith(t, HubOptions{DB: db2}).videoBitrateCap(); got != 0 {
+	if got := testVideoBitrateCap(newTestHubWith(t, HubOptions{DB: db2})); got != 0 {
 		t.Fatalf("cap from an out-of-range row = %d, want 0", got)
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestVideoBitrateCap_InitReadErrorMeansNoCap(t *testing.T) {
 	database := newTeardownTestDB(t)
 	buf := captureWarns(t)
 	h := newTestHubWith(t, HubOptions{
 		DB:       database,
-		Settings: &videoCapSettingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
+		Settings: &failingSettingStub{real: service.NewSettingsService(database), key: service.VoiceMaxVideoKbpsKey, err: errors.New("settings read failed")},
 	})
-	if got := h.videoBitrateCap(); got != 0 {
+	if got := testVideoBitrateCap(h); got != 0 {
 		t.Fatalf("cap after an unreadable setting = %d, want 0", got)
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("stage=init")) {

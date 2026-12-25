@@ -48,7 +48,6 @@ func groupTargetsRefused(ctx context.Context, q rowQuerier, actorID int64, targe
 		return false, nil
 	}
 	var refused bool
-	//nolint:gosec // G202: only "?" placeholders are concatenated, ids are bound
 	if err := q.QueryRowContext(ctx, groupReachabilityQuery(len(targets)), groupReachabilityArgs(actorID, targets)...).Scan(&refused); err != nil {
 		return false, fmt.Errorf("check group reachability: %w", err)
 	}

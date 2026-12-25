@@ -22,7 +22,9 @@ import {
   parkLiveKitSocket,
   connectVoiceSession,
   openDmRow,
-  dmRow,
+  clickDmRow,
+  closeDirectPanel,
+  openHome,
   leaveDmMode,
   BASE_SESSION_ROUTES,
   dmChannel,
@@ -575,7 +577,7 @@ test.describe("DM calls — call panel", () => {
     await expect(panel(page)).toHaveAttribute("data-state", "outgoing");
 
     // Move to the other DM: the call panel and its "Calling…" are gone.
-    await dmRow(page, 101).click();
+    await clickDmRow(page, 101);
     await expect(page.locator("[data-testid='chat-header-name']")).toHaveText("thirduser");
     await expect(panel(page)).toBeHidden();
 
@@ -600,9 +602,9 @@ test.describe("DM calls — call panel", () => {
     await expect.poll(() => chimeCount(page), { timeout: 3_000 }).toBeGreaterThan(0);
 
     // Looking at another DM hands the ring back to the banner.
-    await dmRow(page, 101).click();
+    await clickDmRow(page, 101);
     await expect(banner(page)).toBeVisible();
-    await dmRow(page, DM_CHANNEL_ID).click();
+    await clickDmRow(page, DM_CHANNEL_ID);
     await expect(banner(page)).toBeHidden();
 
     await panel(page).locator("[data-testid='dcp-accept']").click();
@@ -625,7 +627,9 @@ test.describe("DM calls — call panel", () => {
 
     await expect(panel(page)).toHaveAttribute("data-state", "live");
     await expect(panel(page)).toContainText("Otto is in a call");
+    await openHome(page);
     await expect(page.locator(`[data-testid='dm-in-call-${DM_CHANNEL_ID}']`)).toBeVisible();
+    await closeDirectPanel(page);
 
     await panel(page).locator("[data-testid='dcp-join']").click();
     await sentTo(page, "voice_join", DM_CHANNEL_ID);
@@ -666,7 +670,7 @@ test.describe("DM calls — call panel", () => {
     await page.locator("[data-testid='call-btn']").click();
     await expect(voiceWidget(page)).toBeVisible({ timeout: 5_000 });
 
-    await dmRow(page, 101).click();
+    await clickDmRow(page, 101);
     await expect(page.locator("[data-testid='chat-header-name']")).toHaveText("thirduser");
     await expect(panel(page)).toBeHidden();
 

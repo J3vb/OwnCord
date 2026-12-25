@@ -63,6 +63,11 @@ type routeGroup struct {
 // routeGroups is every feature's routes, mounted in this order after the middleware and health routes.
 var routeGroups = []routeGroup{
 	{"invites", func(r chi.Router, d *routeDeps) { MountInviteRoutes(r, d.svc, d.limiter) }},
+	// The page an https invite link opens; public and static.
+	{"invitePage", func(r chi.Router, _ *routeDeps) { MountInvitePage(r) }},
+	{"lockdown", func(r chi.Router, d *routeDeps) {
+		MountLockdownRoutes(r, d.svc, d.limiter, d.cfg.Server.TrustedProxies)
+	}},
 	{"gif", func(r chi.Router, d *routeDeps) { mountGIF(r, d.cfg, d.svc, d.limiter) }},
 	// Link previews and outside images for the browser client; only mounted when the browser client is.
 	{"externalContent", func(r chi.Router, d *routeDeps) {
@@ -86,6 +91,7 @@ var routeGroups = []routeGroup{
 	// disconnects the user's socket.
 	{"auth", func(r chi.Router, d *routeDeps) {
 		MountAuthRoutes(r, d.rt.Auth, AuthMiddleware(d.svc.Sessions), d.limiter, d.cfg.Server.TrustedProxies)
+		MountDeviceCodeRoutes(r, d.rt.Auth, AuthMiddleware(d.svc.Sessions), d.limiter, d.cfg.Server.TrustedProxies)
 	}},
 	{"voice", func(r chi.Router, d *routeDeps) {
 		routerVoiceRoutes(r, d.cfg, d.limiter, d.hub, d.rt.VoiceEnabled)

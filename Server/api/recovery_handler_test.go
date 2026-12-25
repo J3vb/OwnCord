@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 )
@@ -151,7 +152,7 @@ func TestRecoverRoute_AcceptsAnOwnerIssuedCredential(t *testing.T) {
 // becomes a limiter key and a lockout row.
 func TestRecoverRoute_BoundsTheUsername(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	for _, name := range []string{strings.Repeat("a", 33), strings.Repeat("a", 200000)} {
 		rr := postJSON(t, router, "/api/v1/auth/recover", map[string]string{"username": name, "credential": "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", "new_password": "N3w-Str0ng!Pass"})
@@ -163,7 +164,7 @@ func TestRecoverRoute_BoundsTheUsername(t *testing.T) {
 
 func TestRecoveryKitStatusRoute_StoreFaultYieldsAGenericBody(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	uid := seedUser(t, database, "kitfault", "KitFaultPass1!", 4)
 	token := issueSessionToken(t, database, uid)
@@ -183,7 +184,7 @@ func TestRecoveryKitStatusRoute_StoreFaultYieldsAGenericBody(t *testing.T) {
 // code and tells the holder to sign in, not the generic "try again".
 func TestRecoverRoute_SessionIssueFailureAfterCommitSaysSignIn(t *testing.T) {
 	t.Parallel()
-	database := newAuthTestDB(t)
+	database := testdb.Open(t)
 	router := buildAuthRouter(database, auth.NewRateLimiter())
 	uid := seedUser(t, database, "kitsignin", "KitSignInPass1!", 4)
 	token := issueSessionToken(t, database, uid)

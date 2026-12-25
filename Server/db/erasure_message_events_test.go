@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 func userMessageIDs(t *testing.T, database *db.DB, uid int64) []int64 {
 	t.Helper()
 	rows, err := database.QueryContext(context.Background(), `SELECT id FROM messages WHERE user_id = ? ORDER BY id`, uid)
 	mustDo(t, "select messages", err)
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	var ids []int64
 	for rows.Next() {
 		var id int64
@@ -64,7 +65,7 @@ func otherMessageID(t *testing.T, database *db.DB, sub eraseSubject) int64 {
 // through the messages table; another user's edit and thread frames survive.
 func TestEraseAccount_RemovesEditEventsOfErasedMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	own := userMessageIDs(t, database, sub.id)
@@ -85,7 +86,7 @@ func TestEraseAccount_RemovesEditEventsOfErasedMessages(t *testing.T) {
 // leaves no edit frame for any of them.
 func TestEraseAccountDrain_ResumedAfterCrashRemovesEditEvents(t *testing.T) {
 	defer db.SetErasureChunkSizesForTest(1, 10)()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	for i := range 3 {
@@ -128,7 +129,7 @@ func TestEraseAccountDrain_ResumedAfterCrashRemovesEditEvents(t *testing.T) {
 // exist, and frames from before the lock, are left to their own rules.
 func TestDeleteOrphanMessageEvents_SweepsOnlyFramesOfGoneMessages(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sub := seedEraseSubject(t, database)
 	own := userMessageIDs(t, database, sub.id)
@@ -167,7 +168,7 @@ func TestDeleteOrphanMessageEvents_SweepsOnlyFramesOfGoneMessages(t *testing.T) 
 // The lock stage names the subject's newest messages per channel and the finish stage names the
 // 1:1 DMs it closed with who they were closed for, so the service can tell connected clients.
 func TestErasure_ReportsWhatConnectedClientsNeedToDrop(t *testing.T) {
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	sub := seedEraseSubject(t, database)
 	ctx := context.Background()
 	own := userMessageIDs(t, database, sub.id)

@@ -10,7 +10,7 @@
  * session down only for the live session's host (failing closed when the
  * modal cannot open).
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WsClient, CertTofuEvent } from "@lib/ws";
 
 interface ModalOptions {
@@ -95,7 +95,9 @@ const ws = {
     return () => {};
   }),
   startCertListener: vi.fn(() => Promise.resolve()),
-  acceptCertFingerprint: vi.fn((_host: string, _fp: string) => Promise.resolve()),
+  acceptCertFingerprint: vi.fn((_host: string, _fp: string, _scanned?: string) =>
+    Promise.resolve(),
+  ),
   disconnect: vi.fn(),
   connect: vi.fn(),
 };
@@ -228,6 +230,70 @@ describe("the shared modal guard", () => {
   });
 });
 
+describe("first use while a scanned code names the certificate", () => {
+  const FP = Array(32).fill("ab").join(":");
+  let scan = new AbortController();
+  const onRefused = vi.fn();
+  beforeEach(async () => {
+    scan = new AbortController();
+    const { expectScannedCert } = await import("@lib/net/scannedCert");
+    expectScannedCert("A.example:8443", "ab".repeat(32), "scanned text", scan.signal, onRefused);
+  });
+  afterEach(() => scan.abort());
+
+  it("goes straight to the native question for the same certificate, once at a time", async () => {
+    firstUse({ ...EVT, fingerprint: FP });
+    firstUse({ ...EVT, fingerprint: FP });
+    await settle();
+    expect(modals).toHaveLength(0);
+    expect(ws.acceptCertFingerprint).toHaveBeenCalledExactlyOnceWith(
+      "a.example:8443",
+      FP,
+      "scanned text",
+    );
+    expect(rerunHealth).toHaveBeenCalledExactlyOnceWith("a.example:8443");
+  });
+
+  it("refuses another certificate without offering to trust it", async () => {
+    firstUse({ ...EVT, fingerprint: FP.replace("ab", "00") });
+    await settle();
+    expect(modals).toHaveLength(0);
+    expect(ws.acceptCertFingerprint).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledOnce();
+    expect(hoisted.setTransientError).not.toHaveBeenCalled();
+
+    // The sign-in is over and the user tries that server by hand.
+    scan.abort();
+    firstUse({ ...EVT, fingerprint: FP.replace("ab", "00") });
+    firstUse({ ...EVT, fingerprint: FP.replace("ab", "11") });
+    await settle();
+    expect(modals).toHaveLength(0);
+    expect(hoisted.setTransientError).toHaveBeenCalledTimes(2);
+    expect(hoisted.setTransientError).toHaveBeenLastCalledWith(
+      connectText("cert.notTheScannedOne"),
+    );
+    firstUse({ ...EVT, fingerprint: FP });
+    await settle();
+    expect(ws.acceptCertFingerprint).toHaveBeenCalledExactlyOnceWith(
+      "a.example:8443",
+      FP,
+      "scanned text",
+    );
+  });
+
+  it("leaves other servers, and a finished scan, to the normal prompt", async () => {
+    firstUse({ ...EVT, host: "b.example" });
+    await settle();
+    expect(modals).toHaveLength(1);
+    modals[0]!.opts.onReject();
+    scan.abort();
+    firstUse(EVT);
+    await settle();
+    expect(modals).toHaveLength(2);
+    modals[1]!.opts.onReject();
+  });
+});
+
 describe("first-use prompt", () => {
   it("shows the host and fingerprint and mounts on the document body", async () => {
     const m = await openFirstUse();
@@ -241,7 +307,7 @@ describe("first-use prompt", () => {
     const m = await openFirstUse();
     m.opts.onAccept();
     await settle();
-    expect(ws.acceptCertFingerprint).toHaveBeenCalledWith("a.example:8443", "new-fp");
+    expect(ws.acceptCertFingerprint).toHaveBeenCalledWith("a.example:8443", "new-fp", undefined);
     expect(rerunHealth).toHaveBeenCalledTimes(1);
     expect(rerunHealth).toHaveBeenCalledWith("a.example:8443");
     expect(ws.connect).toHaveBeenCalledWith({ host: "A.Example:8443", token: "tok" });

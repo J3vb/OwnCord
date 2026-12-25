@@ -9,22 +9,32 @@
  */
 import { Disposable } from "@lib/disposable";
 import { runningScreenLayout } from "@lib/prefs/screenLayout";
+import { DECK_SLOT_MOVED } from "@lib/ui/deckPlacement";
 import { PHONE_LAYOUT_QUERY } from "@lib/ui/phoneLayout";
 import { createLogger } from "@lib/logger";
 import { buddiesText } from "../../i18n/buddies";
 import { shellText } from "../../i18n/shell";
 import { createDirectButton } from "../direct-messages/directButton";
+import { createDirectDock } from "../direct-messages/directDock";
+import type { DmFolderOptions } from "../direct-messages/dmFolder";
+import type { DmPopupDeps } from "../direct-messages/dmTabs/dmPopupDeps";
 import { mountServerTabs } from "../server-rail/mountServerTabs";
 import type { ServerSwitcherDeps } from "../server-rail/switcherOptions";
 import { createDeckPing } from "./deckPing";
 import { createDeckStatusBar } from "./deckStatusBar";
 import { createDeckTopBar } from "./deckTopBar";
+import { attachTitleBar } from "../window-frame/titleBar";
 
 const log = createLogger("deck");
 
 export interface DeckFrameInput {
   readonly root: HTMLElement;
-  readonly slots: { readonly userBar: HTMLElement; readonly voiceWidget: HTMLElement };
+  readonly slots: {
+    readonly userBar: HTMLElement;
+    readonly voiceWidget: HTMLElement;
+    /** The DM rows' actions; with them, a wide window gets the status bar's Direct dock. */
+    readonly direct?: () => DmFolderOptions;
+  };
   readonly notify: (text: string) => void;
   /** Opens the chat search, as the Ctrl+F keybind does. */
   readonly onSearch: () => void;
@@ -34,6 +44,10 @@ export interface DeckFrameInput {
   readonly serverTabs?: ServerSwitcherDeps | null;
   /** The chat header's member toggle, moved to the end of the top bar's connection cell. */
   readonly memberToggle?: HTMLButtonElement;
+  /** `api.getConfig().host`: the server whose icon the merged title bar shows. */
+  readonly serverHost?: string;
+  /** What the Direct dock's popup chat needs, once the page has it. */
+  readonly popup?: () => DmPopupDeps | null;
 }
 
 /** Writes each bar's measured height on `root`, where the overlays read it. */
@@ -90,6 +104,63 @@ function mountDirectButton(topBar: HTMLElement, input: DeckFrameInput, owner: Di
   };
   place();
   folded?.addEventListener("change", place, { signal: child.signal });
+}
+
+/** Builds the Direct dock and keeps it as the status bar's last child while the sidebar
+ *  is on screen, where it takes the Direct folder's place; folded into the drawer, the
+ *  tree keeps its folder and the top bar's Direct button leads there. A dock that fails
+ *  to build releases what it subscribed, is logged, and leaves the folder in the tree. */
+function mountDirectDock(statusBar: HTMLElement, input: DeckFrameInput, owner: Disposable): void {
+  const options = input.slots.direct;
+  if (options === undefined || typeof window.matchMedia !== "function") return;
+  const child = new Disposable();
+  owner.addCleanup(() => child.destroy());
+  let dock: ReturnType<typeof createDirectDock>;
+  try {
+    dock = createDirectDock({
+      options,
+      base: () => statusBar,
+      owner: child,
+      ...(input.popup === undefined ? {} : { popup: input.popup }),
+    });
+  } catch (err: unknown) {
+    child.destroy();
+    log.warn("Command Deck Direct dock failed to build", err);
+    return;
+  }
+  const folded = window.matchMedia(DRAWER_QUERY);
+  const place = (): void => {
+    const on = !folded.matches;
+    if (on) statusBar.appendChild(dock.element);
+    else dock.element.remove();
+    dock.setDocked(on);
+  };
+  place();
+  folded.addEventListener("change", place, { signal: child.signal });
+}
+
+/** Keeps the voice widget's slot in the sidebar, under the tree, while the
+ *  sidebar is on screen, and in the status bar while the sidebar is folded
+ *  into the drawer or the phone layout runs, so the call controls never hide
+ *  in a closed drawer. The sidebar spot is the slot's own place, the end of
+ *  its parent; the teardown moves nothing back, as for the user bar. */
+function placeVoiceSlot(slot: HTMLElement, statusBar: HTMLElement, owner: Disposable): void {
+  const home = slot.parentElement;
+  const folded = typeof window.matchMedia === "function" ? window.matchMedia(DRAWER_QUERY) : null;
+  const place = (): void => {
+    const inBar = home === null || folded === null || folded.matches;
+    const target = inBar ? statusBar : home;
+    slot.classList.toggle("deck-slot", inBar);
+    if (slot.parentElement === target) return;
+    // A move detaches the slot, which drops the focus of a control inside it.
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && slot.contains(active) ? active : null;
+    target.appendChild(slot);
+    focused?.focus();
+    window.dispatchEvent(new Event(DECK_SLOT_MOVED));
+  };
+  place();
+  folded?.addEventListener("change", place, { signal: owner.signal });
 }
 
 /** Puts the ping, the connection state and the member toggle in one group, in the
@@ -150,10 +221,9 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
   const { root, slots } = input;
   root.prepend(topBar);
   root.appendChild(statusBar);
-  for (const slot of [slots.userBar, slots.voiceWidget]) {
-    slot.classList.add("deck-slot");
-    statusBar.appendChild(slot);
-  }
+  slots.userBar.classList.add("deck-slot");
+  statusBar.appendChild(slots.userBar);
+  placeVoiceSlot(slots.voiceWidget, statusBar, owner);
   try {
     observeBars(
       root,
@@ -167,10 +237,13 @@ export function mountDeckFrame(input: DeckFrameInput): (() => void) | null {
     log.warn("Command Deck bar sizes are not observed", err);
   }
   mountDirectButton(topBar, input, owner);
+  mountDirectDock(statusBar, input, owner);
   mountTopEnd(topBar, input, owner);
   if (input.serverTabs !== undefined && input.serverTabs !== null) {
     mountServerTabs(input.serverTabs, topBar, owner);
   }
+  // Where the window has no system frame, the top bar becomes the title bar.
+  owner.addCleanup(attachTitleBar({ serverHost: input.serverHost ?? "", bar: topBar }));
   owner.addCleanup(() => {
     root.style.removeProperty("--deck-top-measured");
     root.style.removeProperty("--deck-status-measured");

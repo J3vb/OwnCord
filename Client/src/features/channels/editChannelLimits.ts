@@ -4,8 +4,10 @@ import { shellText } from "../../i18n/shell";
 
 /** The server's ceiling for `slow_mode`, mirrored so the UI cannot exceed it. */
 export const MAX_SLOW_MODE_SECONDS = 21600;
-/** The server's ceiling for both voice capacity limits. */
-export const MAX_VOICE_LIMIT = 99;
+/** The server's ceiling for a channel's voice user limit (the server-wide room limit still caps it). */
+export const MAX_VOICE_USERS = 1000;
+/** The server's ceiling for a channel's video limit. */
+export const MAX_VOICE_VIDEO = 99;
 
 /** Slow-mode presets, in seconds. 0 = off. */
 export const SLOW_MODE_PRESETS: readonly number[] = [
@@ -31,13 +33,13 @@ export function clampSlowMode(value: number): number {
 }
 
 /**
- * Clamp a voice limit into the server's accepted range.
+ * Clamp a voice limit into the server's accepted range, 0…ceiling.
  *
  * A `<input type="number" max>` is advisory — typing past it, or pasting, still
  * produces the larger value — so the bound is applied here rather than trusting
  * the attribute and letting the server 400 a form the user had no way to fix.
  */
-export function clampVoiceLimit(value: number): number {
+export function clampVoiceLimit(value: number, ceiling: number = MAX_VOICE_USERS): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.min(MAX_VOICE_LIMIT, Math.max(0, Math.trunc(value)));
+  return Math.min(ceiling, Math.max(0, Math.trunc(value)));
 }

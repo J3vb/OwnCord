@@ -45,6 +45,7 @@ func newFilterDMAudienceTestDB(t *testing.T) *db.DB {
 // everyone in the room the moment either lookup errored. Fail closed
 // instead: subjectID alone.
 func TestFilterDMAudience_ChannelLookupErrorFailsClosedToSubjectOnly(t *testing.T) {
+	t.Parallel()
 	database := newFilterDMAudienceTestDB(t)
 	ctx := context.Background()
 	alice := mustCreateUser(t, database, "fda-chan-alice", 4)
@@ -64,6 +65,7 @@ func TestFilterDMAudience_ChannelLookupErrorFailsClosedToSubjectOnly(t *testing.
 }
 
 func TestFilterDMAudience_GroupLookupErrorFailsClosedToSubjectOnly(t *testing.T) {
+	t.Parallel()
 	database := newFilterDMAudienceTestDB(t)
 	ctx := context.Background()
 	alice := mustCreateUser(t, database, "fda-group-alice", 4)

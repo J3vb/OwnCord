@@ -23,6 +23,7 @@ func modID(t *testing.T, database *db.DB) int64 {
 // server-mute, applied by the moderator's own authority). A member who lost
 // CONNECT_VOICE is still evicted, timed out or not.
 func TestTimeout_InVoiceMemberSurvivesSweepAndTokenRefresh(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	deps, database := tokenRefreshDeps(t)
 	h := newTestHubWith(t, HubOptions{DB: database})
@@ -64,6 +65,8 @@ func TestTimeout_InVoiceMemberSurvivesSweepAndTokenRefresh(t *testing.T) {
 
 // A refresh for a server-muted timed-out member must not hand back publish
 // rights: the persisted mute still shapes the token.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestTimeout_TokenRefreshKeepsTimeoutMute(t *testing.T) {
 	ctx := context.Background()
 	deps, database := tokenRefreshDeps(t)
@@ -101,6 +104,8 @@ func TestTimeout_TokenRefreshKeepsTimeoutMute(t *testing.T) {
 // When a timeout runs out on its own, its voice server-mute lifts at once —
 // not at the next 15-minute maintenance tick — while a mute a moderator
 // applied separately (no owning action) stays.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestTimeoutExpiry_TimerLiftsTimeoutMuteButNotManualMute(t *testing.T) {
 	ctx := context.Background()
 	database, chID := applyTimeoutMuteTestDB(t)
@@ -160,6 +165,8 @@ func TestTimeoutExpiry_TimerLiftsTimeoutMuteButNotManualMute(t *testing.T) {
 // A timeout that is superseded keeps the mute: when the older timeout's timer
 // fires, ownership has moved to the newer one, which is still active, so the
 // mute stays; it lifts only when the newer timeout runs out.
+//
+//nolint:paralleltest // sets muteParticipantHookForTest
 func TestTimeoutExpiry_SupersededTimerKeepsMuteUntilNewTimeoutEnds(t *testing.T) {
 	ctx := context.Background()
 	database, chID := applyTimeoutMuteTestDB(t)

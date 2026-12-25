@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/J3vb/OwnCord/Server/clientip"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/httperr"
+	"github.com/J3vb/OwnCord/Server/netclass"
 	"github.com/J3vb/OwnCord/Server/origincheck"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/updater"
@@ -54,6 +56,10 @@ type setupResponse struct {
 	// RecoveryKitSecret is the owner's recovery kit, shown once on the finish step; the server stores only its
 	// verifier. Absent if the wizard turned it off or it could not be issued.
 	RecoveryKitSecret string `json:"recovery_kit_secret,omitempty"`
+	// NetworkAddress is this machine's address on its local network (no port), for the finish screen's
+	// address and invite link when the panel was opened on localhost. Empty in a container, whose own address
+	// is not the host's, and when there is none.
+	NetworkAddress string `json:"network_address,omitempty"`
 }
 
 func handleSetupStatus(setup *service.SetupService, settings *service.SettingsService, opts SetupOptions) http.HandlerFunc {
@@ -179,6 +185,7 @@ func handleSetup(setup *service.SetupService, limiter *auth.RateLimiter, allowed
 			Warnings:               warnings,
 			CertificateFingerprint: fingerprint,
 			RecoveryKitSecret:      boot.RecoveryKitSecret,
+			NetworkAddress:         setupNetworkAddress(opts.RunningCfg, updater.RunningInContainer(), netclass.LocalAddrs()),
 		})
 
 		if restartRequired {
@@ -369,3 +376,20 @@ func setupRestartAfterResponse(hub HubBroadcaster, opts SetupOptions) {
 // restartBroadcastDelaySeconds is the countdown clients are told; informational, as no chat clients are
 // normally connected at first run.
 const restartBroadcastDelaySeconds = 3
+
+// setupNetworkAddress is the address other machines on the network reach this server on: a bind address
+// that names one non-loopback address, else the best private address. Empty in a container.
+func setupNetworkAddress(cfg *config.Config, inContainer bool, addrs []netip.Addr) string {
+	if inContainer {
+		return ""
+	}
+	if cfg != nil {
+		if bound, ok := cfg.Server.SpecificBindAddress(); ok {
+			if bound.IsLoopback() {
+				return ""
+			}
+			return bound.String()
+		}
+	}
+	return netclass.BestLAN(addrs)
+}

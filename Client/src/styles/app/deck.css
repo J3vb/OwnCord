@@ -213,6 +213,783 @@ html.layout-deck .deck-status-bar .user-bar {
   min-width: 0;
   background: none;
 }
+/* The Direct dock: the labelled Direct button at the bar's right end, and
+   the Direct panel it opens above itself (direct-messages/directDock.ts). */
+html.layout-deck .deck-direct-dock {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  margin-inline-start: auto;
+}
+html.layout-deck .deck-direct.deck-direct--labelled {
+  gap: 6px;
+  width: auto;
+  height: 30px;
+  padding: 0 10px;
+  color: var(--text-normal);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+html.layout-deck .deck-direct--labelled .deck-direct-badge {
+  position: static;
+}
+html.layout-deck .deck-direct-panel {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  width: min(330px, calc(100vw - 16px));
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-direct-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 4px;
+}
+html.layout-deck .deck-direct-panel-title {
+  color: var(--header-primary);
+  font-weight: 700;
+}
+html.layout-deck .deck-direct-panel .dm-search {
+  margin: 4px 0;
+}
+html.layout-deck .deck-direct-panel-list {
+  display: flex;
+  flex-direction: column;
+}
+html.layout-deck .deck-direct-panel-empty {
+  margin: 8px 4px;
+  color: var(--text-muted);
+}
+/* The panel's tabs (directPanel.ts): a segmented control under the header. */
+html.layout-deck .deck-direct-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-direct-tab {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+html.layout-deck .deck-direct-tab[aria-selected="true"] {
+  background: var(--bg-primary);
+  color: var(--header-primary);
+}
+html.layout-deck .deck-direct-tab-badge {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--red);
+  color: var(--header-primary);
+  font-size: var(--font-size-xs);
+  line-height: 16px;
+  text-align: center;
+}
+html.layout-deck .deck-direct-tab-badge[hidden] {
+  display: none;
+}
+html.layout-deck .deck-direct-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+html.layout-deck .deck-direct-pane[hidden] {
+  display: none;
+}
+/* Chats: the conversation's picture, drawn at a fixed size (a picture is 100% of its
+   circle), with the presence dot on its corner. */
+html.layout-deck .deck-direct-panel-list .dm-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+html.layout-deck .deck-direct-panel-list .dm-avatar img {
+  object-fit: cover;
+}
+html.layout-deck .deck-direct-panel-list .dm-avatar .dm-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-secondary);
+  border-radius: var(--radius-circle);
+}
+html.layout-deck .deck-direct-panel-list .channel-item {
+  gap: 10px;
+}
+/* People: Online / All chips, then a row per person. */
+html.layout-deck .deck-direct-people {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+html.layout-deck .deck-direct-chips {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0;
+}
+html.layout-deck .deck-direct-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+html.layout-deck .deck-direct-chip[aria-pressed="true"] {
+  border-color: var(--border-control);
+  background: var(--bg-primary);
+  color: var(--header-primary);
+}
+html.layout-deck .deck-direct-people-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html.layout-deck .deck-direct-people-full {
+  align-self: flex-start;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+html.layout-deck .deck-direct-people-full:hover {
+  color: var(--header-primary);
+  text-decoration: underline;
+}
+html.layout-deck .deck-direct-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+html.layout-deck .deck-direct-person:hover {
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-direct-person .mi-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+html.layout-deck .deck-direct-person .mi-avatar img {
+  object-fit: cover;
+}
+html.layout-deck .deck-direct-person .mi-status {
+  --sd: 11px;
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  border: 2px solid var(--bg-secondary);
+}
+html.layout-deck .deck-direct-person-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+html.layout-deck .deck-direct-person-name,
+html.layout-deck .deck-direct-person-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-direct-person-name {
+  color: var(--header-primary);
+  font-weight: 600;
+}
+html.layout-deck .deck-direct-person-line {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-direct-person-msg {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+html.layout-deck .deck-direct-person-msg:hover {
+  background: var(--bg-primary);
+  color: var(--text-normal);
+}
+/* Requests: the inbox (message-requests/Inbox.ts, compact), a picture beside each request. */
+html.layout-deck .deck-direct-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+html.layout-deck .requests-compact .requests-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html.layout-deck .requests-compact .requests-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+}
+html.layout-deck .requests-compact .requests-avatar {
+  grid-row: 1 / span 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+html.layout-deck .requests-compact .requests-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+html.layout-deck .requests-compact .requests-sender {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--font-size-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.layout-deck .requests-compact .requests-time {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+html.layout-deck .requests-compact .requests-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 2px 0 6px;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+html.layout-deck .requests-compact .requests-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html.layout-deck .requests-compact .requests-actions button {
+  flex: 1 1 40%;
+}
+html.layout-deck .requests-compact .requests-actions [data-testid="request-delete"],
+html.layout-deck .requests-compact .requests-actions [data-testid="request-block"] {
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .requests-compact .requests-username {
+  display: none;
+}
+/* Developer mode: the chat tabs fill the bar left of the Direct button. A tab
+   is 200 px wide (TAB_WIDTH in dmTabRow.ts); tabs that did not fit collapse
+   into the "+N" button (56 px, MORE_WIDTH in dmTabOverflow.ts) and its menu,
+   and the panel marks every conversation with a tab. */
+html.layout-deck .deck-direct-dock.has-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+}
+html.layout-deck .deck-dm-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+html.layout-deck .deck-dm-tabs-list {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+html.layout-deck .deck-dm-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 200px;
+  box-sizing: border-box;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-dm-tab.active {
+  border-color: var(--border-control);
+  background: var(--bg-primary);
+}
+html.layout-deck .deck-dm-tab-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 6px;
+  border: none;
+  background: none;
+  color: var(--text-normal);
+  text-align: start;
+  cursor: pointer;
+}
+/* A tab's and the popup header's avatar keep their size: a picture is drawn
+   at 100% of the circle, so an unsized circle grew to the picture's own size. */
+html.layout-deck .deck-dm-tab .dm-avatar,
+html.layout-deck .deck-dm-popup-avatar .dm-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+}
+html.layout-deck .deck-dm-popup-avatar .dm-avatar {
+  width: 24px;
+  height: 24px;
+}
+html.layout-deck .deck-dm-tab .dm-avatar img,
+html.layout-deck .deck-dm-popup-avatar .dm-avatar img {
+  object-fit: cover;
+}
+html.layout-deck .deck-dm-tab .dm-avatar .dm-status,
+html.layout-deck .deck-dm-popup-avatar .dm-avatar .dm-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-secondary);
+  border-radius: var(--radius-circle);
+}
+html.layout-deck .deck-dm-tab-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+html.layout-deck .deck-dm-tab-name,
+html.layout-deck .deck-dm-tab-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-dm-tab-name {
+  color: var(--header-primary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+html.layout-deck .deck-dm-tab-line {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-dm-tab-line.typing {
+  font-style: italic;
+}
+html.layout-deck .deck-dm-tab-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-tab-close:hover {
+  color: var(--text-normal);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-direct-panel-list .has-tab {
+  border-left: 2px solid var(--border-control);
+}
+html.layout-deck .deck-dm-tab.popup-open {
+  border-color: var(--border-control);
+}
+/* A tab in a call: a bar along its top edge (green in a call or calling out,
+   yellow while it rings you), its call line in the normal text colour. A fill,
+   not a tinted tab: text stays on the tab's own background in every theme. */
+html.layout-deck .deck-dm-tab.in-call::before,
+html.layout-deck .deck-dm-tab.calling::before,
+html.layout-deck .deck-dm-tab.ringing::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--green);
+}
+html.layout-deck .deck-dm-tab.ringing::before {
+  background: var(--yellow);
+}
+html.layout-deck .deck-dm-tab.in-call .deck-dm-tab-line,
+html.layout-deck .deck-dm-tab.calling .deck-dm-tab-line,
+html.layout-deck .deck-dm-tab.ringing .deck-dm-tab-line {
+  color: var(--text-normal);
+}
+/* The "+N" button after the last visible tab, and its menu above it. */
+html.layout-deck .deck-dm-more {
+  display: flex;
+  flex: none;
+}
+html.layout-deck .deck-dm-more[hidden],
+html.layout-deck .deck-dm-more-dot[hidden] {
+  display: none;
+}
+html.layout-deck .deck-dm-more-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 56px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-normal);
+  font-weight: 600;
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-more-btn[aria-expanded="true"] {
+  border-color: var(--border-control);
+  background: var(--bg-primary);
+}
+html.layout-deck .deck-dm-more-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+  background: var(--red);
+}
+html.layout-deck .deck-dm-more-menu {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 16px));
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-dm-more-title {
+  padding: 4px 8px 6px;
+  color: var(--header-primary);
+  font-weight: 700;
+}
+html.layout-deck .deck-dm-more-list {
+  display: flex;
+  flex-direction: column;
+}
+html.layout-deck .deck-dm-more-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+html.layout-deck .deck-dm-more-row:hover,
+html.layout-deck .deck-dm-more-all:hover {
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-more-pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px 6px 8px;
+  border: none;
+  background: none;
+  color: var(--text-normal);
+  text-align: start;
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-more-pick .dm-avatar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-xxs);
+  font-weight: 700;
+}
+html.layout-deck .deck-dm-more-pick .dm-avatar img {
+  object-fit: cover;
+}
+html.layout-deck .deck-dm-more-pick .dm-avatar .dm-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-secondary);
+  border-radius: var(--radius-circle);
+}
+html.layout-deck .deck-dm-more-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+html.layout-deck .deck-dm-more-name,
+html.layout-deck .deck-dm-more-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-dm-more-name {
+  color: var(--header-primary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+html.layout-deck .deck-dm-more-line {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+html.layout-deck .deck-dm-more-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-more-close:hover {
+  color: var(--text-normal);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-more-rule {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--border);
+}
+html.layout-deck .deck-dm-more-all {
+  padding: 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-normal);
+  text-align: start;
+  cursor: pointer;
+}
+/* The popup chat above a tab (dmTabs/dmPopup.ts): 380 x 470, POPUP_WIDTH there.
+/* The popup chat above a tab (dmTabs/dmPopup.ts): 380 x 470 by default, POPUP_WIDTH there.
+   Minimised it is hidden; its composer stays mounted with the draft. */
+html.layout-deck .deck-dm-popup {
+  position: fixed;
+  z-index: 190;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 16px));
+  height: 470px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-primary);
+}
+html.layout-deck .deck-dm-popup[hidden] {
+  display: none;
+}
+/* Resize (dmTabs/dmPopupResize.ts): the popup is anchored bottom-right, so the
+   top edge changes its height and the top-left corner its width and height.
+   The size is drawn inline (width, height); 380 x 470 above is the smallest. */
+html.layout-deck .deck-dm-popup-edge,
+html.layout-deck .deck-dm-popup-grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  touch-action: none;
+}
+html.layout-deck .deck-dm-popup-edge {
+  right: 0;
+  z-index: 1;
+  height: 6px;
+  cursor: ns-resize;
+}
+html.layout-deck .deck-dm-popup-edge:hover {
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-popup-grip {
+  z-index: 2;
+  /* Small enough to stay clear of the header's controls (the first sits right of its name). */
+  width: 14px;
+  height: 14px;
+  border-top-left-radius: 10px;
+  cursor: nwse-resize;
+}
+html.layout-deck .deck-dm-popup-grip:hover {
+  border-top: 2px solid var(--border-control);
+  border-left: 2px solid var(--border-control);
+}
+html.layout-deck .deck-dm-popup-grip:focus-visible {
+  border-top: 2px solid var(--text-normal);
+  border-left: 2px solid var(--text-normal);
+}
+html.layout-deck .deck-dm-popup-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 6px 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+html.layout-deck .deck-dm-popup-avatar {
+  display: flex;
+  flex: none;
+}
+html.layout-deck .deck-dm-popup-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--header-primary);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.layout-deck .deck-dm-popup-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+html.layout-deck .deck-dm-popup-btn:hover:not(:disabled) {
+  color: var(--text-normal);
+  background: var(--bg-tertiary);
+}
+html.layout-deck .deck-dm-popup-btn:disabled {
+  cursor: not-allowed;
+}
+html.layout-deck .deck-dm-popup-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+html.layout-deck .deck-dm-popup-typing,
+html.layout-deck .deck-dm-popup-input {
+  flex: none;
+}
+/* The call strip under the header (the DM call panel, mounted by dmTabs/dmPopup.ts):
+   one row, its controls wrapping under the status when the window is narrow. */
+html.layout-deck .deck-dm-popup-call-slot {
+  flex: none;
+}
+html.layout-deck .deck-dm-popup-call-slot .dcp-row-text {
+  flex: 1 1 120px;
+}
+html.layout-deck .deck-dm-popup-call-slot .dcp-controls--compact {
+  margin-inline-start: auto;
+}
+/* The call's video above that row (the shared grid, moved in by VideoModeController):
+   the popup is a size container, so the video follows the drag-resized box with no
+   script: a bigger popup gets a taller video. No floor: a clamp's minimum would beat its maximum in a
+   short popup (240 px at the least) and push the composer out, so there the video gives way. */
+html.layout-deck .deck-dm-popup {
+  container-type: size;
+}
+html.layout-deck .deck-dm-popup-call-slot .dcp-video {
+  flex: none;
+  height: min(42cqh, max(0px, calc(100cqh - 260px)));
+}
+
 /* In a call the voice widget needs the room, so your row keeps its old width. */
 html.layout-deck .deck-status-bar:has(.voice-widget.visible) .user-bar {
   flex-basis: 240px;
@@ -265,11 +1042,12 @@ html.layout-deck
 }
 
 /* On a desktop the connection and share cards are popovers above their
-   buttons: widget/deckPopover.ts adds .vw-pop and places them, with the
+   buttons, from the sidebar's call panel or the status bar:
+   widget/deckPopover.ts adds .vw-pop and places them, with the
    arrow over the button. A share card shows only while its button has it
    open; inline (Classic, a phone) it always shows while you share. Their
    colours are in voice-widget.css. */
-html.layout-deck .deck-status-bar :is(.vw-stats, .vw-stream-card).vw-pop {
+html.layout-deck .voice-widget :is(.vw-stats, .vw-stream-card).vw-pop {
   position: fixed;
   z-index: 200;
   order: 0;
@@ -279,10 +1057,10 @@ html.layout-deck .deck-status-bar :is(.vw-stats, .vw-stream-card).vw-pop {
   padding: 14px;
   border-radius: 10px;
 }
-html.layout-deck .deck-status-bar .vw-stream-card.vw-pop:not(.vw-pop--open) {
+html.layout-deck .voice-widget .vw-stream-card.vw-pop:not(.vw-pop--open) {
   display: none;
 }
-html.layout-deck .deck-status-bar .vw-pop::after {
+html.layout-deck .voice-widget .vw-pop::after {
   content: "";
   position: absolute;
   bottom: -7px;
@@ -291,10 +1069,10 @@ html.layout-deck .deck-status-bar .vw-pop::after {
   height: 12px;
   transform: rotate(45deg);
 }
-html.layout-deck .deck-status-bar .vw-pop--tight {
+html.layout-deck .voice-widget .vw-pop--tight {
   overflow-y: auto;
 }
-html.layout-deck .deck-status-bar .vw-pop--tight::after {
+html.layout-deck .voice-widget .vw-pop--tight::after {
   display: none;
 }
 /* By width, and on a phone: room in the bar. */

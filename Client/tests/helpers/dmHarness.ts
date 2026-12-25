@@ -63,3 +63,8 @@ export function seedUserDms(count: number): void {
 export function openContextMenuOn(target: Element | null | undefined): void {
   target?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 5, clientY: 5 }));
 }
+
+/** DM `id` with User`id` (user id 10 + `id`), as the DM list tests build them. */
+export function dmWithUser(id: number, extra: Partial<DmChannel> = {}): DmChannel {
+  return makeDm({ channelId: id, recipient: dmRecipient(10 + id, `User${id}`), ...extra });
+}

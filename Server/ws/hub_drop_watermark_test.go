@@ -28,6 +28,7 @@ func drainQueueThroughDispatch(h *Hub) {
 // sequenced and replayable, so its loss must force a resuming client onto
 // the full-ready path just as a lost chat_message does (2A-4).
 func TestQueueDrop_MetadataFrameForcesResync(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	for range cap(h.broadcast) {
 		h.BroadcastToAll([]byte(`{"type":"server_filler"}`))
@@ -50,6 +51,7 @@ func TestQueueDrop_MetadataFrameForcesResync(t *testing.T) {
 // A presence snapshot request carries no frame and is retried by
 // flushPresenceQueue, so dropping it does not force anyone to resync.
 func TestQueueDrop_PresenceSnapshotRequestDoesNotForceResync(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	for range cap(h.broadcast) {
 		h.BroadcastToAll([]byte(`{"type":"server_filler"}`))
@@ -66,6 +68,7 @@ func TestQueueDrop_PresenceSnapshotRequestDoesNotForceResync(t *testing.T) {
 // A content frame meeting a full queue waits for room instead of dropping at
 // once, so a short burst costs nobody a resync.
 func TestEnqueue_ContentFrameWaitsForRoom(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	for range cap(h.broadcast) {
 		h.BroadcastToAll([]byte(`{"type":"server_filler"}`))
@@ -95,6 +98,7 @@ func TestEnqueue_ContentFrameWaitsForRoom(t *testing.T) {
 
 // A metadata frame never waits: its producers include the hub's own timers.
 func TestEnqueue_MetadataFrameDoesNotWait(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	for range cap(h.broadcast) {
 		h.BroadcastToAll([]byte(`{"type":"server_filler"}`))
@@ -120,6 +124,7 @@ func (r *erroringAckListReader) ListNSFWAcknowledgedUserIDs(context.Context, int
 // frame from every subscriber; a resume at or behind that frame must take the
 // full-ready path so the message is refetched from the database (2A-4).
 func TestNSFWGateLookupFailure_ForcesResync(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		labelled bool
@@ -130,6 +135,7 @@ func TestNSFWGateLookupFailure_ForcesResync(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			assertGateFailureForcesResync(t, tc.labelled, tc.reader)
 		})
 	}

@@ -24,6 +24,7 @@ import { createGridTileSize } from "./gridTileSize";
 import { createGridStats } from "./gridStats";
 import { deckCallOn } from "./deckCallFlag";
 import { createDeckCallGate, dropDeckChrome } from "./deckCallGate";
+import { watchPopoutPresses } from "./popoutProbe";
 
 export interface TileConfig {
   /** True if this is the local user's own tile (no audio controls) */
@@ -253,6 +254,7 @@ export function createVideoGrid(): VideoGridComponent {
     viewBar: null,
     callBar: null,
     viewOn: { nonVideo: true, selfCamera: true, strip: true },
+    stripInUse: false,
     statsTimer: null,
     statsTile: null,
     viewResizeTimer: null,
@@ -332,6 +334,7 @@ export function createVideoGrid(): VideoGridComponent {
     document.addEventListener("visibilitychange", api.syncViews, {
       signal: st.gridListeners.signal,
     });
+    watchPopoutPresses(st, document, st.gridListeners.signal);
     window.addEventListener(USER_LOCAL_MUTE_CHANGED, api.onUserLocalMute, {
       signal: st.gridListeners.signal,
     });
@@ -360,6 +363,7 @@ export function createVideoGrid(): VideoGridComponent {
     st.phoneFullscreen = null;
     st.gridListeners.destroy();
     api.resetPeopleStrip();
+    st.stripInUse = false;
     if (st.statsTimer !== null) {
       clearInterval(st.statsTimer);
       st.statsTimer = null;

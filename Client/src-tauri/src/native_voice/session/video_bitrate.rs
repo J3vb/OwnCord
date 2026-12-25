@@ -27,12 +27,24 @@ impl VideoKind {
 /// scaled down from the capture (1.0 is full size).
 pub(super) type Layer = (Option<u64>, f64);
 
-/// The full-size layer of `layers`: the smallest scale-down, the last of
-/// equals (the web path's `topIndex`). The SDK lists it first, not last.
+/// The full-size layer of `layers`: the smallest scale-down, breaking ties
+/// on the highest bitrate so a lower-rate backup layer at scale 1.0 can never
+/// take the top layer's cap.
 fn top_index(layers: &[Layer]) -> Option<usize> {
     let mut best: Option<usize> = None;
-    for (i, (_, scale)) in layers.iter().enumerate() {
-        if best.is_none_or(|b| *scale <= layers[b].1) {
+    for (i, (rate, scale)) in layers.iter().enumerate() {
+        let replace = match best {
+            None => true,
+            Some(b) => {
+                let (best_rate, best_scale) = layers[b];
+                if (*scale - best_scale).abs() <= f64::EPSILON {
+                    rate.unwrap_or(0) > best_rate.unwrap_or(0)
+                } else {
+                    *scale < best_scale
+                }
+            }
+        };
+        if replace {
             best = Some(i);
         }
     }
@@ -196,6 +208,20 @@ mod tests {
     fn no_layers_stay_no_layers() {
         assert!(capped_layers(&[], 1_000_000).is_empty());
         assert!(capped_layers(&[], 0).is_empty());
+    }
+
+    #[test]
+    fn equal_scale_layers_keep_the_higher_bitrate_as_top_without_inversion() {
+        let original = [(Some(4_500_000), 1.0), (Some(1_200_000), 1.0)];
+        assert_eq!(
+            capped_layers(&original, 2_000_000),
+            vec![Some(2_000_000), Some(1_200_000)]
+        );
+        let reversed = [(Some(1_200_000), 1.0), (Some(4_500_000), 1.0)];
+        assert_eq!(
+            capped_layers(&reversed, 2_000_000),
+            vec![Some(1_200_000), Some(2_000_000)]
+        );
     }
 
     #[test]

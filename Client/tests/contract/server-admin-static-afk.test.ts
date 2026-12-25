@@ -69,6 +69,7 @@ describe("Server/admin/static — AFK card", () => {
     timeout?: string;
     videoCap?: string;
     upload?: string;
+    roomMax?: string;
   }) {
     return (path: string, method: string): Reply => {
       if (path === "/settings" && method === "GET") {
@@ -79,6 +80,7 @@ describe("Server/admin/static — AFK card", () => {
             ...(opts.timeout ? { afk_timeout_seconds: opts.timeout } : {}),
             ...(opts.videoCap ? { voice_max_video_kbps: opts.videoCap } : {}),
             ...(opts.upload ? { server_upload_mbps: opts.upload } : {}),
+            ...(opts.roomMax ? { voice_room_max_users: opts.roomMax } : {}),
           },
         };
       }
@@ -240,6 +242,41 @@ describe("Server/admin/static — AFK card", () => {
     const js = readFileSync(path.join(repoRoot, "Server/admin/static/js/server.js"), "utf8");
     const mbps = /const SOURCE_STREAM_MBPS=(\d+);/.exec(js)?.[1];
     expect(Number(mbps) * 1_000_000).toBe(SCREENSHARE_PUBLISH_BITRATES.source);
+  });
+
+  it("the largest voice room reads unset as 200, warns past the measured size, and saves as typed", async () => {
+    const calls: FetchCall[] = [];
+    const b = await boot(calls, responder({ channels: CHANNELS }));
+    await mountSettings(b.bridge, b.doc);
+    const room = b.doc.getElementById("s-voice_room_max_users") as HTMLInputElement;
+    const hint = () => b.doc.getElementById("roomMaxHint")?.textContent ?? "";
+    expect(room.value).toBe("200");
+    expect(hint()).toBe(
+      "Measured: a 2 vCPU server carries 200 people in one room with no loss; its voice server is full at about 400, where sound breaks up. Administrators get a notice in the app at 160 people.",
+    );
+    await saveNow(b);
+    expect(patchBody(calls)).toBeUndefined();
+
+    room.value = "400";
+    fire(b.doc, room, "input");
+    expect(hint()).toMatch(/^Warning: above what was measured\..*at 320 people\.$/);
+    room.value = "0";
+    fire(b.doc, room, "input");
+    expect(hint()).toMatch(/^Warning: no limit\..*at 160 people\.$/);
+    room.value = "";
+    fire(b.doc, room, "input");
+    expect(hint()).toBe("Enter 0 for no limit, or a number from 2 to 1000.");
+    room.value = "350";
+    fire(b.doc, room, "input");
+    expect((b.doc.getElementById("saveSettingsBtn") as HTMLButtonElement).disabled).toBe(false);
+    await b.bridge.saveSettings();
+    expect(patchBody(calls)).toEqual({ voice_room_max_users: "350" });
+
+    const stored = await boot([], responder({ channels: CHANNELS, roomMax: "0" }));
+    await mountSettings(stored.bridge, stored.doc);
+    expect((stored.doc.getElementById("s-voice_room_max_users") as HTMLInputElement).value).toBe(
+      "0",
+    );
   });
 
   it("saves the channel on its own endpoint and clears it with null", async () => {

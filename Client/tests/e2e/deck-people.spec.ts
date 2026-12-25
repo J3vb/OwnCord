@@ -8,7 +8,7 @@
  */
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { emitWsMessage, openPeople } from "./helpers";
+import { emitWsMessage, openPeopleRoster } from "./helpers";
 import { undersizedTargets } from "./support/a11yHarness";
 import {
   expectKeyboardTargets,
@@ -53,7 +53,7 @@ async function bootPeople(page: Page): Promise<Locator> {
       },
     });
   }
-  await openPeople(page);
+  await openPeopleRoster(page);
   await expect(view(page)).toHaveClass(/people-deck/);
   await expect(row(page, 2)).toContainText("Deep Rock Galactic");
   return view(page);

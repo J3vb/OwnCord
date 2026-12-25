@@ -1,17 +1,6 @@
 [advisories]
-ignore = [
-    # glib 0.18.5 is pinned by the whole Linux GTK stack: wry (even 0.56)
-    # requires `webkit2gtk =2.0.2`, which requires `glib ^0.18.0`. The fix
-    # landed in glib 0.20.0 and was never backported (0.18.5 is the last 0.18
-    # release; 0.19.x is still in range), so no semver-compatible route exists.
-    # The unsoundness is only reachable through `Variant::array_iter_str()` —
-    # nothing in the dependency tree or in src-tauri/src/ calls it, and the
-    # crate is Linux-only here (see the cfg(target_os = "linux") block in
-    # Cargo.toml). Drop this entry when webkit2gtk moves to gtk-rs 0.20.
-    "RUSTSEC-2024-0429",
-    # zip 4.6.1 / 0.6.6 extraction advisories: same reachability and removal
-    # condition as Client/src-tauri/deny.toml.
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-]
+# Every entry here must also be an osv-scanner.toml ignore
+# (scripts/checks/osv-stale-ignores.test.mjs), and cargo audit has no
+# unused-ignore check of its own, so drop an entry as soon as its crate leaves
+# Cargo.lock.
+ignore = []

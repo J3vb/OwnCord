@@ -212,6 +212,8 @@ export interface CellEntry {
   zoom?: ZoomPan;
   /** The previous receiver sample, for the frame rate. */
   prevSample?: StreamSample;
+  /** Target CSS dimensions from the latest packer pass (`gridSizing.ts`). */
+  layoutRect?: { readonly w: number; readonly h: number };
   /** The view last reported for the tile, as JSON. */
   view?: string;
   /** Playing until the stream stopped arriving without the viewer's Stop

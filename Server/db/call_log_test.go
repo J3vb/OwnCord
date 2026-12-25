@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 const (
@@ -27,7 +28,7 @@ type callFixture struct {
 
 func newCallFixture(t *testing.T) callFixture {
 	t.Helper()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	alice := seedUser(t, database, "alice")
 	bob := seedUser(t, database, "bob")
 	dm, _, err := database.GetOrCreateDMChannel(context.Background(), alice, bob)
@@ -319,7 +320,7 @@ func TestEraseAccount_RemovesCallParticipation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query: %v", err)
 	}
-	defer rows.Close() //nolint:errcheck // test read path
+	defer rows.Close()
 	for rows.Next() {
 		var id int64
 		mustDo(t, "scan", rows.Scan(&id))

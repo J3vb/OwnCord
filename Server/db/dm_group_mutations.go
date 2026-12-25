@@ -31,7 +31,7 @@ func (d *DB) CreateGroupDMChannel(ctx context.Context, name string, ownerID int6
 	if err != nil {
 		return nil, fmt.Errorf("CreateGroupDMChannel begin tx: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after a successful Commit
+	defer func() { _ = tx.Rollback() }()
 
 	// Re-read reachability on the transaction so a setting changed since the service's
 	// check writes nothing.

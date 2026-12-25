@@ -42,23 +42,21 @@
 //	                                                          Client.mu one at a time
 //	3 S   roleRefreshState.flushMu   role_refresh.go:71       DB reads and the sidebar pin rev write (in joined
 //	                                                          send goroutines), then roleRefreshState.mu, then Hub.mu,
-//	                                                          PubSub.mu, timeoutViewState.mu and Client.mu one
-//	                                                          at a time (role_refresh.go:24-30); the round's
+//	                                                          PubSub.mu, timeoutViewState.mu, presenceFeedState.mu
+//	                                                          (enqueueMemberChange) and Client.mu one at a time
+//	                                                          (role_refresh.go:24-30); the round's
 //	                                                          voice eviction runs after flushMu is released
-//	3 S   hubSettings.uploadPolicyMu hub_settings.go:162      a DB read, then hubsettings.Cache.mu, then Hub.mu (R),
-//	                                                          then Client.mu (hub_settings.go:46-64)
-//	3 S   gameActivityState.mu       hub_settings.go:72       a DB read, then presenceFeedState.mu (the game activity
-//	      (hubSettings.gameActivity)                          sweep), Hub.mu (R), then Client.mu
-//	                                                          (hub_settings.go)
-//	3 S   videoCapState.mu           hub_video_cap.go:19      a DB read, then Hub.mu (R), then Client.mu
-//	      (hubSettings.videoCap)                              (hub_video_cap.go)
+//	3 S   hubSettings.uploadPolicyMu hub_settings.go:86       DB reads, then hubsettings.Cache.mu, then presenceFeedState.mu
+//	                                                          (the game activity sweep), Hub.mu (R), then Client.mu
+//	                                                          (hub_settings.go:42-61, hub_server_settings.go)
 //	3 S   Client.focusMu             client.go:86             Client.mu, PubSub.mu, DB reads (focus_defer.go:21,
 //	                                                          focus_defer.go:132, handlers.go:281-325)
 //	3 S   admissionMu (local)        serve.go:62              Hub.mu (R) via ClientCount (serve.go:73,83)
 //	4     timeoutViewState.mu        member_timeouts_       Hub.mu (R), Client.mu
 //	      (Hub.timeoutView)          delivery.go:23
-//	4     presenceFeedState.mu       hub_presence_state.go:12 the caller's closure, which only enqueues
-//	                                                          (hub_presence.go:240-245), Hub.mu (R), Client.mu,
+//	4     presenceFeedState.mu       hub_presence_state.go:11 the caller's closure, which only enqueues
+//	                                                          (dropQueuedPresenceAndBroadcast) or reads
+//	                                                          memberChanges (queueNewMember), Hub.mu (R), Client.mu,
 //	                                                          presenceRepairState.mu, queueDropState.mu
 //	5     Hub.seqMu                  hub.go:51                hubVoice.keyHolderMu (a resume's registerNow ->
 //	                                                          updateKeyHolder, hub_registry.go:174,179), Hub.mu,

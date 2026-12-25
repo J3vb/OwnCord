@@ -43,6 +43,11 @@ function fakeRoom() {
   return { room: room as unknown as Room, onRoom, fire };
 }
 
+const stream = (readyState: string) => ({ getAudioTracks: () => [{ readyState }] });
+const pubs = (...list: object[]) => ({
+  audioTrackPublications: new Map(list.map((pub, i) => [String(i), pub])),
+});
+
 describe("voice event log", () => {
   let seen: { code: string; fields: Readonly<Record<string, unknown>> }[];
   let detach: () => void;
@@ -89,6 +94,79 @@ describe("voice event log", () => {
     track.emit("restarted");
     expect(seen.map((e) => e.code)).not.toContain("camera.device_changed");
     expect(seen.map((e) => e.code)).not.toContain("track.replaced");
+  });
+
+  it("counts the voices received and the players on the page at your own mute and unmute", () => {
+    const { room, onRoom, fire } = fakeRoom();
+    const player = (props: object): HTMLAudioElement => {
+      const el = document.createElement("audio");
+      const all = { paused: false, srcObject: stream("live"), ...props };
+      for (const [name, value] of Object.entries(all)) Object.defineProperty(el, name, { value });
+      document.body.append(el);
+      return el;
+    };
+    const mic = { source: "microphone", track: {} };
+    const shared = { source: "screen_share_audio", track: {} };
+    Object.assign(room, {
+      remoteParticipants: new Map([
+        ["one voice", pubs(mic)],
+        ["a voice sent twice", pubs(mic, mic)],
+        ["not subscribed", pubs({ source: "microphone" })],
+        ["stream sound only", pubs(shared)],
+      ]),
+    });
+    attachVoiceEventLog(room, onRoom as never, () => 6);
+    const players = [
+      {},
+      {},
+      {},
+      {},
+      { volume: 0 },
+      { muted: true },
+      { paused: true },
+      { srcObject: null },
+      { srcObject: stream("ended") },
+    ].map(player);
+
+    fire(RoomEvent.TrackMuted, { source: "microphone" }, { isLocal: false });
+    fire(RoomEvent.TrackMuted, { source: "microphone" }, { isLocal: true });
+    fire(RoomEvent.TrackUnmuted, { source: "microphone" }, { isLocal: true });
+    for (const el of players) el.remove();
+
+    const fields = {
+      voices: 2,
+      voice_tracks: 3,
+      other_tracks: 1,
+      players_audible: 4,
+      players_silent: 2,
+      boosted: 6,
+    };
+    expect(seen).toEqual([
+      { code: "mic.muted", fields },
+      { code: "mic.unmuted", fields },
+    ]);
+  });
+
+  it("still records the unmute when the count fails", () => {
+    const { room, onRoom, fire } = fakeRoom();
+    attachVoiceEventLog(room, onRoom as never);
+    // This room has no participant map, as one torn down mid-unmute.
+    fire(RoomEvent.TrackUnmuted, { source: "microphone" }, { isLocal: true });
+    expect(seen).toEqual([{ code: "mic.unmuted", fields: {} }]);
+  });
+
+  it("records the first unmute, which publishes the microphone, but not a muted publish or a reconnect", () => {
+    const { room, onRoom, fire } = fakeRoom();
+    attachVoiceEventLog(room, onRoom as never);
+    const pub = { source: "microphone", trackSid: "TR_1", track: fakeTrack(new FakeMedia("mic")) };
+    fire(RoomEvent.LocalTrackPublished, { ...pub, isMuted: true });
+    expect(seen.map((e) => e.code)).not.toContain("mic.unmuted");
+    fire(RoomEvent.Reconnecting);
+    fire(RoomEvent.LocalTrackPublished, { ...pub, isMuted: false });
+    expect(seen.map((e) => e.code)).not.toContain("mic.unmuted");
+    fire(RoomEvent.Reconnected);
+    fire(RoomEvent.LocalTrackPublished, { ...pub, isMuted: false });
+    expect(seen.map((e) => e.code)).toContain("mic.unmuted");
   });
 
   it("records a screen share's start and one stop per publication", () => {

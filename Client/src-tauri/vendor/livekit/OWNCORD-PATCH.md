@@ -242,6 +242,29 @@ ABI change. The rule that decides the rates is
 +    }
 ```
 
+## Renegotiate
+
+livekit-server (seen on 1.13.11) decides whether a publisher answer carries
+`stereo=1` by looking the track up among the published tracks and then, under a
+separate lock, among the pending ones. An answer built while the track moves
+from pending to published finds neither and leaves `stereo=1` out, so libwebrtc
+rebuilds the encoder as mono. A later answer finds the published track, so one
+more negotiation restores stereo. `LocalParticipant::renegotiate_publisher`
+asks for that round, as a track change would; upstream keeps the engine
+`pub(crate)`. Marked `OWNCORD-PATCH (renegotiate)` in
+`src/room/participant/local_participant.rs`. The caller is
+`native_voice/session/stereo_watch.rs`, which watches a stereo publish's
+negotiated codec for a few seconds and renegotiates at most three times.
+
+```diff
+--- src/room/participant/local_participant.rs
++++ src/room/participant/local_participant.rs
++    // OWNCORD-PATCH (renegotiate): not in upstream livekit 0.10.0. See OWNCORD-PATCH.md.
++    pub fn renegotiate_publisher(&self) {
++        self.inner.rtc_engine.publisher_negotiation_needed();
++    }
+```
+
 ## Signal input
 
 Invalid or missing fields in server signal messages are logged and skipped, or
@@ -331,6 +354,16 @@ below must stay in this form, one per tag.
     tests.
   - Drop when: upstream exposes the video sender or its encoding parameters. None
     known yet.
+- `OWNCORD-PATCH (renegotiate)`
+  - Where: `src/room/participant/local_participant.rs` (`renegotiate_publisher`).
+  - Why: an SFU answer that raced the track's first packets drops `stereo=1`;
+    one more negotiation brings it back. See "Renegotiate" above.
+  - Test: none for the method. `keep_stereo` in
+    `src/native_voice/session/stereo_watch.rs`, which decides when to call it,
+    has unit tests; the native-voice interop case "a native share's audio
+    reaches the browser as stereo with the channels apart" covers the path.
+  - Drop when: upstream exposes a renegotiation call, or livekit-server looks
+    the track up under one lock. None known yet.
 - `OWNCORD-PATCH (signal input)`
   - Where: `src/room/mod.rs` (join, update, speaker, connection quality,
     track-subscribed, transcription and restart handling, `sanitize_audio_level`,
@@ -357,6 +390,19 @@ below must stay in this form, one per tag.
     workspace.
   - Drop when: the vendored crate leaves the workspace.
 
+## Upstream check
+
+`scripts/checks/check-vendor-upstream.mjs` downloads the package named at the
+top, verifies its checksum, and compares it with this directory. Every `.rs`
+file that differs must carry an `OWNCORD-PATCH` marker, and the digest below
+must equal a sha256 over every file that differs (this doc excluded). Any edit
+to the vendored crate, marked or not, fails the check until the same change
+records it here: document the change, then set the digest to the value the
+check prints (`--print-digest`). CI runs it in the Rust Unit Tests job with the
+patch tests below.
+
+Patched files digest: `9dc6fee3222324a21419536764af7a7ec870c940182a58397b1bbada2820ee67`
+
 ## Dropping it
 
 Remove `vendor/livekit` and the `[patch.crates-io]` table once a livekit
@@ -364,16 +410,16 @@ release ships an equivalent option (upstream PR to livekit/rust-sdks pending).
 Upstream livekit 0.11.0 is the candidate to re-check every marker against when the crate is next bumped.
 That is an SDK bump: re-verify the libwebrtc pin per the comment in
 `Cargo.toml`. On any bump, re-apply the diff above and the `OWNCORD-PATCH (signal input)`
-markers (`grep -rn 'signal input' src`), and the two `OWNCORD-PATCH (video bitrate)` methods (`grep -rn 'video bitrate' src`) to the new package.
+markers (`grep -rn 'signal input' src`), the two `OWNCORD-PATCH (video bitrate)` methods (`grep -rn 'video bitrate' src`) and the `OWNCORD-PATCH (renegotiate)` method to the new package.
 
 ## Tests
 
 The patched crate is a member of the root workspace, so its tests build against the root `Cargo.lock` and the pinned libwebrtc. From `Client/src-tauri/` (after the Linux toolchain step in `CLAUDE.md`):
 
 ```
-cargo test -p livekit --lib -- signal_input stereo rtc_session
+cargo test -p livekit --lib
 ```
 
-This runs the signal input helpers (`signal_input_tests`), the `rtc_session` tests and `stereo_is_signalled_for_audio_only`. CI runs it in the Rust Unit Tests job when anything under `vendor/livekit/` or `Cargo.lock` changes (the `livekitvendor` selection in `scripts/ci-select.mjs`), and every night in `nightly-test-depth.yml`. Run it after re-applying the patch to a new upstream version. CI also covers the behaviour through `session.rs`'s publish-options tests and the native-voice interop case "a native share's audio reaches the browser as stereo with the channels apart".
+This runs all of the crate's unit tests, including the signal input helpers (`signal_input_tests`), the `rtc_session` tests and `stereo_is_signalled_for_audio_only`. CI runs it in the Rust Unit Tests job when anything under `vendor/livekit/` or `Cargo.lock` changes (the `livekitvendor` selection in `scripts/ci-select.mjs`), and every night in `nightly-test-depth.yml`. Run it after re-applying the patch to a new upstream version. CI also covers the behaviour through `session.rs`'s publish-options tests and the native-voice interop case "a native share's audio reaches the browser as stereo with the channels apart".
 
 The crate's own `Cargo.lock` is upstream's, kept verbatim; nothing builds from it. The workspace membership, the crate-level lint allow and the three formatting-only edits that keep `cargo fmt --all -- --check` clean (`sanitize_audio_level`, `parse_remote_description`, the subscriber answer in `rtc_session.rs`) are part of the patch.

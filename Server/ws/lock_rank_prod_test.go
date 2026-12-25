@@ -11,6 +11,7 @@ import (
 // &Hub{} or &Client{} literal (as many internal tests build) locks every one
 // of them, and the per-user locks work from voiceRegistry's zero value.
 func TestRank_ZeroValueUsable(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	c := &Client{}
 

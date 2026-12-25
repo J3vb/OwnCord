@@ -76,6 +76,13 @@ export interface MessageListOptions {
   readonly onOpenPins?: () => void;
   /** Join the DM call a live call log row stands for. No Join button without it. */
   readonly onJoinCall?: (channelId: number) => void;
+  /**
+   * Another list claimed this channel (listSurfaces): called synchronously,
+   * before that list reads the channel's state, so the host destroys this one.
+   * Absent, this list is never displaced and a second list for its channel is
+   * refused its claim.
+   */
+  readonly onDisplaced?: () => void;
 }
 
 export type MessageListComponent = MountableComponent & {

@@ -6,9 +6,11 @@ import "github.com/J3vb/OwnCord/Server/syncutil"
 // flush is armed, and the dropped-presence repair state. mu is the rank-4 feed lock
 // (lock_order.go); never copy it.
 type presenceFeedState struct {
-	// queue and flushArmed are guarded by mu.
-	mu         syncutil.Ranked[lockRankFeed]
-	queue      map[int64]pendingPresence
-	flushArmed bool
-	repair     presenceRepairState // dropped presence and its repair (hub_presence.go)
+	// queue, flushArmed and memberChanges are guarded by mu. memberChanges counts the member change
+	// frames enqueued (enqueueMemberChange).
+	mu            syncutil.Ranked[lockRankFeed]
+	queue         map[int64]pendingPresence
+	flushArmed    bool
+	memberChanges uint64
+	repair        presenceRepairState // dropped presence and its repair (hub_presence.go)
 }

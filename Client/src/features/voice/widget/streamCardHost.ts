@@ -22,7 +22,7 @@ export interface StreamCardHostOptions {
   readonly button: () => HTMLButtonElement | null;
   /** Starts or stops the share (the card's Stop, the button inline). */
   readonly toggleShare: () => void;
-  /** The top the popover sits above (the status bar). */
+  /** The top the popover sits above (the status bar, or the widget). */
   readonly base?: () => Element | null;
   /** Told whenever the card opens or closes, to redraw the button. */
   readonly onChange: () => void;

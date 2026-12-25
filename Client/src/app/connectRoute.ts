@@ -36,6 +36,7 @@ import {
   retryRefusedRemovals,
 } from "./credentialCleanup";
 import { probeServerInfo, runHealthChecks, serverInfoFor, serverInfoProbing } from "./serverHealth";
+import { createQrSignIn } from "./qrSignIn";
 import { scheduleHealthChecks } from "./healthSchedule";
 import { abandonInFlight, sessionTarget, signInPending, startSession } from "./session";
 
@@ -223,6 +224,7 @@ export function renderConnect(
         // The login shape: sign the session in exactly as a login does.
         await completeLogin(host, username, result, newPassword);
       },
+      qrSignIn: createQrSignIn(api, pageOwner, completeLogin),
       async onTotpSubmit(code) {
         if (!pendingTotpPartialToken) {
           log.error("TOTP submit without pending partial token");

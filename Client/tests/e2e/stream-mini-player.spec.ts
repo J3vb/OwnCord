@@ -11,6 +11,8 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { mockTauriFullSessionWithVoice, emitWsMessage, navigateToMainPageReady } from "./helpers";
+import { requireDevGraph } from "./support/devGraph";
+import { deliverRemoteStream, hookRemoteVideo } from "./support/remoteVideo";
 
 const VOICE_CHANNEL_ID = 10;
 /** MOCK_MEMBERS_MULTI_ROLE: 3 is member1. */
@@ -64,27 +66,8 @@ async function watchStream(page: Page): Promise<void> {
   await mockTauriFullSessionWithVoice(page);
   await page.goto("/");
   // Catch the remote-video callbacks MainPage registers on mount.
-  const hooked = await page.evaluate(async (url) => {
-    let mod;
-    try {
-      mod = await import(/* @vite-ignore */ url);
-    } catch {
-      return false;
-    }
-    const proto = mod.RemoteTracks.prototype;
-    const setVideo = proto.setOnRemoteVideo;
-    const setRemoved = proto.setOnRemoteVideoRemoved;
-    proto.setOnRemoteVideo = function (cb: never) {
-      (window as Win).__remoteVideo = cb;
-      return setVideo.call(this, cb);
-    };
-    proto.setOnRemoteVideoRemoved = function (cb: never) {
-      (window as Win).__remoteVideoRemoved = cb;
-      return setRemoved.call(this, cb);
-    };
-    return true;
-  }, "/src/features/voice/remoteTracks.ts");
-  test.skip(!hooked, "needs the dev server's modules");
+  const hooked = await hookRemoteVideo(page);
+  await requireDevGraph(page, hooked);
   await navigateToMainPageReady(page);
 
   await emitWsMessage(page, voiceState(true));
@@ -93,20 +76,7 @@ async function watchStream(page: Page): Promise<void> {
   await row.click();
   await expect(gridSlot(page)).toBeVisible({ timeout: 5_000 });
 
-  await page.evaluate((id) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 180;
-    const ctx = canvas.getContext("2d")!;
-    let n = 0;
-    const draw = (): void => {
-      ctx.fillStyle = `hsl(${n++ % 360} 80% 50%)`;
-      ctx.fillRect(0, 0, 320, 180);
-    };
-    draw();
-    window.setInterval(draw, 50);
-    (window as Win).__remoteVideo!(id, canvas.captureStream(20), false);
-  }, STREAMER_ID);
+  await deliverRemoteStream(page, STREAMER_ID);
   await expect(
     gridSlot(page).locator(`.video-cell[data-user-id='${STREAMER_ID}'] video`),
   ).toHaveCount(1);
@@ -118,7 +88,7 @@ async function playing(page: Page): Promise<boolean> {
     .evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2);
 }
 
-test.describe("stream mini-player", () => {
+test.describe("stream mini-player", { tag: "@dev-graph" }, () => {
   test("a click on the channel already open leaves the stream view, voice stays up", async ({
     page,
   }) => {

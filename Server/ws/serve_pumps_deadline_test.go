@@ -56,6 +56,7 @@ func dialTestConn(t testing.TB, srvURL string) *websocket.Conn {
 
 // A peer that never reads must fail a write once the per-frame timeout passes.
 func TestWriteDeadline_StalledPeerTimesOut(t *testing.T) {
+	t.Parallel()
 	result := make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -90,6 +91,7 @@ func TestWriteDeadline_StalledPeerTimesOut(t *testing.T) {
 // An idle gap longer than the timeout between frames must not poison the next
 // write — the timer only runs while a write is in flight.
 func TestWriteDeadline_IdleGapDoesNotExpire(t *testing.T) {
+	t.Parallel()
 	result := make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -119,6 +121,7 @@ func TestWriteDeadline_IdleGapDoesNotExpire(t *testing.T) {
 // though the write returned nil. The next frame must still go out on the same
 // healthy connection rather than failing on the poisoned context.
 func TestWriteDeadline_LateTimerDoesNotPoisonNextWrite(t *testing.T) {
+	t.Parallel()
 	result := make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -149,6 +152,7 @@ func TestWriteDeadline_LateTimerDoesNotPoisonNextWrite(t *testing.T) {
 // then. Unlike the test above this never waits for ctx.Done, so the pre-write
 // check cannot repair it and only the post-write reset keeps the frame alive.
 func TestWriteDeadline_TimerFiredDuringSuccessfulWriteIsReset(t *testing.T) {
+	t.Parallel()
 	result := make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -199,6 +203,7 @@ func queuedClient(n int) *Client {
 
 // 1,000 queued frames arrive in order, then closeSend flushes and closes.
 func TestWritePump_DeliversQueuedFramesInOrder(t *testing.T) {
+	t.Parallel()
 	const n = 1000
 	c := queuedClient(n)
 	c.closeSend()

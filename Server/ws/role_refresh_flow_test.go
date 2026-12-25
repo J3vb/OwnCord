@@ -92,6 +92,8 @@ func TestRoleRefresh_ResumeWhilePendingTakesFullReady(t *testing.T) {
 
 // Stop mid-round: the worker is joined by finishRun, whatever is pending is
 // dropped, and nothing leaks.
+//
+//nolint:paralleltest // counts goroutines
 func TestRoleRefresh_StopJoinsWorkerAndDropsPending(t *testing.T) {
 	defer goleak.VerifyNone(t, goleak.IgnoreCurrent(), goleak.IgnoreTopFunction("database/sql.(*DB).connectionOpener"))
 	f := newRRFixture(t, false)
@@ -127,6 +129,8 @@ func TestRoleRefresh_StopJoinsWorkerAndDropsPending(t *testing.T) {
 
 // A client that does not drain between chunks stays connected and is sent to a
 // resync (never kicked, never sent BANNED).
+//
+//nolint:paralleltest // sets roleRefreshChunk, roleRefreshDrainWait
 func TestRoleRefresh_SlowClientIsResyncedNotKicked(t *testing.T) {
 	f := newRRFixture(t, false)
 	u := f.addUser("rr-slow", rrModRole, 0)
@@ -167,6 +171,7 @@ func (failingRoleReader) GetMemberRoles(context.Context, int64) (*db.MemberRoles
 // A user whose permissions cannot be resolved is kicked (it reconnects onto a
 // full ready), never sent BANNED and never left with stale subscriptions.
 func TestRoleRefresh_UnresolvedSubjectKicks(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	f.hub.perms = nil // the bare-hub branch reads the Dispatch reader
 	f.hub.readers.Dispatch = failingRoleReader{f.hub.readers.Dispatch}
@@ -193,6 +198,7 @@ func TestRoleRefresh_UnresolvedSubjectKicks(t *testing.T) {
 // is dropped, and every client receives all of them, in order, carrying the
 // name read when the round ran.
 func TestRoleRefresh_MemberUpdatesPacedInOrder(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	obs1 := f.addUser("rr-obs-1", rrModRole, 0)
 	obs2 := f.addUser("rr-obs-2", rrModRole, 0)
@@ -257,6 +263,7 @@ func TestRoleRefresh_MemberUpdatesPacedInOrder(t *testing.T) {
 // Two edits racing: whichever commit lands last, the final roles_update equals
 // the database, because one goroutine reads and enqueues in order.
 func TestRoleRefresh_RolesUpdateFollowsLastCommit(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	obs := f.addUser("rr-roles-obs", rrModRole, 0)
 	ctx := context.Background()
@@ -308,6 +315,7 @@ func TestRoleRefresh_RolesUpdateFollowsLastCommit(t *testing.T) {
 // A channel created after the round's snapshot and held by the user is
 // resolved now: kept and sent when the user may view it, released otherwise.
 func TestRoleRefresh_HeldChannelOutsideSnapshotIsResolved(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	viewer := f.addUser("rr-snap-mod", rrModRole, f.chA)
@@ -342,6 +350,7 @@ func (r *listFailingReader) ListChannels(ctx context.Context) ([]db.Channel, err
 // A failed channel list puts the round back and retries; the users are closed
 // only after roleRefreshListAttempts consecutive failures.
 func TestRoleRefresh_ListFailureRetriesThenCloses(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	u := f.addUser("rr-list", rrModRole, f.chA)
@@ -373,6 +382,7 @@ func TestRoleRefresh_ListFailureRetriesThenCloses(t *testing.T) {
 }
 
 func TestRoleRefresh_ListFailureRecovers(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	ctx := context.Background()
 	u := f.addUser("rr-list-ok", rrModRole, f.chA)
@@ -398,6 +408,7 @@ func TestRoleRefresh_ListFailureRecovers(t *testing.T) {
 // Every member's held topics are released before any member's frames are sent:
 // while user 1's send is held, user 2's lost topic is already unsubscribed.
 func TestRoleRefresh_RevocationNeverWaitsBehindAnotherUsersSend(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	u1 := f.addUser("rr-two-pass-1", rrMemberRole, f.chA)
 	u2 := f.addUser("rr-two-pass-2", rrMemberRole, f.chA)
@@ -433,6 +444,7 @@ func TestRoleRefresh_RevocationNeverWaitsBehindAnotherUsersSend(t *testing.T) {
 // A topic subscribed after the verdicts were read is judged on its own: the
 // revocation leaves it alone and sends no channel_delete for it.
 func TestRevokeTopicsNotIn_SkipsTopicsOutsideSnapshot(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	u := f.addUser("rr-snapshot-skip", rrMemberRole, f.chA)
 	known := map[int64]struct{}{f.chA: {}}
@@ -452,6 +464,7 @@ func TestRevokeTopicsNotIn_SkipsTopicsOutsideSnapshot(t *testing.T) {
 
 // A role delete's member_update carries the fallback role's name.
 func TestRoleRefresh_DeleteMemberUpdateCarriesFallbackName(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	ctx := context.Background()
 	if _, err := f.database.ExecContext(ctx,
@@ -486,6 +499,8 @@ func TestRoleRefresh_DeleteMemberUpdateCarriesFallbackName(t *testing.T) {
 // A round that settles a user between the coverage read and the watermark
 // read of a register check cannot let the reconnect through: coverage is read
 // first, so the check sees either the user still covered or the new watermark.
+//
+//nolint:paralleltest // sets mustFullResyncMidReadRaceHook
 func TestRoleRefresh_RegisterCheckReadsCoverageBeforeWatermark(t *testing.T) {
 	f := newRRFixture(t, false)
 	const uid = int64(77)
@@ -517,6 +532,7 @@ func TestRoleRefresh_RegisterCheckReadsCoverageBeforeWatermark(t *testing.T) {
 // A client whose queue sits above room-for-two-chunks waits for it to drain
 // before the first chunk, so frames dispatch pushes meanwhile still fit.
 func TestRoleRefresh_FirstChunkLeavesRoomForConcurrentDispatch(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	ctx := context.Background()
 	for i := range 58 { // 60 channels in all: one chunk of sidebar frames
@@ -571,6 +587,8 @@ func TestRoleRefresh_FirstChunkLeavesRoomForConcurrentDispatch(t *testing.T) {
 
 // Ten clients whose queues never drain: the round takes about one drain wait for
 // all of them, removes none, and leaves every one marked to resync.
+//
+//nolint:paralleltest // sets roleRefreshDrainWait
 func TestRoleRefresh_ManySlowClientsWaitTogetherAndResync(t *testing.T) {
 	f := newRRFixture(t, false)
 	const n = 10
@@ -609,6 +627,8 @@ func TestRoleRefresh_ManySlowClientsWaitTogetherAndResync(t *testing.T) {
 }
 
 // A client that drains within the wait gets its frames and no resync mark.
+//
+//nolint:paralleltest // sets roleRefreshDrainWait
 func TestRoleRefresh_ClientDrainingWithinWaitReceivesFrames(t *testing.T) {
 	f := newRRFixture(t, false)
 	u := f.addUser("rr-drains", rrModRole, 0)

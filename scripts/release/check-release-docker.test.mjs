@@ -120,6 +120,29 @@ test("native smokes, upgrade rehearsal, approval and downstream release remain g
   assert.match(jobs.find((j) => j.name === "publish").body, /release-server-docker,/);
 });
 
+test("publish waits for the desktop artifact and Android emulator smokes", () => {
+  const needs = jobs
+    .find((j) => j.name === "publish")
+    .body.match(/^    needs:\s*\[([^\]]*)\]/m)?.[1]
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  assert.ok(needs, "publish must list its needs");
+  for (const [name, called] of [
+    ["client-artifact-smoke", "client-artifact-smoke.yml"],
+    ["android-emulator-smoke", "android-emulator-smoke.yml"],
+  ]) {
+    assert.ok(needs.includes(name), `publish must need ${name}`);
+    const body = jobs.find((j) => j.name === name)?.body ?? "";
+    assert.ok(body.includes(`uses: ./.github/workflows/${called}`), `${name} must call ${called}`);
+    assert.doesNotMatch(body.replace(/^\s*#.*$/gm, ""), /^\s*(?:if|continue-on-error):/m, name);
+  }
+  assert.match(
+    jobs.find((j) => j.name === "android-emulator-smoke").body,
+    /^    needs: verify-versions$/m,
+  );
+});
+
 const image = "ghcr.io/j3vb/owncord-server";
 const digest = `sha256:${"a".repeat(64)}`;
 const tags = ["1.2.3", "1.2", "latest"].map((t) => `${image}:${t}`);

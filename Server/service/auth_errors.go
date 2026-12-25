@@ -137,6 +137,13 @@ var (
 	// ErrTOTPEnrollmentStage is a persister fault staging an enrolment: no secret is staged.
 	ErrTOTPEnrollmentStage = &authError{ErrInternal, "failed to stage two-factor enrolment"}
 
+	// ErrDeviceCodeGone is written as 404 NOT_FOUND: unknown, expired, used and ended codes look the same.
+	ErrDeviceCodeGone        = &authError{ErrNotFound, "this code has expired or was already used"}
+	ErrDeviceCodeNumber      = &authError{ErrInvalidInput, "that number does not match, start again with a new code"}
+	ErrDeviceCodeRefused     = &authError{ErrForbidden, "the sign-in was not approved"}
+	ErrDeviceCodesBusy       = &authError{ErrRateLimited, "too many sign-in codes are open, try again later"}
+	ErrDeviceCodeUnavailable = &authError{ErrInternal, "signing in with a code is temporarily unavailable"}
+
 	ErrRecoveryCodesRequireTOTP = &authError{ErrConflict, "enable two-factor authentication before requesting recovery codes"}
 	ErrRecoveryCodesFailed      = &authError{ErrInternal, "failed to issue recovery codes"}
 )

@@ -14,10 +14,10 @@
 
 services:
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    # Jaeger v2: one binary that takes OTLP on 4317/4318 by default. The v1
+    # all-in-one image stopped receiving updates at the end of 2025.
+    image: jaegertracing/jaeger:latest
     restart: unless-stopped
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
     ports:
       - "16686:16686" # Jaeger UI
       - "4317:4317" # OTLP gRPC (used by the server's tracer exporter)

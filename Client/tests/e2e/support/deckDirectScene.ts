@@ -11,6 +11,7 @@ import {
   dmChannel,
   groupDmChannel,
   joinVoiceChannelByName,
+  emitWsMessage,
   navigateToMainPageReady,
   voiceWsHandlers,
 } from "../helpers";
@@ -64,6 +65,19 @@ export interface DirectSceneOptions {
   readonly viewport?: { readonly width: number; readonly height: number };
   /** Message requests waiting; one by default. */
   readonly pending?: number;
+  /** Developer mode; on by default. The tabs and popup chat show either way. */
+  readonly developerMode?: boolean;
+  /** The mock server's WebSocket handlers; the voice ones without a token by default. */
+  readonly wsHandlers?: Array<{ type: string; handler: string }>;
+  /** Runs once the page has loaded and before the main page mounts: for a hook on a module the mount uses. */
+  readonly afterLoad?: (page: Page) => Promise<void>;
+  /** Extra HTTP mocks, ahead of the scene's own. */
+  readonly routes?: readonly {
+    readonly pattern: string;
+    readonly status: number;
+    readonly body: unknown;
+    readonly method?: string;
+  }[];
 }
 
 /** Boots the signed-in app under Command Deck with the tree scene and the DMs. */
@@ -72,12 +86,18 @@ export async function startDirectScene(
   options: DirectSceneOptions = {},
 ): Promise<void> {
   await page.addInitScript(
-    ([dev, layout, theme, mode]) => {
-      localStorage.setItem(dev, JSON.stringify(true));
+    ([dev, layout, theme, mode, devMode]) => {
+      localStorage.setItem(dev, JSON.stringify(devMode));
       localStorage.setItem(layout, JSON.stringify(mode));
       if (theme !== undefined) localStorage.setItem("owncord:theme:active", theme);
     },
-    [DEV_KEY, LAYOUT_KEY, options.theme, options.layout ?? "deck"] as const,
+    [
+      DEV_KEY,
+      LAYOUT_KEY,
+      options.theme,
+      options.layout ?? "deck",
+      options.developerMode ?? true,
+    ] as const,
   );
   const requests = Array.from({ length: options.pending ?? 1 }, (_, i) => ({
     ...PENDING_REQUEST,
@@ -87,11 +107,12 @@ export async function startDirectScene(
   await page.addInitScript(
     buildTauriMockScript({
       httpRoutes: [
+        ...(options.routes ?? []),
         ...BASE_SESSION_ROUTES,
         { pattern: "/api/v1/dm-requests", status: 200, body: { requests } },
       ],
       simulateWsFlow: true,
-      wsHandlers: voiceWsHandlers(),
+      wsHandlers: options.wsHandlers ?? voiceWsHandlers(),
       readyOverrides: {
         channels: SCENE_CHANNELS,
         dm_channels: DMS,
@@ -105,10 +126,15 @@ export async function startDirectScene(
   );
   await page.setViewportSize(options.viewport ?? DECK_VIEWPORT);
   await page.goto("/");
+  await options.afterLoad?.(page);
   await navigateToMainPageReady(page);
   if (options.layout === "classic") return;
   await expect(page.locator("html")).toHaveClass(/layout-deck/);
-  await expect(page.locator(".server-tree-direct-head")).toBeVisible();
+  await expect(
+    page
+      .locator(".server-tree-direct-head, [data-testid=deck-direct-dock]")
+      .filter({ visible: true }),
+  ).toHaveCount(1);
 }
 
 /** Opens Lounge's call view, joined, with avatar tiles only, at the scene's
@@ -131,4 +157,60 @@ export async function openDeckCallView(
   await page.setViewportSize(viewport);
   await expect(grid.locator(".video-grid__strip")).toBeVisible();
   return grid;
+}
+
+/** The popup chat, shown or minimised. */
+export const dmPopup = (page: Page): Locator => page.getByTestId("deck-dm-popup");
+
+/** The popup chat's message box. */
+export const popupTextarea = (page: Page): Locator => dmPopup(page).getByTestId("msg-textarea");
+
+/** The main chat's message box, not the popup's. */
+export const mainTextarea = (page: Page): Locator =>
+  page.locator("[data-testid=msg-textarea]:not([data-testid=deck-dm-popup] *)");
+
+/** Picks `channelId` in the Direct panel, which gives it a tab and opens its popup chat. */
+export async function openPopupFromPanel(page: Page, channelId: number): Promise<void> {
+  await page.getByTestId("deck-direct-dock").click();
+  await page.locator(`[data-testid=dm-entry][data-channel-id="${channelId}"]`).click();
+  await expect(dmPopup(page)).toBeVisible();
+  await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(channelId));
+}
+
+/** Picks `channelId` in the Direct panel and moves it from the popup chat to the main chat. */
+export async function openInMainChat(page: Page, channelId: number): Promise<void> {
+  await openPopupFromPanel(page, channelId);
+  await page.getByTestId("deck-dm-popup-main").click();
+  await expect(dmPopup(page)).toBeHidden();
+}
+
+/** A live message from Mira arrives in her DM. */
+export async function arriveFromMira(page: Page, id: number, content: string): Promise<void> {
+  await emitWsMessage(page, {
+    type: "chat_message",
+    payload: {
+      id,
+      channel_id: MIRA,
+      user: { id: 11, username: "Mira", avatar: "" },
+      content,
+      timestamp: new Date().toISOString(),
+      attachments: [],
+      reply_to: null,
+    },
+  });
+}
+
+/** Puts a 128 px picture in each avatar circle matching `selector`, as the avatar swap does,
+ *  so a test can check the circle keeps its size. */
+export async function putPicturesInAvatars(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel) => {
+    for (const circle of document.querySelectorAll<HTMLElement>(sel)) {
+      const img = document.createElement("img");
+      img.width = 128;
+      img.height = 128;
+      img.style.width = "100%";
+      img.style.height = "100%";
+      circle.prepend(img);
+    }
+  }, selector);
 }

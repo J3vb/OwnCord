@@ -19,15 +19,18 @@ import {
   getScreenShareCaptureOptions,
   getScreenShareFps,
   getScreenShareMaxBitrate,
+  getScreenShareMode,
   getScreenShareQuality,
   isScreenShareSimulcast,
+  screenShareDegradation,
+  type ScreenShareMode,
+  type StreamQuality,
 } from "../screenShare";
 import type {
   NativeVoiceScreenCapture,
   NativeVoiceScreenSource,
   NativeVoiceScreenSources,
 } from "../../../platform/contracts/nativeVoice";
-import type { StreamQuality } from "../screenShare";
 import { getScreenSourcePicker, screenPickGuard } from "./screenPickerSlot";
 import { captureOptions } from "./screenTrack";
 
@@ -39,16 +42,23 @@ export interface ScreenShareSettings {
   capture: NativeVoiceScreenCapture;
   maxBitrate: number;
   maxFramerate: number;
-  /** Publish with the 720p 15 fps simulcast layer. */
+  /** Publish with the lower backup simulcast layer. */
   simulcast: boolean;
+  /** WebRTC degradation preference mapped from stream mode. */
+  degradationPreference: RTCDegradationPreference;
 }
 
-export function shareSettings(quality: StreamQuality, fps: number): ScreenShareSettings {
+export function shareSettings(
+  quality: StreamQuality,
+  fps: number,
+  mode: ScreenShareMode = getScreenShareMode(),
+): ScreenShareSettings {
   return {
-    capture: captureOptions(getScreenShareCaptureOptions(quality, fps)),
-    maxBitrate: getScreenShareMaxBitrate(quality, fps),
+    capture: captureOptions(getScreenShareCaptureOptions(quality, fps, mode)),
+    maxBitrate: getScreenShareMaxBitrate(quality, fps, mode),
     maxFramerate: getEffectiveScreenShareFps(quality, fps),
-    simulcast: isScreenShareSimulcast(quality, fps),
+    simulcast: isScreenShareSimulcast(quality, fps, mode),
+    degradationPreference: screenShareDegradation(mode),
   };
 }
 
@@ -57,10 +67,11 @@ export function shareSettings(quality: StreamQuality, fps: number): ScreenShareS
 export interface ScreenSharePick extends ScreenShareSettings {
   /** A host source id, or "portal" on Wayland. */
   source: string;
-  /** The quality and frame-rate choice the settings came from, which the
-   *  stream card's Quality menu shows and changes. */
+  /** The quality, frame-rate and mode choice the settings came from, which the
+   *  stream card's controls show and change. */
   quality: StreamQuality;
   fps: number;
+  mode: ScreenShareMode;
   /** Share other applications' sound with the picture. Absent when the host
    *  cannot capture it (no PulseAudio-protocol sound server); the Share
    *  audio switch's answer otherwise. */
@@ -78,9 +89,6 @@ let restartPick: ScreenSharePick | null = null;
 /** What a picked source is, for the share card: its kind and title. */
 export type PickedSourceInfo = Pick<NativeVoiceScreenSource, "kind" | "title">;
 
-/** The kind and title of source `id` in `listed`, or null where it is not
- *  listed (the Wayland portal picks out of our sight). Read from the
- *  listing the pick was made from, so a later listing cannot change it. */
 function sourceInfoIn(listed: NativeVoiceScreenSources, id: string): PickedSourceInfo | null {
   const source = listed.sources.find((s) => s.id === id);
   return source === undefined ? null : { kind: source.kind, title: source.title };
@@ -92,17 +100,11 @@ export interface ChangeSourcePick {
   sourceInfo: PickedSourceInfo | null;
 }
 
-/** Make the next share reuse the last pick when the host still lists its
- *  source. False on Wayland (only the portal dialog can pick) or when the
- *  source is gone. Undo with disarmScreenRestart once the share settles. */
 export async function armScreenRestart(): Promise<boolean> {
   const pick = lastPick;
   if (pick === null || pick.source === "portal") return false;
   const listed = await desktop.nativeVoice.screenSources();
   if (!listed.sources.some((s) => s.id === pick.source)) return false;
-  // The pick is reused as it was, audio included: a sound server that is
-  // restarting does not fail the host's publish (it retries and publishes
-  // silence until the server returns).
   restartPick = pick;
   return true;
 }
@@ -124,42 +126,44 @@ export async function pickScreenSource(): Promise<ScreenSharePick | null> {
   const cancelled = screenPickGuard();
   const listed = await desktop.nativeVoice.screenSources();
   if (cancelled()) return null;
+  const defaultMode = getScreenShareMode();
   const pick = await showPicker({
     cancelled,
     sources: listed.sources,
     portal: listed.portal,
     audioAvailable: listed.audio,
-    defaultQuality: getScreenShareQuality(),
-    defaultFps: getScreenShareFps(),
+    defaultQuality: getScreenShareQuality(defaultMode),
+    defaultFps: getScreenShareFps(defaultMode),
+    defaultMode,
   });
   if (pick === null) return null;
+  const mode = pick.mode ?? defaultMode;
   lastPick = {
     source: pick.source,
     sourceInfo: sourceInfoIn(listed, pick.source),
     quality: pick.quality,
     fps: pick.fps,
-    ...shareSettings(pick.quality, pick.fps),
-    // Kept with the pick, so a restart after a reconnect shares audio again.
+    mode,
+    ...shareSettings(pick.quality, pick.fps, mode),
     ...(pick.audio === undefined ? {} : { audio: pick.audio }),
   };
   return lastPick;
 }
 
-/** The source for a Change source on a live share, or null when the user
- *  closed the picker. Only the source is picked: the share keeps its
- *  quality. On Wayland the portal's own dialog is the picker. */
 export async function pickChangeSource(): Promise<ChangeSourcePick | null> {
   const listed = await desktop.nativeVoice.screenSources();
   let source = "portal";
   if (!listed.portal) {
     const showPicker = getScreenSourcePicker();
     if (showPicker === null) return null;
+    const defaultMode = getScreenShareMode();
     const pick = await showPicker({
       sources: listed.sources,
       portal: false,
       sourceOnly: true,
-      defaultQuality: getScreenShareQuality(),
-      defaultFps: getScreenShareFps(),
+      defaultQuality: getScreenShareQuality(defaultMode),
+      defaultFps: getScreenShareFps(defaultMode),
+      defaultMode,
     });
     if (pick === null) return null;
     source = pick.source;
@@ -167,15 +171,15 @@ export async function pickChangeSource(): Promise<ChangeSourcePick | null> {
   return { source, sourceInfo: sourceInfoIn(listed, source) };
 }
 
-/** Record `source` as what the live share now captures, once the host has
- *  swapped it in: a restart after a reconnect shares what is going out now,
- *  and a failed change leaves the old source in place. */
 export function noteChangedSource(pick: ChangeSourcePick): void {
   if (lastPick !== null) lastPick = { ...lastPick, ...pick };
 }
 
-/** Record the quality the live share now runs at, so a restart after a
- *  reconnect shares at it, not at the quality it first started with. */
-export function noteChangedQuality(quality: StreamQuality, fps: number): void {
-  if (lastPick !== null) lastPick = { ...lastPick, quality, fps, ...shareSettings(quality, fps) };
+export function noteChangedQuality(
+  quality: StreamQuality,
+  fps: number,
+  mode: ScreenShareMode = getScreenShareMode(),
+): void {
+  if (lastPick !== null)
+    lastPick = { ...lastPick, quality, fps, mode, ...shareSettings(quality, fps, mode) };
 }

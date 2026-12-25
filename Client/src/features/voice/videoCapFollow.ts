@@ -21,11 +21,13 @@ import { createLogger } from "../../lib/logger";
 import { voiceStore } from "../../stores/voice.store";
 import { setSenderTop, recordSenderLayers } from "../../lib/voice/senderLayers";
 import {
+  type ScreenShareMode,
   type StreamQuality,
   CAMERA_PUBLISH_BITRATES,
   budgetedRate,
   getScreenShareFps,
   getScreenShareMaxBitrate,
+  getScreenShareMode,
 } from "../../lib/voice/videoPresets";
 import { onVideoBitrateCap } from "./videoBitrateCap";
 import { liveVideoBudget } from "./videoBudgetNow";
@@ -90,6 +92,12 @@ function cameraVideo(state: CameraTrackState): LiveVideo | null {
   };
 }
 
+/** The rate a live share's quality asks for in the mode it runs in. */
+function sharePreset(state: ScreenTrackState, quality: StreamQuality): number {
+  const mode = state.mode ?? getScreenShareMode();
+  return presetRate("screen", quality, state.fps ?? getScreenShareFps(mode), mode);
+}
+
 function screenVideo(state: ScreenTrackState): LiveVideo | null {
   const track = state.announced;
   if (track === undefined || !state.manualScreenTracks.includes(track)) return null;
@@ -98,15 +106,20 @@ function screenVideo(state: ScreenTrackState): LiveVideo | null {
     track,
     generation: state.generation ?? 0,
     busy: state.changing === true,
-    preset: presetRate("screen", state.quality, state.fps ?? getScreenShareFps()),
+    preset: sharePreset(state, state.quality),
   };
 }
 
 /** The rate a quality asks for, before any cap. */
-export function presetRate(kind: Kind, quality: StreamQuality, fps = 30): number {
+export function presetRate(
+  kind: Kind,
+  quality: StreamQuality,
+  fps = 30,
+  mode?: ScreenShareMode,
+): number {
   return kind === "camera"
     ? CAMERA_PUBLISH_BITRATES[quality]
-    : getScreenShareMaxBitrate(quality, fps);
+    : getScreenShareMaxBitrate(quality, fps, mode);
 }
 
 /** The top rate a stream goes out at: its preset under its budget. */
@@ -151,7 +164,7 @@ async function applyTop(
 export function shareServerLimit(state: ScreenTrackState): number {
   if (state.quality === undefined) return 0;
   const budget = liveVideoBudget().screen;
-  const preset = presetRate("screen", state.quality, state.fps ?? getScreenShareFps());
+  const preset = sharePreset(state, state.quality);
   return budget > 0 && budget < preset ? budget : 0;
 }
 

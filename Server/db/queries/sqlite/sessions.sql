@@ -27,6 +27,40 @@ WHERE users.id = sqlc.arg(user_id)
       WHERE erasure_jobs.user_id = users.id AND erasure_jobs.state = 'queued'
   );
 
+-- name: InsertSessionForApprover :execresult
+-- InsertSession for a device another signed-in device approved: the row is
+-- written only while the approving session is live, the account still holds the
+-- password hash and second-factor secret it held at the approval, it is not
+-- banned (the arm mirrors auth.IsEffectivelyBanned) and no erasure is queued.
+-- Zero rows affected otherwise.
+INSERT INTO sessions (user_id, token, device, ip_address, expires_at, unseen)
+SELECT users.id, CAST(sqlc.arg(token) AS TEXT),
+       sqlc.narg(device), sqlc.narg(ip_address),
+       CAST(sqlc.arg(expires_at) AS TEXT), 1
+FROM users
+JOIN sessions AS approver ON approver.user_id = users.id
+WHERE users.id = sqlc.arg(user_id)
+  AND approver.id = sqlc.arg(approver_session_id)
+  AND approver.expires_at > CAST(sqlc.arg(now) AS TEXT)
+  AND users.password = CAST(sqlc.arg(password_hash) AS TEXT)
+  AND users.totp_secret IS sqlc.narg(totp_secret)
+  AND (users.banned = 0 OR (users.ban_expires IS NOT NULL
+       AND replace(users.ban_expires, ' ', 'T') <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))
+  AND NOT EXISTS (
+      SELECT 1 FROM erasure_jobs
+      WHERE erasure_jobs.user_id = users.id AND erasure_jobs.state = 'queued'
+  );
+
+-- name: EvictOldestSessionsExcept :exec
+-- EvictOldestSessions run after an insert: it never evicts one named session,
+-- which does not count toward the offset, and breaks a created_at tie by id.
+DELETE FROM sessions WHERE id IN (
+    SELECT s2.id FROM sessions AS s2
+    WHERE s2.user_id = sqlc.arg(user_id) AND s2.id != sqlc.arg(keep_id)
+    ORDER BY s2.created_at DESC, s2.id DESC
+    LIMIT -1 OFFSET sqlc.arg(offset)
+);
+
 -- name: EvictOldestSessions :exec
 DELETE FROM sessions WHERE id IN (
     SELECT s2.id FROM sessions AS s2 WHERE s2.user_id = ?

@@ -8,10 +8,14 @@ use super::launchers::{
     read_legendary, RegKey,
 };
 use super::libraries::{GameDir, Libraries};
-use super::tests::{proc_at, write, TempDir};
+#[cfg(target_os = "linux")]
+use super::tests::proc_at;
+use super::tests::{write, TempDir};
+#[cfg(target_os = "linux")]
+use super::wine::read_prefix;
 use super::wine::{
     is_launcher_exe, is_launcher_name, lutris_dirs, lutris_games, parse_lutris_config,
-    parse_system_reg, prefix_candidates, read_lutris, read_prefix, LutrisConfig,
+    parse_system_reg, prefix_candidates, read_lutris, LutrisConfig,
 };
 use super::*;
 
@@ -40,6 +44,7 @@ fn key(path: &str, values: &[(&str, &str)]) -> RegKey {
 }
 
 /// The game a process path resolves to through `pick`, with its source.
+#[cfg(target_os = "linux")]
 fn resolve(libs: &Libraries, path: &str) -> Option<(String, GameSource)> {
     let procs = [proc_at(path, 1)];
     pick(&procs, libs, &[], &Prefs::default(), "linux")
@@ -48,6 +53,7 @@ fn resolve(libs: &Libraries, path: &str) -> Option<(String, GameSource)> {
 }
 
 /// A Windows-style `Z:` command line for a Linux path.
+#[cfg(target_os = "linux")]
 fn z_path(linux: &Path, rest: &str) -> String {
     format!(
         "Z:{}\\{}",
@@ -530,7 +536,12 @@ const BNET_REG: &str = "WINE REGISTRY Version 2\n\
 \"gameName\"=\"The Witcher 3\"\n\
 \"path\"=\"C:\\\\GOG Games\\\\Witcher 3\"\n";
 
+// Reading a Wine prefix is Linux-only (`launchers.rs` calls `wine::read_linux`
+// under `cfg(target_os = "linux")`); on Windows a temp path already has a
+// drive letter and canonicalizes to a second spelling, so these fixtures are
+// Linux paths by design.
 /// A prefix at `<base>/Games/bnet` with an Epic manifest and a `system.reg`.
+#[cfg(target_os = "linux")]
 fn make_prefix(base: &Path) -> PathBuf {
     let prefix = base.join("Games/bnet");
     write(
@@ -541,6 +552,7 @@ fn make_prefix(base: &Path) -> PathBuf {
     prefix
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_prefix_gives_epic_gog_and_battlenet_games_in_both_path_forms() {
     let tmp = TempDir::new("prefix");
@@ -563,10 +575,12 @@ fn a_prefix_gives_epic_gog_and_battlenet_games_in_both_path_forms() {
     assert_eq!(sources, [GameSource::Battlenet, GameSource::Battlenet]);
 }
 
+#[cfg(target_os = "linux")]
 fn norm(path: &Path) -> String {
     normalize_path(&path.to_string_lossy())
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn both_wine_path_forms_of_a_process_resolve_to_the_game() {
     let tmp = TempDir::new("prefix-pick");

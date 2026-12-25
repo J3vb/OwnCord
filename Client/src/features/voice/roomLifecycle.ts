@@ -42,6 +42,7 @@ import { isLinuxDesktop } from "@lib/hostOs";
 import type { VoiceRoom } from "@lib/voice/voiceRoom";
 import { syncPublishGrants } from "./mediaControl";
 import { noteVoiceLeave } from "./leaveOwed";
+import { watchStereo } from "./stereoWatch";
 
 // Same logger tag as before the extraction, so the lifecycle log lines are unchanged.
 const log = createLogger("livekitSession");
@@ -165,7 +166,6 @@ export class RoomLifecycle {
     this._e2eeWorker = new Worker(new URL("livekit-client/e2ee-worker", import.meta.url));
     const quality = getCameraQuality();
     const screenQuality = getScreenShareQuality();
-    const isSource = quality === "source";
     // Publish with the channel's configured audio bitrate — spreading
     // undefined omits audioPreset, leaving LiveKit's own default in place.
     const audioOptions = this.configuredAudioOptions(channelId ?? null);
@@ -186,9 +186,8 @@ export class RoomLifecycle {
       // visible element and pauses the camera for the rest of the
       // subscription: the tile freezes on its last frame.
       adaptiveStream: false,
-      // Dynacast stops publishing unused simulcast layers — off for "source"
-      // quality to keep full resolution.
-      dynacast: !isSource,
+      // Dynacast stops publishing unused layers (0-viewer pause / unused simulcast).
+      dynacast: true,
       // The device is not here: the join points capture at the saved input
       // itself (joinOrchestration), non-exact so a missing one degrades.
       audioCaptureDefaults: micProcessingOptions(),
@@ -294,7 +293,7 @@ export class RoomLifecycle {
 
   private wireRoomEvents(newRoom: VoiceRoom): void {
     // Diagnostics first, so they have seen an event before the app reacts to it.
-    attachDiagnosticListeners(newRoom);
+    attachDiagnosticListeners(newRoom, () => this._audioElements.boostedVoices());
     onRoom(newRoom, RoomEvent.TrackSubscribed, this._eventHandlers.handleTrackSubscribed);
     onRoom(newRoom, RoomEvent.TrackUnsubscribed, this._eventHandlers.handleTrackUnsubscribed);
     onRoom(newRoom, RoomEvent.TrackPublished, this._eventHandlers.handleTrackPublished);
@@ -320,6 +319,9 @@ export class RoomLifecycle {
       this._eventHandlers.handleAudioPlaybackChanged,
     );
     onRoom(newRoom, RoomEvent.LocalTrackPublished, this._eventHandlers.handleLocalTrackPublished);
+    onRoom(newRoom, RoomEvent.LocalTrackPublished, (publication) =>
+      watchStereo(newRoom, publication),
+    );
     onRoom(newRoom, RoomEvent.ParticipantPermissionsChanged, (_previous, participant) => {
       if (participant === newRoom.localParticipant && this._room === newRoom) {
         syncPublishGrants(newRoom);

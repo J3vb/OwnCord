@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -37,15 +38,22 @@ import (
 // reached. TestAppClose_* in close_test.go pins the ordering and error
 // contract of the walk; this pins what the walk actually releases.
 
-// freePort returns a port nothing is listening on. The tiny window in which
-// something else could take it is absorbed by the server's own bind retry.
+// freePort returns a port nothing is listening on, from below every platform's
+// ephemeral range: the kernel hands ephemeral ports to any other test process
+// that listens on port 0 or dials out, so one of those could be taken again
+// before the test checks that the server let go of it.
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	mustDo(t, "probe listen", err)
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
-	return port
+	for range 100 {
+		port := 20000 + rand.IntN(12000)
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err == nil {
+			_ = l.Close()
+			return port
+		}
+	}
+	t.Fatal("no free port in 20000-31999 after 100 attempts")
+	return 0
 }
 
 // assertPortFree fails when anything is still listening on port — the
@@ -137,7 +145,7 @@ func TestAppRun_PortInUse_KeepsOldBinary(t *testing.T) {
 
 	held, err := net.Listen("tcp", ":0")
 	mustDo(t, "hold port", err)
-	defer held.Close() //nolint:errcheck
+	defer held.Close()
 	port := held.Addr().(*net.TCPAddr).Port
 
 	a := bootTestApp(t, fmt.Sprint(port), "")
@@ -225,7 +233,7 @@ func waitForHealth(t *testing.T, port int, runErr <-chan error) {
 	// Startup migrates a fresh DB; under -race on a loaded Windows CI runner that
 	// alone has taken 15s, so the deadline leaves generous headroom.
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
-		resp, healthErr := client.Get(healthURL) //nolint:gosec,noctx // G107: loopback URL built from the test's own port
+		resp, healthErr := client.Get(healthURL)
 		if healthErr == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()

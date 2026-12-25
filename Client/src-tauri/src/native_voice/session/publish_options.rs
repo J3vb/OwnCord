@@ -3,14 +3,45 @@
 
 use super::*;
 use livekit::options::{
-    AudioEncoding, DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoding,
-    VideoPreset,
+    AudioEncoding, DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoderBackend,
+    VideoEncoding, VideoPreset,
 };
 
-/// The video codec a publish asks for. VP8 is the default and what
-/// a webview that sends no `codec` gets; H.264 is sent only when
-/// `native_voice_video_codecs` says the engine can encode it; so is VP9,
-/// which goes out as one SVC layer and never simulcast.
+/// Select the explicit libwebrtc encoder backend for Linux publishes.
+///
+/// Follow-up hook (AV1 / Linux VA-API H.264):
+/// H.264 is pinned to `VideoEncoderBackend::Nvenc` when available and
+/// `VideoEncoderBackend::Software` otherwise—never `Auto` or `Vaapi`—pending
+/// cross-peer interoperability testing between WebView2 and libwebrtc 0.3.55.
+/// Once validated, add a gated `VideoEncoderBackend::Vaapi` branch here.
+pub(super) fn encoder_backend_for(codec: PublishCodec) -> VideoEncoderBackend {
+    match codec {
+        PublishCodec::H264 if crate::native_voice::codecs::nvenc_available() => {
+            VideoEncoderBackend::Nvenc
+        }
+        PublishCodec::Vp8 | PublishCodec::H264 | PublishCodec::Vp9 => VideoEncoderBackend::Software,
+    }
+}
+
+#[derive(Debug, Clone, Copy, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PublishDegradationPreference {
+    MaintainResolution,
+    Balanced,
+    MaintainFramerate,
+}
+
+impl PublishDegradationPreference {
+    fn to_rtc(self) -> DegradationPreference {
+        match self {
+            Self::MaintainResolution => DegradationPreference::MaintainResolution,
+            Self::Balanced => DegradationPreference::Balanced,
+            Self::MaintainFramerate => DegradationPreference::MaintainFramerate,
+        }
+    }
+}
+
+/// The video codec a publish asks for.
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum PublishCodec {
@@ -29,21 +60,32 @@ impl PublishCodec {
         }
     }
 
-    /// The RTP scalability mode this codec publishes with. VP9 is one spatial
-    /// layer with three temporal layers (`L1T3`): the SFU can drop temporal
-    /// layers for a slow viewer, and it is what browsers decode. Simulcast is
-    /// off for it, because the SDK builds one encoding when a mode is set.
-    pub(super) fn svc(self) -> Option<String> {
+    /// Spatial + temporal SVC scalability mode for VP9 (`L2T3_KEY` for <=720p
+    /// cameras, `L3T3_KEY` for >720p cameras; `L1T3` for screen shares, 120fps,
+    /// or <=360p because libwebrtc's VP9 screenshare encoder stalls on
+    /// multi-spatial SVC). VP8/H.264 use explicit simulcast layers instead.
+    pub(super) fn svc_for(
+        self,
+        is_screen: bool,
+        height: u32,
+        max_framerate: f64,
+    ) -> Option<String> {
         match self {
-            PublishCodec::Vp9 => Some("L1T3".to_string()),
+            PublishCodec::Vp9 => {
+                if is_screen || max_framerate >= 120.0 || height <= 360 {
+                    Some("L1T3".to_string())
+                } else if height <= 720 {
+                    Some("L2T3_KEY".to_string())
+                } else {
+                    Some("L3T3_KEY".to_string())
+                }
+            }
             PublishCodec::Vp8 | PublishCodec::H264 => None,
         }
     }
 }
 
-/// How the screen share is published: the capture's size and the web
-/// path's `publishTrack` options for it (`getScreenShareMaxBitrate`, the
-/// effective frame rate, `isScreenShareSimulcast`).
+/// How the screen share is published.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScreenOptions {
@@ -54,46 +96,59 @@ pub struct ScreenOptions {
     pub simulcast: bool,
     #[serde(default)]
     pub codec: PublishCodec,
+    #[serde(default)]
+    pub degradation_preference: Option<PublishDegradationPreference>,
 }
 
-/// The screen share's publish options. With simulcast it adds the web path's
-/// one lower layer (`SCREENSHARE_SIMULCAST_LAYERS`): 720p at 15 fps and at
-/// most 1.2 Mbps, so a viewer who cannot take the full stream still gets
-/// readable text instead of a frozen frame, and the top layer keeps most of
-/// the budget. Like the web path's `screenShareDegradation`, every rate keeps
-/// its frame rate and gives up resolution when the encoder or link falls
-/// behind.
+/// The screen share's publish options. With simulcast it adds a 720p backup
+/// layer when `height > 720`, or a 360p backup layer when `360 < height <= 720`,
+/// and avoids duplicating a 720p layer on 720p shares.
 pub(super) fn screen_publish_options(opts: &ScreenOptions) -> TrackPublishOptions {
-    let scalability_mode = opts.codec.svc();
+    let scalability_mode = opts.codec.svc_for(true, opts.height, opts.max_framerate);
     let simulcast = opts.simulcast && scalability_mode.is_none();
+    let simulcast_layers = if !simulcast {
+        None
+    } else if opts.height > 720 {
+        Some(vec![VideoPreset {
+            width: 1280,
+            height: 720,
+            encoding: VideoEncoding {
+                max_bitrate: 1_200_000,
+                max_framerate: 15.0,
+            },
+        }])
+    } else if opts.height > 360 {
+        Some(vec![VideoPreset {
+            width: 640,
+            height: 360,
+            encoding: VideoEncoding {
+                max_bitrate: 450_000,
+                max_framerate: 15.0,
+            },
+        }])
+    } else {
+        None
+    };
     TrackPublishOptions {
         source: TrackSource::Screenshare,
         simulcast,
         scalability_mode,
-        simulcast_layers: simulcast.then(|| {
-            vec![VideoPreset {
-                width: 1280,
-                height: 720,
-                encoding: VideoEncoding {
-                    max_bitrate: 1_200_000,
-                    max_framerate: 15.0,
-                },
-            }]
-        }),
+        simulcast_layers,
         video_encoding: Some(VideoEncoding {
             max_bitrate: opts.max_bitrate,
             max_framerate: opts.max_framerate,
         }),
         video_codec: opts.codec.video_codec(),
-        // Smooth motion first: a slow link softens or shrinks the picture
-        // instead of dropping it to a few frames a second.
-        degradation_preference: Some(DegradationPreference::MaintainFramerate),
+        video_encoder: encoder_backend_for(opts.codec),
+        degradation_preference: Some(opts.degradation_preference.map_or(
+            DegradationPreference::MaintainFramerate,
+            PublishDegradationPreference::to_rtc,
+        )),
         ..Default::default()
     }
 }
 
-/// How the camera is published, from the same presets the web path hands
-/// `publishTrack` (`CAMERA_PRESETS`, `CAMERA_PUBLISH_BITRATES`).
+/// How the camera is published.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CameraOptions {
@@ -106,11 +161,9 @@ pub struct CameraOptions {
     pub codec: PublishCodec,
 }
 
-/// The camera's publish options. A 1080p camera adds the web path's
-/// `cameraSimulcastLayers` (360p and 720p) so a viewer on a 1-3 Mbps link gets
-/// 720p rather than the SDK default's 360p; 720p and below keep the defaults.
+/// The camera's publish options.
 pub(super) fn camera_publish_options(opts: &CameraOptions) -> TrackPublishOptions {
-    let scalability_mode = opts.codec.svc();
+    let scalability_mode = opts.codec.svc_for(false, opts.height, opts.max_framerate);
     let simulcast = opts.simulcast && scalability_mode.is_none();
     let layer = |width, height, max_bitrate, max_framerate| VideoPreset {
         width,
@@ -135,6 +188,7 @@ pub(super) fn camera_publish_options(opts: &CameraOptions) -> TrackPublishOption
             max_framerate: opts.max_framerate,
         }),
         video_codec: opts.codec.video_codec(),
+        video_encoder: encoder_backend_for(opts.codec),
         ..Default::default()
     }
 }

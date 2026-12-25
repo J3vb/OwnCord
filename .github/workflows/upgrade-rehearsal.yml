@@ -88,7 +88,7 @@ env:
   # (livekitproc.DefaultVersion), same value and same reason as
   # load-baseline.yml's: phase S kills what the product would have started, so
   # measuring a different SFU release would measure something no owner runs.
-  LIVEKIT_VERSION: "1.13.11"
+  LIVEKIT_VERSION: "1.14.1"
   # The busybox Server/scripts/compose-smoke.sh already pins by digest (a Go
   # test holds the two equal). The container disk drill fills its tmpfs volume
   # through it, so the runner pulls it here and the drill needs no network.
@@ -133,6 +133,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
+          check-latest: true
           cache-dependency-path: Server/go.sum
 
       - name: Resolve the release to upgrade from
@@ -345,6 +346,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
+          check-latest: true
           cache-dependency-path: Server/go.sum
 
       # Releases before 2.10.0 no longer carry downloadable assets, so the old

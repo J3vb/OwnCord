@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // Flush is the erasure's barrier: everything enqueued before it is handed
@@ -63,7 +64,7 @@ func TestAuditWriter_FlushIsABarrier(t *testing.T) {
 // untouched; without a writer the store writes as told.
 func TestPersistAudits_AppliesTheUnlinkRulesAtInsert(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	w := db.NewAuditWriter(database, 64, 50, time.Hour)
 	database.SetAuditWriter(w)

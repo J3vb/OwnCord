@@ -73,6 +73,7 @@ func (f *fakeRingPusher) requireSent(t *testing.T, end bool, channelID int64) {
 }
 
 func TestRingPush_RingAndDeclineReachThePusher(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, carol, chID := newGroupDMTrio(t, "ringpush", "Pushers")
 	pusher := newFakeRingPusher()
 	hub.SetRingPusher(pusher)
@@ -94,6 +95,7 @@ func TestRingPush_RingAndDeclineReachThePusher(t *testing.T) {
 }
 
 func TestRingPush_RefusedRingRecordsNothing(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, _, chID := newGroupDMTrio(t, "ringpush-out", "Outside")
 	pusher := newFakeRingPusher()
 	hub.SetRingPusher(pusher)
@@ -105,6 +107,7 @@ func TestRingPush_RefusedRingRecordsNothing(t *testing.T) {
 }
 
 func TestRingPush_JoinAnswersAndLeaveEnds(t *testing.T) {
+	t.Parallel()
 	hub, database := newCoverageHub(t)
 	pusher := newFakeRingPusher()
 	hub.SetRingPusher(pusher)
@@ -123,6 +126,7 @@ func TestRingPush_JoinAnswersAndLeaveEnds(t *testing.T) {
 }
 
 func TestRingPush_OffByDefaultAndAfterUnset(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, _, chID := newGroupDMTrio(t, "ringpush-off", "Off")
 	pusher := newFakeRingPusher()
 	hub.SetRingPusher(pusher)
@@ -134,6 +138,7 @@ func TestRingPush_OffByDefaultAndAfterUnset(t *testing.T) {
 }
 
 func TestRingPush_MemberAlreadyInTheCallIsNotRung(t *testing.T) {
+	t.Parallel()
 	hub, _, alice, bob, carol, chID := newGroupDMTrio(t, "ringpush-in", "InCall")
 	pusher := newFakeRingPusher()
 	hub.SetRingPusher(pusher)

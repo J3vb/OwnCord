@@ -21,6 +21,7 @@ func TestAuthServicePartsShareStoreAndAuditCapabilities(t *testing.T) {
 		"core":            svc.st,
 		"twoFactor":       svc.twoFactor.st,
 		"accountRecovery": svc.accountRecovery.st,
+		"deviceSignIn":    svc.deviceSignIn.st,
 	} {
 		if st != any(database) {
 			t.Errorf("%s store = %T, want the shared *db.DB", name, st)
@@ -33,7 +34,8 @@ func TestAuthServicePartsShareStoreAndAuditCapabilities(t *testing.T) {
 		}
 	}
 	var _ db.EntryAuditor = svc.st
-	if svc.twoFactor.authCommon != svc.authCommon || svc.accountRecovery.authCommon != svc.authCommon {
+	if svc.twoFactor.authCommon != svc.authCommon || svc.accountRecovery.authCommon != svc.authCommon ||
+		svc.deviceSignIn.authCommon != svc.authCommon {
 		t.Error("parts hold their own authCommon; limiter and broadcaster would diverge")
 	}
 }

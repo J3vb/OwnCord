@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // WP 6.8e: CreateMessageRequest reads the recipient's user_privacy inside its
@@ -27,7 +28,7 @@ func TestCreateMessageRequest_PrivacyDecidesInTransaction(t *testing.T) {
 		{"dms_off_requests_on", &db.UserPrivacy{AllowMemberDMs: false, MessageRequests: true}, false, "pending", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			database := openMigratedMemory(t)
+			database := testdb.Open(t)
 			ctx := context.Background()
 			sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "auto-sender", "auto-recipient")
 			// GetOrCreateDMChannel opens the DM for both sides; a first send
@@ -69,7 +70,7 @@ func TestCreateMessageRequest_PrivacyDecidesInTransaction(t *testing.T) {
 // nor Opened; a pending row stays pending and reports nothing to deliver.
 func TestCreateMessageRequest_ExistingRowPath(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	sender, recipient, channelID, msgID := seedMessageRequestPair(t, database, "auto2-sender", "auto2-recipient")
 	mustDo(t, "CloseDM", database.CloseDM(ctx, recipient, channelID))

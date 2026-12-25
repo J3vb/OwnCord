@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // threadCRUD is a text parent with a user and a helper that posts starters.
@@ -19,7 +20,7 @@ type threadCRUD struct {
 func newThreadCRUD(t *testing.T) threadCRUD {
 	t.Helper()
 	ctx := context.Background()
-	d := openMigratedMemory(t)
+	d := testdb.Open(t)
 	u, err := d.CreateUser(ctx, "crud", "hash", 4)
 	mustDo(t, "CreateUser", err)
 	p, err := d.CreateChannel(ctx, "general", "text", "", "", 0)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The events table backs cold-tier reconnect replay: when a client's last_seq
@@ -16,7 +17,7 @@ import (
 
 func TestPersistEvent_AndGetEventsSince(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	for seq := int64(1); seq <= 3; seq++ {
@@ -52,7 +53,7 @@ func TestPersistEvent_AndGetEventsSince(t *testing.T) {
 
 func TestPersistEvents_BatchInsertsAll(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	batch := []db.PersistedEvent{
@@ -80,7 +81,7 @@ func TestPersistEvents_BatchInsertsAll(t *testing.T) {
 
 func TestPersistEvents_EmptyBatchIsNoop(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 
 	persisted, err := database.PersistEvents(context.Background(), nil)
 	mustDo(t, "PersistEvents(nil)", err)
@@ -94,7 +95,7 @@ func TestPersistEvents_EmptyBatchIsNoop(t *testing.T) {
 // best-effort semantics identical to the old per-event loop.
 func TestPersistEvents_FallbackKeepsGoodRowsOnBadBatch(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	mustDo(t, "PersistEvent", database.PersistEvent(ctx, 2, "e", 0, []byte(`{}`)))
@@ -127,7 +128,7 @@ func TestPersistEvents_FallbackKeepsGoodRowsOnBadBatch(t *testing.T) {
 
 func TestGetEventsSince_RespectsLimit(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	for seq := int64(1); seq <= 10; seq++ {
@@ -146,7 +147,7 @@ func TestGetEventsSince_RespectsLimit(t *testing.T) {
 
 func TestGetEventsSinceForChannels(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	// seq 1: global; 2: channel 10; 3: channel 20; 4: channel 30.
@@ -199,7 +200,7 @@ func TestGetEventsSinceForChannels(t *testing.T) {
 
 func TestGetMaxEventSeq(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	// On an empty table MAX(seq) is NULL — the hub seeds its counter from this
@@ -225,7 +226,7 @@ func TestGetMaxEventSeq(t *testing.T) {
 
 func TestPruneEventsOlderThan(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	// created_at defaults to CURRENT_TIMESTAMP, so backdate the old rows
@@ -259,7 +260,7 @@ func TestPruneEventsOlderThan(t *testing.T) {
 // unbounded DELETE. 20,000 rows at the 5,000 chunk size is four full chunks
 // plus the terminating empty statement.
 func TestPruneEventsOlderThan_ChunksDelete(t *testing.T) {
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	const oldRows = 20000
@@ -301,7 +302,7 @@ func TestPruneEventsOlderThan_ChunksDelete(t *testing.T) {
 
 func TestPruneEventsOlderThan_NothingToPrune(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	mustDo(t, "PersistEvent", database.PersistEvent(ctx, 1, "e", 0, []byte(`{}`)))
@@ -315,7 +316,7 @@ func TestPruneEventsOlderThan_NothingToPrune(t *testing.T) {
 
 func TestPersistEvent_DuplicateSeqRejected(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 
 	mustDo(t, "PersistEvent", database.PersistEvent(ctx, 1, "e", 0, []byte(`{}`)))

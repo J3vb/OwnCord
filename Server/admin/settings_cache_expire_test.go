@@ -11,6 +11,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws/hubsettings"
 )
@@ -56,7 +57,7 @@ func (h *cacheHub) ExpireSettingsCache() {
 // A rename in the admin panel reaches the next sign-in, not one up to the cache's lifetime later.
 func TestPatchSettings_ServerNameAndMotd_ReachNextSignIn(t *testing.T) {
 	ctx := t.Context()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := newCacheHub(database)
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "renamer")
@@ -86,7 +87,7 @@ func TestPatchSettings_ServerNameAndMotd_ReachNextSignIn(t *testing.T) {
 // changed behind the cache, because nothing was saved.
 func TestPatchSettings_RefusedSave_KeepsCache(t *testing.T) {
 	ctx := t.Context()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := newCacheHub(database)
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "refused")
@@ -108,7 +109,7 @@ func TestPatchSettings_RefusedSave_KeepsCache(t *testing.T) {
 // flight. Once the PATCH has answered, the next sign-in must see the new name, not the racing refresh's.
 func TestPatchSettings_RenameRacingSignIn(t *testing.T) {
 	ctx := t.Context()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := newCacheHub(database)
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, token := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "racer")
@@ -173,7 +174,7 @@ wait:
 // The setup wizard's server name and motd reach the owner's first sign-in.
 func TestSetupWizard_ServerName_ReachesFirstSignIn(t *testing.T) {
 	ctx := t.Context()
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := newCacheHub(database)
 	t.Cleanup(admin.ResetRestartState)
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database), admin.SetupOptions{})

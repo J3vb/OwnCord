@@ -52,6 +52,7 @@ func memberFrames(t *testing.T, f *rrFixture, obs int64, want int) (types []stri
 // A rename touching 130 holders goes out as three batches (64, 64, 2), and a
 // member whose role cannot be read is left out without holding the rest back.
 func TestRoleRefresh_MemberUpdatesBatched(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	obs := f.addUser("rr-batch-obs", rrModRole, 0)
 	ctx := context.Background()
@@ -90,6 +91,7 @@ func TestRoleRefresh_MemberUpdatesBatched(t *testing.T) {
 // One member keeps the plain member_update every client version understands, and a
 // list where no role can be read sends nothing.
 func TestRoleRefresh_SingleMemberUpdateStaysPlain(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, true)
 	obs := f.addUser("rr-single-obs", rrModRole, 0)
 	holder := f.addUser("rr-single-holder", rrMemberRole, 0)
@@ -108,6 +110,7 @@ func TestRoleRefresh_SingleMemberUpdateStaysPlain(t *testing.T) {
 // A member erased after the round read it costs only its own entry: the rest of the
 // batch is still sequenced, and a batch left with one member goes out plain.
 func TestMemberUpdates_ErasedMemberLeavesTheRestOfTheBatch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newTestHubWith(t, HubOptions{DB: newTeardownTestDB(t)})
 	if err := h.PurgeUserFromReplay(ctx, 42); err != nil {

@@ -48,7 +48,7 @@ func TestPatchTempRoom_OwnerOnly(t *testing.T) {
 	if w := doAPIJSON(t, router, http.MethodPatch, hubPath, ownerToken, body); w.Code != http.StatusNotFound {
 		t.Fatalf("hub: status = %d, want 404", w.Code)
 	}
-	if w := doAPIJSON(t, router, http.MethodPatch, path, ownerToken, map[string]any{"voice_max_users": 1000}); w.Code != http.StatusBadRequest {
+	if w := doAPIJSON(t, router, http.MethodPatch, path, ownerToken, map[string]any{"voice_max_users": 1001}); w.Code != http.StatusBadRequest {
 		t.Fatalf("limit past the bound: status = %d, want 400", w.Code)
 	}
 }

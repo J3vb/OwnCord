@@ -11,6 +11,7 @@ import (
 // channel id and the reader's new total, and no other connected user receives
 // it.
 func TestMentionCount_FrameReachesTargetOnly(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	reader := registerEmitTestClient(h, 42, 0)
 	bystander := registerEmitTestClient(h, 99, 0)
@@ -39,6 +40,7 @@ func TestMentionCount_FrameReachesTargetOnly(t *testing.T) {
 // TestMentionCount_NoConnectionIsANoOp: a disconnected reader simply gets
 // nothing — the count surfaces on their next ready.
 func TestMentionCount_NoConnectionIsANoOp(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	h.NotifyMentionCount(999, 7, 3) // no panic
 }

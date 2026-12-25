@@ -246,7 +246,9 @@ type frameRefs struct {
 		} `json:"thread"`
 		// TempOwnerID is a join-to-create room's owner on channel frames (0 when none).
 		TempOwnerID *int64 `json:"temp_owner_id"`
-		Referenced  *struct {
+		// StatusBy is who set a voice channel's status line on voice_channel_session (0 when none).
+		StatusBy   *int64 `json:"status_by"`
+		Referenced *struct {
 			ID   int64 `json:"id"`
 			User *struct {
 				ID int64 `json:"id"`
@@ -268,7 +270,7 @@ func parseFrameRefs(data []byte) (frameRefs, bool) {
 
 // userIn returns the first user the frame names that is a key of set (user ids in the payload,
 // replied-to author, mentions, call participants, group_event target, thread owner, a room's temp owner,
-// updates[] and members[]).
+// a voice channel status line's setter, updates[] and members[]).
 func userIn[V any](f *frameRefs, set map[int64]V) (int64, bool) {
 	pl := &f.Payload
 	var ids []int64
@@ -289,6 +291,9 @@ func userIn[V any](f *frameRefs, set map[int64]V) (int64, bool) {
 	}
 	if pl.TempOwnerID != nil {
 		ids = append(ids, *pl.TempOwnerID)
+	}
+	if pl.StatusBy != nil {
+		ids = append(ids, *pl.StatusBy)
 	}
 	ids = append(ids, pl.Mentions...)
 	if pl.Call != nil {
@@ -316,7 +321,7 @@ func (f *frameRefs) userIn(set map[int64]uint64) (int64, bool) { return userIn(f
 // messageIn reports whether the frame is a message-family frame about a key of set (payload.id,
 // message_id, ids[], or the replied-to message).
 func messageIn[V any](f *frameRefs, set map[int64]V) bool {
-	if _, ok := messageFamily[f.Type]; !ok {
+	if !FrameFacts[f.Type].MessageFamily {
 		return false
 	}
 	pl := &f.Payload
@@ -332,7 +337,7 @@ func messageIn[V any](f *frameRefs, set map[int64]V) bool {
 
 // addMessageIDs adds the message ids a message-family frame names to set.
 func (f *frameRefs) addMessageIDs(set map[int64]struct{}) {
-	if _, ok := messageFamily[f.Type]; !ok {
+	if !FrameFacts[f.Type].MessageFamily {
 		return
 	}
 	pl := &f.Payload

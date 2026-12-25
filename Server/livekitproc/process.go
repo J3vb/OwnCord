@@ -21,7 +21,6 @@ import (
 // Process manages the companion livekit-server binary.
 type Process struct {
 	cfg        *config.VoiceConfig
-	tlsCfg     *config.TLSConfig
 	dataDir    string
 	httpClient *http.Client // for health checks — no redirect following
 
@@ -46,12 +45,10 @@ type Process struct {
 	loopDone  chan struct{} // closed when runLoop exits entirely
 }
 
-// New creates a process manager without starting it. tlsCfg reuses OwnCord's
-// certs for LiveKit TLS (avoids mixed-content blocks in WebView2).
-func New(cfg *config.VoiceConfig, tlsCfg *config.TLSConfig, dataDir string) *Process {
+// New creates a process manager without starting it.
+func New(cfg *config.VoiceConfig, dataDir string) *Process {
 	return &Process{
 		cfg:     cfg,
-		tlsCfg:  tlsCfg,
 		dataDir: dataDir,
 		timing:  defaultRestartTiming,
 		kick:    make(chan struct{}, 1),
@@ -77,7 +74,7 @@ var liveKitStopGrace = 5 * time.Second
 // generateConfig writes a minimal livekit.yaml. A file lacking the
 // auto-generated marker is user-managed and left alone so operators can set
 // options OwnCord does not model (ips.includes, interfaces, stun_servers).
-func (p *Process) generateConfig() (string, error) {
+func (p *Process) generateConfig(newKeys bool) (string, error) {
 	cfgPath := filepath.Join(p.dataDir, "livekit.yaml")
 
 	if existing, err := os.ReadFile(cfgPath); err == nil {
@@ -127,12 +124,13 @@ func (p *Process) generateConfig() (string, error) {
 port: 7880
 %s
 rtc:
+  tcp_port: 7881
 %s%s
   pli_throttle:
     low_quality: 500ms
     mid_quality: 1s
     high_quality: 1s
-
+%s
 audio:
   active_level: 60
   min_percentile: 30
@@ -142,9 +140,11 @@ audio:
 keys:
   "%s": "%s"
 
+%s
 logging:
   level: info
-`, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret)
+`, bindAddressesBlock(p.cfg.LiveKitURL), rtcPortLines, addrLines, newRTCKeysBlock(newKeys),
+		p.cfg.LiveKitAPIKey, p.cfg.LiveKitAPISecret, newKeysBlock(newKeys))
 
 	if err := os.MkdirAll(p.dataDir, 0o750); err != nil {
 		return "", fmt.Errorf("creating data dir: %w", err)
@@ -232,6 +232,9 @@ func (p *Process) Start() error {
 		return nil
 	}
 
+	// Asked before the lock: an operator's own binary is run once for its version.
+	newKeys := p.acceptsNewKeys()
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -249,7 +252,7 @@ func (p *Process) Start() error {
 		return nil
 	}
 
-	cfgPath, err := p.generateConfig()
+	cfgPath, err := p.generateConfig(newKeys)
 	if err != nil {
 		return fmt.Errorf("generating livekit config: %w", err)
 	}

@@ -106,6 +106,7 @@ disagreement is a bug in this page.
   | Registration          | 3 a minute  |
   | 2FA verification      | 10 a minute |
   | Account recovery      | 5 a minute  |
+  | QR code sign-in       | 10 a minute |
   | WebSocket connections | 60 a minute |
 
   `security.auth_rate_limit_multiplier` scales each limit (default 1.0).
@@ -135,6 +136,24 @@ disagreement is a bug in this page.
     Signing out everywhere also revokes their API tokens.
   - Changing a password revokes every other session.
   - An admin can force-log-out a user, which revokes all their sessions.
+- **QR code sign-in.** A signed-in device can approve a new one, by scanning
+  the code the new device shows or by showing one for it to scan.
+  - The code only introduces the two devices. It is random (256 bits), joins
+    one device, and expires after two minutes.
+  - The approver has to type a two-digit number that only the new device
+    shows. There is one try; a wrong number ends the request. An account gets
+    five approvals or wrong numbers an hour, whatever the address.
+  - Showing a code for a new device asks for the account password. An API
+    token can neither show nor approve a code.
+  - The session is written when the new device collects it, in one transaction
+    that checks the account again: the approving session must still be live,
+    and the password and second factor must be the ones from the approval. A
+    banned account, one awaiting approval, or one without the second factor
+    this server requires is refused.
+  - The new session shows up as a new sign-in on the account's other devices,
+    and the audit log records both addresses.
+  - Open requests live in memory, with the code and secret as SHA-256 digests.
+    A restart ends them.
 - **Account recovery.** There are two ways: a recovery kit the user keeps, or
   recovery by the owner after checking the person's identity outside the app.
   - Both replace the password and revoke every session and API token, in one
@@ -372,6 +391,30 @@ disagreement is a bug in this page.
   - One exception: a routine renewal where the old and new certificates are
     both publicly valid for the server's domain. That is re-pinned without a
     prompt ([docs/trust-model.md](trust-model.md)).
+  - A clicked invite link can stand in for the comparison. A link copied
+    from **Invite people** carries the server's fingerprint (`fp=`). When the
+    operating system hands the app such a link, the first connection to that
+    host is pinned without a prompt if its certificate matches
+    (`Client/src-tauri/src/invite_vouch.rs`). Links come only from sources
+    the renderer cannot reach: the start-up link, the arguments of a second
+    launch, and on a phone the app's current link. Never from the event bus
+    the renderer can emit on, and the main window refuses to navigate to an
+    `owncord://` link itself, nor does a pop-out window. A link never
+    replaces an existing pin and is used once. It expires 30 minutes after
+    the app first sees it: on a computer that is when it arrives; on a phone
+    it is when the app next comes to the front or connects, and a phone that
+    reopens the app from its recent apps list hands the link over again. A link an app restart
+    copied is skipped at start-up. A web page that redirects to an
+    `owncord://` link reaches the app only after the browser asks the user,
+    and pins only a host with no pin yet.
+  - A scanned **Add a phone** code carries the fingerprint as well. It never
+    pins a host on its own. If the certificate matches, the app skips its own
+    comparison screen and goes straight to the native confirmation, which reads
+    the scanned text again and says that the code names this certificate. If it
+    does not match, the app refuses the server without offering to trust it,
+    and keeps to the code's certificate for that server until another
+    code is scanned or the app closes.
+    An existing pin is never changed this way.
 - **All three native tunnels** (WebSocket, HTTP REST and LiveKit) check the
   same pin store (`certs.json`) through `Client/src-tauri/src/tofu.rs`.
   - The WebSocket and HTTP proxies read the certificate fingerprint and decide
@@ -467,7 +510,7 @@ disagreement is a bug in this page.
 - [docs/architecture/voice-e2ee.md](architecture/voice-e2ee.md), [docs/architecture/system-overview.md](architecture/system-overview.md)
 - [Server/invariants/authz_chokepoint.go](../Server/invariants/authz_chokepoint.go), [Server/invariants/egress_sites.go](../Server/invariants/egress_sites.go), [Server/api/absence_contract_test.go](../Server/api/absence_contract_test.go), [Server/auth/totp_encrypt.go](../Server/auth/totp_encrypt.go), [Server/auth/totp.go](../Server/auth/totp.go)
 - [Server/db/logvalue.go](../Server/db/logvalue.go), [Server/config/logvalue.go](../Server/config/logvalue.go), [Server/db/audittest/audittest.go](../Server/db/audittest/audittest.go), [Server/db/models.go](../Server/db/models.go), [Server/service/recovery.go](../Server/service/recovery.go), [Server/storage/storage.go](../Server/storage/storage.go)
-- [Client/src-tauri/src/tofu.rs](../Client/src-tauri/src/tofu.rs), [Client/src-tauri/src/credentials.rs](../Client/src-tauri/src/credentials.rs), [Client/src-tauri/src/credentials/session_resume.rs](../Client/src-tauri/src/credentials/session_resume.rs), [Client/src-tauri/src/external_content.rs](../Client/src-tauri/src/external_content.rs), [Client/src/lib/net/identity.ts](../Client/src/lib/net/identity.ts), [Client/src/platform/desktop/nativeProxies.ts](../Client/src/platform/desktop/nativeProxies.ts)
+- [Client/src-tauri/src/tofu.rs](../Client/src-tauri/src/tofu.rs), [Client/src-tauri/src/credentials.rs](../Client/src-tauri/src/credentials.rs), [Client/src-tauri/src/credentials/session_resume.rs](../Client/src-tauri/src/credentials/session_resume.rs), [Client/src-tauri/src/external_content.rs](../Client/src-tauri/src/external_content.rs), [Client/src/features/connection/identity.ts](../Client/src/features/connection/identity.ts), [Client/src/platform/desktop/nativeProxies.ts](../Client/src/platform/desktop/nativeProxies.ts)
 - [CLAUDE.md](../CLAUDE.md), [Server/CLAUDE.md](../Server/CLAUDE.md), [Client/CLAUDE.md](../Client/CLAUDE.md)
 
 ## Accounts and sign-in in detail
@@ -808,16 +851,16 @@ The Tauri desktop client uses the following security measures.
   cannot reach a remote host.
   - REST and the chat socket go through IPC. LiveKit goes through the loopback
     TOFU tunnel.
-  - A local server's LiveKit `direct_url` is used as-is only when it is a
-    loopback `ws:` or `http:` address. This rule is the same on every platform,
-    Linux native voice included.
+  - Current servers send an empty LiveKit `direct_url`; a pre-3.1 local server's
+    one is used as-is only when it is a loopback `ws:` or `http:` address. This
+    rule is the same on every platform, Linux native voice included.
   - Anything else is tunnelled like a remote server's
     (`src/platform/desktop/nativeProxies.ts`). That covers LiveKit Cloud, a TLS
     LiveKit elsewhere, or a compose-internal name like `ws://livekit:7880` that
     does not resolve on the host.
 - **Regression tests guard all of this:** `tests/unit/capabilities-scope.test.ts`
   and `tests/unit/tauri-conf-csp.test.ts`. The original reasoning is in
-  [docs/plans/tauri-capability-narrowing.md](plans/tauri-capability-narrowing.md).
+  [docs/architecture/tauri-capability-narrowing.md](architecture/tauri-capability-narrowing.md).
 
 ### TLS and Certificate Pinning (TOFU)
 

@@ -1,9 +1,10 @@
 package ws
 
-// voice_removed_watch.go: a removed SFU identity stays removed. LiveKit tokens cannot be
-// revoked (they lapse on their own), so every identity RemoveParticipant removes is
-// remembered for voiceRemovedWatchWindow, and a short tick lists those rooms and removes it
-// again if present; each such sighting restarts the window. Identities carry the join token,
+// voice_removed_watch.go: a removed SFU identity stays removed. A media server with
+// token_revocation on (the bundled one) refuses the identity's tokens itself; one without it
+// accepts them until they lapse, so every identity RemoveParticipant removes is remembered
+// for voiceRemovedWatchWindow, and a short tick lists those rooms and removes it again if
+// present; each such sighting restarts the window. Identities carry the join token,
 // so a fresh join is never affected. A leave the client asked for itself (voice_leave, a
 // channel switch, leaving a group DM) is the common case and the client discarded that
 // session, so it is checked only every voiceOwnLeaveWatchEvery ticks; still checked, since a

@@ -97,7 +97,41 @@ class PushHubAndServiceTest {
     idle()
 
     assertEquals(1, listener.events.size)
-    assertEquals("moved.example", listener.events.single().getString("instance"))
+    val event = listener.events.single()
+    assertEquals("moved.example", event.getString("instance"))
+    assertEquals("https://push.example/up/abc", event.getString("endpoint"))
+    assertEquals("p", event.getString("p256dh"))
+    assertEquals("a", event.getString("auth"))
+  }
+
+  // A push app may answer one registration twice: the second answer, with the
+  // same endpoint and keys, must not reach the page, or the page registers
+  // again and the push app answers again, without end.
+  @Test
+  fun aRepeatedAnswerNobodyAskedForStaysQuiet() {
+    val plugin = PushPlugin(activity)
+    val listener = RecordedListener(plugin, "endpoint")
+    PushHub.plugin = plugin
+    val call = RecordedInvoke()
+    PushHub.await("twice.example", call.invoke)
+
+    PushHub.endpoint("twice.example", endpoint(PublicKeySet("p", "a")))
+    PushHub.endpoint("twice.example", endpoint(PublicKeySet("p", "a")))
+    idle()
+    assertTrue(call.awaitAnswer().first)
+    assertTrue(listener.events.isEmpty())
+
+    // New keys are news.
+    PushHub.endpoint("twice.example", endpoint(PublicKeySet("p2", "a2")))
+    idle()
+    assertEquals(1, listener.events.size)
+    assertEquals("p2", listener.events.single().getString("p256dh"))
+
+    // After an unregister the same endpoint is news again.
+    PushHub.unregistered("twice.example")
+    PushHub.endpoint("twice.example", endpoint(PublicKeySet("p2", "a2")))
+    idle()
+    assertEquals(2, listener.events.size)
   }
 
   @Test

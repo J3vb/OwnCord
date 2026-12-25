@@ -36,6 +36,8 @@ import (
 // end up enqueued on h.broadcast AFTER the stale "online" — so the hub
 // stamps it with the higher seq and every other client's final view of user
 // 42 converges on "dnd", not the stale "online".
+//
+//nolint:paralleltest // sets presenceFlushRaceHook
 func TestFlushPresenceQueue_ConcurrentDirectPresenceOrdersLast(t *testing.T) {
 	h := &Hub{
 		broadcast: make(chan broadcastMsg, 8),

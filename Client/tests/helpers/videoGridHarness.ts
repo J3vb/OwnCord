@@ -384,3 +384,12 @@ export const px = (r: { x: number; y: number; w: number; h: number }, top: numbe
   `${r.w}px`,
   `${r.h}px`,
 ];
+
+/** Make every element measure as a `size()`-sized box at the origin, so a
+ *  grid lays out in jsdom; read the size afresh on each measure. */
+export function stubGridRect(size: () => { width: number; height: number }): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => {
+    const { width, height } = size();
+    return { width, height, top: 0, left: 0, right: width, bottom: height } as DOMRect;
+  });
+}

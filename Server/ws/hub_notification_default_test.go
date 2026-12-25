@@ -25,7 +25,7 @@ func saveNotificationDefault(t *testing.T, h *Hub, database *db.DB, level string
 		t.Errorf("SetSetting: %v", err)
 		return
 	}
-	h.ApplyNotificationDefault(level)
+	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: level})
 }
 
 // notificationDefaultFrames returns the level each queued notification_default frame carries, and fails on a
@@ -77,6 +77,7 @@ func authOKNotificationDefault(t *testing.T, h *Hub, u *db.User, replaySource st
 }
 
 func TestNotificationDefault_FrameUnsequencedToAll(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	a := connect("ndframea", true)
 	b := connect("ndframeb", true)
@@ -106,6 +107,7 @@ func TestNotificationDefault_FrameUnsequencedToAll(t *testing.T) {
 
 // A resume gets no ready, so auth_ok carries the default on every tier; a server that never had one says none.
 func TestNotificationDefault_AuthOkCarriesLevel_ConnectAndResume(t *testing.T) {
+	t.Parallel()
 	h, database, _ := presenceBatchHub(t)
 	u := &db.User{ID: 1, Username: "ndauth"}
 	for _, source := range []string{"none", "buffer", "db"} {
@@ -123,6 +125,7 @@ func TestNotificationDefault_AuthOkCarriesLevel_ConnectAndResume(t *testing.T) {
 
 // Two saves close together and connections registering meanwhile all end on the last save.
 func TestNotificationDefault_ConcurrentSaves_EndOnLast(t *testing.T) {
+	t.Parallel()
 	h, database, connect := presenceBatchHub(t)
 	const conns = 8
 	clients := make([]*Client, conns)
@@ -152,47 +155,34 @@ func TestNotificationDefault_ConcurrentSaves_EndOnLast(t *testing.T) {
 	}
 }
 
-type notificationDefaultSettingsStub struct {
-	real SettingsReader
-	err  error
-}
-
-func (s *notificationDefaultSettingsStub) Setting(ctx context.Context, key string) (string, error) {
-	if key == service.DefaultNotificationLevelKey && s.err != nil {
-		return "", s.err
-	}
-	return s.real.Setting(ctx, key)
-}
-
 // The PATCH committed but the hub's re-read fails: the value the admin just saved is used.
+//
+//nolint:paralleltest // swaps the default logger
 func TestNotificationDefault_ApplyReadErrorUsesSavedValue(t *testing.T) {
-	database := newTeardownTestDB(t)
-	stub := &notificationDefaultSettingsStub{real: service.NewSettingsService(database)}
-	h := newTestHubWith(t, HubOptions{DB: database, Settings: stub})
-	buf := captureWarns(t)
-	stub.err = errors.New("settings read failed")
+	h, buf := hubWithFailedReread(t, service.DefaultNotificationLevelKey)
 
-	h.ApplyNotificationDefault("mentions")
-	if got := h.settings.notificationDefault.get(); got != "mentions" {
+	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "mentions"})
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "mentions" {
 		t.Fatalf("default after a failed re-read = %q, want the saved mentions", got)
 	}
-	if !bytes.Contains(buf.Bytes(), []byte("notification_default: reading the setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
+	if !bytes.Contains(buf.Bytes(), []byte("server_settings: reading a setting failed")) || !bytes.Contains(buf.Bytes(), []byte("stage=apply")) {
 		t.Fatalf("warn log = %q, want the apply warning", buf.String())
 	}
 	// A saved value that is not a level is no default, never a bogus level on the wire.
-	h.ApplyNotificationDefault("nothing")
-	if got := h.settings.notificationDefault.get(); got != "" {
+	h.ApplySavedSettings(map[string]string{service.DefaultNotificationLevelKey: "nothing"})
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default from an invalid saved value = %q, want empty", got)
 	}
 }
 
 func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
+	t.Parallel()
 	database := newTeardownTestDB(t)
 	if err := database.SetSetting(context.Background(), service.DefaultNotificationLevelKey, "all"); err != nil {
 		t.Fatal(err)
 	}
 	h := newTestHubWith(t, HubOptions{DB: database})
-	if got := h.settings.notificationDefault.get(); got != "all" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "all" {
 		t.Fatalf("default at start = %q, want all", got)
 	}
 	// A hand-edited row that is not a level reads as none.
@@ -200,19 +190,20 @@ func TestNotificationDefault_InitReadsStoredValue(t *testing.T) {
 	if err := db2.SetSetting(context.Background(), service.DefaultNotificationLevelKey, "loud"); err != nil {
 		t.Fatal(err)
 	}
-	if got := newTestHubWith(t, HubOptions{DB: db2}).settings.notificationDefault.get(); got != "" {
+	if got := notificationDefaultLevel(newTestHubWith(t, HubOptions{DB: db2}).settings.server.get()); got != "" {
 		t.Fatalf("default from an invalid row = %q, want empty", got)
 	}
 }
 
+//nolint:paralleltest // swaps the default logger
 func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 	database := newTeardownTestDB(t)
 	buf := captureWarns(t)
 	h := newTestHubWith(t, HubOptions{
 		DB:       database,
-		Settings: &notificationDefaultSettingsStub{real: service.NewSettingsService(database), err: errors.New("settings read failed")},
+		Settings: &failingSettingStub{real: service.NewSettingsService(database), key: service.DefaultNotificationLevelKey, err: errors.New("settings read failed")},
 	})
-	if got := h.settings.notificationDefault.get(); got != "" {
+	if got := notificationDefaultLevel(h.settings.server.get()); got != "" {
 		t.Fatalf("default after an unreadable setting = %q, want empty", got)
 	}
 	if !bytes.Contains(buf.Bytes(), []byte("stage=init")) {
@@ -223,6 +214,7 @@ func TestNotificationDefault_InitReadErrorMeansNone(t *testing.T) {
 // channel_create and channel_update carry the channel's default, and leave the key out while the channel
 // follows the server default, which is how a client learns it was cleared.
 func TestChannelPayload_DefaultNotificationLevel(t *testing.T) {
+	t.Parallel()
 	set := &db.Channel{ID: 1, Name: "news", Type: "text"}
 	set.DefaultNotificationLevel = db.NotificationLevelMentions
 	raw, err := json.Marshal(channelPayloadFrom(set, false))

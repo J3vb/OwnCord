@@ -12,40 +12,10 @@ import (
 	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/config"
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
-
-// voiceSchema extends hubTestSchema with the voice_states table.
-var voiceSchema = append(hubTestSchema, []byte(`
-CREATE TABLE IF NOT EXISTS voice_states (
-    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    channel_id  INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-    muted       INTEGER NOT NULL DEFAULT 0,
-    deafened    INTEGER NOT NULL DEFAULT 0,
-    speaking    INTEGER NOT NULL DEFAULT 0,
-    camera      INTEGER NOT NULL DEFAULT 0,
-    screenshare INTEGER NOT NULL DEFAULT 0,
-    server_muted    INTEGER NOT NULL DEFAULT 0,
-    server_muted_by INTEGER,
-    server_deafened INTEGER NOT NULL DEFAULT 0,
-    joined_at   TEXT    NOT NULL DEFAULT (datetime('now'))
-);
-CREATE TABLE IF NOT EXISTS voice_channel_sessions (
-    channel_id INTEGER PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
-    started_at TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT '',
-    status_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    rev        INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_voice_states_channel ON voice_states(channel_id);
-`)...)
-
-// openVoiceTestDB opens an in-memory DB with the full voice schema.
-func openVoiceTestDB(t *testing.T) *db.DB {
-	t.Helper()
-	return openSchemaDB(t, voiceSchema)
-}
 
 // newVoiceHub creates a hub+db suitable for voice handler tests.
 // It injects a test LiveKit client pointed at a stub SFU so voice_join clears
@@ -53,7 +23,7 @@ func openVoiceTestDB(t *testing.T) *db.DB {
 // probe (voice_join.go), which the token mint now precedes.
 func newVoiceHub(t *testing.T) (*ws.Hub, *db.DB) {
 	t.Helper()
-	database := openVoiceTestDB(t)
+	database := testdb.Open(t)
 	limiter := auth.NewRateLimiter()
 
 	lk := healthyLiveKitClient(t)
@@ -176,6 +146,7 @@ func drainChan(ch <-chan []byte) [][]byte {
 // ─── voice_join ───────────────────────────────────────────────────────────────
 
 func TestVoice_Join_SetsStateInDB(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "alice")
 	chanID := seedVoiceChan(t, database, "vc-alice")
@@ -197,6 +168,7 @@ func TestVoice_Join_SetsStateInDB(t *testing.T) {
 }
 
 func TestVoice_Join_BroadcastsVoiceState(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "bob")
 	chanID := seedVoiceChan(t, database, "vc-bob")
@@ -218,6 +190,7 @@ func TestVoice_Join_BroadcastsVoiceState(t *testing.T) {
 }
 
 func TestVoice_Join_SendsCurrentStatesToJoiner(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-existing")
 
@@ -248,6 +221,7 @@ func TestVoice_Join_SendsCurrentStatesToJoiner(t *testing.T) {
 }
 
 func TestVoice_Join_MissingChannelID_SendsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "dave")
 	c, send := connectClient(t, hub, user, 0, 16)
@@ -274,6 +248,7 @@ func TestVoice_Join_MissingChannelID_SendsError(t *testing.T) {
 // for a text channel would otherwise mint a LiveKit room and voice_state
 // broadcast for a channel the UI can never render.
 func TestVoice_Join_RejectsNonVoiceChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "text-join")
 	chanID := mustCreateChannel(t, database, "general", "text")
@@ -295,6 +270,7 @@ func TestVoice_Join_RejectsNonVoiceChannel(t *testing.T) {
 }
 
 func TestVoice_Join_NoPermission_SendsError(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-noperm")
 
@@ -322,6 +298,7 @@ func TestVoice_Join_NoPermission_SendsError(t *testing.T) {
 // still carries CONNECT_VOICE — joining would put the member in a room they
 // cannot see.
 func TestVoice_Join_ReadDeniedByOverride_Refused(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceUserWithRole(t, database, "hidden-vc", 4)
 	chanID := seedVoiceChan(t, database, "vc-hidden")
@@ -348,6 +325,7 @@ func TestVoice_Join_ReadDeniedByOverride_Refused(t *testing.T) {
 // ─── voice_leave ──────────────────────────────────────────────────────────────
 
 func TestVoice_Leave_ClearsStateInDB(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "eve")
 	chanID := seedVoiceChan(t, database, "vc-eve")
@@ -368,6 +346,7 @@ func TestVoice_Leave_ClearsStateInDB(t *testing.T) {
 }
 
 func TestVoice_Leave_BroadcastsVoiceLeave(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-leave-bcast")
 
@@ -398,6 +377,7 @@ func TestVoice_Leave_BroadcastsVoiceLeave(t *testing.T) {
 // ─── voice_mute ───────────────────────────────────────────────────────────────
 
 func TestVoice_Mute_UpdatesStateInDB(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "grace")
 	chanID := seedVoiceChan(t, database, "vc-grace")
@@ -418,6 +398,7 @@ func TestVoice_Mute_UpdatesStateInDB(t *testing.T) {
 }
 
 func TestVoice_Mute_BroadcastsVoiceState(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-mute-bcast")
 
@@ -449,6 +430,7 @@ func TestVoice_Mute_BroadcastsVoiceState(t *testing.T) {
 // ─── voice_deafen ─────────────────────────────────────────────────────────────
 
 func TestVoice_Deafen_UpdatesStateInDB(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "iris")
 	chanID := seedVoiceChan(t, database, "vc-iris")
@@ -469,6 +451,7 @@ func TestVoice_Deafen_UpdatesStateInDB(t *testing.T) {
 }
 
 func TestVoice_Deafen_BroadcastsVoiceState(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChan(t, database, "vc-deafen-bcast")
 
@@ -508,6 +491,7 @@ func voiceCameraMsg(enabled bool) []byte {
 // TestVoice_Camera_UpdatesState: join voice, send voice_camera {enabled:true},
 // verify voice_state broadcast includes camera:true.
 func TestVoice_Camera_UpdatesState(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "cam-alice")
 	chanID := seedVoiceChan(t, database, "vc-cam-alice")
@@ -561,10 +545,10 @@ func TestVoice_Camera_UpdatesState(t *testing.T) {
 // — because the user could never send a voice_camera{enabled:false} that
 // passes the permission check.
 func TestVoice_Camera_DisableAllowedAfterPermissionRevoked(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 
-	// A custom role carrying USE_VIDEO (the test schema's default Member role
-	// does not, unlike production's migration 007).
+	// A custom role carrying USE_VIDEO.
 	if _, err := database.ExecContext(context.Background(),
 		`INSERT INTO roles (id, name, color, permissions, position, is_default)
 		 VALUES (100, 'hasvideo', NULL, ?, 5, 0)`,
@@ -640,13 +624,24 @@ func assertStreamPermissionRefused(t *testing.T, msgs [][]byte, perm string) {
 	t.Errorf("expected FORBIDDEN error naming %s, got %v", perm, got)
 }
 
+// revokeRolePerms clears bits from a seeded role's permission mask.
+func revokeRolePerms(t *testing.T, database *db.DB, roleID int, bits int64) {
+	t.Helper()
+	if _, err := database.ExecContext(context.Background(),
+		`UPDATE roles SET permissions = permissions & ~? WHERE id = ?`, bits, roleID); err != nil {
+		t.Fatalf("revoke %#x from role %d: %v", bits, roleID, err)
+	}
+}
+
 // TestVoice_Camera_NoPermission: a member already in voice whose role lacks
 // USE_VIDEO is refused with FORBIDDEN and stays off camera.
 func TestVoice_Camera_NoPermission(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 
-	// Role 4 (Member) carries CONNECT_VOICE but neither USE_VIDEO nor
-	// SHARE_SCREEN, so voice_join succeeds and only the toggle is denied.
+	// The seeded Member role grants video and screenshare; revoking them leaves
+	// CONNECT_VOICE, so voice_join succeeds and only the toggle is denied.
+	revokeRolePerms(t, database, 4, permissions.UseVideo|permissions.ShareScreen)
 	user := seedVoiceUserWithRole(t, database, "cam-noperm", 4)
 	chanID := seedVoiceChan(t, database, "vc-cam-noperm")
 	c, send := joinVoice(t, hub, user, chanID)
@@ -666,6 +661,7 @@ func TestVoice_Camera_NoPermission(t *testing.T) {
 
 // TestVoice_Camera_RateLimit: send 3+ camera toggles rapidly, verify rate limit error.
 func TestVoice_Camera_RateLimit(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "cam-ratelimit")
 	chanID := seedVoiceChan(t, database, "vc-cam-ratelimit")
@@ -703,6 +699,7 @@ func voiceScreenshareMsg(enabled bool) []byte {
 // TestVoice_Screenshare_UpdatesState: join voice, send voice_screenshare {enabled:true},
 // verify voice_state broadcast includes screenshare:true.
 func TestVoice_Screenshare_UpdatesState(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "ss-alice")
 	chanID := seedVoiceChan(t, database, "vc-ss-alice")
@@ -755,10 +752,10 @@ func TestVoice_Screenshare_UpdatesState(t *testing.T) {
 // voice_states.screenshare stuck at 1, so every subsequent voice_state kept
 // advertising a stream nobody can watch.
 func TestVoice_Screenshare_DisableAllowedAfterPermissionRevoked(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 
-	// A custom role carrying SHARE_SCREEN (the test schema's default Member
-	// role does not, unlike production's migration 007).
+	// A custom role carrying SHARE_SCREEN.
 	if _, err := database.ExecContext(context.Background(),
 		`INSERT INTO roles (id, name, color, permissions, position, is_default)
 		 VALUES (200, 'hasscreenshare', NULL, ?, 5, 0)`,
@@ -817,9 +814,11 @@ func TestVoice_Screenshare_DisableAllowedAfterPermissionRevoked(t *testing.T) {
 // TestVoice_Screenshare_NoPermission: a member already in voice whose role
 // lacks SHARE_SCREEN is refused with FORBIDDEN and publishes nothing.
 func TestVoice_Screenshare_NoPermission(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 
-	user := seedVoiceUserWithRole(t, database, "ss-noperm", 4) // Member: no SHARE_SCREEN
+	revokeRolePerms(t, database, 4, permissions.ShareScreen)
+	user := seedVoiceUserWithRole(t, database, "ss-noperm", 4)
 	chanID := seedVoiceChan(t, database, "vc-ss-noperm")
 	c, send := joinVoice(t, hub, user, chanID)
 
@@ -838,6 +837,7 @@ func TestVoice_Screenshare_NoPermission(t *testing.T) {
 
 // TestVoice_Screenshare_RateLimit: send 5+ screenshare toggles rapidly, verify rate limit error.
 func TestVoice_Screenshare_RateLimit(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "ss-ratelimit")
 	chanID := seedVoiceChan(t, database, "vc-ss-ratelimit")
@@ -867,6 +867,7 @@ func TestVoice_Screenshare_RateLimit(t *testing.T) {
 // ─── handleMessage dispatch ───────────────────────────────────────────────────
 
 func TestVoice_HandleMessage_VoiceCamera_Dispatched(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "cam-dispatch")
 	chanID := seedVoiceChan(t, database, "vc-cam-dispatch")
@@ -897,6 +898,7 @@ func TestVoice_HandleMessage_VoiceCamera_Dispatched(t *testing.T) {
 }
 
 func TestVoice_HandleMessage_VoiceScreenshare_Dispatched(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "ss-dispatch")
 	chanID := seedVoiceChan(t, database, "vc-ss-dispatch")
@@ -941,6 +943,7 @@ func seedVoiceChanMaxUsers(t *testing.T, database *db.DB, name string, maxUsers 
 // TestVoice_Join_ChannelFull verifies that a second join to a max-1 room
 // returns a CHANNEL_FULL error.
 func TestVoice_Join_ChannelFull(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanID := seedVoiceChanMaxUsers(t, database, "vc-full", 1)
 
@@ -1002,6 +1005,7 @@ func TestVoice_Join_ChannelFull(t *testing.T) {
 // caller's existing call for nothing. The pre-flight in voiceJoinPrecheck
 // must refuse before any leave happens, leaving the caller still in chanA.
 func TestVoice_Join_SwitchToFullChannel_KeepsOldCall(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	chanA := seedVoiceChan(t, database, "vc-switchfull-a")
 	chanB := seedVoiceChanMaxUsers(t, database, "vc-switchfull-b", 1)
@@ -1070,6 +1074,7 @@ func TestVoice_Join_SwitchToFullChannel_KeepsOldCall(t *testing.T) {
 // TestVoice_Join_SendsVoiceConfig verifies that after voice_join the joiner
 // receives a voice_config message with the expected fields.
 func TestVoice_Join_SendsVoiceConfig(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "cfg-alice")
 	chanID := seedVoiceChan(t, database, "vc-cfg-alice")
@@ -1114,6 +1119,7 @@ func TestVoice_Join_SendsVoiceConfig(t *testing.T) {
 // TestVoice_Join_SwitchChannel_LeavesOldChannel verifies that joining channel B
 // while already in channel A results in the user leaving channel A first.
 func TestVoice_Join_SwitchChannel_LeavesOldChannel(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	userA := seedVoiceOwner(t, database, "switch-alice")
 	chanA := seedVoiceChan(t, database, "vc-switch-a")
@@ -1148,6 +1154,7 @@ func TestVoice_Join_SwitchChannel_LeavesOldChannel(t *testing.T) {
 // the ON CONFLICT branch voice.sql relies on to keep server_muted sticky —
 // silently lifting the mute the moment the user changes channels.
 func TestVoice_Join_SwitchChannel_PreservesServerMute(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "switch-muted")
 	chanA := seedVoiceChan(t, database, "vc-switch-muted-a")
@@ -1199,6 +1206,7 @@ func TestVoice_Join_SwitchChannel_PreservesServerMute(t *testing.T) {
 // TestVoice_Join_SameChannel_IsIdempotent verifies that joining the same channel
 // twice returns ALREADY_JOINED.
 func TestVoice_Join_SameChannel_IsIdempotent(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "idempotent-join")
 	chanID := seedVoiceChan(t, database, "vc-idempotent")
@@ -1238,6 +1246,7 @@ func TestVoice_Join_SameChannel_IsIdempotent(t *testing.T) {
 // already received; the stale DB row then disagrees with every connected
 // client's voiceChID and the periodic sweep reaps it.
 func TestVoice_Join_AbortedSwitch_DoesNotResurrectPhantomSession(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "abort-switch-user")
 	chanA := seedVoiceChan(t, database, "vc-abort-a")
@@ -1287,6 +1296,7 @@ func TestVoice_Join_AbortedSwitch_DoesNotResurrectPhantomSession(t *testing.T) {
 // TestVoice_Leave_OnDisconnect verifies that handleVoiceLeave cleans up
 // DB state when triggered by a disconnect without an explicit voice_leave message.
 func TestVoice_Leave_OnDisconnect(t *testing.T) {
+	t.Parallel()
 	hub, database := newVoiceHub(t)
 	user := seedVoiceOwner(t, database, "disco-dave")
 	chanID := seedVoiceChan(t, database, "vc-disco-dave")

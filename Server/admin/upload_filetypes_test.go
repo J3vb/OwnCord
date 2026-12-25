@@ -7,6 +7,7 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/admin"
 	"github.com/J3vb/OwnCord/Server/config"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 )
 
@@ -14,7 +15,7 @@ import (
 // decide which files members may share. A non-owner is refused; the Owner
 // saves a normalized list.
 func TestUploadFileTypeSettings_OwnerOnly(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "ftmanager")
 	_, adminToken := createRoleUser(t, database, 21, "Administrator", permissions.Administrator, 90, "ftadministrator")
@@ -43,7 +44,7 @@ func TestUploadFileTypeSettings_OwnerOnly(t *testing.T) {
 // Saving a file-type list sends it to connected clients, whose composers
 // check it before uploading; a refused save or an unrelated setting does not.
 func TestUploadFileTypeSettings_SaveBroadcastsPolicy(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	hub := &mockHub{}
 	handler := admin.NewAdminAPI(database, "1.0.0", hub, nil, nil, nil, newTestServices(database))
 	_, manageToken := createRoleUser(t, database, 20, "ServerAdmin", permissions.ManageServer, 50, "bcmanager")
@@ -74,7 +75,7 @@ func TestUploadFileTypeSettings_SaveBroadcastsPolicy(t *testing.T) {
 // The Settings page shows config.yaml's lists until the owner saves one, so
 // GET /config reports them.
 func TestAdminAPI_GetConfigFacts_UploadFileTypes(t *testing.T) {
-	database := openAdminTestDB(t)
+	database := testdb.Open(t)
 	cfg := &config.Config{Upload: config.UploadConfig{BlockedExtensions: []string{"bat", "ps1"}, AllowedExtensions: []string{}}}
 	handler := admin.NewAdminAPI(database, "1.0.0", &mockHub{}, nil, nil, nil, newTestServices(database), admin.SetupOptions{RunningCfg: cfg})
 	_, managerToken := createRoleUser(t, database, 12, "Manager", permissions.ManageServer, 50, "ftfacts")

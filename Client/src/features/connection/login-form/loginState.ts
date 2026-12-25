@@ -1,5 +1,6 @@
 /** The mutable state one login form keeps, shared by its modules. */
 import type { RegistrationMode } from "@lib/types";
+import type { QrSignInSource, SignInCodePanel } from "../../device-sign-in/signInCodePanel";
 import type { RecoverContext } from "../RecoverOverlay";
 import type { LimitHint } from "@lib/text/nameLimits";
 import type { FieldId } from "./loginShared";
@@ -20,6 +21,7 @@ export interface LoginFormState {
   readonly onRecover:
     | ((host: string, username: string, secret: string, newPassword: string) => Promise<void>)
     | undefined;
+  readonly qrSignIn: QrSignInSource | undefined;
   readonly onSettingsOpen: () => void;
   readonly onAutoLoginCancel: (() => void) | undefined;
   readonly getRegistrationMode: ((host: string) => RegistrationMode | null) | undefined;
@@ -66,6 +68,11 @@ export interface LoginFormState {
   registrationNotice: HTMLDivElement;
   submitBtn: HTMLButtonElement;
   submitBtnText: HTMLSpanElement;
+  formEl: HTMLFormElement;
+  /** Absent where the page cannot sign in with a code. */
+  qrBtn: HTMLButtonElement | null;
+  /** The QR code sign-in that replaces the form while it runs. */
+  qrPanel: SignInCodePanel | null;
   toggleModeBtn: HTMLButtonElement;
   errorBanner: HTMLDivElement;
   infoNotice: HTMLDivElement;
@@ -136,4 +143,7 @@ export interface LoginFormInternals {
   handleTotpSubmit(): Promise<void>;
   handleTotpCancel(): void;
   openRecover(): void;
+  openQrSignIn(): Promise<void>;
+  scanQrSignIn(): Promise<void>;
+  closeQrSignIn(): void;
 }

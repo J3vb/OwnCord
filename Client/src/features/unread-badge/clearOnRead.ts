@@ -12,6 +12,7 @@
 
 import { channelsStore } from "../../stores/channels.store";
 import { dmStore } from "../../stores/dm.store";
+import { popupSurfaceId, popupSurfaceStore } from "../../stores/popupSurface";
 import { Disposable } from "../../lib/disposable";
 import type { Notifier } from "../../platform/contracts/notifications";
 
@@ -51,11 +52,15 @@ export function startNotificationClearing(notifier: Pick<Notifier, "clearMessage
     if (document.visibilityState !== "visible") return;
     const active = channelsStore.getState().activeChannelId;
     if (active !== null) clear(active);
+    // The expanded popup chat's DM is on screen too.
+    const popup = popupSurfaceId();
+    if (popup !== null && popup !== active) clear(popup);
   };
 
   owner.addCleanup(channelsStore.subscribe(onUnreadChange));
   owner.addCleanup(dmStore.subscribe(onUnreadChange));
   owner.addCleanup(channelsStore.subscribeSelector((s) => s.activeChannelId, clearOnScreen));
+  owner.addCleanup(popupSurfaceStore.subscribeSelector((s) => s.channelId, clearOnScreen));
   document.addEventListener("visibilitychange", clearOnScreen, { signal: owner.signal });
   window.addEventListener("focus", clearOnScreen, { signal: owner.signal });
   clearOnScreen();

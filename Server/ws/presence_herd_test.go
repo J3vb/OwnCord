@@ -76,6 +76,7 @@ func drain(ch chan []byte) [][]byte {
 }
 
 func TestPresenceHerd_500ConnectsInOneSecond_NoKicks(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("herd simulation")
 	}
@@ -114,7 +115,7 @@ func TestPresenceHerd_500ConnectsInOneSecond_NoKicks(t *testing.T) {
 		for uid, p := range h.livePresences() {
 			views[i][uid] = p.status
 		}
-		h.announceFreshConnect(c)
+		h.announceFreshConnect(context.Background(), c)
 		clients[i] = c
 		time.Sleep(time.Until(start.Add(time.Duration(i+1) * time.Second / time.Duration(n))))
 	}

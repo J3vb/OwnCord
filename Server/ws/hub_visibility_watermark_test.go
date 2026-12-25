@@ -17,6 +17,7 @@ import (
 // writer did a plain Store(Load(&h.seq)), so a writer that observed an older
 // h.seq could clobber a watermark another writer had already pushed higher.
 func TestBumpVisibilityWatermark_RatchetsUpwardOnly(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 
 	atomic.StoreUint64(&h.seq, 100)
@@ -47,6 +48,7 @@ func TestBumpVisibilityWatermark_RatchetsUpwardOnly(t *testing.T) {
 // final watermark is never below any value observed mid-run — i.e. it only
 // ever moves forward, regardless of goroutine interleaving.
 func TestBumpVisibilityWatermark_ConcurrentCallsNeverRegress(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	atomic.StoreUint64(&h.seq, 1)
 
@@ -80,6 +82,7 @@ func TestBumpVisibilityWatermark_ConcurrentCallsNeverRegress(t *testing.T) {
 // cannot carry the unsequenced, targeted dm_channel_open/close those REST
 // handlers send.
 func TestMarkVisibilityChanged_BumpsWatermarkLikeInternalWriters(t *testing.T) {
+	t.Parallel()
 	h := &Hub{}
 	atomic.StoreUint64(&h.seq, 42)
 
@@ -105,6 +108,7 @@ func TestMarkVisibilityChanged_BumpsWatermarkLikeInternalWriters(t *testing.T) {
 // by pre-seeding the watermark above h.seq, standing in for "a concurrent
 // writer already pushed the watermark past this function's entry-time seq".
 func TestRevokeUnreadableChannels_WatermarkNeverRegresses(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	atomic.StoreUint64(&h.seq, 100)
 	// Simulate a concurrent writer (DMChannelOpenEvent) that already bumped
@@ -124,6 +128,7 @@ func TestRevokeUnreadableChannels_WatermarkNeverRegresses(t *testing.T) {
 // counterpart to the above: its trailing watermark bump must also ratchet
 // upward only, not clobber a higher value a concurrent writer already stored.
 func TestRefreshChannelVisibility_WatermarkNeverRegresses(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	atomic.StoreUint64(&h.seq, 100)
 	h.visibilityChangeSeq.Store(500)
@@ -139,6 +144,7 @@ func TestRefreshChannelVisibility_WatermarkNeverRegresses(t *testing.T) {
 // UserTargetedEvent/DMChannelOpenEvent branch's counterpart: it must also
 // route through the same upward-only ratchet instead of a plain Store.
 func TestEmitEvents_DMChannelOpen_WatermarkNeverRegresses(t *testing.T) {
+	t.Parallel()
 	h := newEmitTestHub()
 	atomic.StoreUint64(&h.seq, 100)
 	h.visibilityChangeSeq.Store(500)
@@ -156,12 +162,15 @@ func TestEmitEvents_DMChannelOpen_WatermarkNeverRegresses(t *testing.T) {
 // behaviour these functions must still provide: a genuine, later seq still
 // moves the watermark forward so mustFullResync keeps working.
 func TestEmitEvents_DMChannelOpen_WatermarkStillAdvances(t *testing.T) {
+	t.Parallel()
 	requireDMChannelOpenRaisesWatermark(t)
 }
 
 // A permission read that never returns on its own cannot hold a visibility walk
 // past its budget: the call returns, the watermark moves, and every client it
 // did not reach is marked to resync.
+//
+//nolint:paralleltest // sets channelVisibilityBaseBudget, channelVisibilityPerClientBudget
 func TestRefreshChannelVisibility_StalledReaderTimesOutAndMarksClients(t *testing.T) {
 	f := newRRFixture(t, false)
 	ids := []int64{
@@ -212,6 +221,7 @@ func TestRefreshChannelVisibility_StalledReaderTimesOutAndMarksClients(t *testin
 // A client that reconnected after the walk took its snapshot is the one taken off the channel; the
 // stale socket it replaced is left alone, and a channel other than the walk's is untouched.
 func TestMarkVisibilityWalkTimedOut_SettlesTheLiveClientOnly(t *testing.T) {
+	t.Parallel()
 	f := newRRFixture(t, false)
 	id := f.addUser("vis-to-live", rrModRole, f.chA)
 	stale := f.clients[id]

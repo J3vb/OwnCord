@@ -1143,7 +1143,7 @@ describe("NativeRoom participant model", () => {
     expect(peer.getTrackPublication("screen_share_audio")).toBeUndefined();
   });
 
-  it("a publication that is not watched yet is enabled at the top layer", async () => {
+  it("a publication that is not watched yet starts unsubscribed and enabled at the top layer", async () => {
     const room = await connected();
     emit({
       session: 1,
@@ -1151,10 +1151,12 @@ describe("NativeRoom participant model", () => {
     });
     const pub = room.remoteParticipants.get("user-2")!.getTrackPublication("camera")!;
     expect(pub.isEnabled).toBe(true);
-    expect(pub.isSubscribed).toBe(true);
+    expect(pub.isSubscribed).toBe(false);
     pub.setEnabled(true);
     await settle();
     expect(views()).toEqual([]);
+    pub.setSubscribed(true);
+    expect(host.calls).toContainEqual(["setSubscribed", [1, "user-2", "TR_cam", true]]);
   });
 
   it("maps a layer request to the native quality", async () => {
@@ -1181,15 +1183,24 @@ describe("NativeRoom participant model", () => {
     const pub = room.remoteParticipants.get("user-2")!.getTrackPublication("camera")!;
     const sizes: Array<[number, number]> = [
       [320, 100],
-      [100, 321],
-      [641, 360],
+      [100, 480],
+      [481, 270],
+      [1281, 720],
       [1920, 1080],
-      [640, 360],
-      [90, 320],
+      [1280, 720],
+      [90, 480],
     ];
     for (const [width, height] of sizes) pub.setVideoDimensions({ width, height });
     await settle();
-    expect(views().map((v) => v[4])).toEqual(["low", "medium", "high", "medium", "low"]);
+    expect(views().map((v) => [v[4], v[5], v[6]])).toEqual([
+      ["low", 320, 100],
+      ["low", 100, 480],
+      ["medium", 481, 270],
+      ["high", 1281, 720],
+      ["high", 1920, 1080],
+      ["medium", 1280, 720],
+      ["low", 90, 480],
+    ]);
   });
 });
 

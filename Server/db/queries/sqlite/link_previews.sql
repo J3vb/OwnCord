@@ -66,9 +66,6 @@ ON CONFLICT(message_id) DO UPDATE SET
     unfurled_at     = excluded.unfurled_at,
     content_version = excluded.content_version;
 
--- name: GetMessageUnfurl :one
-SELECT message_id, unfurled_at, content_version FROM message_unfurls WHERE message_id = ?;
-
 -- name: DeleteMessageLinkPreviews :exec
 DELETE FROM message_link_previews WHERE message_id = ?;
 

@@ -4,6 +4,7 @@
 //! libwebrtc so property tests and fuzz targets build in seconds.
 
 pub mod credentials;
+pub mod invite;
 pub mod notify;
 pub mod pins;
 pub mod proxy;

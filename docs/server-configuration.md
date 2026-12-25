@@ -200,7 +200,7 @@ client can detect a rotation and re-subscribe.
 | `voice.livekit_binary`           | string | `""`                                                | Path to an existing `livekit-server` binary; set to skip auto-download and run your own build                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `voice.livekit_metrics_url`      | string | `""`                                                | LiveKit's Prometheus page for the admin Dashboard's LiveKit card, e.g. `"http://livekit:6789/metrics"` (needs `prometheus: port: 6789` in `livekit.yaml`); must be http or https. Optional: when empty, the card reads the LiveKit OwnCord runs, or tries port 6789 on the host of `voice.livekit_url`. Environment or `config.yaml` only: the admin panel cannot change it                                                                                                                                                                                     |
 | `voice.auto_download_livekit`    | bool   | `false` (compiled) / `true` in the generated config | When no `livekit_binary` is set, download a pinned `livekit-server` release from the official LiveKit GitHub releases (verified against the release `checksums.txt`) into `data/livekit/` and run it automatically                                                                                                                                                                                                                                                                                                                                              |
-| `voice.livekit_version`          | string | `""`                                                | Override the pinned `livekit-server` version used by auto-download (e.g. `"1.13.7"`); empty = built-in pin                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `voice.livekit_version`          | string | `""`                                                | Override the pinned `livekit-server` version used by auto-download (e.g. `"1.14.1"`); empty = built-in pin                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `voice.node_ip`                  | string | `""`                                                | Public IP for WebRTC ICE candidates; empty = auto-detect (recommended). Pin it only when detection cannot work, such as a tailnet-only host.                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `voice.advertise_internal_ip`    | bool   | `false`                                             | Also advertise internal (LAN) IPs as ICE candidates. Enable when the server is reachable via both a LAN IP and a public IP so local-network clients can connect to voice. Keeps public-address detection on, so `voice.node_ip` is ignored (with a start-up warning).                                                                                                                                                                                                                                                                                           |
 | `voice.udp_port`                 | int    | `0`                                                 | Carry all WebRTC media on this one UDP port (LiveKit's `udp_port`) instead of the `50000-60000` range, so only one port must be forwarded. `0` keeps the range. Applies to the `livekit.yaml` OwnCord generates; if you manage that file yourself (or run LiveKit in its own container, as the Docker stack does) it is left untouched, so set it to the port your `livekit.yaml` uses — the admin connectivity report and boot warning read this value. Bounded to `[0, 65535]`; a value outside that falls back to `0` (the range), not to the nearest bound. |
@@ -575,6 +575,63 @@ anyway, so the panel would add risk and save no work. To move it:
 3. Set `server.data_dir` in `config.yaml`, or `OWNCORD_SERVER_DATA_DIR`.
 4. Start the server. If you moved the database, uploads, certificates,
    backups or plugins too, point their separate keys at the moved files.
+
+### Moving a misplaced database
+
+`database.path` and `server.data_dir` may contain `#`, `?` or `%`. Version 3.0.0
+and older stopped reading such a path at the first `#` or `?`, and read `%` plus
+two hex digits as one character. With `/srv/my#chat/data/chatserver.db` they kept
+the database in `/srv/my`. A relative path, such as the default, is only affected
+by its own characters, not by those of the folder the server runs in.
+
+A server that finds its database in such a place refuses to start, changes
+nothing, and names both files in the log. To fix it:
+
+1. Stop every OwnCord server that uses the file the log names.
+2. Move that file to the configured path, and its `-wal` and `-shm` files, if they
+   exist, along with it under the new name (`/srv/my-wal` becomes
+   `/srv/my#chat/data/chatserver.db-wal`). Leaving the `-wal` file behind can
+   lose the newest messages. An empty file at the configured path can be replaced.
+3. Start the server.
+
+If two servers used the same file, copy it to each of them first, then move the
+original somewhere else. If the file belongs to another server and this one is new,
+let that server move it first, or give this one a path without these characters.
+
+Sometimes the log says the configured path holds a database too. That happens when
+a backup was restored with an older version, which never used it, or when an older
+version was started again after the move. The log shows when each was last changed.
+Keep a copy of both, stop the server, and choose:
+
+- **The other file has the data you want:** move the database at the configured
+  path, with its `-wal` and `-shm` files, somewhere safe, then follow the steps
+  above.
+- **The configured path has the data you want, and the other file is a later or
+  earlier state of the same server:** leave both where they are and make an empty
+  file beside the configured one, with `.path-confirmed` added to its name
+  (`chatserver.db.path-confirmed`; replace it if it exists). The server takes the
+  records of accounts deleted since from the other file. After that start you can
+  move the other file away.
+- **The configured path has the data you want, and the other file started out
+  empty or belongs to something else:** move the other file, with its `-wal` and
+  `-shm` files, somewhere else first. Do not make the empty file: accounts deleted
+  there would be deleted here too, by their number. If `server.data_dir` has such
+  a character too and leads to yet another place (`/srv/b` for `/srv/b#2/data`),
+  move the file there away as well.
+
+The server asks again when the other file changes later.
+
+Records of deleted accounts that ended up in the database file are moved to
+`erasure/markers.sqlite` at the next start by themselves.
+
+To go back to version 3.0.0 or older, stop the server and look at the place where
+that version expects the database (`/srv/my` in the example). Move any file there,
+with its `-wal` and `-shm` files, somewhere else first, because SQLite would mix an
+old `-wal` file into your database. Then move your database there with its own
+`-wal` and `-shm` files.
+
+SQLite options after a `?` need `database.path` written as a `file:` URI, in which
+`#`, `?` and `%` in the path itself are written as `%23`, `%3F` and `%25`.
 
 ## Key index (generated)
 

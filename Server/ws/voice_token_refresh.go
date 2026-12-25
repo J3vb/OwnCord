@@ -94,7 +94,7 @@ func handleVoiceTokenRefreshV2(ctx context.Context, cmd Command, info ClientInfo
 		isKeyHolder = d.KeyHolder.IsVoiceKeyHolder(channelID, userID)
 	}
 
-	result.Reply = buildVoiceToken(channelID, token, "/livekit", d.TokenGen.URL(), isKeyHolder)
+	result.Reply = buildVoiceToken(channelID, token, "/livekit", isKeyHolder)
 	slog.Info("voice token refreshed (v2)", "user_id", userID, "channel_id", channelID)
 	return result
 }

@@ -48,7 +48,7 @@ func handleVoiceStatusSetV2(ctx context.Context, cmd Command, info ClientInfo, d
 			return Result{Error: ClientError{Code: ErrCodeInternal, Message: "failed to set voice status"}}
 		}
 		if sub.TimedOut {
-			return Result{Error: ClientError{Code: ErrCodeTimedOut, Message: "you are timed out"}}
+			return Result{Error: timeoutClientError(sub)}
 		}
 	}
 

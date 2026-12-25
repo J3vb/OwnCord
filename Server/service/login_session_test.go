@@ -47,6 +47,24 @@ func TestAccountSecurityMethods_RefuseAPITokenPrincipal(t *testing.T) {
 			_, err := svc.EnrolRecoveryKit(ctx, p, "pw", "")
 			return err
 		},
+		"AddDevice": func() error {
+			_, err := svc.AddDevice(ctx, p, "pw", "203.0.113.9")
+			return err
+		},
+		"ScanDeviceCode": func() error {
+			_, err := svc.ScanDeviceCode(p, "code", "203.0.113.9")
+			return err
+		},
+		"DeviceCodeRequest": func() error {
+			_, err := svc.DeviceCodeRequest(p, "id")
+			return err
+		},
+		"ApproveDeviceCode": func() error {
+			return svc.ApproveDeviceCode(p, "id", "42")
+		},
+		"CancelDeviceCode": func() error {
+			return svc.CancelDeviceCode(p, "id")
+		},
 		"DeleteAccount": func() error {
 			return svc.DeleteAccount(ctx, p, "pw", "203.0.113.9")
 		},

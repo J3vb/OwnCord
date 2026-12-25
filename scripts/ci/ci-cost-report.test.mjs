@@ -8,12 +8,15 @@ import { join } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import {
   CI_WORKFLOW,
+  countedJob,
   fetchJobs,
+  isoWeek,
   parseArgs,
   minutesBetween,
   nativeTimeoutFromWorkflow,
   percentile,
   renderMarkdown,
+  retriedJobs,
   runnerOS,
   summarize,
 } from "./ci-cost-report.mjs";
@@ -103,7 +106,7 @@ test("summarize counts every attempt, skips skipped jobs and weights Windows", (
       1,
       [
         job("Server", 0, 20),
-        job("Client E2E (Windows native)", 0, 30.5, ["windows-latest"]),
+        job("Client E2E Windows app", 0, 30.5, ["windows-latest"]),
         job("Docs", 0, 0, [], "skipped"),
       ],
     ],
@@ -112,7 +115,7 @@ test("summarize counts every attempt, skips skipped jobs and weights Windows", (
       [
         job("Server", 0, 20, ["ubuntu-latest"], "failure"),
         job("Server", 30, 50),
-        job("Client E2E (Windows native)", 0, 100, ["windows-latest"], "cancelled"),
+        job("Client E2E Windows app", 0, 100, ["windows-latest"], "cancelled"),
       ],
     ],
     [3, [job("Smoke", 0, 10)]],
@@ -150,6 +153,58 @@ test("summarize counts every attempt, skips skipped jobs and weights Windows", (
   );
 });
 
+test("summarize leaves out re-run copies and jobs that never had a runner", () => {
+  const runs = [
+    {
+      id: 1,
+      name: "CI",
+      event: "push",
+      conclusion: "success",
+      run_attempt: 2,
+      run_started_at: at(0),
+      updated_at: at(60),
+    },
+  ];
+  const ran = (name, attempt, start, end, created, extra = {}) => ({
+    ...job(name, start, end),
+    run_attempt: attempt,
+    created_at: at(created),
+    runner_name: "GitHub Actions 1",
+    steps: [{ name: "Set up job" }],
+    ...extra,
+  });
+  const jobsByRun = new Map([
+    [
+      1,
+      [
+        ran("Hygiene", 1, 0, 3, 0),
+        // Attempt 2's copy of the job it did not re-run: attempt 1's times,
+        // created when attempt 2 started.
+        ran("Hygiene", 2, 0, 3, 30),
+        ran("Server", 1, 0, 20, 0, { conclusion: "failure" }),
+        // The real re-run starts after it is created.
+        ran("Server", 2, 31, 50, 30),
+        // Waited for an environment approval, then was cancelled: no runner.
+        ran("Publish", 1, 5, 45, 5, { conclusion: "cancelled", runner_name: "", steps: [] }),
+        ran("Deploy", 1, 5, 25, 5, { conclusion: "cancelled", runner_name: null, steps: [] }),
+      ],
+    ],
+  ]);
+  const r = summarize(runs, jobsByRun);
+  assert.equal(r.totalMinutes, 3 + 20 + 19);
+  assert.deepEqual(r.jobs.map((j) => [j.name, j.count]).sort(), [
+    ["Hygiene", 1],
+    ["Server", 2],
+  ]);
+});
+
+test("countedJob keeps a job whose fields predate the check", () => {
+  // Fixtures and cached job lists without created_at, runner_name or steps.
+  assert.equal(countedJob(job("Old", 0, 5)), true);
+  assert.equal(countedJob({ ...job("Old", 0, 5), run_attempt: 2 }), true);
+  assert.equal(countedJob(job("Skipped", 0, 0, [], "skipped")), false);
+});
+
 test("renderMarkdown names the window and the native job", () => {
   const runs = [
     {
@@ -161,7 +216,7 @@ test("renderMarkdown names the window and the native job", () => {
       updated_at: at(40),
     },
   ];
-  const jobsByRun = new Map([[1, [job("Client E2E (Windows native)", 0, 30, ["windows-latest"])]]]);
+  const jobsByRun = new Map([[1, [job("Client E2E Windows app", 0, 30, ["windows-latest"])]]]);
   const md = renderMarkdown(summarize(runs, jobsByRun), {
     repo: "o/r",
     since: "2026-09-01",
@@ -171,13 +226,83 @@ test("renderMarkdown names the window and the native job", () => {
   assert.match(md, /## Windows native E2E\n\n1 runs, 0 failed, 0 hit the 100-minute timeout/);
 });
 
-test("nativeTimeoutFromWorkflow reads the client-native job, not a neighbour", () => {
+test("isoWeek names the Monday that starts the UTC week", () => {
+  assert.equal(isoWeek("2026-12-07T00:00:00Z"), "2026-12-07"); // Monday
+  assert.equal(isoWeek("2026-12-13T23:59:59Z"), "2026-12-07"); // Sunday
+  assert.equal(isoWeek("2026-12-14T00:00:00Z"), "2026-12-14");
+  assert.equal(isoWeek("2027-01-01T12:00:00Z"), "2026-12-28"); // across a year
+});
+
+const attemptJob = (name, attempt, conclusion) => ({
+  ...job(name, 0, 5, ["ubuntu-latest"], conclusion),
+  run_attempt: attempt,
+});
+
+test("retriedJobs counts jobs that failed first and passed on a re-run, per week", () => {
+  const runs = [
+    { id: 1, name: "CI", run_attempt: 2, created_at: "2026-12-08T10:00:00Z" },
+    { id: 2, name: "CI", run_attempt: 2, created_at: "2026-12-09T10:00:00Z" },
+    { id: 3, name: "CI", run_attempt: 2, created_at: "2026-12-15T10:00:00Z" },
+    // A single attempt with a failure is a plain red run, not a retry.
+    { id: 4, name: "CI", run_attempt: 1, created_at: "2026-12-15T10:00:00Z" },
+  ];
+  const jobsByRun = new Map([
+    [
+      1,
+      [
+        attemptJob("Server (windows)", 1, "failure"),
+        attemptJob("Server (windows)", 2, "success"),
+        attemptJob("Hygiene", 1, "success"),
+        // Red on both attempts: a real failure.
+        attemptJob("Client Unit", 1, "failure"),
+        attemptJob("Client Unit", 2, "failure"),
+      ],
+    ],
+    [
+      2,
+      [
+        attemptJob("Server (windows)", 1, "timed_out"),
+        attemptJob("Server (windows)", 2, "success"),
+        // A re-run that was cancelled proves nothing either way.
+        attemptJob("Native", 1, "failure"),
+        attemptJob("Native", 2, "cancelled"),
+      ],
+    ],
+    [3, [attemptJob("Native", 1, "failure"), attemptJob("Native", 2, "success")]],
+    [4, [attemptJob("Server (windows)", 1, "failure")]],
+  ]);
+  assert.deepEqual(retriedJobs(runs, jobsByRun), [
+    { week: "2026-12-14", workflow: "CI", job: "Native", count: 1, runs: [3] },
+    { week: "2026-12-07", workflow: "CI", job: "Server (windows)", count: 2, runs: [1, 2] },
+  ]);
+
+  const md = renderMarkdown(summarize(runs, jobsByRun), { repo: "o/r", since: "a", until: "b" });
+  assert.match(
+    md,
+    /## Failed first, passed on retry[\s\S]*\| 2026-12-07 \| CI \/ Server \(windows\) \| 2 \| 1, 2 \|/,
+  );
+  const quiet = renderMarkdown(summarize([], new Map()), { repo: "o/r", since: "a", until: "b" });
+  assert.match(quiet, /## Failed first, passed on retry[\s\S]*None in this window\./);
+});
+
+test("the retried-jobs table escapes backslashes and pipes in job names", () => {
+  const runs = [{ id: 7, name: "CI", run_attempt: 2, created_at: "2026-12-08T10:00:00Z" }];
+  const name = "odd \\| job \\";
+  const jobsByRun = new Map([
+    [7, [attemptJob(name, 1, "failure"), attemptJob(name, 2, "success")]],
+  ]);
+  const md = renderMarkdown(summarize(runs, jobsByRun), { repo: "o/r", since: "a", until: "b" });
+  const row = md.split("\n").find((l) => l.startsWith("| 2026-12-07"));
+  assert.equal(row, "| 2026-12-07 | CI / odd \\\\\\| job \\\\ | 1 | 7 |");
+});
+
+test("nativeTimeoutFromWorkflow reads the client-native-app job, not a neighbour", () => {
   const yaml = [
     "jobs:",
     "  client-e2e:",
     "    timeout-minutes: 40",
-    "  client-native:",
-    "    name: Client E2E (Windows native)",
+    "  client-native-app:",
+    "    name: Client E2E Windows app",
     "    timeout-minutes: 70",
     "    steps:",
     "      - run: x",

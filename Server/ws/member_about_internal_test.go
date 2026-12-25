@@ -12,6 +12,7 @@ import (
 // searches for to find its splice points. A string value escapes its quotes,
 // so the splice must still land on the real status field.
 func TestEncodeRoster_SplicesWithAbout(t *testing.T) {
+	t.Parallel()
 	about := `"status":"" and "custom_status":null} tricks`
 	custom := "busy"
 	members := []db.MemberSummary{{
@@ -41,6 +42,7 @@ func TestEncodeRoster_SplicesWithAbout(t *testing.T) {
 // chat_message.user shares memberUserPayload with member_join.user; only the
 // latter may carry about and created_at.
 func TestChatMessage_UserHasNoAbout(t *testing.T) {
+	t.Parallel()
 	raw := buildChatMessage(chatMessageArgs{UserID: 1, Username: "alice", RoleName: "member"})
 	var env struct {
 		Payload struct {
@@ -58,6 +60,7 @@ func TestChatMessage_UserHasNoAbout(t *testing.T) {
 }
 
 func TestBuildMemberJoin_CarriesAboutAndCreatedAt(t *testing.T) {
+	t.Parallel()
 	about := "hi"
 	raw := buildMemberJoin(&db.User{ID: 2, Username: "bob", About: &about, CreatedAt: "2026-10-15 13:04:05", Status: db.StatusOnline}, "member", nil)
 	var env struct {

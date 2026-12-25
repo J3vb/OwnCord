@@ -76,6 +76,8 @@ func (f *teardownRevokeFixture) assertParkedCallEvicted(t *testing.T) {
 // A revocation that runs while the revoked session's socket is still parking its call (its
 // teardown holds the member lock, and the socket has already left h.clients) waits for the park
 // and evicts the parked call, instead of reading the grace window before the entry lands.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_RevocationDuringTeardownEvictsParkedCall(t *testing.T) {
 	f := newTeardownRevokeFixture(t, "grace-teardown-revoke", nil)
 
@@ -117,6 +119,8 @@ func (a *parkDuringLookupAuthn) SweepSessions(ctx context.Context, hashes []stri
 
 // A socket sampled live that tears down and parks its call while the session lookup runs still
 // has that call evicted once the lookup says its session is gone.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceGrace_RevocationEvictsCallParkedDuringLookup(t *testing.T) {
 	var fake *parkDuringLookupAuthn
 	f := newTeardownRevokeFixture(t, "grace-lookup-revoke", func(database *db.DB) SocketAuthenticator {
@@ -130,4 +134,31 @@ func TestVoiceGrace_RevocationEvictsCallParkedDuringLookup(t *testing.T) {
 
 	f.h.DisconnectIfSessionRevoked(f.uid)
 	f.assertParkedCallEvicted(t)
+}
+
+// The periodic session sweep evicts a call parked under a session that is gone, and leaves one
+// parked under a live session alone.
+//
+//nolint:paralleltest // sets voiceGraceWindow
+func TestSweepRevokedSessions_EvictsParkedCallOfRevokedSessionOnly(t *testing.T) {
+	t.Run("revoked", func(t *testing.T) {
+		f := newTeardownRevokeFixture(t, "grace-sweep-revoked", nil)
+		f.park()
+		if f.h.voiceHub.reg.voiceGrace.get(f.uid) == nil {
+			t.Fatal("precondition: the call was not parked")
+		}
+		f.h.sweepRevokedSessions(context.Background())
+		f.assertParkedCallEvicted(t)
+	})
+	t.Run("live", func(t *testing.T) {
+		f := newTeardownRevokeFixture(t, "grace-sweep-live", nil)
+		if _, err := f.database.CreateSession(context.Background(), f.uid, f.c.tokenHash, "desktop", "10.0.0.3"); err != nil {
+			t.Fatalf("CreateSession: %v", err)
+		}
+		f.park()
+		f.h.sweepRevokedSessions(context.Background())
+		if f.h.voiceHub.reg.voiceGrace.get(f.uid) == nil {
+			t.Fatal("the sweep evicted a call parked under a live session")
+		}
+	})
 }

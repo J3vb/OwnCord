@@ -926,6 +926,7 @@ func drainHasVoiceLeave(ch chan []byte, channelID, userID int64) bool {
 // vmJoinSwitchLeave is the baseline journey: two members each join, one
 // switches channel, then both leave.
 func TestVoiceMembership_JoinSwitchLeave(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	chA, chB := h.chanOf("vm-a"), h.chanOf("vm-b")
@@ -942,6 +943,7 @@ func TestVoiceMembership_JoinSwitchLeave(t *testing.T) {
 // TestVoiceMembership_ModeratorEviction drives a moderator eviction of a
 // member in a shared channel; the remaining member stays in place.
 func TestVoiceMembership_ModeratorEviction(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	chA := h.chanOf("vm-mod")
@@ -958,6 +960,7 @@ func TestVoiceMembership_ModeratorEviction(t *testing.T) {
 // voice reconnects, the transfer carries the session to the new socket, and
 // the old socket's late teardown must not evict it.
 func TestVoiceMembership_ReconnectTransfer(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chA := h.chanOf("vm-reconnect")
@@ -972,6 +975,7 @@ func TestVoiceMembership_ReconnectTransfer(t *testing.T) {
 // alice's teardown runs, bob's is missed so his voice_states row lingers; the
 // production stale sweep must reap both bob's row and his SFU participant.
 func TestVoiceMembership_DisconnectThenSweep(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 2)
 	alice, bob := h.members[0], h.members[1]
 	chA := h.chanOf("vm-sweep")
@@ -1001,6 +1005,8 @@ func withGraceWindow(t *testing.T, d time.Duration) {
 // membership survives a socket drop inside the grace window, and a resuming
 // socket inherits the very same session — token, SFU participant and key —
 // with no voice_leave broadcast and no fresh join.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowReconnect(t *testing.T) {
 	withGraceWindow(t, time.Minute) // long enough that only the test expires it
 	h := newVMHarness(t, 1)
@@ -1038,6 +1044,8 @@ func TestVoiceMembership_GraceWindowReconnect(t *testing.T) {
 // TestVoiceMembership_GraceWindowExpires pins the other half: a window that
 // elapses with no resuming socket tears the membership down through the same
 // teardown the immediate path used — row, SFU participant and key holder gone.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowExpires(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1059,6 +1067,8 @@ func TestVoiceMembership_GraceWindowExpires(t *testing.T) {
 // TestVoiceMembership_GraceWindowSweepSkipsParked pins that the stale sweep
 // does not reap a parked membership: the row has no live client during the
 // window, which is exactly the ghost shape the sweep exists to remove.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowSweepSkipsParked(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1080,6 +1090,8 @@ func TestVoiceMembership_GraceWindowSweepSkipsParked(t *testing.T) {
 // boundary: only a COMPLETED join is parked. A join that committed its row but
 // never completed has no delivered membership to preserve, so the drop tears
 // it down at once rather than holding a half-session.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowIncompleteJoinsNotParked(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1105,6 +1117,8 @@ func TestVoiceMembership_GraceWindowIncompleteJoinsNotParked(t *testing.T) {
 // resume restores the lowest-uid key holder: an election held while the
 // member was parked could not see them, and every client assumes the holder
 // is the lowest uid in the room.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowResumeReelectsKeyHolder(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 3)
@@ -1130,6 +1144,8 @@ func TestVoiceMembership_GraceWindowResumeReelectsKeyHolder(t *testing.T) {
 // teardown: a resume that inherited a parked call and then fails its
 // handshake write parks the call again for the next redial, while a session
 // revoked during the handshake ends it at once.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowHandshakeFailure(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1170,6 +1186,8 @@ func TestVoiceMembership_GraceWindowHandshakeFailure(t *testing.T) {
 // TestVoiceMembership_GraceWindowConcurrentEvictNotParked pins that a
 // teardown finding the membership already cleared by a concurrent eviction
 // parks nothing, so no expiry re-runs a leave that already happened.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowConcurrentEvictNotParked(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1196,6 +1214,8 @@ func TestVoiceMembership_GraceWindowConcurrentEvictNotParked(t *testing.T) {
 // refuses reconnection — a ban or a force-logout — ends the call at once
 // rather than parking it, whether the member is still connected or already
 // parked, while an ordinary drop still parks.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowTerminalKickEjects(t *testing.T) {
 	for name, kick := range map[string]func(*Hub, int64){
 		"ban":          (*Hub).DisconnectUser,
@@ -1236,6 +1256,8 @@ func TestVoiceMembership_GraceWindowTerminalKickEjects(t *testing.T) {
 // TestVoiceMembership_GraceWindowModeratorKickWhileParked pins that a
 // moderator kick reaches a parked member: the eviction reports success, tears
 // the membership down, and a later resume inherits nothing.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowModeratorKickWhileParked(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1262,6 +1284,8 @@ func TestVoiceMembership_GraceWindowModeratorKickWhileParked(t *testing.T) {
 // sequence: the app quits in voice (the SFU's participant_left deletes the
 // row), relaunches inside the window and rejoins. No parked window may
 // survive to tear the new call down.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowRelaunchWithinWindow(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1292,6 +1316,8 @@ func TestVoiceMembership_GraceWindowRelaunchWithinWindow(t *testing.T) {
 // TestVoiceMembership_GraceWindowFreshConnectCancels pins that a fresh
 // connect (lastSeq 0) ends a parked window even when nothing else did, so its
 // timer can never later broadcast a voice_leave over the new session.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowFreshConnectCancels(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1310,6 +1336,8 @@ func TestVoiceMembership_GraceWindowFreshConnectCancels(t *testing.T) {
 // TestVoiceMembership_GraceWindowResumeNeedsRow pins that a resume inherits a
 // parked membership only while its row still exists: inheriting one whose row
 // is gone is the memory-without-row ghost no sweep can heal.
+//
+//nolint:paralleltest // sets voiceGraceWindow
 func TestVoiceMembership_GraceWindowResumeNeedsRow(t *testing.T) {
 	withGraceWindow(t, time.Minute)
 	h := newVMHarness(t, 1)
@@ -1334,6 +1362,7 @@ func TestVoiceMembership_GraceWindowResumeNeedsRow(t *testing.T) {
 // sequence: a join that is rolled back mid-flight must leave neither a row, a
 // subscription, nor an SFU participant behind.
 func TestVoiceMembership_RollbackLeavesNoGhost(t *testing.T) {
+	t.Parallel()
 	h := newVMHarness(t, 1)
 	alice := h.members[0]
 	chA := h.chanOf("vm-rollback")
@@ -1359,6 +1388,7 @@ func TestVoiceMembership_RollbackLeavesNoGhost(t *testing.T) {
 //	OC-0351  a switch to a full channel keeps the caller's current call
 //	OC-0420  a failed re-join keeps the moderator's mute stash
 func TestVoiceMembership_Acceptance(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		run  func(t *testing.T, h *vmHarness, members []*vmMember, chans []int64)
@@ -1419,6 +1449,7 @@ func TestVoiceMembership_Acceptance(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			h := newVMHarness(t, 2)
 			ch0, ch1 := h.chanOf("vm-a"), h.chanOf("vm-b")
 			// A destination capped at one slot, for OC-0351 and OC-0420.

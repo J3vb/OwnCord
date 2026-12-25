@@ -26,6 +26,7 @@ import {
 } from "./threadCommands";
 import { createRequestModal, showDialogError, waitForReply } from "@lib/ui/requestDialog";
 import { threadsText } from "../../i18n/threads";
+import { refusalText } from "../safety/postingGate";
 import { WsErrorCode } from "@lib/protocolTypes";
 
 /** How long to wait for the server's answer before saying so. */
@@ -46,24 +47,7 @@ export interface CreateThreadDialogOptions {
 
 /** The dialog's refusal line for a server error code. */
 export function createErrorText(code: string): string {
-  switch (code) {
-    case WsErrorCode.FORBIDDEN:
-      return threadsText("create.error.FORBIDDEN");
-    case WsErrorCode.NOT_FOUND:
-      return threadsText("create.error.NOT_FOUND");
-    case WsErrorCode.RATE_LIMITED:
-      return threadsText("create.error.RATE_LIMITED");
-    case WsErrorCode.BAD_REQUEST:
-      return threadsText("create.error.BAD_REQUEST");
-    case WsErrorCode.TIMED_OUT:
-      return threadsText("create.error.TIMED_OUT");
-    case "UNCONFIRMED":
-      return threadsText("create.error.UNCONFIRMED");
-    case "OFFLINE":
-      return threadsText("create.error.OFFLINE");
-    default:
-      return threadsText("create.error.other");
-  }
+  return refusalText(code, "threadCreate");
 }
 
 export function openCreateThreadDialog(options: CreateThreadDialogOptions): void {

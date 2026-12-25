@@ -17,12 +17,12 @@ func fakeCompanion(t *testing.T) (dir, bin string) {
 	t.Helper()
 	dir = t.TempDir()
 	bin = filepath.Join(dir, "fake-livekit.sh")
-	content := "#!/bin/sh\nif [ -f \"$(dirname \"$0\")/ok\" ]; then exec sleep 30; fi\nexit 1\n"
+	content := "#!/bin/sh\n[ \"$1\" = --version ] && exec echo livekit-server version 1.14.0\nif [ -f \"$(dirname \"$0\")/ok\" ]; then exec sleep 30; fi\nexit 1\n"
 	if runtime.GOOS == "windows" {
 		bin = filepath.Join(dir, "fake-livekit.bat")
 		content = "@if exist \"%~dp0ok\" ping -n 30 127.0.0.1 > nul\r\n@exit /b 1\r\n"
 	}
-	mustDo(t, "write fake binary", os.WriteFile(bin, []byte(content), 0o700))
+	writeExecutable(t, bin, content)
 	return dir, bin
 }
 
@@ -33,7 +33,7 @@ func startRecoveryProcess(t *testing.T, tm restartTiming) (p *Process, dir strin
 		LiveKitAPIKey:     "test-key",
 		LiveKitAPISecret:  "test-secret",
 		LiveKitBinaryPath: bin,
-	}, &config.TLSConfig{}, dir)
+	}, dir)
 	p.timing = tm
 	prevGrace := liveKitStopGrace
 	liveKitStopGrace = 100 * time.Millisecond

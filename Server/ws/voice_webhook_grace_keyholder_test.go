@@ -102,6 +102,7 @@ func receivesWithin(ch chan []byte, substr string, timeout time.Duration) bool {
 }
 
 func TestWebhookParticipantLeft_ParkedKeyHolderReelects(t *testing.T) {
+	t.Parallel()
 	r := newGraceRoom(t)
 	startActivityHub(t, r.h)
 	r.park(t)
@@ -126,6 +127,7 @@ func TestWebhookParticipantLeft_ParkedKeyHolderReelects(t *testing.T) {
 }
 
 func TestWebhookParticipantLeft_ParkedNonHolderKeepsHolder(t *testing.T) {
+	t.Parallel()
 	r := newGraceRoom(t)
 	// Park the higher-id member; the lowest id (r.uid) stays the holder.
 	r.h.mu.Lock()
@@ -152,6 +154,7 @@ func TestWebhookParticipantLeft_ParkedNonHolderKeepsHolder(t *testing.T) {
 }
 
 func TestWebhookParticipantLeft_ParkedLastMemberEmptiesChannel(t *testing.T) {
+	t.Parallel()
 	f := newTxnFixture(t, nil)
 	tok := f.join(t)
 	f.h.updateKeyHolder(f.chID)
@@ -178,6 +181,7 @@ func TestWebhookParticipantLeft_ParkedLastMemberEmptiesChannel(t *testing.T) {
 // A late leave for an older join instance removes nothing, so a holder that is
 // merely parked keeps the key and its entry and row stay.
 func TestWebhookParticipantLeft_StaleTokenKeepsParkedHolder(t *testing.T) {
+	t.Parallel()
 	r := newGraceRoom(t)
 	r.park(t)
 
@@ -199,6 +203,7 @@ func TestWebhookParticipantLeft_StaleTokenKeepsParkedHolder(t *testing.T) {
 // is one or the other and never a live slot over a deleted row (or a
 // live row with no slot) — and the key holder is never left on a gone member.
 func TestWebhookParticipantLeft_RacingGraceResumeIsConsistent(t *testing.T) {
+	t.Parallel()
 	for range 8 {
 		r := newGraceRoom(t)
 		r.park(t)

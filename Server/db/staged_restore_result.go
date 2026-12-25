@@ -21,7 +21,7 @@ func ReadRestoreResult(dbPath string) (res RestoreResult, found bool, err error)
 	if err != nil {
 		return RestoreResult{}, false, fmt.Errorf("reading restore result: %w", err)
 	}
-	data, err := os.ReadFile(p.result) //nolint:gosec // G304: sibling of the configured database
+	data, err := os.ReadFile(p.result)
 	if errors.Is(err, os.ErrNotExist) {
 		return RestoreResult{}, false, nil
 	}
@@ -66,6 +66,9 @@ var ErrRestoreInProgress = errors.New("a staged restore is in progress: start th
 // while a restore is pending or half done, because opening would create a
 // live database where the apply expects none.
 func prepareOpen(path string, serverOpen bool) (int64, error) {
+	if err := refuseMisplacedDatabase(path); err != nil {
+		return 0, err
+	}
 	if serverOpen {
 		if _, err := applyOnOpen(path); err != nil {
 			return 0, fmt.Errorf("applying staged restore: %w", err)

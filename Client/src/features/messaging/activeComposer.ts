@@ -41,12 +41,24 @@ export function focusComposer(c: MentionTarget): void {
   if (claimed.includes(c)) current = c;
 }
 
+/** The focused composer when it can take a mention, else the newest claimed one
+ *  that can: a hidden composer (a minimised popup) keeps its claim but not the slot. */
+function target(): MentionTarget | null {
+  if (current?.canMention() === true) return current;
+  for (let i = claimed.length - 1; i >= 0; i--) {
+    const c = claimed[i];
+    if (c !== undefined && c.canMention()) return c;
+  }
+  return null;
+}
+
 /** True when a composer is registered and can take a mention now. */
 export function canMention(): boolean {
-  return current !== null && current.canMention();
+  return target() !== null;
 }
 
 /** Insert a mention into the focused composer; false when there is none. */
 export function mentionInComposer(username: string, userId?: number): boolean {
-  return current !== null && current.insertMention(username, userId);
+  const c = target();
+  return c !== null && c.insertMention(username, userId);
 }

@@ -12,7 +12,7 @@
 // over the whole line, so an id inside a string or a URL in code is not
 // counted. Imports nothing outside node:, like the other Docs & Ledger checks.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -363,17 +363,26 @@ export function compare(actual, baseline, cap) {
   return problems;
 }
 
-function trackedFiles() {
+// Untracked (not ignored) files count too, so a new file is held to the rule
+// before its first `git add`; CI's checkout has none.
+export function trackedFiles(root = ROOT) {
   return execFileSync(
     "git",
-    ["ls-files", "Client/src", "Client/src-tauri/src", "Client/tests", "Server"],
-    {
-      cwd: ROOT,
-      encoding: "utf8",
-    },
+    [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--deduplicate",
+      "Client/src",
+      "Client/src-tauri/src",
+      "Client/tests",
+      "Server",
+    ],
+    { cwd: root, encoding: "utf8" },
   )
     .split("\n")
-    .filter(Boolean);
+    .filter((f) => f && existsSync(path.join(root, f)));
 }
 
 function main(argv) {

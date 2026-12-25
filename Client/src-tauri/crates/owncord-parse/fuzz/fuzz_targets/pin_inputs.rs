@@ -3,6 +3,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
+use owncord_parse::invite::parse_scanned_vouch;
 use owncord_parse::pins::{
     cert_store_key, extract_host, identity_pin_key, is_valid_cert_fingerprint,
     validate_identity_pin_args,
@@ -17,6 +18,10 @@ fuzz_target!(|data: &[u8]| {
     assert_eq!(key.to_ascii_lowercase(), key);
     let _ = extract_host(&text);
     let _ = is_valid_cert_fingerprint(&text);
+    if let Some(vouch) = parse_scanned_vouch(&text) {
+        assert!(is_valid_cert_fingerprint(&vouch.fingerprint));
+        assert_eq!(cert_store_key(&vouch.host_key), vouch.host_key);
+    }
     if validate_remote_host(&text).is_ok() {
         assert!(!text.contains(['\r', '\n', '\0', ' ']));
         let _ = split_host_port(&text);

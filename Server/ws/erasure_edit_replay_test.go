@@ -11,6 +11,7 @@ import (
 )
 
 func TestEventNamesUser_ThreadOwner(t *testing.T) {
+	t.Parallel()
 	const uid, other = 42, 43
 	cases := []struct {
 		frame string
@@ -56,6 +57,7 @@ func firstMessageOf(t *testing.T, database *db.DB, uid int64) int64 {
 // An edit frame names its message and not its author; erasing the author must still
 // take it out of the ring and the stored events, and leave another user's edit.
 func TestErasure_PurgesEditFramesOfErasedMessages(t *testing.T) {
+	t.Parallel()
 	hub, database, svc, persister, ctx := newReplayPipeline(t)
 	svc.Erasure.SetHub(hub)
 

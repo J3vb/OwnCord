@@ -7,6 +7,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/permissions"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/J3vb/OwnCord/Server/storage"
@@ -43,7 +44,7 @@ func (failingStore) SaveThumbSize(string, int, []byte) error {
 // release it anyway — which is exactly why it has its own test.
 func TestSaveReserved_ReleasesTheChargeOnAFailedWrite(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	if _, err := database.ExecContext(ctx, `INSERT INTO users (id, username, password, role_id) VALUES (10, 'alice', 'x', 4)`); err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestSaveReserved_ReleasesTheChargeOnAFailedWrite(t *testing.T) {
 // as saveReserved does for the handlers.
 func TestReservedStore_RefusesAnUnreservedWriteAndReleasesOnFailure(t *testing.T) {
 	t.Parallel()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uploads := service.NewUploadService(database, nil)
 

@@ -65,7 +65,17 @@ export async function choose(distributor: string): Promise<boolean> {
 
 /** What a call's ring from push shows while no page runs (`ShowRingArgs`):
  *  no caller, since a push names nobody, but the server it came from. */
-function ringText(request: PushRegisterRequest): Record<string, string | boolean> {
+interface PushRingText {
+  readonly title: string;
+  readonly text: string;
+  readonly acceptLabel: string;
+  readonly declineLabel: string;
+  readonly channelName: string;
+  readonly channelDescription: string;
+  readonly quiet: boolean;
+}
+
+function ringText(request: PushRegisterRequest): PushRingText {
   const quiet = request.ringQuiet;
   return {
     title: callNotificationText("pushRingTitle", { server: request.serverName }),
@@ -108,9 +118,15 @@ export async function setLive(instance: string | null): Promise<void> {
   if (!result.ok) log.warn("Push live server not set", result.error.message);
 }
 
-function readEvent(kind: "endpoint" | "unregistered", payload: unknown): PushHostEvent | null {
+function readEndpointEvent(payload: unknown): PushHostEvent | null {
   return isRecord(payload) && typeof payload.instance === "string"
-    ? { kind, instance: payload.instance }
+    ? { kind: "endpoint", instance: payload.instance, keys: readKeys(payload) }
+    : null;
+}
+
+function readUnregisteredEvent(payload: unknown): PushHostEvent | null {
+  return isRecord(payload) && typeof payload.instance === "string"
+    ? { kind: "unregistered", instance: payload.instance }
     : null;
 }
 
@@ -130,8 +146,8 @@ export function follow(signal: AbortSignal, onEvent: (event: PushHostEvent) => v
     });
   void Promise.allSettled([
     listen("resume", () => ({ kind: "resume" })),
-    listen("endpoint", (p) => readEvent("endpoint", p)),
-    listen("unregistered", (p) => readEvent("unregistered", p)),
+    listen("endpoint", readEndpointEvent),
+    listen("unregistered", readUnregisteredEvent),
   ]).then((settled) => {
     const listeners = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
     if (listeners.length < settled.length) log.warn("Some push events unavailable");

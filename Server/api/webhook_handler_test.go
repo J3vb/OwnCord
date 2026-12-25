@@ -12,19 +12,23 @@ import (
 
 	"github.com/J3vb/OwnCord/Server/api"
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/service"
 	"github.com/go-chi/chi/v5"
 )
 
 type webhookHarness struct {
-	router http.Handler
-	id     int64
-	token  string
+	router   http.Handler
+	id       int64
+	token    string
+	database *db.DB
+	svc      *service.Services
 }
 
 func newWebhookHarness(t *testing.T) *webhookHarness {
 	t.Helper()
-	database := openMigratedDB(t)
+	database := testdb.Open(t)
 	pinGateRoles(t, database)
 	owner, _, _ := seedGatePrincipals(t, database)
 	_ = owner
@@ -40,7 +44,7 @@ func newWebhookHarness(t *testing.T) *webhookHarness {
 	}
 	r := chi.NewRouter()
 	api.MountWebhookRoutes(r, svc, auth.NewRateLimiter(), nil)
-	return &webhookHarness{router: r, id: view.ID, token: token}
+	return &webhookHarness{router: r, id: view.ID, token: token, database: database, svc: svc}
 }
 
 func (h *webhookHarness) post(path, contentType, body string) *httptest.ResponseRecorder {

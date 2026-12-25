@@ -71,6 +71,11 @@ export const overlayFeatures: readonly PageFeature[] = [
     void import("../../features/push/pushSetupNotice").then(({ startPushSetupNotice }) => {
       if (!st.tornDown) st.unsubscribers.push(startPushSetupNotice());
     }),
+  // The join alarm's banner for staff, above the app row.
+  (st, root) =>
+    void import("../../features/moderation/joinAlarmBanner").then(({ startJoinAlarmBanner }) => {
+      if (!st.tornDown) st.unsubscribers.push(startJoinAlarmBanner(root, st.api));
+    }),
   // Release notes, once, on the first start after an update, then the
   // one-time Command Deck notice. Loaded on demand so the prompts stay out of
   // the eager MainPage chunk (bundle budget).

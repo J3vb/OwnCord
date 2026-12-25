@@ -91,7 +91,7 @@ func containerMemory(root string) (used, limit uint64, ok bool) {
 }
 
 func readText(path string) (string, bool) {
-	b, err := os.ReadFile(path) //nolint:gosec // fixed /proc and cgroup paths
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", false
 	}

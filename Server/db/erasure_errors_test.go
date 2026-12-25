@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/J3vb/OwnCord/Server/db"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 )
 
 // The store's error branches, all at once: every erasure, marker and
@@ -15,7 +16,7 @@ import (
 // answering with a zero value that reads as success.
 func TestErasureRetentionMarkers_ErrorsOnAClosedStore(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "closed-store")
 	chID := seedChannel(t, database, "closed-chan")
@@ -111,7 +112,7 @@ func TestErasureRetentionMarkers_ErrorsOnAClosedStore(t *testing.T) {
 // account replay, a sweep that fails stops the messages replay.
 func TestMarkerStore_ReplayPropagatesCallbackErrors(t *testing.T) {
 	t.Parallel()
-	database := openMigratedMemory(t)
+	database := testdb.Open(t)
 	ctx := context.Background()
 	uid := seedUser(t, database, "replay-error")
 	m, err := db.OpenMarkerStore(filepath.Join(t.TempDir(), "markers.sqlite"), make([]byte, 32))

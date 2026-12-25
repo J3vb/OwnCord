@@ -10,6 +10,10 @@ import "maps"
 
 func init() {
 	maps.Copy(supportEventCodes, map[string]string{ //nolint:gosec // G101: false positive — log messages and event codes, not credentials
+		"device sign-in: GetUserByID failed":                                   "device_sign_in_user_read_failed",
+		"device sign-in: random source failed":                                 "device_sign_in_random_failed",
+		"device sign-in: reading require_2fa failed":                           "device_sign_in_require_2fa_read_failed",
+		"device sign-in: session issue failed":                                 "device_sign_in_session_issue_failed",
 		"login: reading require_2fa failed":                                    "login_require_2fa_read_failed",
 		"login: session issue failed":                                          "login_session_issue_failed",
 		"login: password hash upgrade failed":                                  "login_password_hash_upgrade_failed",

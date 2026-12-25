@@ -64,7 +64,6 @@ func alphaInsertUsers(tx *sql.Tx, rng *rand.Rand, joined []time.Time) error {
 		)
 	}
 	_, err := tx.Exec(
-		//nolint:gosec // G202: the concatenation is a builder of "(?,…)" placeholder groups; every value is bound
 		`INSERT INTO users (id, username, password, role_id, status, created_at, last_seen) VALUES `+b.String(),
 		args...,
 	)
@@ -265,7 +264,6 @@ func (sb *sqlBatch) flush(tx *sql.Tx, prefix string) error {
 	if sb.b.Len() == 0 {
 		return nil
 	}
-	//nolint:gosec // G202: the concatenation is a builder of "(?,…)" placeholder groups; every value is bound
 	_, err := tx.Exec(prefix+sb.b.String(), sb.args...)
 	sb.b.Reset()
 	sb.args = sb.args[:0]

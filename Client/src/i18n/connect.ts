@@ -98,11 +98,10 @@ export const connectText = defineCatalog("connect", {
   "servers.add.duplicateHost": "This server is already in your list.",
 
   "incompatible.clientOlder":
-    "{host}: this client speaks protocol epoch {clientEpoch} but the server needs {serverEpoch}; update the client.",
+    "{host} runs a newer version of OwnCord than this app. Update this app to connect.",
   "incompatible.serverOlder":
-    "{host}: this client speaks protocol epoch {clientEpoch} but the server only speaks {serverEpoch}; update the server.",
-  "incompatible.unknown":
-    "{host}: this client cannot speak to this server — the protocol epochs differ.",
+    "{host} runs an older version of OwnCord than this app. Ask the server owner to update it.",
+  "incompatible.unknown": "{host} runs a different version of OwnCord, so this app can't connect.",
   "incompatible.updateClient": "Update client",
   "incompatible.leave": "Choose another server",
 
@@ -129,6 +128,9 @@ export const connectText = defineCatalog("connect", {
   "login.registrationClosed": "Registration closed",
   "login.autoConnecting": "Auto-connecting...",
   "login.waitingForServer": "Waiting for {server}…",
+  "login.qrButton": "Sign in with a QR code",
+  "login.qrScan": "Scan QR code",
+  "login.qrUnavailable": "Could not open the QR code sign-in. Try again.",
   "login.recoveryUnavailable": "Account recovery is unavailable.",
   "registration.closedNotice": "Registration is closed on this server.",
   "registration.approvalNotice":
@@ -182,6 +184,8 @@ export const connectText = defineCatalog("connect", {
   "cert.mismatch.current": "Current",
   "cert.mismatch.reject": "Disconnect",
   "cert.mismatch.accept": "Accept New Certificate",
+  "cert.notTheScannedOne":
+    "This server's certificate is not the one in the code you scanned, so nothing was sent. Check the network and scan again.",
   "cert.firstUse.title": "New Server Certificate",
   "cert.firstUse.heading": "Confirm the certificate fingerprint",
   "cert.firstUse.description":
@@ -237,6 +241,9 @@ export const connectText = defineCatalog("connect", {
     "Your saved sign-in could not be read on this device. Sign in again.",
   "error.invalidCredentials": "Incorrect username or password.",
   "error.forbidden": "You don't have permission to do that.",
+  "error.newMemberWait": "New members wait a few minutes before they can do this.",
+  "error.mentionLimit": "Too many mentions, wait a moment.",
+  "error.registrationPaused": "This server isn't taking new members right now. Try again later.",
   "error.notFound": "That item no longer exists.",
   "error.banned": "Your account has been suspended.",
   "error.bannedAppeal": "To appeal, contact the server owner: {contact}",

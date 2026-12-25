@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"bytes"
 	"context"
 	"go/ast"
 	"go/parser"
@@ -73,6 +72,7 @@ func deliveryClassCases() []deliveryClassCase {
 // event.go with an EventType method must also have a deliveryClass method and a
 // row in deliveryClassCases, and the table must not name a type that is gone.
 func TestDeliveryClass_EveryEventTyped(t *testing.T) {
+	t.Parallel()
 	fset := token.NewFileSet()
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -277,6 +277,7 @@ func TestDeliveryClass_RouteUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, c := range deliveryClassCases() {
 		t.Run(c.typeName, func(t *testing.T) {
+			t.Parallel()
 			if !accessorOK(c.ev) {
 				t.Fatalf("%s: class %d is missing the accessor interface its route asserts", c.typeName, c.class)
 			}
@@ -314,6 +315,8 @@ func (mismatchEvent) deliveryClass() deliveryClass { return classChannel } // bu
 // TestDeliveryClass_UnroutableDropped: an event with an unknown class, the zero
 // class, or a class whose accessor assertion fails reaches nobody. Before the
 // class switch, an event matching no accessor was broadcast server-wide.
+//
+//nolint:paralleltest // swaps the default logger
 func TestDeliveryClass_UnroutableDropped(t *testing.T) {
 	cases := map[string]Event{
 		"zero class":       strayEvent{class: classInvalid},
@@ -323,7 +326,7 @@ func TestDeliveryClass_UnroutableDropped(t *testing.T) {
 	}
 	for name, ev := range cases {
 		t.Run(name, func(t *testing.T) {
-			var logs bytes.Buffer
+			var logs lockedBuffer
 			prev := slog.Default()
 			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 			defer slog.SetDefault(prev)

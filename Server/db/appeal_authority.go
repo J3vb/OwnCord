@@ -20,13 +20,13 @@ func deciderAuthority(ctx context.Context, tx *sql.Tx, userID int64) (rolePerms 
 	for rows.Next() {
 		var p int64
 		if scanErr := rows.Scan(&p); scanErr != nil {
-			rows.Close() //nolint:errcheck
+			rows.Close()
 			return 0, false, nil, false
 		}
 		rolePerms |= p
 		held++
 	}
-	rows.Close() //nolint:errcheck
+	rows.Close()
 	if rows.Err() != nil || held == 0 {
 		return 0, false, nil, false
 	}

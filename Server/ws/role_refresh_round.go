@@ -288,6 +288,7 @@ func (h *Hub) roleRefreshVerdicts(ctx context.Context, uid int64, rc *roleChanne
 		if err != nil {
 			return nil, nil, false
 		}
+		h.scheduleNewMemberWaitRefresh(uid, sub.NewMemberUntil)
 		sub.Channel = channelRef(e.ch)
 		if permissions.CanViewChannel(sub) != nil {
 			frames = append(frames, roleFrame{channelID: e.ch.ID, remove: true, msg: buildChannelDelete(e.ch.ID)})

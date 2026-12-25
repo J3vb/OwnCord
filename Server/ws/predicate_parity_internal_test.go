@@ -88,6 +88,7 @@ func paritySubject(t *testing.T, database *db.DB, userID int64, ch *db.Channel) 
 // MANAGE_MESSAGES and ADD_REACTIONS so the override cases flip
 // can_moderate_voice, can_pin, can_delete_others and can_react both ways.
 func TestRefreshChannelVisibilityAffordances_Parity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	database := newHarvestVoiceDB(t)
 	if _, err := database.ExecContext(ctx, `UPDATE roles SET permissions = permissions | ? WHERE id = ?`,
@@ -207,6 +208,7 @@ func (f *viewParityFixture) eachBranch(fn func(branch string)) {
 // subscription exactly when CanAdmitSession allows it — for every override
 // layer, and for an archived channel.
 func TestApplySetChannelID_Parity(t *testing.T) {
+	t.Parallel()
 	f := newViewParityFixture(t)
 	for _, chID := range []int64{f.textID, f.oldID} {
 		ch := f.channel(t, chID)
@@ -227,6 +229,7 @@ func TestApplySetChannelID_Parity(t *testing.T) {
 // TestChannelReadAudience_Parity: a connected user is in a channel's read
 // audience exactly when CanViewChannel allows it.
 func TestChannelReadAudience_Parity(t *testing.T) {
+	t.Parallel()
 	f := newViewParityFixture(t)
 	ctx := context.Background()
 	for _, chID := range []int64{f.textID, f.oldID} {
@@ -310,6 +313,7 @@ func (f *voiceParityFixture) joinWant(t *testing.T, ch *db.Channel, blocked bool
 // predicates agrees with an independent resolution in both branches,
 // including DM membership and block state.
 func TestChannelSubject_Parity(t *testing.T) {
+	t.Parallel()
 	f := newVoiceParityFixture(t)
 	ctx := context.Background()
 	for _, chID := range []int64{f.voiceID, f.oldVoiceID, f.dmID} {
@@ -342,6 +346,7 @@ func TestChannelSubject_Parity(t *testing.T) {
 // the predicate allows, the only refusal left is the fixture having no
 // LiveKit (VOICE_ERROR), which proves the gate was passed.
 func TestVoiceJoinPrecheck_Parity(t *testing.T) {
+	t.Parallel()
 	f := newVoiceParityFixture(t)
 	f.h.limiter = nil // the table would trip the per-user join limit
 	ctx := context.Background()
@@ -389,6 +394,7 @@ func TestVoiceJoinPrecheck_Parity(t *testing.T) {
 // TestVoiceStillAllowed_Parity: the sweep's re-check is CanJoinVoice over the
 // live subject, so it evicts exactly what the join gate would now refuse.
 func TestVoiceStillAllowed_Parity(t *testing.T) {
+	t.Parallel()
 	f := newVoiceParityFixture(t)
 	ctx := context.Background()
 	for _, chID := range []int64{f.voiceID, f.oldVoiceID, f.dmID} {
@@ -416,6 +422,7 @@ func TestVoiceStillAllowed_Parity(t *testing.T) {
 // TestRefreshChannelVisibility_Parity: the fan-out sends channel_create
 // exactly when CanViewChannel allows and channel_delete otherwise.
 func TestRefreshChannelVisibility_Parity(t *testing.T) {
+	t.Parallel()
 	f := newViewParityFixture(t)
 	for _, chID := range []int64{f.textID, f.oldID} {
 		ch := f.channel(t, chID)

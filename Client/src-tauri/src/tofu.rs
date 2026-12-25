@@ -8,10 +8,12 @@
 // can confirm it (via `accept_cert_fingerprint`) before any credential-bearing
 // request is sent. `decide` is a pure function with no persistence side effects;
 // the only user-confirmed writer of a pin is the explicit
-// `accept_cert_fingerprint` command, with one exception: a routine
-// public-CA renewal. When the pinned leaf
-// was itself publicly valid for the host and the new leaf is too, `evaluate`
-// re-pins silently instead of prompting. Every other change still prompts.
+// `accept_cert_fingerprint` command, with two exceptions. A routine
+// public-CA renewal: when the pinned leaf was itself publicly valid for the
+// host and the new leaf is too, `evaluate` re-pins silently instead of
+// prompting. And a first pin a clicked invite link vouched for
+// (`invite_vouch.rs`): the link carries the same fingerprint the user would
+// otherwise compare by hand. Every other first use or change still prompts.
 
 use ring::digest::{digest, SHA256};
 use serde_json::Value;
@@ -61,6 +63,28 @@ pub(crate) fn fingerprint_hex(cert_der: &[u8]) -> String {
 #[allow(deprecated)]
 fn ring_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
+}
+
+/// Makes ring the process-wide rustls provider. Dependencies that build their
+/// own rustls config from the process default find it set from startup on;
+/// before, the first proxy connection installed it as a side effect. A
+/// provider some dependency already installed is kept.
+pub(crate) fn install_default_crypto_provider() {
+    let _ = ring_provider().install_default();
+}
+
+/// A client config that trusts exactly `verifier`, on the ring provider with
+/// rustls' default protocol versions. Every proxy builds its TLS config here.
+pub(crate) fn client_config_with_verifier(
+    verifier: Arc<dyn rustls::client::danger::ServerCertVerifier>,
+) -> Result<rustls::ClientConfig, rustls::Error> {
+    Ok(
+        rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
+            .with_safe_default_protocol_versions()?
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth(),
+    )
 }
 
 pub(crate) fn verify_tls12(
@@ -419,7 +443,12 @@ pub(crate) fn evaluate<R: Runtime>(
         Some(Value::String(s)) => Some(s),
         _ => None,
     });
-    let outcome = decide(stored, recorded.as_deref(), current);
+    let mut outcome = decide(stored, recorded.as_deref(), current);
+    if outcome == TofuOutcome::FirstUse
+        && crate::invite_vouch::settle_first_use(app, host, &current.fingerprint)?
+    {
+        outcome = TofuOutcome::Trusted;
+    }
     if let TofuOutcome::Renewed { stored } = &outcome {
         let certs = crate::json_store::open(app, CERTS_STORE)
             .map_err(|e| format!("failed to open certs store: {e}"))?;
@@ -465,6 +494,29 @@ mod tests {
             fingerprint: fingerprint.into(),
             web_pki_valid,
         }
+    }
+
+    #[test]
+    fn client_config_offers_tls12_and_tls13_on_ring() {
+        let config = client_config_with_verifier(Arc::new(PinnedVerifier::new("aa:bb".into())))
+            .expect("tls config");
+        let suites = &config.crypto_provider().cipher_suites;
+        assert!(suites
+            .iter()
+            .any(|s| s.version() == &rustls::version::TLS13));
+        assert!(suites
+            .iter()
+            .any(|s| s.version() == &rustls::version::TLS12));
+        let ring: Vec<_> = ring_provider()
+            .cipher_suites
+            .iter()
+            .map(|s| s.suite())
+            .collect();
+        let used: Vec<_> = suites.iter().map(|s| s.suite()).collect();
+        assert_eq!(
+            used, ring,
+            "the helper must use the ring provider's full suite list"
+        );
     }
 
     #[test]

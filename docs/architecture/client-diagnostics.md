@@ -175,6 +175,27 @@ sleep: the app cannot record anything while the computer sleeps, so there is no
 "going to sleep" event. Hangs and recoveries stay in the native log as
 `[hang]` lines, which the bundle carries.
 
+Your microphone closing and opening: `mic.muted` and `mic.unmuted` come from
+your mute, and also from a deafen, a moderator mute, a phone call's hold or a
+microphone switch. The first unmute of a call, and joining unmuted, record
+`mic.unmuted` too. A push-to-talk key records nothing. They carry a count of
+the tracks received (`voices`, `voice_tracks`, `other_tracks` for stream sound
+and music) and of the players on the page (`playbackCount.ts`). When someone is
+heard twice, read the line of the mute that made it stop:
+
+- `players_audible` plus `players_silent` above `voice_tracks` plus
+  `other_tracks`: the app left an extra player on the page.
+- `voice_tracks` above `voices`: that person's voice arrives twice.
+- `players_audible` above the tracks minus `boosted`: a voice above 100% volume
+  may play through its gain node and its player at once. A muted user or stream
+  lowers `players_audible` and can hide this.
+- Otherwise there is no extra player on the page. Look at stream sound
+  (`other_tracks`) and the browser engine's own output next.
+
+"Audible" means the player itself is not silenced; a stream the server paused
+still counts. The Linux desktop app records neither event: its host owns the
+microphone and the playback.
+
 Screen shares: `share.started` and `share.stopped` follow the share's
 publication (`voiceEventLog.ts`); `share.ended` is the browser or OS ending the
 capture (its "Stop sharing" bar); `share.source_changed` and `track.replaced`
@@ -189,6 +210,20 @@ watches. `voice.left` is recorded by the leave itself (`roomLifecycle.ts` calls
 disconnects. A device change compares the capture's label as well as its id,
 so a new default device counts and the same device picked by id does not; the
 label is never recorded.
+
+The call's Pop out / Bring back button records `voice.call_popout_press` from
+capture listeners on the document it is drawn in (the app's, or the call
+window's, wired again on each draw), so a press is seen even when the button's
+own listener is not. `clicked` means a click reached the button; `covered` means
+the press fell inside the button's box but landed on another element, named by
+`target` (its first class, else its tag); `no_click` means the press reached the
+button but no click followed within a second (a click on a button a redraw
+replaced still counts as `clicked`). The state is read at the press.
+`voice.call_popout` records each time the call's window opens, is refused,
+draws the call into its page (again when the page loads) or closes, so a
+`clicked` with no `voice.call_popout` after it means the button's own handler
+did not run, and no press at all after a `drawn` means the window got no
+input. A keyboard press has no pointerdown and records only `clicked`.
 
 The log starts lazily after the first render (`appEvents.ts`). Events an owner
 records before then wait in `eventSink.ts` (at most 200), so `ws.ts` and the
@@ -265,13 +300,15 @@ twice across two starts.
 
 ### `mic`
 
-| Code                   | Label                              | Fields                                                                                                 | Emitted by                       |
-| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| `mic.started`          | Microphone started                 | `device` (hash)<br>`sample_rate` (int)                                                                 | `src/lib/voice/voiceEventLog.ts` |
-| `mic.stopped`          | Microphone stopped                 | `reason` (user / ended / error / left_voice / replaced / unknown)                                      | `src/lib/voice/voiceEventLog.ts` |
-| `mic.device_changed`   | Microphone device changed          | `device` (hash)                                                                                        | `src/lib/voice/voiceEventLog.ts` |
-| `mic.ended`            | Browser ended the microphone track | none                                                                                                   | `src/lib/voice/voiceEventLog.ts` |
-| `mic.permission_error` | Microphone could not open          | `error` (not_allowed / not_found / not_readable / overconstrained / abort / security / type / unknown) | `src/lib/voice/voiceEventLog.ts` |
+| Code                   | Label                              | Fields                                                                                                                                 | Emitted by                       |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `mic.started`          | Microphone started                 | `device` (hash)<br>`sample_rate` (int)                                                                                                 | `src/lib/voice/voiceEventLog.ts` |
+| `mic.stopped`          | Microphone stopped                 | `reason` (user / ended / error / left_voice / replaced / unknown)                                                                      | `src/lib/voice/voiceEventLog.ts` |
+| `mic.muted`            | Microphone muted                   | `voices` (int)<br>`voice_tracks` (int)<br>`other_tracks` (int)<br>`players_audible` (int)<br>`players_silent` (int)<br>`boosted` (int) | `src/lib/voice/voiceEventLog.ts` |
+| `mic.unmuted`          | Microphone unmuted                 | `voices` (int)<br>`voice_tracks` (int)<br>`other_tracks` (int)<br>`players_audible` (int)<br>`players_silent` (int)<br>`boosted` (int) | `src/lib/voice/voiceEventLog.ts` |
+| `mic.device_changed`   | Microphone device changed          | `device` (hash)                                                                                                                        | `src/lib/voice/voiceEventLog.ts` |
+| `mic.ended`            | Browser ended the microphone track | none                                                                                                                                   | `src/lib/voice/voiceEventLog.ts` |
+| `mic.permission_error` | Microphone could not open          | `error` (not_allowed / not_found / not_readable / overconstrained / abort / security / type / unknown)                                 | `src/lib/voice/voiceEventLog.ts` |
 
 ### `track`
 
@@ -296,14 +333,16 @@ twice across two starts.
 
 ### `voice`
 
-| Code                 | Label                   | Fields                                                                                                                                                                                                                                                                                                               | Emitted by                                |
-| -------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `voice.joined`       | Joined a voice channel  | `channel` (pseudonym)<br>`native` (bool)<br>`after_ms` (ms)                                                                                                                                                                                                                                                          | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.left`         | Left the voice channel  | `channel` (pseudonym)                                                                                                                                                                                                                                                                                                | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.reconnecting` | Voice is reconnecting   | `attempt` (int)<br>`kind` (signal / media / full)                                                                                                                                                                                                                                                                    | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.reconnected`  | Voice reconnected       | `after_ms` (ms)                                                                                                                                                                                                                                                                                                      | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.disconnected` | Voice disconnected      | `reason` (unknown_reason / client_initiated / duplicate_identity / server_shutdown / participant_removed / room_deleted / state_mismatch / join_failure / migration / signal_close / room_closed / user_unavailable / user_rejected / sip_trunk_failure / connection_timeout / media_failure)<br>`unexpected` (bool) | `src/lib/voice/voiceEventLog.ts`          |
-| `voice.encryption`   | Call encryption changed | `state` (on / off / error)                                                                                                                                                                                                                                                                                           | `src/features/voice/roomEventHandlers.ts` |
+| Code                      | Label                                       | Fields                                                                                                                                                                                                                                                                                                               | Emitted by                                    |
+| ------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `voice.joined`            | Joined a voice channel                      | `channel` (pseudonym)<br>`native` (bool)<br>`after_ms` (ms)                                                                                                                                                                                                                                                          | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.left`              | Left the voice channel                      | `channel` (pseudonym)                                                                                                                                                                                                                                                                                                | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.call_popout`       | Call pop-out window opened, drawn or closed | `action` (opened / refused / drawn / closed)<br>`restore` (bool)<br>`by_user` (bool)                                                                                                                                                                                                                                 | `src/features/voice/videoGrid/popoutProbe.ts` |
+| `voice.call_popout_press` | Call pop-out button pressed                 | `result` (clicked / covered / no_click)<br>`popped` (bool)<br>`window_closed` (bool)<br>`in_popout` (bool)<br>`app_hidden` (bool)<br>`target` (token)                                                                                                                                                                | `src/features/voice/videoGrid/popoutProbe.ts` |
+| `voice.reconnecting`      | Voice is reconnecting                       | `attempt` (int)<br>`kind` (signal / media / full)                                                                                                                                                                                                                                                                    | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.reconnected`       | Voice reconnected                           | `after_ms` (ms)                                                                                                                                                                                                                                                                                                      | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.disconnected`      | Voice disconnected                          | `reason` (unknown_reason / client_initiated / duplicate_identity / server_shutdown / participant_removed / room_deleted / state_mismatch / join_failure / migration / signal_close / room_closed / user_unavailable / user_rejected / sip_trunk_failure / connection_timeout / media_failure)<br>`unexpected` (bool) | `src/lib/voice/voiceEventLog.ts`              |
+| `voice.encryption`        | Call encryption changed                     | `state` (on / off / error)                                                                                                                                                                                                                                                                                           | `src/features/voice/roomEventHandlers.ts`     |
 
 ### `ice`
 

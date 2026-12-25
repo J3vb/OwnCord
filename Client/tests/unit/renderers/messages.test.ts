@@ -264,6 +264,33 @@ describe("renderers", () => {
       ac.abort();
     });
 
+    it.each([
+      ["NEW_MEMBER_WAIT", "New members wait a few minutes before they can do this."],
+      ["MENTION_LIMIT", "Too many mentions, wait a moment."],
+    ])("keeps a %s refusal as a failed row with its reason and Retry", (code, text) => {
+      const msg = makeMessage({ status: "failed", correlationId: "c2", id: 0, errorCode: code });
+      const ac = new AbortController();
+      container.appendChild(renderMessage(msg, false, [msg], makeOpts(), ac.signal));
+      expect(container.querySelector(".msg-send-failed-text")?.textContent).toBe(text);
+      expect(container.querySelector('[data-testid="msg-retry-c2"]')).not.toBeNull();
+      ac.abort();
+    });
+
+    it("keeps an unknown code's generic reason", () => {
+      const msg = makeMessage({
+        status: "failed",
+        correlationId: "c3",
+        id: 0,
+        errorCode: "toString",
+      });
+      const ac = new AbortController();
+      container.appendChild(renderMessage(msg, false, [msg], makeOpts(), ac.signal));
+      expect(container.querySelector(".msg-send-failed-text")?.textContent).toContain(
+        "Failed to send",
+      );
+      ac.abort();
+    });
+
     it("renders a failed row with reason, retry, and discard", () => {
       const onRetry = vi.fn();
       const onDeleteDraft = vi.fn();

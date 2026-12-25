@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/J3vb/OwnCord/Server/auth"
+	"github.com/J3vb/OwnCord/Server/internal/testdb"
 	"github.com/J3vb/OwnCord/Server/ws"
 )
 
@@ -55,7 +56,7 @@ func drainFor(ch <-chan float64, quiet time.Duration) []float64 {
 // inside the dedupe window, while a different reason or a cancel still goes out.
 func TestBroadcastServerRestart_SameReasonWithinWindowIsSentOnce(t *testing.T) {
 	t.Parallel()
-	database := openServeTestDB(t)
+	database := testdb.Open(t)
 	hub := newTestHubDeps(t, database, auth.NewRateLimiter(), nil)
 	go hub.Run()
 	defer hub.Stop()

@@ -73,7 +73,6 @@ type ReactionDeps struct {
 // test without LiveKit.
 type VoiceTokenGenerator interface {
 	GenerateToken(userID int64, username string, channelID int64, voiceJoinToken string, canPublish, canVideo, canScreenShare bool) (string, error)
-	URL() string
 }
 
 // VoiceModerator applies the effects of a voice moderation action beyond the
@@ -249,6 +248,8 @@ func joinDenial(err error) ClientError {
 		return ClientError{Code: ErrCodeBadRequest, Message: "channel is archived"}
 	case errors.Is(err, permissions.ErrBlocked):
 		return ClientError{Code: ErrCodeForbidden, Message: "cannot join this call"}
+	case errors.Is(err, permissions.ErrNewMemberWait):
+		return ClientError{Code: ErrCodeNewMemberWait, Message: newMemberWaitText}
 	case errors.Is(err, permissions.ErrTimedOut):
 		return ClientError{Code: ErrCodeTimedOut, Message: "you are timed out"}
 	default:

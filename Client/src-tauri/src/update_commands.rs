@@ -134,10 +134,8 @@ fn build_tls_config(
     match fingerprint {
         Some(fp) => {
             let verifier = HostScopedVerifier::new(host.to_string(), fp)?;
-            let config = rustls::ClientConfig::builder()
-                .dangerous()
-                .with_custom_certificate_verifier(Arc::new(verifier))
-                .with_no_client_auth();
+            let config = crate::tofu::client_config_with_verifier(Arc::new(verifier))
+                .map_err(|e| format!("failed to build TLS config: {e}"))?;
             Ok(Some(config))
         }
         None => {

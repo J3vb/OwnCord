@@ -76,6 +76,7 @@ func payloadOf(f map[string]any) map[string]any {
 // A vote answers the voter, and every subscriber gets one sequenced, replayable
 // poll_update with the full counts, the version, and the voter's id and set.
 func TestPollVote_UpdateCarriesVersionAndVoter(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	poll := h.rawPoll(t, h.dstChan, false)
@@ -137,6 +138,7 @@ func TestPollVote_UpdateCarriesVersionAndVoter(t *testing.T) {
 }
 
 func TestPollVote_DMUpdateIsAddressedToParticipants(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	poll := h.rawPoll(t, h.dmChan, false)
 	h.vote(h.bobCl, "req-dm-vote", poll, 1)
@@ -151,6 +153,7 @@ func TestPollVote_DMUpdateIsAddressedToParticipants(t *testing.T) {
 }
 
 func TestPollEnd_UpdateAndRefusals(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	poll := h.rawPoll(t, h.dstChan, false)
@@ -227,6 +230,7 @@ func countPollRows(t *testing.T, h *forwardHarness, q string) int {
 }
 
 func TestPollCommands_RefusalsAnswerErrorFrames(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	poll := h.rawPoll(t, h.dstChan, false)
 	for _, tc := range []struct {
@@ -274,6 +278,7 @@ func TestPollCommands_RefusalsAnswerErrorFrames(t *testing.T) {
 // A poll_update names a message and carries its tallies, so an unacknowledged
 // member of a labelled channel never receives it.
 func TestPollUpdate_NSFWGated(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	if _, err := h.database.ExecContext(context.Background(), `UPDATE channels SET nsfw = 1 WHERE id = ?`, h.dstChan); err != nil {
 		t.Fatal(err)
@@ -306,6 +311,7 @@ func TestPollUpdate_NSFWGated(t *testing.T) {
 // Two voters race: both commits are applied and every subscriber sees a
 // distinct version per change, so the highest version is the complete state.
 func TestPollVote_RaceTwoVoters(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	poll := h.rawPoll(t, h.dstChan, false)
@@ -366,6 +372,7 @@ func TestPollVote_RaceTwoVoters(t *testing.T) {
 // A vote racing the end is counted or refused, never both: when bob's vote was
 // acknowledged the end's counts include it, and when it was refused they do not.
 func TestPollVote_RaceEnd(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	counted, refused := 0, 0
@@ -418,6 +425,7 @@ func TestPollVote_RaceEnd(t *testing.T) {
 // The expirer's notifier is the hub: a poll that ran out is announced as a
 // sequenced, replayable update, and a DM poll goes to its participants.
 func TestPollExpirer_AnnouncesThroughTheHub(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	chanPoll := h.rawPoll(t, h.dstChan, false)
@@ -458,6 +466,7 @@ func TestPollExpirer_AnnouncesThroughTheHub(t *testing.T) {
 // replayed frames carry full counts and versions, so replay order is
 // irrelevant and the highest version is the state.
 func TestPollUpdate_ReplayAfterGap(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	h.focus(h.aliceCl, h.dstChan)
 	poll := h.rawPoll(t, h.dstChan, true)
@@ -500,6 +509,7 @@ func TestPollUpdate_ReplayAfterGap(t *testing.T) {
 // A poll_update names a message, so retention and the tombstone drop it with
 // the message: the ring-buffer rule and its SQL twin agree on it.
 func TestEventNamesMessage_PollUpdateParity(t *testing.T) {
+	t.Parallel()
 	h := newForwardHarness(t)
 	frame := buildPollUpdateFrameForTest(41, 7)
 	for _, tc := range []struct {

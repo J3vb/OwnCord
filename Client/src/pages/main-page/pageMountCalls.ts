@@ -3,13 +3,12 @@
  * the DM call panel, and the video grid's wiring to voice.
  */
 import { desktop } from "../../platform/desktop";
-import { showToast } from "@lib/ui/toast";
-import { shellText } from "../../i18n/shell";
 import {
   syncVideoGrid,
   syncGridCallState,
   type GridSyncDeps,
 } from "../../features/voice/videoGridSync";
+import { noteOutgoing } from "../../features/direct-messages/callSurfaces";
 import { toastOutgoingCallOutcome } from "../../features/direct-messages/outgoingCallFeedback";
 import {
   inRoomOnAnyDevice,
@@ -92,6 +91,8 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
   st.outgoingCall = createOutgoingCall({
     onChange: (state) => {
       st.callPanel?.setOutgoing(state);
+      st.popupCallPanel?.setOutgoing(state);
+      noteOutgoing(state);
       toastOutgoingCallOutcome(state);
     },
     onRingback: (playing) => (playing ? startRingback() : stopRingback()),
@@ -101,40 +102,17 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
   // Loaded on demand like the sidebar drawer: the panel is only drawn in a
   // DM with a call, so its code stays out of the eager MainPage chunk
   // (bundle budget). Until it lands, the banner answers every ring.
-  void callAlerts().then(({ createDmCallPanel, followCallActions }) => {
-    if (st.tornDown) return;
-    st.unsubscribers.push(followCallActions(st, pg, ms.voiceKeybindActions));
-    const panel = createDmCallPanel({
-      onMuteToggle: () => ms.voiceKeybindActions.onMuteToggle(),
-      onDeafenToggle: () => ms.voiceKeybindActions.onDeafenToggle(),
-      onCameraToggle: () => ms.voiceKeybindActions.onCameraToggle(),
-      onScreenshareToggle: () => ms.voiceKeybindActions.onScreenshareToggle(),
-      onLeave: () => ms.voiceKeybindActions.onDisconnect(),
-      onAccept: (withVideo) => pg.acceptRing(withVideo),
-      onDecline: () => st.ringCtrl?.decline(),
-      onJoin: pg.joinDmCall,
-      onRingAgain: (channelId) => {
-        if (uiStore.getState().connectionStatus !== "connected") {
-          showToast(shellText("channel.notConnected"), "error");
-          return;
-        }
-        pg.ringCallees(channelId);
-      },
-      onVideoHostChange: () => st.videoModeCtrl?.checkVideoMode(),
-      videoGrid: ms.chatAreaResult.videoGrid,
-    });
-    // Published before mount: mounting reports whether it can host video,
-    // and the video controller reads the panel through callPanelHost.
-    st.callPanel = panel;
-    st.callPanelHost = {
-      ownsCall: (channelId) => panel.ownsCall(channelId),
-      element: () => panel.videoElement(),
-      setActive: (active) => panel.setVideoActive(active),
-    };
-    panel.mount(ms.chatAreaResult.callPanelSlot);
-    st.children.push(panel);
-    panel.setOutgoing(st.outgoingCall?.current() ?? null);
-    pg.syncRingSurfaces();
+  // The popup chat waits on the same promise, so it never asks before the kit exists.
+  st.popupCallKit = callAlerts().then((m) => {
+    if (st.tornDown) return null;
+    st.unsubscribers.push(m.followCallActions(st, pg, ms.voiceKeybindActions));
+    return m.mountCallPanels(
+      st,
+      pg,
+      ms.chatAreaResult,
+      m.callPanelBase(st, pg, ms.voiceKeybindActions),
+      m.createDmCallPanel,
+    );
   });
 
   // The ring's surface depends on what is on screen.
@@ -266,6 +244,9 @@ export function mountCalls(st: PageState, pg: PageApi, ms: MountScope): void {
     st.callBanner = null;
     st.callPanel = null;
     st.callPanelHost = null;
+    st.popupCallPanel = null;
+    st.popupCallHost = null;
+    st.popupCallKit = Promise.resolve(null);
     st.outgoingCall?.destroy();
     st.outgoingCall = null;
     st.cameraOnJoin = null;

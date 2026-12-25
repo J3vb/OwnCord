@@ -3,7 +3,7 @@ package main
 import (
 	"archive/zip"
 	"crypto/hmac"
-	"crypto/sha1" //nolint:gosec // RFC 6238 names HMAC-SHA1; this is the reference the server is checked against
+	"crypto/sha1"
 	"encoding/base32"
 	"encoding/binary"
 	"errors"
@@ -36,7 +36,7 @@ func totpCode(secret string, at time.Time) (string, error) {
 		return "", fmt.Errorf("decoding the TOTP secret: %w", err)
 	}
 	var counter [8]byte
-	binary.BigEndian.PutUint64(counter[:], uint64(totpStep(at))) //nolint:gosec // a step is never negative
+	binary.BigEndian.PutUint64(counter[:], uint64(totpStep(at)))
 	mac := hmac.New(sha1.New, key)
 	_, _ = mac.Write(counter[:])
 	sum := mac.Sum(nil)

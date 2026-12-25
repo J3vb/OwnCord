@@ -33,6 +33,11 @@ import {
   useSidebarScope,
 } from "../../helpers/channelSidebarHarness";
 import { signInAs } from "../../helpers/storeSeeds";
+import {
+  newMemberWaitStore,
+  resetNewMemberWait,
+  setNewMemberWait,
+} from "../../../src/features/safety/newMemberWait";
 
 vi.mock("../../../src/features/voice/livekitSession", () => mocks.voiceLivekitSessionMock());
 vi.mock("@lib/ui/toast", () => mocks.uiToastMock());
@@ -221,6 +226,23 @@ describe("ChannelSidebar", () => {
     expect(voiceItem.hasAttribute("aria-disabled")).toBe(false);
     expect(container.querySelector("[data-testid='voice-timeout-3']")).toBeNull();
     resetSafetyStore();
+  });
+
+  it("the new-member wait disables joining voice until it ends", () => {
+    setChannels(testChannels);
+    setNewMemberWait(new Date(Date.now() + 300_000).toISOString());
+    sidebar.mount(container);
+
+    let voiceItem = container.querySelector('[data-channel-id="3"]') as HTMLElement;
+    expect(voiceItem.getAttribute("aria-disabled")).toBe("true");
+    expect(voiceItem.title).toMatch(/^New members can join voice at /);
+    voiceItem.click();
+    expect(onVoiceJoin).not.toHaveBeenCalled();
+
+    resetNewMemberWait();
+    newMemberWaitStore.flush();
+    voiceItem = container.querySelector('[data-channel-id="3"]') as HTMLElement;
+    expect(voiceItem.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("re-enables voice channel join when the connection returns to connected", () => {

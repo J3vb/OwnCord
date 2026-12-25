@@ -56,7 +56,6 @@ export const threadsText = defineCatalog("threads", {
   "create.error.UNCONFIRMED": "No answer from the server. Check your connection and try again",
   "create.error.OFFLINE": "Not connected",
   "create.error.BAD_REQUEST": "Check the thread name, then try again",
-  "create.error.TIMED_OUT": "The server took too long. Try again in a moment",
   "create.error.other": "Couldn't create the thread",
   "period.60": "1 hour",
   "period.1440": "24 hours",

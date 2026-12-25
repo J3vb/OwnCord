@@ -41,12 +41,12 @@ func deleteAccountAdminGuard(ctx context.Context, tx *sql.Tx, userID int64) erro
 	for adminRows.Next() {
 		var rid int64
 		if scanErr := adminRows.Scan(&rid); scanErr != nil {
-			adminRows.Close() //nolint:errcheck
+			adminRows.Close()
 			return fmt.Errorf("DeleteAccount scan admin role: %w", scanErr)
 		}
 		adminRoleIDs = append(adminRoleIDs, rid)
 	}
-	adminRows.Close() //nolint:errcheck
+	adminRows.Close()
 	if adminRows.Err() != nil {
 		return fmt.Errorf("DeleteAccount admin roles rows: %w", adminRows.Err())
 	}
@@ -97,12 +97,12 @@ func deleteAccountDMChannels(ctx context.Context, tx *sql.Tx, userID int64) ([]i
 	for dmRows.Next() {
 		var chID int64
 		if scanErr := dmRows.Scan(&chID); scanErr != nil {
-			dmRows.Close() //nolint:errcheck
+			dmRows.Close()
 			return nil, fmt.Errorf("DeleteAccount scan dm channel: %w", scanErr)
 		}
 		dmChannelIDs = append(dmChannelIDs, chID)
 	}
-	dmRows.Close() //nolint:errcheck
+	dmRows.Close()
 	if dmRows.Err() != nil {
 		return nil, fmt.Errorf("DeleteAccount dm channels rows: %w", dmRows.Err())
 	}
@@ -178,7 +178,7 @@ func closeDMForSurvivors(ctx context.Context, tx *sql.Tx, chID, userID int64) ([
 	if err != nil {
 		return nil, fmt.Errorf("DeleteAccount close dm for survivor: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close()
 	var ids []int64
 	for rows.Next() {
 		var id int64
