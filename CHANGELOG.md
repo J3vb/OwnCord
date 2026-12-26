@@ -114,7 +114,7 @@ anything an operator must do first.)
 
 ## v3.1.1
 
-**OwnCord 3.1.1** is a small release with fixes only, for two things people saw
+**OwnCord 3.1.1** is a small release with fixes only, for three things people saw
 right after 3.1.0.
 
 It is a **hobby project** with no support promise. This release does not change
