@@ -104,6 +104,7 @@ anything an operator must do first.)
 ### Fixed
 
 - **Command Deck: a long last message, such as a long link, stretched its chat tab over the whole bottom bar.** The tab keeps its size and the text is cut off with "...".
+- **Windows: sharing a whole screen with sound sent the call back to the people watching.** OwnCord's own sound is left out of the share again.
 
 ### Known issues
 
