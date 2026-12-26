@@ -12,7 +12,7 @@ _Last updated 2026-12-05._
 
 ## Current release
 
-**v3.1.0**, published 2026-12-26. A stable release, and still a hobby
+**v3.1.1**, published 2026-12-26. A stable release, and still a hobby
 project with no support promise: Windows and Linux desktop (x64 and ARM64), plus
 a sideloaded Android app (arm64). From 3.0.0 on, the previous release's app
 keeps working with a newer server; 2.12 and older upgrade together with their
@@ -26,6 +26,7 @@ Newest first, one line each. The full notes are the matching section of
 <!-- prettier-ignore -->
 | Version | Date | What it brought |
 | --- | --- | --- |
+| v3.1.1 | 2026-12-26 | Fixes only: one title bar again after updating from 3.0 or older, and a long last message no longer stretches its chat tab in Command Deck. |
 | v3.1.0 | 2026-12-26 | Sign in with a QR code both ways, invites as one link that opens a page on your server, Command Deck's direct messages, calls and video in a small chat window, one-step screen sharing on Windows with text and game presets, repair of lost video packets, lockdown, a join alarm, a new-member wait and a mention budget, webhooks for Slack and GitHub payloads, and one title bar on Windows and Linux. |
 | v3.0.0 | 2026-12-11 | The first stable release: one protocol version for app and server, owner recovery and full-archive restore from the command line, a bind address and connection cap, Let's Encrypt tested through renewals, Android call screens over the lock screen, less memory and idle CPU, and the fixes of a security review, adversarial bug hunts, a Linux parity review, a user-journey audit and a performance pass. |
 | v2.12.0 | 2026-12-01 | Command Deck on every desktop screen (Settings window, People list, grouped search, menus with keys, sign-in page, forum table), the denser Log chat look, a new call view with a Stage layout, and fixes for sign-in, voice access and trusted keys. |

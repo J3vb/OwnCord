@@ -112,6 +112,31 @@ anything an operator must do first.)
 - **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
 - **On Android, after unlocking the phone, the message box does not get the keyboard back by itself.** Tap it once.
 
+## v3.1.1
+
+**OwnCord 3.1.1** is a small release with fixes only, for two things people saw
+right after 3.1.0.
+
+It is a **hobby project** with no support promise. This release does not change
+the database or the protocol. Coming from 3.0? Read
+[Upgrading from 3.0](CHANGELOG.md#upgrading-from-30) in the 3.1.0 notes first.
+
+### Fixed
+
+- **Two title bars after updating from 3.0 or older**, on Windows and on some Linux desktops: the system's own bar sat above OwnCord's. Only OwnCord's bar shows now.
+- **Command Deck: a long last message, such as a long link, stretched its chat tab over the whole bottom bar.** The tab keeps its size and the text is cut off with "...".
+
+### Known issues
+
+- **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
+- **Signing in with a QR code is new and not yet tried on many phones.** If your camera doesn't pick up the code, sign in with your password as before.
+- **Windows: with the call popped out, its Pop out / Bring back button can stop reacting.** Resizing the main window brings it back. If it happens to you, a support bundle made right after helps to find it.
+- **Linux: the crash with your camera on during a screen share is fixed for realtime-priority setups, but not yet confirmed on every PC that showed it.** If it still happens to you, use one at a time.
+- **Linux: this release was not checked by hand on X11, GNOME Wayland and KDE Plasma Wayland.** It works, but it is less tested than Windows.
+- **A certificate change that is not a public-CA renewal shows every member a warning.** Compare the new fingerprint with the server owner through another channel before accepting.
+- **In the Android app with gesture navigation, a swipe that starts at the very edge of the screen goes Back.** Start the swipe a little way in.
+- **On Android, after unlocking the phone, the message box does not get the keyboard back by itself.** Tap it once.
+
 ## v3.1.0
 
 **OwnCord 3.1** is a feature release. It lets you sign in on a new device with a
