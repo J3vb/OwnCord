@@ -58,7 +58,11 @@ capture in under the same publication.
 
 Sound follows the pick: a window shares its app's sound and a screen shares all
 sound except OwnCord's own, both through the app audio capture
-(`windows_app_audio/`).
+(`windows_app_audio/`). Windows' process loopback counts a process and its
+direct children, not grandchildren (measured on Windows 11 build 26200), and
+OwnCord's sound comes from WebView2's audio service, a grandchild of OwnCord. So
+a shared screen leaves out WebView2's browser process, the audio service's
+parent. If that process cannot be read, the share goes out without sound.
 
 ## Rules the capture keeps
 
