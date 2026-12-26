@@ -39,6 +39,8 @@ pub use super::windows_music::{list_apps, resolve_music_pid};
 
 /// How long COM may take to activate the process loopback client.
 const ACTIVATION_TIMEOUT_MS: u32 = 5_000;
+/// How long the UI thread may take to name WebView2's browser process.
+const BROWSER_PID_TIMEOUT: Duration = Duration::from_secs(3);
 
 // -- availability and window resolution ---------------------------------
 
@@ -239,6 +241,31 @@ pub fn resolve_pid(label: &str) -> Result<u32, String> {
         .map_err(|e| e.code().to_string())
 }
 
+/// WebView2's browser process, asked on the UI thread; `None` when it cannot
+/// be read in time. Blocks: never call it on the UI thread.
+pub fn browser_pid(window: &WebviewWindow) -> Option<u32> {
+    let (tx, rx) = mpsc::channel();
+    let asked = window.with_webview(move |webview| {
+        let mut pid = 0u32;
+        // SAFETY: COM calls on the live controller, on the webview's own
+        // thread; `pid` is a valid out pointer.
+        let read = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.BrowserProcessId(&mut pid))
+        };
+        let _ = tx.send(read.map(|()| pid));
+    });
+    let read = asked.map_err(|e| e.to_string()).and_then(|()| {
+        rx.recv_timeout(BROWSER_PID_TIMEOUT)
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
+    });
+    read.inspect_err(|e| log::warn!("[app_audio] browser process: {e}"))
+        .ok()
+}
+
 // -- process loopback activation -----------------------------------------
 
 #[derive(Debug, PartialEq, Eq)]
@@ -355,7 +382,8 @@ fn wave_format() -> WAVEFORMATEX {
 }
 
 /// Activate the process loopback client for `pid`'s process tree (or, with
-/// `exclude`, for every sound except that tree's) and start it. Must run on
+/// `exclude`, for every sound except that tree's) and start it. Windows counts
+/// `pid` and its direct children as the tree, not grandchildren. Must run on
 /// an MTA thread.
 fn open_client(pid: u32, exclude: bool) -> Result<Client, String> {
     let done = Arc::new(OwnedEvent::new()?);
@@ -468,8 +496,9 @@ pub fn spawn_capture(pid: u32, shared: Arc<Shared>) -> Result<std::thread::JoinH
     spawn_loopback(pid, false, shared)
 }
 
-/// Capture every sound except `pid`'s process tree: a shared screen's sound
-/// without OwnCord's own (the call would echo back to viewers otherwise).
+/// Capture every sound except that of `pid` and its children: a shared
+/// screen's sound without OwnCord's own (the call would echo back to viewers
+/// otherwise). [`screen_exclude_pid`] picks `pid`.
 pub fn spawn_capture_excluding(
     pid: u32,
     shared: Arc<Shared>,
@@ -513,6 +542,12 @@ fn capture_main(pid: u32, exclude: bool, shared: &Shared, ready: mpsc::Sender<Re
     }
     match open_client(pid, exclude) {
         Ok(client) => {
+            let what = if exclude {
+                "every sound except process"
+            } else {
+                "the sound of process"
+            };
+            log::info!("[app_audio] capturing {what} {pid}");
             let _ = ready.send(Ok(()));
             capture_loop(&client, shared);
             // SAFETY: the client was started above.

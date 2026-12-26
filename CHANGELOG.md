@@ -114,7 +114,7 @@ anything an operator must do first.)
 
 ## v3.1.1
 
-**OwnCord 3.1.1** is a small release with fixes only, for two things people saw
+**OwnCord 3.1.1** is a small release with fixes only, for three things people saw
 right after 3.1.0.
 
 It is a **hobby project** with no support promise. This release does not change
@@ -125,6 +125,7 @@ the database or the protocol. Coming from 3.0? Read
 
 - **Two title bars after updating from 3.0 or older**, on Windows and on some Linux desktops: the system's own bar sat above OwnCord's. Only OwnCord's bar shows now.
 - **Command Deck: a long last message, such as a long link, stretched its chat tab over the whole bottom bar.** The tab keeps its size and the text is cut off with "...".
+- **Windows: sharing a whole screen with sound sent the call back to the people watching.** OwnCord's own sound is left out of the share again.
 
 ### Known issues
 
