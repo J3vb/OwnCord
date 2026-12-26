@@ -307,13 +307,7 @@ pub fn run() {
                 // A pop-out opens where window.open places it, never restored
                 // full screen.
                 .with_filter(|label| label == "main")
-                // Not the visible flag: the app can quit while the window is
-                // hidden in the tray, and restoring "hidden" at the next launch
-                // would start it with no window.
-                .with_state_flags(
-                    tauri_plugin_window_state::StateFlags::all()
-                        - tauri_plugin_window_state::StateFlags::VISIBLE,
-                )
+                .with_state_flags(window_frame::saved_state_flags())
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(
