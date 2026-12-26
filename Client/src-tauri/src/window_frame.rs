@@ -9,9 +9,24 @@
 //! whether to draw the bar at all, so the host is the one place that decides.
 
 use serde::{Deserialize, Serialize};
+#[cfg(desktop)]
+use tauri_plugin_window_state::StateFlags;
 
 /// Whether this build turns the system frame off on the main window.
 pub const FRAMELESS: bool = cfg!(any(windows, target_os = "linux"));
+
+/// What the window-state plugin saves on exit and restores at the next launch.
+///
+/// Not `DECORATIONS`: [`FRAMELESS`] alone decides the system frame. The plugin
+/// restores after the window is built, so a file saved while the window still
+/// had the frame would bring it back above the page's own title bar.
+///
+/// Not `VISIBLE`: the app can quit while the window is hidden in the tray, and
+/// restoring "hidden" at the next launch would start it with no window.
+#[cfg(desktop)]
+pub fn saved_state_flags() -> StateFlags {
+    StateFlags::all() - StateFlags::DECORATIONS - StateFlags::VISIBLE
+}
 
 /// Window managers that tile: they place and size windows themselves, so
 /// Minimize and Maximize buttons would do nothing there.
@@ -123,5 +138,22 @@ mod tests {
     #[test]
     fn the_frame_is_off_on_windows_and_linux_only() {
         assert_eq!(FRAMELESS, cfg!(any(windows, target_os = "linux")));
+    }
+
+    #[test]
+    fn a_saved_state_never_brings_the_system_frame_back() {
+        assert!(!saved_state_flags().contains(StateFlags::DECORATIONS));
+    }
+
+    #[test]
+    fn size_place_and_mode_are_restored_but_not_a_hidden_window() {
+        assert_eq!(
+            saved_state_flags().bits(),
+            (StateFlags::SIZE
+                | StateFlags::POSITION
+                | StateFlags::MAXIMIZED
+                | StateFlags::FULLSCREEN)
+                .bits()
+        );
     }
 }
