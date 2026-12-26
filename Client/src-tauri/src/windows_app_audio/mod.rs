@@ -26,9 +26,11 @@
 //! touches the other. They exist on every target and answer "unavailable" off
 //! Windows.
 //!
-//! Unverified on real hardware (no Windows machine in the build environment):
-//! which label WebView2 gives a window, and process-loopback activation on
-//! every Windows build.
+//! Process loopback is measured on Windows 11 build 26200 only: a process and
+//! its direct children count as the tree, also children started later, and
+//! grandchildren do not. Other builds may count more, so every choice here has
+//! to hold for the whole tree too. Unverified on real hardware: which label
+//! WebView2 gives a window.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod icon_png;
@@ -107,8 +109,8 @@ pub enum ResolveError {
     /// The window belongs to OwnCord's own process tree.
     OwnWindow,
     /// The window belongs to a process that OwnCord descends from (explorer,
-    /// a terminal, a launcher). Its process tree contains OwnCord and the
-    /// WebView2 renderer, so capturing it would echo the call to viewers.
+    /// a terminal, a launcher). Its process tree contains OwnCord, so where
+    /// Windows counts the whole tree a capture would echo the call to viewers.
     Ancestor,
     NotFound,
     /// Several windows share the title in different processes.
@@ -136,8 +138,8 @@ impl ResolveError {
 ///    give up rather than capture the wrong app.
 ///
 /// The result is never in `own` (OwnCord's own process tree) nor in
-/// `ancestors` (the processes OwnCord descends from): process loopback
-/// includes the target's whole tree, which for an ancestor contains us.
+/// `ancestors` (the processes OwnCord descends from): where process loopback
+/// counts the target's whole tree, an ancestor's contains us.
 pub fn pick_target_pid(
     label: &str,
     hwnd_pid: impl Fn(u64) -> Option<u32>,
