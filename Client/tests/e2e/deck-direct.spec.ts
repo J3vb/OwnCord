@@ -303,6 +303,24 @@ test.describe("Command Deck Direct dock and folder", () => {
     await expect(tab.first()).toContainText("Mira");
   });
 
+  test("a long link as the last message is cut off inside its chat tab, which keeps its width", async ({
+    page,
+  }) => {
+    const link = `https://example.com/${"a-very-long-path/".repeat(20)}`;
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    await openPopupFromPanel(page, MIRA);
+    const tab = page.locator(".deck-dm-tab");
+    const line = tab.first().locator(".deck-dm-tab-line");
+    await arriveFromMira(page, 700, link);
+    await expect(line).toHaveText(link);
+    const box = (await tab.first().boundingBox())!;
+    expect(Math.round(box.width)).toBe(200);
+    // The text runs past its box, so the ellipsis shows; the close button is still in the tab.
+    expect(await line.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const close = (await tab.first().getByTestId("deck-dm-tab-close").boundingBox())!;
+    expect(close.x + close.width).toBeLessThanOrEqual(box.x + box.width);
+  });
+
   test("dragging the popup chat's top-left corner makes it bigger, up and to the left, and it keeps the bar and the right edge", async ({
     page,
   }) => {
