@@ -169,6 +169,27 @@ describe("Add a phone", () => {
     expect(s.text()).toContain("The code expired.");
   });
 
+  it("asks for the number of a phone that scanned just before the code ran out", async () => {
+    const s = setup();
+    s.source.open.mockResolvedValueOnce({ id: "r1", code: "c", expires_in: 121 });
+    await s.type("add-phone-password", "hunter22");
+    await vi.advanceTimersByTimeAsync(120_500);
+    expect(s.find("qr-code")).not.toBeNull();
+    await s.now("confirm");
+    expect(s.find("add-phone-number")).not.toBeNull();
+    expect(s.source.cancel).not.toHaveBeenCalled();
+  });
+
+  it("says the code expired when the server answers so", async () => {
+    const s = setup();
+    await s.type("add-phone-password", "hunter22");
+    await vi.advanceTimersByTimeAsync(119_500);
+    s.source.get.mockRejectedValueOnce(new ApiClientError(404, "NOT_FOUND", "gone"));
+    await s.now("waiting");
+    expect(s.find("add-phone-problem")!.textContent).toBe("The code expired.");
+    expect(s.source.cancel).not.toHaveBeenCalled();
+  });
+
   it("covers the code in the background and in streamer mode", async () => {
     const s = setup();
     await s.type("add-phone-password", "hunter22");
@@ -382,7 +403,7 @@ describe("Add a phone", () => {
       s.source.open.mockResolvedValueOnce({ id: "r1", code: "c", expires_in: 3 });
       s.source.get.mockReturnValueOnce(poll.promise);
       await s.type("add-phone-password", "hunter22");
-      await vi.advanceTimersByTimeAsync(3000);
+      await vi.advanceTimersByTimeAsync(38_000);
       if (kind === "answer") poll.resolve(request("confirm"));
       else poll.reject(new ApiClientError(404, "NOT_FOUND", "gone"));
       await vi.advanceTimersByTimeAsync(0);

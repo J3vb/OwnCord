@@ -5,13 +5,13 @@ import { createSignInCodePanel, type QrSignInSource } from "./signInCodePanel";
 
 const gone = new ApiClientError(404, "NOT_FOUND", "gone");
 
-function setup(polls: (DeviceCodePoll | Error)[] = []) {
+function setup(polls: (DeviceCodePoll | Error)[] = [], expiresIn = 120) {
   let opened = 0;
   const source = {
     supported: () => true,
     open: vi.fn<QrSignInSource["open"]>(async () => {
       opened += 1;
-      return { code: `code${opened}`, secret: `secret${opened}`, expires_in: 120 };
+      return { code: `code${opened}`, secret: `secret${opened}`, expires_in: expiresIn };
     }),
     claim: vi.fn<QrSignInSource["claim"]>(),
     poll: vi.fn<QrSignInSource["poll"]>(async () => {
@@ -89,6 +89,26 @@ describe("the QR code on the sign-in form", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(s.source.open).toHaveBeenCalledTimes(6);
     expect(s.find("qr-code")).not.toBeNull();
+  });
+
+  it("shows the number to a phone that scanned just before the code ran out", async () => {
+    const s = setup([], 121);
+    await vi.advanceTimersByTimeAsync(120_500);
+    s.source.poll.mockResolvedValue({ status: "confirm", number: "47", username: "anna" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(s.find("qr-sign-in-number")?.textContent).toBe("47");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.source.open).toHaveBeenCalledOnce();
+  });
+
+  it("shows a new code when the server stays silent after the old one ran out", async () => {
+    const s = setup();
+    s.source.poll.mockReturnValue(new Promise(() => {}));
+    await vi.advanceTimersByTimeAsync(154_000);
+    expect(s.source.open).toHaveBeenCalledOnce();
+    expect(s.text()).toContain("new code in 0:00");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(s.source.open).toHaveBeenCalledTimes(2);
   });
 
   it("keeps asking through a dropped connection", async () => {

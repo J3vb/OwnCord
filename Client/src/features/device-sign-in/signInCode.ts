@@ -13,6 +13,10 @@ const PREFIX = "owncord-signin:";
 /** How often a screen asks the server how its sign-in stands. */
 export const POLL_MS = 2000;
 
+/** How long after its countdown a code waits for the server's last word: a phone may have scanned it
+ *  just in time. Longer than the longest `retryDelay`. */
+export const LAST_WORD_MS = 35_000;
+
 /** The text of the code a signed-out device shows: a signed-in phone scans it and approves. */
 export function approveCodeText(host: string, code: string): string {
   // i18n-exempt: machine-read QR code text
@@ -136,6 +140,8 @@ export function repeat(
 
 export interface SignInWatch {
   poll(): Promise<DeviceCodePoll>;
+  /** When the code runs out. Asked after it and still waiting, the sign-in is gone. */
+  readonly until?: number;
   /** A device with a session joined; called once. */
   onConfirm?(poll: DeviceCodePoll): void;
   onApproved(username: string, token: string): void;
@@ -151,7 +157,7 @@ export interface SignInWatch {
  */
 export function watchSignIn(signal: AbortSignal, watch: SignInWatch): void {
   let confirmed = false;
-  const act = (poll: DeviceCodePoll): number | null => {
+  const act = (poll: DeviceCodePoll, late: boolean): number | null => {
     if (poll.status === "approved" && poll.token !== undefined && poll.user) {
       watch.onApproved(poll.user.username, poll.token);
       return null;
@@ -164,14 +170,19 @@ export function watchSignIn(signal: AbortSignal, watch: SignInWatch): void {
       confirmed = true;
       watch.onConfirm?.(poll);
     }
+    if (poll.status === "waiting" && late) {
+      watch.onOver("gone");
+      return null;
+    }
     return POLL_MS;
   };
   repeat(
     signal,
     async () => {
       try {
+        const late = Date.now() >= (watch.until ?? Infinity);
         const poll = await watch.poll();
-        return signal.aborted ? null : act(poll);
+        return signal.aborted ? null : act(poll, late);
       } catch (err) {
         if (signal.aborted) return null;
         const failure = pollFailure(err);

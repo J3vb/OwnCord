@@ -20,9 +20,11 @@ function run(t, files) {
   return { ...result, bundle };
 }
 
+// The script only runs in the Linux builds.
+const linuxBuild = { skip: process.platform === "win32" };
 const APP = "OwnCord_9.8.7_aarch64.AppImage";
 
-test("picks the app's AppImage, not the bundler's tools in the folder below", (t) => {
+test("picks the app's AppImage, not the bundler's tools in the folder below", linuxBuild, (t) => {
   const { status, stdout, bundle } = run(t, [
     "tools/linuxdeploy-07333c6-aarch64.AppImage",
     APP,
@@ -33,14 +35,14 @@ test("picks the app's AppImage, not the bundler's tools in the folder below", (t
   assert.equal(stdout.trim(), join(bundle, "appimage", APP));
 });
 
-test("fails when only the bundler's tools are there", (t) => {
+test("fails when only the bundler's tools are there", linuxBuild, (t) => {
   const { status, stdout, stderr } = run(t, ["tools/linuxdeploy-07333c6-aarch64.AppImage"]);
   assert.equal(status, 1);
   assert.equal(stdout, "");
   assert.match(stderr, /expected one \.AppImage in .*, found 0/);
 });
 
-test("fails when two app AppImages are there", (t) => {
+test("fails when two app AppImages are there", linuxBuild, (t) => {
   const { status, stderr } = run(t, [APP, "OwnCord_9.8.6_aarch64.AppImage"]);
   assert.equal(status, 1);
   assert.match(stderr, /found 2/);
