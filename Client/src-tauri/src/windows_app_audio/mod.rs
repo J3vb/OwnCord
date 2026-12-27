@@ -26,9 +26,11 @@
 //! touches the other. They exist on every target and answer "unavailable" off
 //! Windows.
 //!
-//! Unverified on real hardware (no Windows machine in the build environment):
-//! which label WebView2 gives a window, and process-loopback activation on
-//! every Windows build.
+//! Process loopback is measured on Windows 11 build 26200 only: a process and
+//! its direct children count as the tree, also children started later, and
+//! grandchildren do not. Other builds may count more, so every choice here has
+//! to hold for the whole tree too. Unverified on real hardware: which label
+//! WebView2 gives a window.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod icon_png;
@@ -46,7 +48,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Serialize;
-use tauri::State;
+use tauri::{State, WebviewWindow};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -107,8 +109,8 @@ pub enum ResolveError {
     /// The window belongs to OwnCord's own process tree.
     OwnWindow,
     /// The window belongs to a process that OwnCord descends from (explorer,
-    /// a terminal, a launcher). Its process tree contains OwnCord and the
-    /// WebView2 renderer, so capturing it would echo the call to viewers.
+    /// a terminal, a launcher). Its process tree contains OwnCord, so where
+    /// Windows counts the whole tree a capture would echo the call to viewers.
     Ancestor,
     NotFound,
     /// Several windows share the title in different processes.
@@ -136,8 +138,8 @@ impl ResolveError {
 ///    give up rather than capture the wrong app.
 ///
 /// The result is never in `own` (OwnCord's own process tree) nor in
-/// `ancestors` (the processes OwnCord descends from): process loopback
-/// includes the target's whole tree, which for an ancestor contains us.
+/// `ancestors` (the processes OwnCord descends from): where process loopback
+/// counts the target's whole tree, an ancestor's contains us.
 pub fn pick_target_pid(
     label: &str,
     hwnd_pid: impl Fn(u64) -> Option<u32>,
@@ -265,6 +267,22 @@ pub fn own_process_tree(
         }
     }
     tree
+}
+
+/// The process whose sound a shared screen leaves out: WebView2's browser
+/// process, `browser_pid`.
+///
+/// OwnCord's sound is played by WebView2's audio service, a child of that
+/// browser process, which is itself a child of OwnCord (`own_pid`). Windows
+/// (measured on 11 build 26200) counts only a process and its direct children
+/// as the tree of a process loopback, so leaving out OwnCord's own process
+/// would keep the call in the share. Without a browser process to name there
+/// is no safe capture: the share goes on without sound.
+pub fn screen_exclude_pid(own_pid: u32, browser_pid: Option<u32>) -> Result<u32, String> {
+    match browser_pid {
+        Some(pid) if pid != 0 && pid != own_pid => Ok(pid),
+        _ => Err("internal".into()),
+    }
 }
 
 /// One 10 ms frame (480 stereo f32 frames, interleaved) as a socket message,
@@ -626,9 +644,10 @@ pub fn app_audio_available() -> bool {
 /// A running capture is stopped first. `surface` is the share's
 /// `displaySurface`: a `"window"` shares its app's sound, and a `"monitor"`
 /// (only OwnCord's own capture asks for one; Chromium brings its own screen
-/// sound) shares every sound except OwnCord's own process tree.
+/// sound) shares every sound except OwnCord's own ([`screen_exclude_pid`]).
 #[tauri::command]
 pub async fn start_app_audio(
+    window: WebviewWindow,
     state: State<'_, AppAudioState>,
     label: String,
     surface: String,
@@ -642,7 +661,7 @@ pub async fn start_app_audio(
     let url = if surface == "monitor" {
         start_in_slot(
             state.slot(),
-            || Ok(std::process::id()),
+            move || screen_exclude_pid(std::process::id(), platform::browser_pid(&window)),
             platform::spawn_capture_excluding,
         )
         .await?
@@ -742,6 +761,10 @@ mod platform {
 
     pub fn resolve_pid(_label: &str) -> Result<u32, String> {
         Err("unavailable".into())
+    }
+
+    pub fn browser_pid(_window: &WebviewWindow) -> Option<u32> {
+        None
     }
 
     pub fn resolve_music_pid(_pid: u32, _listed: Option<String>) -> Result<u32, String> {
@@ -1095,6 +1118,24 @@ mod tests {
         assert_eq!(ResolveError::OwnWindow.code(), "own_window");
         assert_eq!(ResolveError::NotFound.code(), "not_found");
         assert_eq!(ResolveError::Ambiguous.code(), "ambiguous");
+    }
+
+    #[test]
+    fn a_shared_screen_leaves_out_the_process_that_plays_owncords_sound() {
+        // OwnCord 7 -> WebView2 browser 8 -> audio service 9; player 20.
+        let parents = HashMap::from([(7, 3), (8, 7), (9, 8), (20, 3)]);
+        let excluded = screen_exclude_pid(7, Some(8)).unwrap();
+        // What Windows leaves out: the process and its direct children.
+        let left_out = |pid: u32| pid == excluded || parents.get(&pid) == Some(&excluded);
+        assert!(left_out(9), "OwnCord's sound would be in the share");
+        assert!(!left_out(20));
+    }
+
+    #[test]
+    fn a_shared_screen_has_no_sound_without_a_browser_process() {
+        for unknown in [None, Some(0), Some(7)] {
+            assert_eq!(screen_exclude_pid(7, unknown), Err("internal".to_string()));
+        }
     }
 
     #[test]

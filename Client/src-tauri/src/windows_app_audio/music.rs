@@ -160,7 +160,8 @@ pub fn assemble_apps(
 
 /// Whether `pid` may be captured as music: a live process outside OwnCord's
 /// own tree and outside the processes OwnCord descends from (their trees
-/// contain this app, so the capture would carry the call back to viewers).
+/// contain this app, so where Windows counts the whole tree the capture would
+/// carry the call back to viewers).
 /// The error is the `start_music_audio` code.
 pub fn check_music_target(
     pid: u32,

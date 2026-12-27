@@ -1018,6 +1018,11 @@ jobs:
       - name: Self-test the installer size budget
         run: node --test scripts/check-artifact-size.test.mjs
 
+      # Which AppImage the release strips, signs and ships; the release and
+      # nightly builds run the script itself.
+      - name: Self-test picking the built AppImage
+        run: node --test scripts/bundled-appimage.test.mjs
+
       # The opt-in performance measurements never run in CI; their pure
       # statistics and analyzer are tested here, on the PR that edits them.
       - name: Self-test the performance analyzer

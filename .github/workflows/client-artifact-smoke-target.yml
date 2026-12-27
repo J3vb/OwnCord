@@ -158,7 +158,9 @@ jobs:
       - name: Strip host-incompatible libs from AppImage
         if: runner.os == 'Linux'
         shell: bash
-        run: bash Client/scripts/strip-appimage-bundled-libs.sh Client/src-tauri/target/release/bundle/appimage/*.AppImage
+        run: |
+          APPIMAGE="$(bash Client/scripts/bundled-appimage.sh)"
+          bash Client/scripts/strip-appimage-bundled-libs.sh "$APPIMAGE"
 
       - name: Stage bundles as a release would
         shell: bash

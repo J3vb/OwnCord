@@ -9,6 +9,8 @@ import {
   evaluate,
   classifyRuns,
   PULL_REQUEST_ONLY_CONTEXTS,
+  PULL_REQUEST_HEAD_CONTEXTS,
+  withPullRequestHeadRuns,
 } from "./verify-gate-evidence.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -141,6 +143,31 @@ test("a run that only exists in an excluded suite counts as never reported", () 
       .join(" | ")
       .includes("B: never reported"),
   );
+});
+
+// ── CodeQL's aggregate, read from the release pull request's head ───────────
+const codeql = (extra) => ok("CodeQL", { started_at: "2026-01-02T00:00:00Z", ...extra });
+
+test("CodeQL on the release pull request's head counts for the merge commit", () => {
+  const runs = withPullRequestHeadRuns([ok("A")], [codeql()]);
+  assert.deepEqual(evaluate(["A", "CodeQL"], runs), []);
+});
+
+test("a failed or missing CodeQL on that head still blocks", () => {
+  const failed = withPullRequestHeadRuns([ok("A")], [codeql({ conclusion: "failure" })]);
+  assert.deepEqual(evaluate(["A", "CodeQL"], failed), ["CodeQL: failure"]);
+  assert.deepEqual(evaluate(["A", "CodeQL"], withPullRequestHeadRuns([ok("A")], [])), [
+    "CodeQL: never reported on this commit",
+  ]);
+});
+
+test("no other context is taken from the pull request's head", () => {
+  const runs = withPullRequestHeadRuns([codeql()], [ok("A")]);
+  assert.deepEqual(evaluate(["A", "CodeQL"], runs), ["A: never reported on this commit"]);
+});
+
+test("every context read from the pull request's head is a required one", () => {
+  for (const name of PULL_REQUEST_HEAD_CONTEXTS) assert.ok(real.includes(name), name);
 });
 
 test("no push-to-main CI run for the commit is not releasable", () => {

@@ -1,6 +1,6 @@
 {
   "productName": "OwnCord",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "identifier": "com.owncord.client",
   "build": {
     "frontendDist": "../dist",

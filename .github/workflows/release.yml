@@ -457,8 +457,7 @@ jobs:
         working-directory: Client
         shell: bash
         run: |
-          BUNDLE_DIR="src-tauri/target/release/bundle/appimage"
-          APPIMAGE=$(find "$BUNDLE_DIR" -name "*.AppImage" ! -name "*.sig" | head -1)
+          APPIMAGE="$(bash scripts/bundled-appimage.sh)"
           bash scripts/strip-appimage-bundled-libs.sh "$APPIMAGE"
 
       # Its own step, so the signing key is in the environment of the signer
@@ -470,8 +469,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          BUNDLE_DIR="src-tauri/target/release/bundle/appimage"
-          APPIMAGE=$(find "$BUNDLE_DIR" -name "*.AppImage" ! -name "*.sig" | head -1)
+          APPIMAGE="$(bash scripts/bundled-appimage.sh)"
           TARBALL="$APPIMAGE.tar.gz"
           rm -f "$TARBALL" "$APPIMAGE.sig" "$TARBALL.sig"
           tar czf "$TARBALL" -C "$(dirname "$APPIMAGE")" "$(basename "$APPIMAGE")"
@@ -833,8 +831,7 @@ jobs:
         working-directory: Client
         shell: bash
         run: |
-          BUNDLE_DIR="src-tauri/target/release/bundle/appimage"
-          APPIMAGE=$(find "$BUNDLE_DIR" -name "*.AppImage" ! -name "*.sig" | head -1)
+          APPIMAGE="$(bash scripts/bundled-appimage.sh)"
           bash scripts/strip-appimage-bundled-libs.sh "$APPIMAGE"
 
       # Its own step, so the signing key is in the environment of the signer
@@ -846,8 +843,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          BUNDLE_DIR="src-tauri/target/release/bundle/appimage"
-          APPIMAGE=$(find "$BUNDLE_DIR" -name "*.AppImage" ! -name "*.sig" | head -1)
+          APPIMAGE="$(bash scripts/bundled-appimage.sh)"
           TARBALL="$APPIMAGE.tar.gz"
           rm -f "$TARBALL" "$APPIMAGE.sig" "$TARBALL.sig"
           tar czf "$TARBALL" -C "$(dirname "$APPIMAGE")" "$(basename "$APPIMAGE")"
