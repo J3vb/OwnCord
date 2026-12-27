@@ -37,8 +37,8 @@ node .claude/skills/ci-check/scripts/verify.mjs
 - `--plan` lists the steps without running them. `--only server,client`
   re-runs chosen stacks after a fix. `--all` runs every stack. `--base <ref>`
   changes the comparison branch.
-- Server takes ~20 min (race and deadlock legs over the whole tree), client
-  ~10 min, hygiene 2-4 min. Start it in the background and wait for it to
+- Server takes ~16 min (race and deadlock legs over the whole tree), client
+  ~6 min, hygiene ~2 min. Start it in the background and wait for it to
   finish; don't poll.
 - `--fast` is the inner loop after each edit, not the push gate. It runs only
   what the changed files reach: `vitest related`, oxlint, ESLint, an

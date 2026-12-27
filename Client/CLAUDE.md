@@ -126,6 +126,9 @@ Rust backend in `src-tauri/` for native APIs only. LiveKit handles voice/video.
   (its own JSDOM, Playwright, `window.location` redefined, `instanceof` against
   a value from Node) goes on the shrink-only `NODE_PROCESS_FILES` list in
   `vitest.config.ts`.
+  The nightly mutation run has no VM workers: there a jsdom `DOMException` is
+  not `instanceof Error`, so a test that counts on it passes here and stops
+  the nightly. Reproduce with `npx vitest run --pool=forks <file>`.
 - Node's Web Storage shadows jsdom's: `vitest.config.ts` appends
   `--no-experimental-webstorage` to `NODE_OPTIONS` and `tests/setup.ts` throws
   if it did not arrive. If storage tests fail en masse, check that block first
