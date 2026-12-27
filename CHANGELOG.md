@@ -105,6 +105,7 @@ anything an operator must do first.)
 
 - **Command Deck: a long last message, such as a long link, stretched its chat tab over the whole bottom bar.** The tab keeps its size and the text is cut off with "...".
 - **Windows: sharing a whole screen with sound sent the call back to the people watching.** OwnCord's own sound is left out of the share again.
+- **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 
 ### Known issues
 

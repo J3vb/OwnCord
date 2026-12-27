@@ -12,6 +12,7 @@ import { deviceSignInText as t } from "../../i18n/deviceSignIn";
 import {
   approveCodeText,
   aroundAddress,
+  LAST_WORD_MS,
   lifeWithin,
   pollFailure,
   repeat,
@@ -139,7 +140,7 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
     const tick = (): number | null => {
       if (!waiting()) return null;
       const left = until - Date.now();
-      if (left <= 0) {
+      if (left <= -LAST_WORD_MS) {
         renew();
         return null;
       }
@@ -159,8 +160,10 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
 
   function watch(signal: AbortSignal, opened: DeviceCodeOpened): void {
     let numberShown = false;
-    countDown(signal, Date.now() + opened.expires_in * 1000, () => !numberShown);
+    const until = Date.now() + opened.expires_in * 1000;
+    countDown(signal, until, () => !numberShown);
     watchSignIn(signal, {
+      until,
       poll: () => source.poll(opened.secret),
       onConfirm(poll) {
         numberShown = true;

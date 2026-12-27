@@ -1,5 +1,5 @@
 {
-  "nextId": 666,
+  "nextId": 668,
   "findings": [
     {
       "id": "OC-0001",
@@ -15415,6 +15415,52 @@
         "commit": "pending",
         "test": "Client/tests/unit/livekit-session-linux.test.ts (a Linux quality change keeps the share's mode, both directions; a Linux share runs in the mode picked in the dialog; a restart after a drop shares in the mode set on the card), Client/src/features/voice/videoCapFollow.test.ts (measures against the mode the share runs in)",
         "revertProof": "fail (each case uses the saved mode without the fix)"
+      }
+    },
+    {
+      "id": "OC-0666",
+      "title": "The QR sign-in countdown dropped a code that a phone had scanned just before it ran out",
+      "file": "Client/src/features/device-sign-in/signInCodePanel.ts",
+      "line": 142,
+      "severity": "low",
+      "why": "At 0:00 the panel opened a new code, and the Add a phone dialog cancelled the sign-in, on the local timer alone. The screens poll every 2 seconds, so a phone that joined after the last poll was left asking for a number the computer never showed.",
+      "repro": "Scan the code in the last two seconds of the countdown.",
+      "evidence": "Vault issue #161. With a 121 s code and a phone that joins at 120.5 s, both screens dropped the sign-in at 121 s.",
+      "suggestedFix": "Let the first answer asked for after the countdown decide, and let the timer give up only when no answer comes for 35 seconds.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-27",
+      "hunt": "nightly-bughunt",
+      "lens": "client-state",
+      "finder": "opus",
+      "fixedDate": "2026-12-27",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src/features/device-sign-in/signInCodePanel.test.ts and addPhoneDialog.test.ts (a phone that scanned just before the code ran out)",
+        "revertProof": "fail (both screens drop the sign-in without the fix)"
+      }
+    },
+    {
+      "id": "OC-0667",
+      "title": "The AppImage picker self-test stopped the client checks on Windows",
+      "file": "Client/scripts/bundled-appimage.test.mjs",
+      "line": 33,
+      "severity": "low",
+      "why": "The test compares a path printed by bash with one joined by Node, which use different separators on Windows, and check:client stops at the first failing step.",
+      "repro": "Run npm run check:client on Windows with Git Bash.",
+      "evidence": "Vault issue #162. Traced by reading; not run on Windows.",
+      "suggestedFix": "Skip the test on Windows: the script only runs in the Linux builds.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-27",
+      "hunt": "nightly-bughunt",
+      "lens": "tooling",
+      "finder": "opus",
+      "fixedDate": "2026-12-27",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/scripts/bundled-appimage.test.mjs (skipped on win32)",
+        "revertProof": "not run: needs a Windows machine"
       }
     }
   ]

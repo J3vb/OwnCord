@@ -19,6 +19,7 @@ import {
   aroundAddress,
   dialogFrame,
   isLocalOnly,
+  LAST_WORD_MS,
   POLL_MS,
   pollFailure,
   repeat,
@@ -228,7 +229,7 @@ export function openAddPhoneDialog(options: AddPhoneDialogOptions): ModalInstanc
     const until = Date.now() + added.expires_in * 1000;
     const tick = (): number | null => {
       const rest = until - Date.now();
-      if (rest <= 0) {
+      if (rest <= -LAST_WORD_MS) {
         showPassword(t("common.expired"));
         return null;
       }
@@ -237,9 +238,14 @@ export function openAddPhoneDialog(options: AddPhoneDialogOptions): ModalInstanc
     };
     tick();
     repeat(signal, tick, 1000);
-    watch(signal, added.id, (request) => {
-      if (request.status !== "waiting") showNumber(request);
-    });
+    watch(
+      signal,
+      added.id,
+      (request) => {
+        if (request.status !== "waiting") showNumber(request);
+      },
+      until,
+    );
     cancel.focus();
   }
 
@@ -248,30 +254,36 @@ export function openAddPhoneDialog(options: AddPhoneDialogOptions): ModalInstanc
     signal: AbortSignal,
     id: string,
     apply: (request: DeviceCodeRequest) => void,
+    until = Infinity,
   ): void {
     repeat(
       signal,
       async () => {
+        const late = Date.now() >= until;
         try {
           const request = await source.get(id);
           if (signal.aborted) return null;
           if (request.status === "refused") over(t("common.refused"));
+          else if (request.status === "waiting" && late) showPassword(t("common.expired"));
           else apply(request);
           return POLL_MS;
         } catch (err) {
           if (signal.aborted) return null;
-          return watchFailed(err);
+          return watchFailed(
+            err,
+            t(Date.now() < until ? "common.numberExpired" : "common.expired"),
+          );
         }
       },
       POLL_MS,
     );
   }
 
-  function watchFailed(err: unknown): number | null {
+  function watchFailed(err: unknown, gone: string): number | null {
     const failure = pollFailure(err);
     if (failure === "retry") return retryDelay(err);
     if (failure === "cancelled") modal.close();
-    else if (failure === "gone") over(t("common.numberExpired"));
+    else if (failure === "gone") over(gone);
     else over(errorText(err, t("common.refused")));
     return null;
   }
