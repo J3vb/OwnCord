@@ -101,6 +101,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Fixed
+
+- **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
+
 ### Known issues
 
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
@@ -126,7 +130,6 @@ the database or the protocol. Coming from 3.0? Read
 - **Two title bars after updating from 3.0 or older**, on Windows and on some Linux desktops: the system's own bar sat above OwnCord's. Only OwnCord's bar shows now.
 - **Command Deck: a long last message, such as a long link, stretched its chat tab over the whole bottom bar.** The tab keeps its size and the text is cut off with "...".
 - **Windows: sharing a whole screen with sound sent the call back to the people watching.** OwnCord's own sound is left out of the share again.
-- **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 
 ### Known issues
 
