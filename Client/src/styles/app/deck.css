@@ -571,6 +571,8 @@ html.layout-deck .deck-dm-tab {
   display: flex;
   align-items: center;
   flex: 0 0 200px;
+  /* A long last message is cut with "...", it never widens the tab. */
+  min-width: 0;
   box-sizing: border-box;
   height: 40px;
   border: 1px solid var(--border);
