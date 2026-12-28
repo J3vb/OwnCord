@@ -458,6 +458,11 @@ test("a risky path refuses however small, also when the file was moved away from
     "Client/src-tauri/src/native_voice/session.rs",
     "Client/src-tauri/vendor/livekit/src/room/e2ee/manager.rs",
     "Server/api/auth_handler.go",
+    "Server/service/permission.go",
+    "Server/api/totp_handler.go",
+    "Client/src/features/connection/login-form/loginFormSubmit.ts",
+    "Client/src/app/qrSignIn.ts",
+    "Client/src-tauri/src/active_session.rs",
   ]) {
     assert.match(patchProblem(ahead(changed(path, 1))), new RegExp(`it changes ${path}`));
   }

@@ -152,8 +152,15 @@ export function jobRan(jobs, name) {
 export const PATCH_LIMITS = { files: 20, lines: 400 };
 const NOT_SHIPPED = /^docs\/|\.md$|\.(test|spec)\.[cm]?[jt]s$|_test\.go$|(^|\/)(tests?|testdata)\//;
 // Beyond the paths check-pr-process.mjs calls risky: a patch that touches calls,
-// encryption, sign-in or the protocol anywhere in the tree needs its own run.
-const NEEDS_OWN_RUN = /^protocol\/|voice|livekit|e2ee|crypt|tofu|(^|[/_.-])auth/i;
+// encryption, sign-in, permissions or the protocol anywhere in the tree needs its own run.
+const NEEDS_OWN_RUN = [
+  /^protocol\//,
+  /^Client\/src\/features\/(connection|device-sign-in)\//,
+  /voice|livekit|e2ee|crypt|tofu|dpapi|secret|credential|(^|[/_.-])auth|preauth/i,
+  /permission|session|login|logout|sign-?(in|out)|password|recover|totp|token|vouch/i,
+];
+const needsOwnRun = (path) =>
+  !NOT_SHIPPED.test(path) && !path.endsWith(".css") && NEEDS_OWN_RUN.some((re) => re.test(path));
 // The compare API lists at most this many files and does not say it stopped.
 const COMPARE_FILE_CAP = 300;
 
@@ -170,10 +177,7 @@ export function patchProblem({ status, files }) {
   if (status !== "ahead") return `the release does not build on it (compare says "${status}")`;
   if (files.length >= COMPARE_FILE_CAP) return `it changes ${files.length} files or more`;
   const paths = files.flatMap((f) => [f.filename, f.previous_filename ?? []].flat());
-  const risky = [
-    ...riskyFiles(paths),
-    ...paths.filter((f) => !NOT_SHIPPED.test(f) && NEEDS_OWN_RUN.test(f)),
-  ];
+  const risky = [...riskyFiles(paths), ...paths.filter(needsOwnRun)];
   if (risky.length > 0) return `it changes ${risky.slice(0, 5).join(", ")}`;
   const shipped = files.filter((f) => !NOT_SHIPPED.test(f.filename));
   const lines = shipped.reduce((sum, f) => sum + f.changes, 0);
