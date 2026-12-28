@@ -204,8 +204,24 @@ and D-14, and the unsigned installers are decision D-08.
 A patch release ships fixes that are already on `dev`, without anything else
 from `dev`. It is cut from `main`, never from `dev`. Steps 7 to 9 of the
 release procedure above (Linux checklist and nightly, tag, the two approvals,
-verifying the files) apply unchanged; what differs is how the commit you tag
-is made.
+verifying the files) apply with one exception for the nightly; what else differs
+is how the commit you tag is made.
+
+**A small patch needs no Nightly Test Depth run of its own.** It uses the green
+run of the release it patches: `vX.Y.0`, also for the second and later patches.
+The `nightly-drills` job decides this itself. A patch is small when everything
+changed since `vX.Y.0` is:
+
+- at most 400 changed lines in at most 20 files, not counting tests and docs;
+- outside calls, encryption, sign-in, permissions, the WebSocket server, the
+  database and its migrations, and `protocol/`. The exact paths are `RISKY` in
+  `scripts/checks/check-pr-process.mjs` and `NEEDS_OWN_RUN` in
+  `scripts/release/verify-nightly-drills.mjs`.
+
+Any other patch waits for a full run on `dev`, as in step 7. The job prints a
+warning that says why the patch's own run is missing. If that is a red run,
+read it before you tag. The upgrade rehearsal and the supply-chain scan must
+still be green and recent, and so must every other check and the dry run.
 
 1. **Land each fix on `dev` first.** A normal PR into `dev`, squash merged.
    Note the squash commit; that is what goes to `main`.

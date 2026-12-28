@@ -4,13 +4,18 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  check,
   devCommitOf,
   evaluate,
   evaluateAll,
+  fetchJobs,
   newestFirst,
   MAX_AGE_HOURS,
   MUTATION_SCORE_JOB,
   NIGHTLIES,
+  PATCH_LIMITS,
+  patchBaseTag,
+  patchProblem,
   SUPPLY_CHAIN_WORKFLOW,
   TEST_DEPTH_WORKFLOW,
   WORKFLOW,
@@ -411,4 +416,184 @@ test("the dev-commit rule applies to Nightly Test Depth only, not to the rehears
 test("devCommitOf takes the dev side of a dev-into-main merge, else the commit itself", () => {
   assert.equal(devCommitOf({ sha: "m", parents: [{ sha: "main" }, { sha: "dev" }] }), "dev");
   assert.equal(devCommitOf({ sha: "s", parents: [{ sha: "p" }] }), "s");
+});
+
+const changed = (filename, changes = 10, extra = {}) => ({ filename, changes, ...extra });
+const ahead = (...files) => ({ status: "ahead", files });
+
+test("only X.Y.Z with Z above 0 is a patch, and it belongs to X.Y.0", () => {
+  assert.equal(patchBaseTag("3.1.1"), "v3.1.0");
+  assert.equal(patchBaseTag("3.1.12"), "v3.1.0");
+  assert.equal(patchBaseTag("3.2.0"), null);
+  assert.equal(patchBaseTag("3.1.1-beta.1"), null);
+});
+
+test("a small change outside the risky paths is a small patch", () => {
+  assert.equal(patchProblem(ahead(changed("Client/src/styles/app/deck.css"))), null);
+  assert.equal(patchProblem(ahead(changed("Client/a.ts", PATCH_LIMITS.lines))), null);
+});
+
+test("one line or one file over the limit is not small; tests and docs do not count", () => {
+  assert.match(
+    patchProblem(ahead(changed("Client/a.ts", PATCH_LIMITS.lines + 1))),
+    /changes 401 lines/,
+  );
+  const files = (n) => Array.from({ length: n }, (_, i) => changed(`Client/src/f${i}.ts`, 1));
+  assert.equal(patchProblem(ahead(...files(PATCH_LIMITS.files))), null);
+  assert.match(patchProblem(ahead(...files(PATCH_LIMITS.files + 1))), /in 21 files/);
+  const unshipped = [
+    "CHANGELOG.md",
+    "docs/x.svg",
+    "Client/tests/e2e/a.spec.ts",
+    "Server/api/a_test.go",
+  ];
+  assert.equal(patchProblem(ahead(...unshipped.map((f) => changed(f, 5000)))), null);
+});
+
+test("a risky path refuses however small, also when the file was moved away from it", () => {
+  for (const path of [
+    "Server/ws/hub.go",
+    "Server/migrations/090_x.sql",
+    "protocol/schema.json",
+    "Client/src-tauri/src/native_voice/session.rs",
+    "Client/src-tauri/vendor/livekit/src/room/e2ee/manager.rs",
+    "Server/api/auth_handler.go",
+  ]) {
+    assert.match(patchProblem(ahead(changed(path, 1))), new RegExp(`it changes ${path}`));
+  }
+  const moved = changed("Server/api/hub.go", 0, { previous_filename: "Server/ws/hub.go" });
+  assert.match(patchProblem(ahead(moved)), /Server\/ws\/hub\.go/);
+});
+
+test("a release that does not build on X.Y.0, or a file list that may be cut off, refuses", () => {
+  assert.match(patchProblem({ status: "diverged", files: [] }), /diverged/);
+  const many = Array.from({ length: 300 }, (_, i) => changed(`docs/${i}.md`));
+  assert.match(patchProblem(ahead(...many)), /300 files or more/);
+});
+
+// A GitHub stand-in for a release: `version` with vX.Y.0 published at
+// depthNow - 24 h, whose own full run started 10 h before that. The rehearsal
+// and the supply-chain scan are green now; Nightly Test Depth has not run since.
+const HOUR = 3_600_000;
+const publishedAt = new Date(depthNow.getTime() - 24 * HOUR).toISOString();
+function github({
+  version = "3.1.1",
+  baseConclusion = "success",
+  files = [],
+  later = [],
+  devAge = 36,
+} = {}) {
+  const at = (hours) => new Date(depthNow.getTime() - hours * HOUR).toISOString();
+  const run = (id, hours, conclusion = "success", took = 0.1) => ({
+    ...greenRehearsal,
+    id,
+    conclusion,
+    created_at: at(hours),
+    updated_at: at(hours - took),
+  });
+  const depthRuns = [...later.map((args) => run(...args)), run(1, 34, baseConclusion)];
+  const commit = (sha, hours) => ({ sha, parents: [], commit: { committer: { date: at(hours) } } });
+  const calls = [];
+  const get = async (path) => {
+    calls.push(path);
+    const { pathname, searchParams } = new URL(path, "https://api.github.com");
+    const rest = pathname.replace("/repos/o/r/", "");
+    if (rest.startsWith("actions/workflows/")) {
+      if (searchParams.get("event") !== "schedule") return { workflow_runs: [] };
+      if (!rest.includes(TEST_DEPTH_WORKFLOW)) return { workflow_runs: [run(9, 2)] };
+      const until = searchParams.get("created")?.replace("<=", "") ?? at(0);
+      return { workflow_runs: depthRuns.filter((r) => r.created_at <= until) };
+    }
+    if (rest.startsWith("actions/runs/")) {
+      const { conclusion } = depthRuns.find((r) => rest === `actions/runs/${r.id}/jobs`);
+      return { total_count: 2, jobs: scoreJobs(conclusion) };
+    }
+    if (rest === "commits/release") return commit("release", 1);
+    if (rest === "commits/v3.1.0") return commit("base", devAge);
+    if (rest.startsWith("contents/")) {
+      return { content: Buffer.from(JSON.stringify({ version })).toString("base64") };
+    }
+    if (rest === "releases") return [{ tag_name: "v3.1.0", published_at: publishedAt }];
+    if (rest === "compare/v3.1.0...release") return ahead(...files);
+    throw new Error(`unexpected request ${path}`);
+  };
+  return { get, calls };
+}
+const gate = (api, opts) => check(api, "o/r", "release", { now: depthNow, ...opts });
+
+test("a small patch without a run of its own releases on X.Y.0's, and says so", async () => {
+  const { ok, lines } = await gate(github({ files: [changed("Client/a.css")] }));
+  assert.ok(ok, lines.join("\n"));
+  assert.match(lines[1], /^small patch on v3\.1\.0, which had its own green run/);
+  assert.match(lines[2], /^::warning::not covered by its own run: .*before dev commit release/);
+});
+
+test("a patch that is not small, and a feature release, still need their own run", async () => {
+  const risky = await gate(github({ files: [changed("Server/db/a.go")] }));
+  assert.ok(!risky.ok);
+  assert.ok(
+    risky.lines.some((l) => /not a small patch on v3\.1\.0: it changes Server\/db/.test(l)),
+  );
+  assert.ok(!(await gate(github({ version: "3.2.0" }))).ok);
+});
+
+test("X.Y.0 released past a red nightly gives a patch nothing to lean on", async () => {
+  const { ok, lines } = await gate(github({ baseConclusion: "failure" }));
+  assert.ok(!ok);
+  assert.ok(lines.some((l) => /v3\.1\.0 has no green nightly to lean on/.test(l)));
+});
+
+test("a red run after X.Y.0 was published is a warning for a small patch, with its link", async () => {
+  const { ok, lines } = await gate(github({ later: [[2, 5, "failure"]] }));
+  assert.ok(ok);
+  assert.match(lines[2], /^::warning::.*concluded failure: https:/);
+});
+
+test("the override still carries a patch that is not small, with a warning", async () => {
+  const api = github({ files: [changed("Server/ws/hub.go")] });
+  const { ok, lines } = await gate(api, { allowRed: true });
+  assert.ok(ok);
+  assert.match(lines[1], /^::warning::releasing past a red nightly/);
+});
+
+test("a release its own run covers does not ask about X.Y.0", async () => {
+  const api = github({ later: [[3, 0.5, "success"]] });
+  assert.ok((await gate(api)).ok);
+  assert.ok(!api.calls.some((c) => c.includes("compare")));
+});
+
+test("fetchJobs reads pages of 50 until it has them all", async () => {
+  const all = Array.from({ length: 120 }, (_, i) => ({ name: `job ${i}` }));
+  const pages = [];
+  const get = async (path) => {
+    const query = new URL(path, "https://api.github.com").searchParams;
+    const [size, page] = [Number(query.get("per_page")), Number(query.get("page"))];
+    pages.push([size, page]);
+    return { total_count: all.length, jobs: all.slice((page - 1) * size, page * size) };
+  };
+  assert.deepEqual(await fetchJobs({ get }, "o/r", 1), all);
+  assert.deepEqual(pages, [
+    [50, 1],
+    [50, 2],
+    [50, 3],
+  ]);
+});
+
+test("a run of X.Y.0 that started before its dev commit gives a patch nothing to lean on", async () => {
+  const { ok, lines } = await gate(github({ devAge: 33 }));
+  assert.ok(!ok);
+  assert.ok(lines.some((l) => /no green nightly to lean on: .*before dev commit base/.test(l)));
+});
+
+test("a run still going when X.Y.0 was published does not count against its patches", async () => {
+  const { ok, lines } = await gate(github({ later: [[2, 26, "failure", 5]] }));
+  assert.ok(ok, lines.join("\n"));
+});
+
+test("the override works when the reads about X.Y.0 fail; without it the gate fails", async () => {
+  const api = github();
+  const get = (path) =>
+    path.includes("/contents/") ? Promise.reject(new Error("502")) : api.get(path);
+  assert.ok((await gate({ get }, { allowRed: true })).ok);
+  await assert.rejects(gate({ get }), /502/);
 });

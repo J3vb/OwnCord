@@ -56,7 +56,9 @@ Checked against workflow runs on 2026-12-05.
   Test Depth a run started by hand on `dev` counts as well as the scheduled
   one, since both test the same pinned `dev` revision. Its full-surface
   mutation score must also have run and passed, in a run under 72 hours old
-  that started after the `dev` commit being released. The newest supply-chain
+  that started after the `dev` commit being released. A small patch release may
+  use the run of the X.Y.0 it patches
+  ([rules](maintainers.md#patch-release-from-main)). The newest supply-chain
   scan (`weekly-supply-chain.yml`, the Monday run on `main` or a run started
   on `dev`) must be green as well, and under eight days old.
 - **Upgrade rehearsal and drills** (`upgrade-rehearsal.yml`): the scheduled

@@ -96,7 +96,8 @@ jobs:
   # night too. The latest run of each must be green; for Nightly Test Depth a
   # manual run dispatched on dev counts as well, and the newest run that ran
   # its full-surface mutation score must have passed it and started after the
-  # dev commit being released. The override is the dry run's
+  # dev commit being released; a small patch release may use the run that
+  # covered its X.Y.0 instead. The override is the dry run's
   # allow_red_nightly input or, for a tag push (which has no inputs), the
   # RELEASE_ALLOW_RED_NIGHTLY repository variable; both print a warning. The
   # same override also carries a release past the dependency-scan job's
