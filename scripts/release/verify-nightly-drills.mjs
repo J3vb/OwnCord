@@ -48,6 +48,15 @@
 //   weekly-only cadence cannot meet three nights, so it has its own age limit:
 //   one missed Monday with no dispatch in between is still caught.
 //
+// A small patch release does not need its own Nightly Test Depth run (owner
+// decision, 2026-12-28). When that nightly does not cover release X.Y.Z, Z > 0,
+// the gate accepts the run that covered X.Y.0, if vX.Y.0 is an ancestor of the
+// release and everything changed since then is small (PATCH_LIMITS) and outside
+// calls, encryption, sign-in, the database and the protocol. Counting
+// from X.Y.0 and not from the previous patch keeps a row of small patches from
+// adding up unseen. X.Y.0's run is judged as of the moment X.Y.0 was published.
+// The rehearsal and the supply-chain scan have no such exception.
+//
 // ALLOW_RED_NIGHTLY=true releases anyway and prints a warning: the escape hatch
 // for an emergency release. release.yml sets it from the dry run's
 // `allow_red_nightly` input or, for a tag push (which has no inputs), from the
@@ -59,6 +68,8 @@
 
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { riskyFiles } from "../checks/check-pr-process.mjs";
+import { client } from "../ci/ci-rerun.mjs";
 
 export const WORKFLOW = "upgrade-rehearsal.yml";
 export const TEST_DEPTH_WORKFLOW = "nightly-test-depth.yml";
@@ -134,6 +145,74 @@ export function devCommitOf(commit) {
 export function jobRan(jobs, name) {
   const job = (jobs ?? []).find((j) => j.name === name);
   return job && job.conclusion !== "skipped" ? job : null;
+}
+
+// The most a patch release may change since X.Y.0 and still use its nightly.
+// Tests, docs and changelogs do not count.
+export const PATCH_LIMITS = { files: 20, lines: 400 };
+const NOT_SHIPPED = /^docs\/|\.md$|\.(test|spec)\.[cm]?[jt]s$|_test\.go$|(^|\/)(tests?|testdata)\//;
+// Beyond the paths check-pr-process.mjs calls risky: a patch that touches calls,
+// encryption, sign-in, permissions or the protocol anywhere in the tree needs its own run.
+const NEEDS_OWN_RUN = [
+  /^protocol\//,
+  /^Client\/src\/features\/(connection|device-sign-in)\//,
+  /voice|livekit|e2ee|crypt|tofu|dpapi|secret|credential|(^|[/_.-])auth|preauth/i,
+  /permission|session|login|logout|sign-?(in|out)|password|recover|totp|token|vouch/i,
+];
+const needsOwnRun = (path) =>
+  !NOT_SHIPPED.test(path) && !path.endsWith(".css") && NEEDS_OWN_RUN.some((re) => re.test(path));
+// The compare API lists at most this many files and does not say it stopped.
+const COMPARE_FILE_CAP = 300;
+
+// patchBaseTag names the X.Y.0 tag a patch release belongs to, or null when
+// `version` is not a patch release.
+export function patchBaseTag(version) {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  return m && m[3] !== "0" ? `v${m[1]}.${m[2]}.0` : null;
+}
+
+// patchProblem says why the change from X.Y.0 to the release is not a small
+// patch, or null when it is. `comparison` is the compare API's response.
+export function patchProblem({ status, files }) {
+  if (status !== "ahead") return `the release does not build on it (compare says "${status}")`;
+  if (files.length >= COMPARE_FILE_CAP) return `it changes ${files.length} files or more`;
+  const paths = files.flatMap((f) => [f.filename, f.previous_filename ?? []].flat());
+  const risky = [...riskyFiles(paths), ...paths.filter(needsOwnRun)];
+  if (risky.length > 0) return `it changes ${risky.slice(0, 5).join(", ")}`;
+  const shipped = files.filter((f) => !NOT_SHIPPED.test(f.filename));
+  const lines = shipped.reduce((sum, f) => sum + f.changes, 0);
+  if (shipped.length > PATCH_LIMITS.files || lines > PATCH_LIMITS.lines) {
+    return `it changes ${lines} lines in ${shipped.length} files (limit ${PATCH_LIMITS.lines} in ${PATCH_LIMITS.files})`;
+  }
+  return null;
+}
+
+// evaluatePatch decides whether a release that Nightly Test Depth does not
+// cover may use the run that covered its X.Y.0. `patch` holds the `tag` and
+// `comparison` of X.Y.0, and the `runs`, `jobsByRun`, `notBefore` and `now` its
+// own gate had. It returns the lines to print, or the reason it may not.
+export function evaluatePatch(patch, nightly) {
+  const change = patchProblem(patch.comparison);
+  if (change) {
+    return { ok: false, reason: `not a small patch on ${patch.tag}: ${change}` };
+  }
+  const base = evaluate(patch.runs, {
+    now: patch.now,
+    workflow: nightly.workflow,
+    why: nightly.why,
+    alsoCounts: nightly.alsoCounts,
+    requiredJob: nightly.requiredJob,
+    jobsByRun: patch.jobsByRun,
+    notBefore: patch.notBefore,
+  });
+  if (!base.ok) {
+    const problem = base.lines[0].replace(/^::error::/, "");
+    return { ok: false, reason: `${patch.tag} has no green nightly to lean on: ${problem}` };
+  }
+  return {
+    ok: true,
+    lines: [`small patch on ${patch.tag}, which had its own green run: ${base.lines[0]}`],
+  };
 }
 
 const short = (sha) => String(sha).slice(0, 10);
@@ -236,63 +315,129 @@ export function evaluate(
   };
 }
 
+function withPatch(result, runs, settings, patch, nightly) {
+  const own = evaluate(runs, { ...settings, allowRed: false });
+  if (own.ok) return result;
+  const viaBase = evaluatePatch(patch, nightly);
+  if (!viaBase.ok) return { ...result, lines: [...result.lines, viaBase.reason] };
+  const problem = own.lines[0].replace(/^::error::/, "");
+  return {
+    ok: true,
+    lines: [...viaBase.lines, `::warning::not covered by its own run: ${problem}`],
+  };
+}
+
 // evaluateAll decides on every nightly: the release goes ahead only when each
-// one does. `runsByWorkflow` maps a workflow file name to its runs.
+// one does. `runsByWorkflow` maps a workflow file name to its runs; `patch` is
+// evaluatePatch's input when the release is a patch release.
 export function evaluateAll(runsByWorkflow, opts = {}) {
   let ok = true;
   const lines = [];
   for (const nightly of NIGHTLIES) {
-    const result = evaluate(runsByWorkflow[nightly.workflow] ?? [], {
-      ...opts,
+    const { patch, ...rest } = opts;
+    const settings = {
+      ...rest,
       workflow: nightly.workflow,
       why: nightly.why,
       alsoCounts: nightly.alsoCounts,
       requiredJob: nightly.requiredJob,
       notBefore: nightly.coversRelease ? opts.notBefore : undefined,
       maxAgeHours: nightly.maxAgeHours ?? MAX_AGE_HOURS,
-    });
+    };
+    const runs = runsByWorkflow[nightly.workflow] ?? [];
+    let result = evaluate(runs, settings);
+    if (patch && nightly.coversRelease) result = withPatch(result, runs, settings, patch, nightly);
     ok &&= result.ok;
     lines.push(...result.lines);
   }
   return { ok, lines };
 }
 
-async function getJson(url, token) {
-  const res = await fetch(url, {
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${token}`,
-      "x-github-api-version": "2022-11-28",
-    },
-  });
-  if (!res.ok) throw new Error(`GET ${url} → ${res.status} ${res.statusText}`);
-  return res.json();
-}
-
-async function fetchRuns(repo, token, workflow, { event, branch }) {
-  const body = await getJson(
-    `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/runs` +
-      `?branch=${branch}&event=${event}&status=completed&per_page=5`,
-    token,
+async function fetchRuns(api, repo, workflow, { event, branch }, created) {
+  const body = await api.get(
+    `/repos/${repo}/actions/workflows/${workflow}/runs` +
+      `?branch=${branch}&event=${event}&status=completed&per_page=5` +
+      (created ? `&created=${encodeURIComponent(created)}` : ""),
   );
   return body.workflow_runs;
 }
 
-// The mutation matrix makes a run hold well over 100 jobs, so page through.
-async function fetchJobs(repo, token, runId) {
+// The mutation matrix makes a run hold well over 100 jobs, so page through. On
+// a run with a re-run job GitHub answers 502 to pages of 100, not to pages of 50.
+export async function fetchJobs(api, repo, runId) {
   const jobs = [];
   for (let page = 1; ; page++) {
-    const body = await getJson(
-      `https://api.github.com/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`,
-      token,
+    const body = await api.get(
+      `/repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=50&page=${page}`,
     );
     jobs.push(...body.jobs);
     if (body.jobs.length === 0 || jobs.length >= body.total_count) return jobs;
   }
 }
 
-async function fetchCommit(repo, token, sha) {
-  return getJson(`https://api.github.com/repos/${repo}/commits/${sha}`, token);
+// Newest first, stopping at the first run that ran the job: evaluate reads no further.
+async function fetchJobsByRun(api, repo, runs, requiredJob) {
+  const jobsByRun = new Map();
+  for (const run of runs.filter((r) => r.status === "completed")) {
+    const jobs = await fetchJobs(api, repo, run.id);
+    jobsByRun.set(run.id, jobs);
+    if (jobRan(jobs, requiredJob)) break;
+  }
+  return jobsByRun;
+}
+
+// The dev commit `ref` releases, as evaluate's `notBefore`.
+async function fetchNotBefore(api, repo, ref) {
+  const release = await api.get(`/repos/${repo}/commits/${ref}`);
+  const devSha = devCommitOf(release);
+  const dev = devSha === release.sha ? release : await api.get(`/repos/${repo}/commits/${devSha}`);
+  return { sha: dev.sha, date: dev.commit.committer.date };
+}
+
+// fetchPatch reads evaluatePatch's input for a patch release; undefined for any
+// other release, and when X.Y.0 was never published.
+export async function fetchPatch(api, repo, releaseSha) {
+  const manifest = await api.get(`/repos/${repo}/contents/Client/package.json?ref=${releaseSha}`);
+  const { version } = JSON.parse(Buffer.from(manifest.content, "base64").toString("utf8"));
+  const tag = patchBaseTag(version);
+  if (!tag) return undefined;
+  const releases = await api.get(`/repos/${repo}/releases?per_page=100`);
+  const published = releases.find((r) => r.tag_name === tag && !r.draft)?.published_at;
+  if (!published) return undefined;
+  const nightly = NIGHTLIES.find((n) => n.coversRelease);
+  const lists = await Promise.all(
+    nightly.sources.map((s) => fetchRuns(api, repo, nightly.workflow, s, `<=${published}`)),
+  );
+  // A run that ended after X.Y.0 was published was not part of its gate.
+  const runs = newestFirst(lists).filter((r) => Date.parse(r.updated_at) <= Date.parse(published));
+  return {
+    tag,
+    comparison: await api.get(`/repos/${repo}/compare/${tag}...${releaseSha}`),
+    runs,
+    jobsByRun: await fetchJobsByRun(api, repo, runs, nightly.requiredJob),
+    notBefore: await fetchNotBefore(api, repo, tag),
+    now: new Date(published),
+  };
+}
+
+// check reads everything the gate needs through `api` and decides.
+export async function check(api, repo, releaseSha, { allowRed = false, now = new Date() } = {}) {
+  const runsByWorkflow = {};
+  let jobsByRun = new Map();
+  for (const { workflow, sources, requiredJob } of NIGHTLIES) {
+    const lists = await Promise.all(sources.map((s) => fetchRuns(api, repo, workflow, s)));
+    const runs = newestFirst(lists);
+    runsByWorkflow[workflow] = runs;
+    if (requiredJob) jobsByRun = await fetchJobsByRun(api, repo, runs, requiredJob);
+  }
+  const opts = { now, jobsByRun, notBefore: await fetchNotBefore(api, repo, releaseSha) };
+  const own = evaluateAll(runsByWorkflow, opts);
+  if (own.ok) return own;
+  // The override must not depend on these extra reads.
+  const patch = await fetchPatch(api, repo, releaseSha).catch((err) => {
+    if (!allowRed) throw err;
+  });
+  return evaluateAll(runsByWorkflow, { ...opts, allowRed, patch });
 }
 
 async function main() {
@@ -303,27 +448,8 @@ async function main() {
     console.error("GITHUB_REPOSITORY, GITHUB_TOKEN and RELEASE_SHA must be set");
     process.exit(2);
   }
-  const runsByWorkflow = {};
-  const jobsByRun = new Map();
-  for (const { workflow, sources, requiredJob } of NIGHTLIES) {
-    const lists = await Promise.all(sources.map((s) => fetchRuns(repo, token, workflow, s)));
-    const runs = newestFirst(lists);
-    runsByWorkflow[workflow] = runs;
-    if (!requiredJob) continue;
-    // Newest first, stopping at the first run that ran the job: evaluate reads no further.
-    for (const run of runs.filter((r) => r.status === "completed")) {
-      const jobs = await fetchJobs(repo, token, run.id);
-      jobsByRun.set(run.id, jobs);
-      if (jobRan(jobs, requiredJob)) break;
-    }
-  }
-  const release = await fetchCommit(repo, token, releaseSha);
-  const devSha = devCommitOf(release);
-  const dev = devSha === release.sha ? release : await fetchCommit(repo, token, devSha);
-  const { ok, lines } = evaluateAll(runsByWorkflow, {
+  const { ok, lines } = await check(client({ token }), repo, releaseSha, {
     allowRed: process.env.ALLOW_RED_NIGHTLY === "true",
-    jobsByRun,
-    notBefore: { sha: dev.sha, date: dev.commit.committer.date },
   });
   for (const line of lines) console.log(line);
   if (!ok) process.exit(1);
