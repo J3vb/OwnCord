@@ -352,6 +352,10 @@ mod tests {
             assert_eq!(picked(&[22]), 21);
             assert_eq!(picked(&[BROWSER]), APP);
             assert_eq!(picked(&[]), APP);
+            // As a child of the app it would be heard with the app itself.
+            if parent != APP {
+                assert_eq!(picked(&[BROWSER, 22]), 21);
+            }
         }
     }
 
@@ -408,6 +412,7 @@ mod tests {
         assert!(heard());
         assert!(!heard());
         // Sound from before a move says nothing about the new process.
+        followed.look(|_, _| BROWSER);
         followed.hear(&[0.5]);
         followed.moved(BROWSER);
         assert!(!heard());
