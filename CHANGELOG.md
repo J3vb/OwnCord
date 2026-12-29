@@ -105,9 +105,11 @@ anything an operator must do first.)
 
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 - **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.
+- **Windows: sharing one window of an app that plays its sound from a built-in web page (WebView2) sent no sound.** The share now picks that sound up after a second or two.
 
 ### Known issues
 
+- **Windows: the fix for silent windows with a built-in web page is not yet tried on a real PC.** If such a window is still silent, share the whole screen with sound instead.
 - **The Windows installers are not code-signed.** Windows shows "Windows protected your PC" on install and on each update; click **More info**, check it says "Unknown publisher", then **Run anyway**.
 - **Signing in with a QR code is new and not yet tried on many phones.** If your camera doesn't pick up the code, sign in with your password as before.
 - **Windows: with the call popped out, its Pop out / Bring back button can stop reacting.** Resizing the main window brings it back. If it happens to you, a support bundle made right after helps to find it.

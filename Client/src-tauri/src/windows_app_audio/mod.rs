@@ -29,10 +29,12 @@
 //! Process loopback is measured on Windows 11 build 26200 only: a process and
 //! its direct children count as the tree, also children started later, and
 //! grandchildren do not. Other builds may count more, so every choice here has
-//! to hold for the whole tree too. Unverified on real hardware: which label
-//! WebView2 gives a window.
+//! to hold for the whole tree too. A shared window whose app plays from a
+//! grandchild is followed there (`follow.rs`). Unverified on real hardware:
+//! which label WebView2 gives a window, and that following.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+mod follow;
 mod icon_png;
 pub mod music;
 #[cfg(windows)]
@@ -538,7 +540,8 @@ async fn spawn_server(shared: Arc<Shared>) -> Result<(String, JoinHandle<()>), S
 }
 
 /// A running capture: the thread, its shared state and the socket task.
-/// Dropping it stops everything; the join waits at most one stop poll.
+/// Dropping it stops everything; the join waits at most one stop poll, or for
+/// the activation of a process the capture is moving to.
 pub struct Capture {
     shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -669,7 +672,7 @@ pub async fn start_app_audio(
         start_in_slot(
             state.slot(),
             move || platform::resolve_pid(&label),
-            platform::spawn_capture,
+            platform::spawn_capture_window,
         )
         .await?
     };
@@ -776,6 +779,13 @@ mod platform {
     }
 
     pub fn spawn_capture(
+        _pid: u32,
+        _shared: Arc<Shared>,
+    ) -> Result<std::thread::JoinHandle<()>, String> {
+        Err("unavailable".into())
+    }
+
+    pub fn spawn_capture_window(
         _pid: u32,
         _shared: Arc<Shared>,
     ) -> Result<std::thread::JoinHandle<()>, String> {
