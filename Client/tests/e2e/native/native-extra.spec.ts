@@ -2,8 +2,8 @@
  * Native E2E: the desktop-only surface a browser build cannot reach — window
  * geometry restore and its off-screen guard (lib/prefs/windowState.ts), the tray's
  * Status submenu events (main.ts → platform/desktop/trayStatus.ts), the
- * reload/DevTools keyboard handling in main.ts, external links (main.ts routes
- * them, backed by tauri-plugin-opener's injected click handler),
+ * WebView2 browser keys turned off in src-tauri/src/lib.rs, external links
+ * (app/globalGuards.ts routes them, backed by tauri-plugin-opener's injected click handler),
  * push-to-talk driven by the real GetAsyncKeyState poller
  * (platform/desktop/pushToTalkService.ts), and a stream pop-out window
  * closing with its page (src-tauri/src/popout.rs).
@@ -305,7 +305,23 @@ test("F5 and Ctrl+R never reload the app and a release build opens no DevTools",
     if (frame === page.mainFrame()) navigations++;
   };
   page.on("framenavigated", onNavigated);
-  await page.evaluate(() => ((window as any).__nativeExtraDocument = true));
+  // Keep the page's own F5/Ctrl+R guard (app/globalGuards.ts, unit-tested) from
+  // seeing the keys, so nothing declines them and only the host's setting
+  // (browser_accelerator_keys in lib.rs) can stop WebView2 from acting. Records
+  // what arrives.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as any).__nativeExtraKeys = seen;
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Control" || e.key === "Shift" || e.code === "F24") return;
+        seen.push(e.code);
+        if (e.code !== "KeyQ") e.stopImmediatePropagation();
+      },
+      { capture: true, signal: ((window as any).__nativeExtraStop = new AbortController()).signal },
+    );
+  });
 
   await bringToForeground(nativeApp, page);
   await textarea.focus();
@@ -322,7 +338,7 @@ test("F5 and Ctrl+R never reload the app and a release build opens no DevTools",
     ),
   );
   // A reload or DevTools window would be started by the browser process after
-  // the renderer declines the key; give it time to appear before asserting
+  // the renderer leaves the key unhandled; give it time to appear before asserting
   // that it did not. A DevTools window also takes focus from the composer, so
   // check for it before the control key below.
   await delay(2_000);
@@ -338,7 +354,11 @@ Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { 
   expect(devToolsWindows.trim()).toBe("");
   page.off("framenavigated", onNavigated);
   expect(navigations).toBe(0);
-  expect(await page.evaluate(() => (window as any).__nativeExtraDocument)).toBe(true);
+  // Same document as before the keys, and every one of them reached it.
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__nativeExtraKeys))
+    .toEqual(["F5", "KeyR", "KeyR", "F12", "KeyI", "KeyQ"]);
+  await page.evaluate(() => (window as any).__nativeExtraStop.abort());
   await expect(textarea).toHaveValue("q");
   await textarea.fill("");
 

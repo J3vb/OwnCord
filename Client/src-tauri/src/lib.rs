@@ -725,6 +725,11 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 .visible(!start_hidden)
                 // The page draws the title bar (window_frame.rs).
                 .decorations(!window_frame::FRAMELESS)
+                // WebView2 acts on F5, Ctrl+R, Ctrl+P and the like on its own
+                // when the page does not decline the key in time; a reload
+                // mid-call leaves a ghost in the channel. The page still gets
+                // every key, so the app's own shortcuts keep working.
+                .browser_accelerator_keys(false)
                 .on_new_window(move |url, features| popout::on_new_window(&handle, url, features))
                 // The page never navigates to its own owncord:// links; those
                 // come from the OS (invite_vouch.rs), not from the webview.
