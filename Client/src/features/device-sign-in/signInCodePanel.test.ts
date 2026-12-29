@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@lib/api";
+import { resetStreamerModeForTest, setStreamerModeAuto } from "@lib/prefs/streamerMode";
 import type { DeviceCodePoll } from "@lib/types";
 import { createSignInCodePanel, type QrSignInSource } from "./signInCodePanel";
 
@@ -42,6 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   document.body.replaceChildren();
+  resetStreamerModeForTest();
   vi.useRealTimers();
 });
 
@@ -175,6 +177,43 @@ describe("the QR code on the sign-in form", () => {
     expect(other.onBack).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(other.source.poll).not.toHaveBeenCalled();
+  });
+
+  it("covers the code in streamer mode, also the next one, and still shows the number", async () => {
+    const s = setup();
+    await vi.advanceTimersByTimeAsync(0);
+    const stage = s.find("qr-code")!.parentElement!;
+    const note = s.find("qr-sign-in-covered")!;
+    expect([stage.hidden, note.hidden]).toEqual([false, true]);
+
+    setStreamerModeAuto(true);
+    expect([stage.hidden, note.hidden]).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(121_000);
+    expect(s.source.open).toHaveBeenCalledTimes(2);
+    expect(s.find("qr-code")!.parentElement).toBe(stage);
+    expect([stage.hidden, note.hidden]).toEqual([true, false]);
+
+    setStreamerModeAuto(false);
+    expect([stage.hidden, note.hidden]).toEqual([false, true]);
+
+    setStreamerModeAuto(true);
+    s.source.poll.mockResolvedValue({ status: "confirm", number: "47", username: "anna" });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(s.find("qr-sign-in-number")?.textContent).toBe("47");
+    expect([stage.hidden, note.hidden]).toEqual([false, true]);
+  });
+
+  it("starts covered when streamer mode is already on", async () => {
+    setStreamerModeAuto(true);
+    const s = setup();
+    const note = s.find("qr-sign-in-covered")!;
+    expect(note.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.find("qr-code")!.parentElement!.hidden).toBe(true);
+    expect(note.hidden).toBe(false);
+    s.owner.abort();
+    setStreamerModeAuto(false);
+    expect(note.hidden).toBe(false);
   });
 
   it("goes back when another sign-in took over", async () => {

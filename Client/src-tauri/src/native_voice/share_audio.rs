@@ -68,6 +68,9 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 const CPAL_CLIENT_PREFIX: &str = "cpal-pulseaudio-";
 /// The channel of a control packet.
 const CONTROL: u32 = u32::MAX;
+/// Tells a PipeWire session manager to link a stream to the target it names or
+/// not at all.
+const DONT_FALLBACK: &CStr = c"node.dont-fallback";
 /// Property pipewire-pulse sets on a client. For a native PipeWire client it is
 /// the real pid; for a pulse client it is the daemon's own.
 const PIPEWIRE_SEC_PID: &CStr = c"pipewire.sec.pid";
@@ -669,11 +672,22 @@ struct Link {
     by_channel: BTreeMap<u32, u32>,
     /// Inputs a create was refused for: logged once while they stay listed.
     refused: BTreeSet<u32>,
+    /// The default sink's name at the last listing.
+    output: Option<CString>,
+}
+
+/// Whether a recording takes what an output plays, by the name of its source:
+/// `x.monitor` for output `x`, or the name of the default `output` itself when
+/// PipeWire has it as one node for both ways. No name means the application's
+/// stream leads to no output the server knows.
+fn is_playback(source: Option<&CStr>, output: Option<&CStr>) -> bool {
+    source.is_none_or(|name| name.to_bytes().ends_with(b".monitor") || Some(name) == output)
 }
 
 fn record_params(input: u32) -> RecordStreamParams {
     let mut props = Props::new();
     props.set(Prop::MediaName, c"OwnCord screen share audio");
+    props.set_bytes(DONT_FALLBACK, c"true".to_bytes_with_nul());
     RecordStreamParams {
         sample_spec: SampleSpec {
             format: SampleFormat::S16Le,
@@ -706,6 +720,7 @@ impl Link {
             streams: BTreeMap::new(),
             by_channel: BTreeMap::new(),
             refused: BTreeSet::new(),
+            output: None,
         };
         let until = Instant::now() + HANDSHAKE_TIMEOUT;
         let cookie = pulseaudio::cookie_path_from_env()
@@ -782,13 +797,27 @@ impl Link {
         out.mixer.push(&stream.sid, &samples);
     }
 
-    fn on_control(&mut self, out: &Out<'_>, command: &Command) {
-        if let Command::RecordStreamKilled(channel) = command {
-            // Recreated by the next poll if the input is still wanted.
-            if let Some(input) = self.by_channel.get(channel).copied() {
-                self.forget(out, input);
+    fn on_control(&mut self, out: &Out<'_>, command: &Command) -> io::Result<()> {
+        // Recreated by the next poll if the input is still wanted.
+        match command {
+            Command::RecordStreamKilled(channel) => {
+                if let Some(input) = self.by_channel.get(channel).copied() {
+                    self.forget(out, input);
+                }
             }
+            // The protocol names the stream by its channel here.
+            Command::RecordStreamMoved(to)
+                if !is_playback(Some(&to.device_name), self.output.as_deref()) =>
+            {
+                if let Some(input) = self.by_channel.get(&to.stream_index).copied() {
+                    self.forget(out, input);
+                    self.conn
+                        .send(&Command::DeleteRecordStream(to.stream_index))?;
+                }
+            }
+            _ => {}
         }
+        Ok(())
     }
 
     fn request<T: CommandReply>(
@@ -819,7 +848,7 @@ impl Link {
             match frame.control(self.conn.version) {
                 Some((s, Command::Reply)) if s == seq => return frame.decode(self.conn.version),
                 Some((s, Command::Error(e))) if s == seq => return Err(refused(e)),
-                Some((_, other)) => self.on_control(out, &other),
+                Some((_, other)) => self.on_control(out, &other)?,
                 None => {}
             }
         }
@@ -836,6 +865,7 @@ impl Link {
             .as_ref()
             .and_then(|name| sinks.iter().find(|s| &s.name == name))
             .map(|s| s.index);
+        self.output = server.default_sink_name;
         let inputs: SinkInputInfoList = self.request(out, &Command::GetSinkInputInfoList)?;
         let clients: ClientInfoList = self.request(out, &Command::GetClientInfoList)?;
         Ok(Listing {
@@ -892,7 +922,10 @@ impl Link {
                 out,
                 &Command::CreateRecordStream(record_params(input)),
             ) {
-                Ok(reply) if reply.sample_spec == record_params(input).sample_spec => {
+                Ok(reply)
+                    if reply.sample_spec == record_params(input).sample_spec
+                        && is_playback(reply.sink_name.as_deref(), self.output.as_deref()) =>
+                {
                     let sid = format!("share-audio-{input}");
                     out.mixer.add(&sid, &sid, None, 2);
                     self.by_channel.insert(reply.channel, input);
@@ -906,10 +939,11 @@ impl Link {
                     );
                 }
                 Ok(reply) => {
-                    // A format we did not ask for would be misread as S16.
+                    // A format we did not ask for would be misread as S16, and
+                    // only an application's playback belongs in the share.
                     self.conn
                         .send(&Command::DeleteRecordStream(reply.channel))?;
-                    self.note_refused(input, "unexpected sample format");
+                    self.note_refused(input, "unexpected sample format or source");
                 }
                 // The app quit between the list and the create, or the
                 // server refuses direct recording of it.
@@ -951,7 +985,7 @@ impl Link {
             }
             if let Some(frame) = self.step(out)? {
                 if let Some((_, command)) = frame.control(self.conn.version) {
-                    self.on_control(out, &command);
+                    self.on_control(out, &command)?;
                 }
             }
         }

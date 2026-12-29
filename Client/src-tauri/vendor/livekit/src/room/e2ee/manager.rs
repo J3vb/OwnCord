@@ -51,6 +51,12 @@ fn needs_video_receiver_packet_trailer_handler(features: &[i32]) -> bool {
     has_packet_trailer_features(features)
 }
 
+// OWNCORD-PATCH (one key set): not in upstream livekit 0.10.0.
+/// The name of every cryptor. libwebrtc keeps a set of keys per name for as
+/// long as the room lives and derives each new key for every set. This name is
+/// that of the shared key (`KeyProvider::with_shared_key`), so there is one.
+const CRYPTOR: &str = "shared";
+
 struct ManagerInner {
     options: Option<E2eeOptions>, // If Some, it means the e2ee was initialized
     enabled: bool,                // Used to enable/disable e2ee
@@ -151,11 +157,11 @@ impl E2eeManager {
             return;
         }
 
-        let frame_cryptor = self.setup_rtp_receiver(&identity, receiver);
+        let frame_cryptor = self.setup_rtp_receiver(receiver);
         if let Some(handler) = packet_trailer_handler.as_ref() {
             frame_cryptor.set_packet_trailer_handler(handler);
         }
-        self.setup_cryptor(&frame_cryptor);
+        self.setup_cryptor(&frame_cryptor, identity.clone());
 
         let mut inner = self.inner.lock();
         inner.frame_cryptors.insert((identity, publication.sid()), frame_cryptor.clone());
@@ -194,11 +200,11 @@ impl E2eeManager {
             return;
         }
 
-        let frame_cryptor = self.setup_rtp_sender(&identity, sender);
+        let frame_cryptor = self.setup_rtp_sender(sender);
         if let Some(handler) = packet_trailer_handler.as_ref() {
             frame_cryptor.set_packet_trailer_handler(handler);
         }
-        self.setup_cryptor(&frame_cryptor);
+        self.setup_cryptor(&frame_cryptor, identity.clone());
 
         let mut inner = self.inner.lock();
         // OWNCORD-PATCH (key slots): a set_sender_key_index that ran after
@@ -222,11 +228,13 @@ impl E2eeManager {
         }
     }
 
-    fn setup_cryptor(&self, frame_cryptor: &FrameCryptor) {
+    // OWNCORD-PATCH (one key set): the identity comes from the caller, since
+    // the cryptor's own name is the same for everyone.
+    fn setup_cryptor(&self, frame_cryptor: &FrameCryptor, identity: ParticipantIdentity) {
         let state_changed = self.state_changed.clone();
-        frame_cryptor.on_state_change(Some(Box::new(move |participant_identity, state| {
+        frame_cryptor.on_state_change(Some(Box::new(move |_, state| {
             if let Some(state_changed) = state_changed.lock().as_ref() {
-                state_changed(participant_identity.into(), state);
+                state_changed(identity.clone(), state);
             }
         })));
     }
@@ -284,17 +292,13 @@ impl E2eeManager {
         inner.options.as_ref().map(|opts| opts.encryption_type).unwrap_or(EncryptionType::None)
     }
 
-    fn setup_rtp_sender(
-        &self,
-        participant_identity: &ParticipantIdentity,
-        sender: RtpSender,
-    ) -> FrameCryptor {
+    fn setup_rtp_sender(&self, sender: RtpSender) -> FrameCryptor {
         let inner = self.inner.lock();
         let options = inner.options.as_ref().unwrap();
 
         let frame_cryptor = FrameCryptor::new_for_rtp_sender(
             LkRuntime::instance().pc_factory(),
-            participant_identity.to_string(),
+            CRYPTOR.to_owned(), // OWNCORD-PATCH (one key set)
             EncryptionAlgorithm::AesGcm,
             options.key_provider.handle.clone(),
             sender,
@@ -304,17 +308,13 @@ impl E2eeManager {
         frame_cryptor
     }
 
-    fn setup_rtp_receiver(
-        &self,
-        participant_identity: &ParticipantIdentity,
-        receiver: RtpReceiver,
-    ) -> FrameCryptor {
+    fn setup_rtp_receiver(&self, receiver: RtpReceiver) -> FrameCryptor {
         let inner = self.inner.lock();
         let options = inner.options.as_ref().unwrap();
 
         let frame_cryptor = FrameCryptor::new_for_rtp_receiver(
             LkRuntime::instance().pc_factory(),
-            participant_identity.to_string(),
+            CRYPTOR.to_owned(), // OWNCORD-PATCH (one key set)
             EncryptionAlgorithm::AesGcm,
             options.key_provider.handle.clone(),
             receiver,
@@ -343,7 +343,8 @@ impl E2eeManager {
         let data_packet_cryptor = inner.data_packet_cryptor.as_ref()?;
 
         let encrypted_packet = EncryptedPacket { data, iv, key_index };
-        match data_packet_cryptor.decrypt(participant_identity, &encrypted_packet) {
+        // OWNCORD-PATCH (one key set)
+        match data_packet_cryptor.decrypt(CRYPTOR, &encrypted_packet) {
             Ok(decrypted_data) => Some(decrypted_data),
             Err(e) => {
                 log::warn!("handle_encrypted_data error: {}", e);
@@ -364,7 +365,8 @@ impl E2eeManager {
         let data_packet_cryptor =
             inner.data_packet_cryptor.as_ref().ok_or("DataPacketCryptor is not initialized")?;
 
-        data_packet_cryptor.encrypt(participant_identity.as_str(), key_index, &data)
+        // OWNCORD-PATCH (one key set)
+        data_packet_cryptor.encrypt(CRYPTOR, key_index, &data)
     }
 }
 
@@ -378,7 +380,67 @@ impl Debug for E2eeManager {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
+    use libwebrtc::{audio_source::native::NativeAudioSource, prelude::*};
+
     use super::*;
+    use crate::{e2ee::key_provider::KeyProviderOptions, track::LocalAudioTrack};
+
+    // OWNCORD-PATCH (one key set)
+    fn shared_key_manager() -> E2eeManager {
+        let key_provider = KeyProvider::with_shared_key(KeyProviderOptions::default(), vec![1; 32]);
+        let options = E2eeOptions { encryption_type: EncryptionType::Gcm, key_provider };
+        E2eeManager::new(Some(options), false)
+    }
+
+    // OWNCORD-PATCH (one key set)
+    #[test]
+    fn every_cryptor_uses_the_shared_key_by_name() {
+        let manager = shared_key_manager();
+        let runtime = LkRuntime::instance();
+        let pc = runtime.pc_factory().create_peer_connection(RtcConfiguration::default()).unwrap();
+        let init = RtpTransceiverInit {
+            direction: RtpTransceiverDirection::SendRecv,
+            stream_ids: Vec::new(),
+            send_encodings: Vec::new(),
+        };
+        // libwebrtc reads the kind of a sender's track, so the sender needs one.
+        let source = NativeAudioSource::new(AudioSourceOptions::default(), 48_000, 1, 0);
+        let track = LocalAudioTrack::create_audio_track("", RtcAudioSource::Native(source));
+        let transceiver = pc.add_transceiver(track.rtc_track().into(), init).unwrap();
+        let sender = manager.setup_rtp_sender(transceiver.sender());
+        let receiver = manager.setup_rtp_receiver(transceiver.receiver());
+        assert_eq!([sender.participant_id(), receiver.participant_id()], [CRYPTOR, CRYPTOR]);
+        assert!(sender.enabled() && receiver.enabled());
+    }
+
+    // OWNCORD-PATCH (one key set)
+    /// The shortest of a few changes of the key, to leave out a busy machine.
+    fn key_change(manager: &E2eeManager) -> Duration {
+        let keys = manager.key_provider().unwrap();
+        let change = |key| {
+            let started = Instant::now();
+            keys.set_shared_key(vec![key; 32], 0);
+            started.elapsed()
+        };
+        (2..7).map(change).min().unwrap()
+    }
+
+    // OWNCORD-PATCH (one key set)
+    #[test]
+    fn a_key_change_takes_the_same_time_however_many_were_in_the_room() {
+        let alone = key_change(&shared_key_manager());
+        let manager = shared_key_manager();
+        for user in 0..60 {
+            let identity = ParticipantIdentity::from(format!("user-{user}"));
+            let sent = manager.encrypt_data(b"data".to_vec(), &identity, 0).unwrap();
+            let read = manager.decrypt_data(sent.data, sent.iv, sent.key_index, identity.as_str());
+            assert_eq!(read.as_deref(), Some(&b"data"[..]));
+        }
+        let crowded = key_change(&manager);
+        assert!(crowded < alone * 10, "{crowded:?}, and {alone:?} alone");
+    }
 
     #[test]
     fn receiver_packet_trailer_handler_is_skipped_without_features() {

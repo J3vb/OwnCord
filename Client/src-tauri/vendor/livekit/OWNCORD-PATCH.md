@@ -200,6 +200,19 @@ engines.
      }
 ```
 
+## One key set
+
+libwebrtc keeps a set of keys for every cryptor name it has seen, for as long
+as the room lives, and derives each new shared key once for each set. Upstream
+names a cryptor after the participant. OwnCord has one key for the whole call,
+so every cryptor, the data one included, is named `shared` (`CRYPTOR`), the
+name libwebrtc keeps the shared key under: one set and one derivation for each
+key, however many people are or were in the room. State events still name the
+participant, because `setup_cryptor` is given the identity. All cryptors also
+share one "this key is wrong" mark, so the key provider's `failure_tolerance`
+stays -1 (`key_provider_options` in `native_voice/session.rs`). Marked
+`OWNCORD-PATCH (one key set)` in `src/room/e2ee/manager.rs`.
+
 ## Video bitrate in place
 
 A live change of the server's per-person video cap must change a published
@@ -344,6 +357,17 @@ below must stay in this form, one per tag.
     bookkeeping on our side; the native-voice interop cases cover the encryption.
   - Drop when: upstream lets the sender key index be set for a room's local tracks.
     None known yet.
+- `OWNCORD-PATCH (one key set)`
+  - Where: `src/room/e2ee/manager.rs` (`CRYPTOR`, where the cryptors are created,
+    `setup_cryptor`, `decrypt_data` and `encrypt_data`).
+  - Why: a new call key is derived once, not once for each person. See "One key
+    set" above.
+  - Test: `every_cryptor_uses_the_shared_key_by_name` and
+    `a_key_change_takes_the_same_time_however_many_were_in_the_room` in
+    `manager.rs`; the native-voice interop cases cover the encryption and that a
+    state event names the participant.
+  - Drop when: upstream derives a shared key once for all participants. None known
+    yet.
 - `OWNCORD-PATCH (video bitrate)`
   - Where: `src/room/track/local_video_track.rs` (`sender_layers` and
     `set_sender_max_bitrates`).
@@ -401,7 +425,7 @@ records it here: document the change, then set the digest to the value the
 check prints (`--print-digest`). CI runs it in the Rust Unit Tests job with the
 patch tests below.
 
-Patched files digest: `9dc6fee3222324a21419536764af7a7ec870c940182a58397b1bbada2820ee67`
+Patched files digest: `04f63b420fe94421195d05a994ef55900615cacb847f52ce342dc5dc6016b73e`
 
 ## Dropping it
 
