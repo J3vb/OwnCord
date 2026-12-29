@@ -216,9 +216,9 @@ var markerTables = [...]string{"deletion_markers", "sequence_floors", "floor_pro
 // AdoptMisplaced folds into the store the markers an earlier version wrote outside it: in database
 // itself, when both paths were cut to the same file, in a copy a restore set aside
 // (CarryMarkersForRestore), or in the file the store's own unescaped path named. adopted reports
-// whether there were any. The first two are dropped once the store holds them; the other file is left
+// whether any of them was taken over. The first two are dropped once the store holds them; the other file is left
 // alone and read again only when it has changed. Markers under another erasure key refuse, as
-// OpenMarkerStore does.
+// OpenMarkerStore does; tables under another key that hold no markers are not taken over.
 func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (adopted bool, err error) {
 	if isMemoryPath(m.path) {
 		return false, nil
@@ -248,7 +248,7 @@ func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (adopted
 	if !has {
 		return adopted, nil
 	}
-	if err := m.adoptFrom(ctx, old); err != nil {
+	if took, err := m.adoptFrom(ctx, old); err != nil || !took {
 		return adopted, err
 	}
 	if _, err := m.sqlDB.ExecContext(ctx,
@@ -261,15 +261,17 @@ func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (adopted
 }
 
 // adoptFromDatabase takes the markers inside the database file base, and in the copies set aside beside it.
-func (m *MarkerStore) adoptFromDatabase(ctx context.Context, database *DB, base string) (bool, error) {
+func (m *MarkerStore) adoptFromDatabase(ctx context.Context, database *DB, base string) (adopted bool, err error) {
 	carried, err := carriedMarkerFiles(base)
 	if err != nil {
 		return false, err
 	}
 	for _, path := range carried {
-		if err := m.adoptFrom(ctx, path); err != nil {
+		took, err := m.adoptFrom(ctx, path)
+		if err != nil {
 			return false, err
 		}
+		adopted = adopted || took
 		if err := removeAll(path); err != nil {
 			return false, fmt.Errorf("marker store: %w", err)
 		}
@@ -280,13 +282,18 @@ func (m *MarkerStore) adoptFromDatabase(ctx context.Context, database *DB, base 
 		return false, fmt.Errorf("marker store: looking for markers in the database: %w", err)
 	}
 	if !inside {
-		return len(carried) > 0, nil
+		return adopted, nil
 	}
-	if err := m.adoptFrom(ctx, base); err != nil {
+	took, err := m.adoptFrom(ctx, base)
+	if err != nil {
 		return false, err
 	}
 	if err := database.dropMarkerTables(ctx); err != nil {
 		return false, err
+	}
+	if !took {
+		slog.Info("erasure markers: removed marker tables written under another erasure key from the database; they held no markers", "database", base)
+		return adopted, nil
 	}
 	slog.Warn("erasure markers: took over the markers an earlier version kept inside the database; if this database was put back from a backup, accounts erased after that backup was made may be missing from them",
 		"path", m.path)
@@ -367,22 +374,29 @@ func (d *DB) dropMarkerTables(ctx context.Context) error {
 }
 
 // adoptFrom merges the marker tables of the SQLite file src into the store. They go through a
-// scratch marker file, so OpenMarkerStore upgrades an older layout and checks the key.
-func (m *MarkerStore) adoptFrom(ctx context.Context, src string) error {
+// scratch marker file, so OpenMarkerStore upgrades an older layout and checks the key. took is false when
+// src is under another key and holds no markers: its floors guard only ids that markers name.
+func (m *MarkerStore) adoptFrom(ctx context.Context, src string) (took bool, err error) {
 	tmp := m.path + ".misplaced"
 	if err := removeAll(tmp); err != nil {
-		return fmt.Errorf("marker store: %w", err)
+		return false, fmt.Errorf("marker store: %w", err)
 	}
 	defer func() { _ = removeAll(tmp) }()
 	if err := copyMarkerTables(ctx, src, tmp); err != nil {
-		return fmt.Errorf("marker store: reading the markers in %s: %w", absOrSame(src), err)
+		return false, fmt.Errorf("marker store: reading the markers in %s: %w", absOrSame(src), err)
 	}
 	other, err := openMarkerStore(tmp, src, m.key)
+	if errors.Is(err, errNoMarkersToAdopt) {
+		return false, nil
+	}
 	if err != nil {
-		return fmt.Errorf("the erasure markers an earlier version kept in %s: %w", absOrSame(src), err)
+		return false, fmt.Errorf("the erasure markers an earlier version kept in %s: %w", absOrSame(src), err)
 	}
 	defer other.Close() //nolint:errcheck
-	return mergeMarkerInto(ctx, m, other)
+	if err := mergeMarkerInto(ctx, m, other); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func copyMarkerTables(ctx context.Context, src, dst string) error {
