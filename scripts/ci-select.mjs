@@ -90,7 +90,7 @@ export const CAPABILITIES = [
   "server", // Server Build & Test (both OS legs), Server Deadlock & Tag Tests, Server Race Tests, Server Coverage Floor
   "client", // Client Static Checks, Client Unit Tests (both zones), Node policy
   "rust", // Rust Unit Tests, Client Rust checks (Windows)
-  "livekitvendor", // the vendored livekit patch tests, a step inside Rust Unit Tests
+  "livekitvendor", // the vendored crates' patch tests, a step inside Rust Unit Tests
   "browser", // Client E2E (Playwright) + Client E2E (parity subset) + Client E2E (Deck)
   "integration", // Client E2E (real server and media) + Admin Panel E2E
   "native", // Client E2E (Windows native), its app, installer and Rust jobs
@@ -195,12 +195,13 @@ const RUST_READS_OUTSIDE = new Set([
 ]);
 
 /**
- * The vendored livekit crate and the lockfile it resolves through. A step
+ * The vendored crates and the lockfile they resolve through. A step
  * inside rust-tests, not a job: `cargo test --lib` there covers the root
  * package only, so the patched crate's own tests run in their own step, against
- * the root lockfile, when either input moves.
+ * the root lockfile, when either input moves. The compare of every vendored
+ * crate with its package runs on the same selection.
  */
-const LIVEKIT_VENDOR_PREFIX = "Client/src-tauri/vendor/livekit/";
+const VENDOR_PREFIX = "Client/src-tauri/vendor/";
 const LIVEKIT_VENDOR_PATHS = new Set(["Client/src-tauri/Cargo.lock"]);
 
 /**
@@ -424,7 +425,7 @@ export function classify(paths) {
     if (BROWSER_READS_SRC_TAURI.has(path)) add("browser");
     if (RUST_READS_OUTSIDE.has(path)) add("rust");
     if (RUST_HARNESS_PREFIXES.some((p) => path.startsWith(p))) add("rust");
-    if (path.startsWith(LIVEKIT_VENDOR_PREFIX) || LIVEKIT_VENDOR_PATHS.has(path)) {
+    if (path.startsWith(VENDOR_PREFIX) || LIVEKIT_VENDOR_PATHS.has(path)) {
       add("rust", "livekitvendor");
     }
     if (K6_HARNESS_PATHS.has(path)) add("server");

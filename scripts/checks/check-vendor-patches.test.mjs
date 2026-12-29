@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { check, compare, documentedTags, markersIn } from "./check-vendor-patches.mjs";
+import { VENDORED, check, compare, documentedTags, markersIn } from "./check-vendor-patches.mjs";
 
 const DOC = [
   "# Doc",
@@ -48,8 +48,11 @@ test("a duplicate entry, a tagless marker and a missing index fail", () => {
   assert.equal(compare(new Set(), [], null).length, 1);
 });
 
-test("every marker in the vendored livekit source is documented, and the reverse", () => {
-  const { tags, problems } = check();
-  assert.ok(tags.size > 0, "no markers found: the scan path is wrong");
-  assert.deepEqual(problems, []);
+test("every marker in the vendored crates is documented, and the reverse", () => {
+  assert.deepEqual(VENDORED.map((v) => v.name).sort(), ["cpal", "livekit"]);
+  for (const { name, dir } of VENDORED) {
+    const { tags, problems } = check(dir);
+    assert.ok(tags.size > 0, `no markers found in ${name}: the scan path is wrong`);
+    assert.deepEqual(problems, [], name);
+  }
 });

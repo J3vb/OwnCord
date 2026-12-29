@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Fail when the vendored LiveKit crate's patch markers and its patch doc differ.
+// Fail when a vendored crate's patch markers and its patch doc differ.
 //
 //   node scripts/checks/check-vendor-patches.mjs
 //   node --test scripts/checks/check-vendor-patches.test.mjs
 //
-// Every patch in Client/src-tauri/vendor/livekit/src carries a marker comment
-// `OWNCORD-PATCH (tag)`. The tag is the key. OWNCORD-PATCH.md lists each tag once
-// in its "Marker index" section as a bullet that starts with
+// Every patch in Client/src-tauri/vendor/<crate>/src carries a marker comment
+// `OWNCORD-PATCH (tag)`. The tag is the key. The crate's OWNCORD-PATCH.md lists
+// each tag once in its "Marker index" section as a bullet that starts with
 // `OWNCORD-PATCH (tag)` in backticks. A tag with no entry, an entry with no
 // marker, or a marker with no tag is an error: the doc is what tells the next
 // person bumping the crate what to re-apply.
@@ -16,7 +16,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const VENDOR_DIR = path.join(ROOT, "Client", "src-tauri", "vendor", "livekit");
+const VENDOR_ROOT = path.join(ROOT, "Client", "src-tauri", "vendor");
+
+/** The vendored crates: every directory under Client/src-tauri/vendor. */
+export const VENDORED = readdirSync(VENDOR_ROOT, { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .map((e) => ({ name: e.name, dir: path.join(VENDOR_ROOT, e.name) }));
 
 const TAGGED = /OWNCORD-PATCH \(([^)]+)\)/g;
 // A bare `OWNCORD-PATCH` is allowed only as the file name OWNCORD-PATCH.md.
@@ -77,8 +82,8 @@ function* rustFiles(dir) {
   }
 }
 
-/** Read the real tree and return the problems. */
-export function check(vendorDir = VENDOR_DIR) {
+/** Read one vendored crate and return its tags and problems. */
+export function check(vendorDir) {
   const tags = new Set();
   const bare = [];
   for (const file of rustFiles(path.join(vendorDir, "src"))) {
@@ -91,10 +96,13 @@ export function check(vendorDir = VENDOR_DIR) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { tags, problems } = check();
-  if (problems.length > 0) {
-    console.error(problems.join("\n"));
-    process.exit(1);
+  for (const { name, dir } of VENDORED) {
+    const { tags, problems } = check(dir);
+    if (problems.length > 0) {
+      console.error(problems.map((p) => `vendored ${name}: ${p}`).join("\n"));
+      process.exitCode = 1;
+    } else {
+      console.log(`vendored ${name}: ${tags.size} patch markers, all documented`);
+    }
   }
-  console.log(`vendored livekit: ${tags.size} patch markers, all documented`);
 }

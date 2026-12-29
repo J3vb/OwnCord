@@ -23,7 +23,9 @@ touch Linux voice do not load it. `Client/CLAUDE.md` keeps the short rule.
   device ids, not the webview's). Audio I/O is the session's own `cpal`
   streams, not the SDK's device module: `native_voice/capture.rs` (APM, then
   RNNoise) and `native_voice/playout.rs` (per-user volume mixer, which also
-  feeds the echo canceller its reference). Video frames never cross IPC:
+  feeds the echo canceller its reference). `cpal` is a vendored copy with two
+  PulseAudio fixes (`src-tauri/vendor/cpal/OWNCORD-PATCH.md`). Video frames
+  never cross IPC:
   each native session serves them on a token-authenticated `127.0.0.1`
   WebSocket (`src-tauri/src/native_voice/video.rs`); remote tracks render
   through `native/videoRenderer.ts` (WebGL; the canvas itself is shown

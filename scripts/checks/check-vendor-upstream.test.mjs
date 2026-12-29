@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 import {
-  VENDOR_DIR,
   checksumProblem,
   compareWithUpstream,
   digestOf,
   parseDoc,
   treeDiff,
 } from "./check-vendor-upstream.mjs";
+import { VENDORED } from "./check-vendor-patches.mjs";
 
 const dirs = [];
 afterEach(() => {
@@ -103,9 +103,11 @@ test("a package is accepted only with the stated checksum", () => {
   assert.match(checksumProblem(bytes, "0".repeat(64)), /states 0{64}/);
 });
 
-test("the real patch doc states a version, a checksum and a digest", () => {
-  const doc = parseDoc(readFileSync(path.join(VENDOR_DIR, "OWNCORD-PATCH.md"), "utf8"));
-  assert.match(doc.version ?? "", /^\d+\.\d+\.\d+$/);
-  assert.match(doc.checksum ?? "", /^[0-9a-f]{64}$/);
-  assert.match(doc.digest ?? "", /^[0-9a-f]{64}$/);
+test("the real patch docs state a version, a checksum and a digest", () => {
+  for (const { name, dir } of VENDORED) {
+    const doc = parseDoc(readFileSync(path.join(dir, "OWNCORD-PATCH.md"), "utf8"), name);
+    assert.match(doc.version ?? "", /^\d+\.\d+\.\d+$/, name);
+    assert.match(doc.checksum ?? "", /^[0-9a-f]{64}$/, name);
+    assert.match(doc.digest ?? "", /^[0-9a-f]{64}$/, name);
+  }
 });
