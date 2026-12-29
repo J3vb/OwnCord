@@ -104,11 +104,13 @@ anything an operator must do first.)
 ### Changed
 
 - **Photos you send no longer hold the place where they were taken, or data about your camera.** The app takes that out before the upload; the picture itself stays the same.
+- **Drag the direct message tabs in the bottom bar into the order you want.** The other tabs make room while you drag, and the order stays after a restart.
 
 ### Fixed
 
 - **Windows: F5 or Ctrl+R could reload the app if the page missed the key, which left you as a ghost in the call.** The main window no longer has the browser's own keys, such as reload and print; OwnCord's own shortcuts work as before.
 - **Linux: after undeafening you heard nobody until you rejoined the call, and a stream you watched again stayed black.** Sound and picture now come back.
+- **The chat window from the bottom bar opened beside its tab when that tab was new.** It now opens right above it.
 - **A quote of a message with a spoiler, and the question before you delete one, said "Spoiler — revealed" while the spoiler was still hidden.** They now say "Spoiler".
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 - **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.

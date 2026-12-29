@@ -12,7 +12,7 @@
 
 import { isImeCommit } from "@lib/text/ime";
 import { Disposable } from "../../lib/disposable";
-import { setOwnedTimeout } from "../../lib/dom";
+import { suppressNextClick } from "../../lib/ui/suppressClick";
 import { channelsStore } from "../../stores/channels.store";
 import { uiStore } from "../../stores/ui.store";
 import { voiceStore } from "../../stores/voice.store";
@@ -56,23 +56,6 @@ function clearDropHighlight(): void {
   document.querySelectorAll(".voice-drop-target").forEach((el) => {
     el.classList.remove("voice-drop-target");
   });
-}
-
-/** Swallow the click that follows a drag's mouseup, so a drop does not also
- *  open the dragged user's profile or stream. */
-function suppressNextClick(): void {
-  const owner = new Disposable();
-  document.addEventListener(
-    "click",
-    (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      owner.destroy();
-    },
-    { capture: true, signal: owner.signal },
-  );
-  // The click, when one comes, is dispatched before any timer runs.
-  setOwnedTimeout(owner.signal, () => owner.destroy(), 0);
 }
 
 /** Mark a voice channel's wrapper (its row and participant list) as a drop area. */

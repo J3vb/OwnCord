@@ -5,7 +5,8 @@
  * closes it. Every conversation with a tab is marked in the Direct panel, so one
  * whose tab did not fit is still found there.
  *
- * Arrow keys step between the tabs, so the row is one Tab stop. Tabs that do
+ * A tab dragged along the row takes another place, and the others make room
+ * (dmTabDrag.ts). Arrow keys step between the tabs, so the row is one Tab stop. Tabs that do
  * not fit collapse into a "+N" button after the last visible one, with a menu
  * of them (dmTabOverflow.ts).
  */
@@ -33,6 +34,7 @@ import {
   type DmFolderRowModel,
   watchDmListInputs,
 } from "../sidebarDmRow";
+import { createTabDrag } from "./dmTabDrag";
 import { createTabOverflow, MORE_WIDTH } from "./dmTabOverflow";
 import { closeTab, openTabIds, subscribeOpenTabs, watchDmList } from "./openTabs";
 
@@ -128,6 +130,8 @@ export interface DmTabRowInput {
   readonly onSelect: (dm: DmChannel) => void;
   /** A tab opens its chat in the popup chat: it says whether that is expanded. */
   readonly popup?: boolean;
+  /** A dragged tab moved, or the drag ended. */
+  readonly onDrag?: () => void;
   /** Where the focus goes when the "+N" button it was in goes away (the Direct button). */
   readonly focusFallback?: () => HTMLElement | null;
 }
@@ -222,15 +226,23 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
   });
   appendChildren(element, list, more.element);
   const rows = createRowOwners<DmTabModel>((model, signal) => buildTab(model, signal, input));
+  const drag = createTabDrag({
+    list,
+    step: TAB_WIDTH + TAB_GAP,
+    redraw: render,
+    onMoved: () => input.onDrag?.(),
+  });
   let width: number | null = null;
 
   function render(): void {
     const channels = dmStore.getState().channels;
     const byId = new Map(channels.map((dm) => [dm.channelId, dm]));
-    const open = openTabIds()
+    const listed = openTabIds().filter((id) => byId.has(id));
+    const visible = visibleTabCount(listed.length, width);
+    const open = drag
+      .arrange(listed, visible)
       .map((id) => byId.get(id))
       .filter((dm): dm is DmChannel => dm !== undefined);
-    const visible = visibleTabCount(open.length, width);
     const shown = open.slice(0, visible);
     const activeId = channelsStore.getState().activeChannelId;
     reconcileModels<DmChannel, DmTabModel>(list, shown, {
@@ -242,6 +254,7 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
     setRovingTabindex(list, TAB);
     more.update(open.slice(visible));
     syncTicker();
+    drag.settle();
   }
 
   /** One interval while a shown tab is in a call: the elapsed time changes in place, never the tab. */
@@ -311,6 +324,7 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
     destroy: () => {
       if (ticker !== null) clearInterval(ticker);
       ticker = null;
+      drag.destroy();
       owner.destroy();
       for (const unsub of unsubs) unsub();
       more.destroy();

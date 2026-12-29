@@ -85,6 +85,7 @@ export interface DmPopupInput {
 }
 
 export interface DmPopup {
+  readonly follow: () => void; // Its tab moved: stand above it again.
   /** Expand `dm`'s chat, swapping out another one. Refused (false) for the main chat's DM. */
   open(dm: DmChannel): boolean;
   /** Minimise; `restoreFocus` puts the focus on the chat's tab. */
@@ -465,10 +466,8 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
 
   /** "Open in main chat": the main list displaces this one and its composer takes the draft. */
   function openInMain(): void {
-    const c = chat;
-    const dm = c === null ? undefined : liveDm(c.id);
-    if (dm === undefined) return;
-    input.onOpenInMain(dm);
+    const dm = chat === null ? undefined : liveDm(chat.id);
+    if (dm !== undefined) input.onOpenInMain(dm);
   }
 
   function open(dm: DmChannel): boolean {
@@ -493,6 +492,7 @@ export function createDmPopup(input: DmPopupInput): DmPopup {
   return {
     open,
     minimise,
+    follow: () => void (chat?.expanded != null && place(chat)),
     heldId: () => chat?.id ?? null,
     isExpanded: () => chat?.expanded != null,
     destroy,

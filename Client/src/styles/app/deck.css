@@ -578,6 +578,16 @@ html.layout-deck .deck-dm-tab {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-secondary);
+  /* A finger drags the tab, it never pans the page. */
+  touch-action: none;
+}
+/* The tab being dragged is drawn over the others (dmTabDrag.ts moves it). */
+html.layout-deck .deck-dm-tab.dragging {
+  z-index: 1;
+  border-color: var(--border-control);
+}
+html.layout-deck .deck-dm-tab.dragging .deck-dm-tab-open {
+  cursor: grabbing;
 }
 html.layout-deck .deck-dm-tab.active {
   border-color: var(--border-control);

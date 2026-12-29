@@ -556,6 +556,61 @@ test.describe("Command Deck Direct dock and folder", () => {
     await expect(sidebar).toHaveClass(/drawer-open/);
     await expect(head(page)).toBeFocused();
   });
+
+  test("a chat tab dragged along the row takes its new place, the open popup chat follows it, and the order is kept", async ({
+    page,
+  }) => {
+    await startDirectScene(page, { viewport: { width: 1280, height: 800 } });
+    for (const id of [MIRA, CREW, TESS]) await openPopupFromPanel(page, id);
+    const ids = () =>
+      page
+        .locator(".deck-dm-tab")
+        .evaluateAll((tabs) => tabs.map((t) => Number((t as HTMLElement).dataset.channelId)));
+    expect(await ids()).toEqual([TESS, CREW, MIRA]);
+    const held = page.locator(`.deck-dm-tab[data-channel-id="${TESS}"]`);
+    const from = (await held.boundingBox())!;
+    const last = (await page.locator(".deck-dm-tab").last().boundingBox())!;
+    const popupX = async () => Math.round((await dmPopup(page).boundingBox())!.x);
+    // The popup stands centred above its tab.
+    const above = (tab: { x: number; width: number }) =>
+      Math.round(tab.x + tab.width / 2 - 380 / 2);
+    await expect.poll(popupX).toBe(above(from));
+
+    // Grabbed by its picture, which the browser would otherwise drag itself.
+    const y = from.y + from.height / 2;
+    await page.mouse.move(from.x + 18, y);
+    await page.mouse.down();
+    await page.mouse.move(last.x - 60, y, { steps: 8 });
+    await expect(held).toHaveClass(/dragging/);
+    // The held tab is under the pointer and the others made room.
+    expect(Math.abs((await held.boundingBox())!.x + 18 - (last.x - 60))).toBeLessThan(2);
+    expect(await ids()).toEqual([CREW, MIRA, TESS]);
+    // The popup goes along, and Escape puts it back with its tab.
+    expect(await popupX()).toBeGreaterThan(above(from));
+    await page.keyboard.press("Escape");
+    expect(await ids()).toEqual([TESS, CREW, MIRA]);
+    expect(await popupX()).toBe(above(from));
+    await page.mouse.up();
+    await expect(dmPopup(page)).toBeVisible();
+
+    await page.mouse.move(from.x + 18, y);
+    await page.mouse.down();
+    await page.mouse.move(last.x - 60, y, { steps: 8 });
+    await page.mouse.up();
+
+    await expect(held).not.toHaveClass(/dragging/);
+    expect(await ids()).toEqual([CREW, MIRA, TESS]);
+    expect(Math.abs((await held.boundingBox())!.x - last.x)).toBeLessThan(1);
+    // The release was no click: Tess's popup is still open, and moved with its tab.
+    await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(TESS));
+    await expect.poll(popupX).toBe(above(last));
+    // The row is drawn from the saved order again after the narrow layout.
+    await page.setViewportSize({ width: 780, height: 600 });
+    await expect(held).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(held).toBeVisible();
+    expect(await ids()).toEqual([CREW, MIRA, TESS]);
+  });
 });
 
 test.describe("Command Deck chat tabs that do not fit", () => {
