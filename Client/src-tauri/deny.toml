@@ -23,16 +23,12 @@ yanked = "warn"
 ignore = [
   # zvariant, zvariant_derive and zbus_names were folded into zbus 6.0.0 and are
   # no longer published on their own. zbus 5 still depends on them, through
-  # notify-rust, tauri-plugin-opener and tauri-plugin-single-instance, all
-  # Linux D-Bus paths. Drop these when every dependent resolves zbus >= 6.
+  # tauri-plugin-notification, tauri-plugin-opener and
+  # tauri-plugin-single-instance, all Linux D-Bus paths. Drop these when every
+  # dependent resolves zbus >= 6.
   { id = "RUSTSEC-2026-0370", reason = "unmaintained; zvariant via zbus 5, Linux D-Bus only" },
   { id = "RUSTSEC-2026-0371", reason = "unmaintained; zbus_names via zbus 5, Linux D-Bus only" },
   { id = "RUSTSEC-2026-0372", reason = "unmaintained; zvariant_derive via zbus 5, Linux D-Bus only" },
-  # Fixed in zbus 6.9.0 only, which notify-rust resolves; there is no zbus 5
-  # release with the fix. The zbus 5 users are tauri-plugin-notification,
-  # tauri-plugin-opener and tauri-plugin-single-instance, on the user's own
-  # session bus. Drop this together with the three above.
-  { id = "RUSTSEC-2026-0724", reason = "no fixed zbus 5; tauri plugins only, Linux session bus only" },
 
   # chrono is unmaintained upstream, with no patched version. It arrives only
   # through the Linux native voice tree (livekit, livekit-data-stream and
