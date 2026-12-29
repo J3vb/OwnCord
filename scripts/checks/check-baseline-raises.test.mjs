@@ -287,7 +287,11 @@ test("a renamed baseline is compared with its old path, not read as new", () => 
 test("a new baseline file: its list entries are loosened, its new limits are not", () => {
   const q = "Client/tests/e2e/quarantine.json";
   const d = "scripts/checks/rust-duplication-baseline.json";
-  const r = compare({}, { [q]: real(q), [d]: real(d) });
+  // The real list may be empty, so the new file brings an entry of its own.
+  const list = edit(q, (doc) =>
+    doc.quarantine.push({ file: "b.spec.ts", title: "t", expires: "2027-01-01" }),
+  );
+  const r = compare({}, { [q]: list, [d]: real(d) });
   assert.ok(keys(r).every((k) => k.startsWith(q)));
   assert.ok(r.loosened.length >= 1);
 });
