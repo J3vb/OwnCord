@@ -409,6 +409,27 @@ describe("renderers", () => {
       ac.abort();
     });
 
+    it("names a spoiler in a quote without saying that it was revealed", () => {
+      const text = "the butler ||did it||";
+      const parent = makeMessage({ id: 1, content: text });
+      const outside = {
+        id: 999,
+        user: { id: 10, username: "alice", avatar: null },
+        content: text,
+        deleted: false,
+        has_attachments: false,
+      };
+      const ac = new AbortController();
+      for (const reply of [
+        makeMessage({ id: 2, replyTo: 1, content: "reply" }),
+        makeMessage({ id: 3, replyTo: 999, content: "reply", referencedMessage: outside }),
+      ]) {
+        const el = renderMessage(reply, false, [parent, reply], makeOpts(), ac.signal);
+        expect(el.querySelector(".rr-text")?.textContent).toBe("the butler Spoiler");
+      }
+      ac.abort();
+    });
+
     it("shows the deleted notice for a redacted snippet", () => {
       const reply = makeMessage({
         id: 2,

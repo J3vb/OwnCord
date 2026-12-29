@@ -103,6 +103,8 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **Linux: after undeafening you heard nobody until you rejoined the call, and a stream you watched again stayed black.** Sound and picture now come back at once.
+- **A quote of a message with a spoiler said "Spoiler — revealed" while the spoiler was still hidden.** It now says "Spoiler".
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 
 ### Known issues

@@ -77,7 +77,7 @@ export function currentMessageUser(): MessageUser | null {
  *  extra beyond its author. */
 export function renderDeletePreview(msg: Message): HTMLElement {
   const author = resolveDisplayName(resolveAuthor(msg.user));
-  const plain = Array.from(markdownToPlainText(msg.content, messagingText("spoiler.revealed")));
+  const plain = Array.from(markdownToPlainText(msg.content, messagingText("spoiler.attachment")));
   const excerpt = plain.slice(0, DELETE_PREVIEW_MAX_CHARS).join("");
   const preview = createElement("div", {
     class: "msg-delete-preview",

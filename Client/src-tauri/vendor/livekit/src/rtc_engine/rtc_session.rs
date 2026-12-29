@@ -1811,7 +1811,11 @@ impl SessionInner {
                 if !streams.is_empty() {
                     let stream = streams.remove(0);
                     let mid = transceiver.mid().unwrap_or_default();
-                    let already_dispatched = !mid.is_empty()
+                    // OWNCORD-PATCH (track asked for again): only single PC mode
+                    // reports a stream twice and prunes the set. With two
+                    // connections every event is a new subscription.
+                    let already_dispatched = self.single_pc_mode
+                        && !mid.is_empty()
                         && !self.dispatched_streams.lock().insert((mid, stream.id()));
                     if !already_dispatched {
                         let _ = self.emitter.send(SessionEvent::MediaTrack {

@@ -303,6 +303,30 @@ handler. Marked `OWNCORD-PATCH (signal input)` in
   `parse_ice_candidate_json`, `split_join_response`, `sanitize_audio_level`)
   have unit tests in both files.
 
+## Track asked for again
+
+`RtcEvent::Track` remembers each stream it reported in `dispatched_streams` and
+drops a second report of the same one. That is meant for single peer connection
+mode, where `process_remote_track_addition` reports streams too and removes
+the ones that went away. OwnCord uses two connections: nothing removes a stream
+there, and livekit-server reuses the transceiver for a track that is
+unsubscribed and later subscribed again. The report of the new subscription was
+dropped, `TrackSubscribed` never came, and the listener heard nothing (after
+deafen and undeafen) or kept a black tile (a stream watched again). The patch
+keeps the check for single peer connection mode only.
+
+```diff
+--- src/rtc_engine/rtc_session.rs
++++ src/rtc_engine/rtc_session.rs
+-                    let already_dispatched = !mid.is_empty()
++                    // OWNCORD-PATCH (track asked for again): only single PC mode
++                    // reports a stream twice and prunes the set. With two
++                    // connections every event is a new subscription.
++                    let already_dispatched = self.single_pc_mode
++                        && !mid.is_empty()
+                         && !self.dispatched_streams.lock().insert((mid, stream.id()));
+```
+
 ## Marker index
 
 Every marker in the source reads `OWNCORD-PATCH (tag)`. The tag is the key:
@@ -379,6 +403,14 @@ below must stay in this form, one per tag.
     dropped sender wait have no test.
   - Drop when: upstream handles these inputs without unwrap or panic. Check each
     site; some may already be fixed.
+- `OWNCORD-PATCH (track asked for again)`
+  - Where: `src/rtc_engine/rtc_session.rs` (the `RtcEvent::Track` arm).
+  - Why: with two peer connections a track that is subscribed again was never
+    reported. See "Track asked for again" above.
+  - Test: the native-voice interop cases "a native peer plays the others again
+    after dropping their tracks".
+  - Drop when: upstream forgets a stream when its track is unsubscribed. None
+    known yet.
 
 - `OWNCORD-PATCH (lint scope)`
   - Where: `src/lib.rs` (the crate-level `#![allow(warnings, clippy::...)]`).
@@ -401,7 +433,7 @@ records it here: document the change, then set the digest to the value the
 check prints (`--print-digest`). CI runs it in the Rust Unit Tests job with the
 patch tests below.
 
-Patched files digest: `9dc6fee3222324a21419536764af7a7ec870c940182a58397b1bbada2820ee67`
+Patched files digest: `5ad84b6cd39ebe0877e69c0187451f6922ef7d341a9ab240987d75c97e9c8b43`
 
 ## Dropping it
 
@@ -410,7 +442,7 @@ release ships an equivalent option (upstream PR to livekit/rust-sdks pending).
 Upstream livekit 0.11.0 is the candidate to re-check every marker against when the crate is next bumped.
 That is an SDK bump: re-verify the libwebrtc pin per the comment in
 `Cargo.toml`. On any bump, re-apply the diff above and the `OWNCORD-PATCH (signal input)`
-markers (`grep -rn 'signal input' src`), the two `OWNCORD-PATCH (video bitrate)` methods (`grep -rn 'video bitrate' src`) and the `OWNCORD-PATCH (renegotiate)` method to the new package.
+markers (`grep -rn 'signal input' src`), the two `OWNCORD-PATCH (video bitrate)` methods (`grep -rn 'video bitrate' src`) the `OWNCORD-PATCH (renegotiate)` method and the `OWNCORD-PATCH (track asked for again)` condition to the new package.
 
 ## Tests
 
