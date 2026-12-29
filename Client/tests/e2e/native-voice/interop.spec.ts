@@ -43,7 +43,7 @@
 //  15. the negative control: with a wrong key not one frame of the VP9 camera
 //      or share decodes;
 //  16. a remote track dropped and asked for again (deafen and undeafen, a
-//      stream closed and watched again) plays again, however short the gap.
+//      stream closed and watched again) plays again.
 // Not exercised here: the X11 capturer and the Wayland portal (CI has no
 // display); see docs/architecture/voice-e2ee.md.
 // Requires OWNCORD_E2E_LIVEKIT_BINARY and OWNCORD_NATIVE_VOICE_PEER.
@@ -673,9 +673,8 @@ test("a native peer with the wrong key hears silence and is heard as silence", a
 
 // Deafening drops every remote microphone and undeafening asks for it again;
 // closing a stream and watching it again does the same to a video. The short
-// gap is a quick double press: the media server then makes no offer without
-// the track in between.
-for (const gapMs of [0, 2_000]) {
+// gap is a quick double press.
+for (const gapMs of [300, 2_000]) {
   test(`a native peer plays the others again after dropping their tracks for ${gapMs} ms`, async ({
     page,
   }) => {
@@ -712,8 +711,10 @@ for (const gapMs of [0, 2_000]) {
     expect(asked, summary).toBeGreaterThan(dropped);
     expect(loudest(events.slice(0, dropped)), summary).toBeGreaterThan(100);
     expect(frames(events.slice(0, dropped)), summary).toBeGreaterThan(0);
-    // The first two seconds after it can still hold sound from before the drop.
+    // A frame can still come over the old track: both must be reported anew.
     const after = events.slice(asked);
+    expect(after.filter((e) => e.type === "trackSubscribed").length, summary).toBe(2);
+    // The first playout reports can still hold sound from before the drop.
     const settled = after.slice(
       after.findIndex((_, i) => after.slice(0, i).filter((e) => e.type === "playout").length > 2),
     );

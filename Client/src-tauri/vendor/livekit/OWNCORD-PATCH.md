@@ -408,7 +408,8 @@ below must stay in this form, one per tag.
   - Why: with two peer connections a track that is subscribed again was never
     reported. See "Track asked for again" above.
   - Test: the native-voice interop cases "a native peer plays the others again
-    after dropping their tracks".
+    after dropping their tracks for 2000 ms" fails without it; the same case with
+    a short gap passed without it too.
   - Drop when: upstream forgets a stream when its track is unsubscribed. None
     known yet.
 
@@ -442,7 +443,7 @@ release ships an equivalent option (upstream PR to livekit/rust-sdks pending).
 Upstream livekit 0.11.0 is the candidate to re-check every marker against when the crate is next bumped.
 That is an SDK bump: re-verify the libwebrtc pin per the comment in
 `Cargo.toml`. On any bump, re-apply the diff above and the `OWNCORD-PATCH (signal input)`
-markers (`grep -rn 'signal input' src`), the two `OWNCORD-PATCH (video bitrate)` methods (`grep -rn 'video bitrate' src`) the `OWNCORD-PATCH (renegotiate)` method and the `OWNCORD-PATCH (track asked for again)` condition to the new package.
+markers (`grep -rn 'signal input' src`), the two `OWNCORD-PATCH (video bitrate)` methods (`grep -rn 'video bitrate' src`), the `OWNCORD-PATCH (renegotiate)` method and the `OWNCORD-PATCH (track asked for again)` condition to the new package.
 
 ## Tests
 
