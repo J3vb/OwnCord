@@ -182,6 +182,8 @@ describe("API session ownership", () => {
       const api = createApiClient({ host: "old.example", token: "old-token" });
       const result = send(api);
       const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
+      // An upload reads its file first.
+      await vi.waitFor(() => expect(mockProxy).toHaveBeenCalledTimes(1));
       api.setConfig({ host: "new.example", token: "new-token" });
       await rejected;
       proxy.resolve("https://old.example");

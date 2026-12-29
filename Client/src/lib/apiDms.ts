@@ -15,6 +15,7 @@ import { SessionScope } from "./net/sessionScope";
 import { ensureHttpProxy } from "./net/httpProxy";
 import { desktop } from "../platform/desktop";
 import type { ApiTransport } from "./apiShared";
+import { cleanPhoto } from "./media/cleanPhoto";
 
 /** The DM, voice and health calls of the REST client. */
 export function createDmsApi(t: ApiTransport) {
@@ -76,13 +77,13 @@ export function createDmsApi(t: ApiTransport) {
      * summary read failed after the commit and the dm_channel_open that follows
      * carries the state.
      */
-    uploadGroupDmIcon(
+    async uploadGroupDmIcon(
       channelId: number,
       file: File,
       signal?: AbortSignal,
     ): Promise<GroupDmResponse | undefined> {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await t.session.run(cleanPhoto(file)));
       return t.request("GroupDmOrNone", "POST", `/dms/${channelId}/icon`, formData, signal, {
         multipart: true,
       });

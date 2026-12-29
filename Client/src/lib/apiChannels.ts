@@ -25,6 +25,7 @@ import type {
   ChannelResponse,
 } from "./types";
 import { channelMediaParams, userUploadsParams } from "./apiShared";
+import { cleanPhoto } from "./media/cleanPhoto";
 import type { ApiTransport } from "./apiShared";
 
 /** The channel content calls of the REST client. */
@@ -372,14 +373,14 @@ export function createChannelsApi(t: ApiTransport) {
      * called at all when the native transport reports none (e.g. a browser
      * adapter with no progress channel).
      */
-    uploadFile(
+    async uploadFile(
       file: File,
       signal?: AbortSignal,
       onProgress?: (fraction: number) => void,
       voice?: VoiceUploadMeta,
     ): Promise<UploadResponse> {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await t.session.run(cleanPhoto(file)));
       // A voice message declares its length and waveform in the query:
       // both or neither, which one optional object guarantees.
       const query =
@@ -442,10 +443,10 @@ export function createChannelsApi(t: ApiTransport) {
      * GIF/WebP, at most 512 KB and 128x128), so the only thing this promises
      * is to send it; a rejection arrives as an ApiClientError with the reason.
      */
-    uploadEmoji(shortcode: string, file: File, signal?: AbortSignal): Promise<EmojiResponse> {
+    async uploadEmoji(shortcode: string, file: File, signal?: AbortSignal): Promise<EmojiResponse> {
       const formData = new FormData();
       formData.append("shortcode", shortcode);
-      formData.append("file", file);
+      formData.append("file", await t.session.run(cleanPhoto(file)));
 
       return t.request("EmojiResponse", "POST", "/emoji", formData, signal, { multipart: true });
     },

@@ -101,6 +101,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Changed
+
+- **Photos you send no longer hold the place where they were taken, or data about your camera.** The app takes that out before the upload; the picture itself stays the same.
+
 ### Fixed
 
 - **Linux: after undeafening you heard nobody until you rejoined the call, and a stream you watched again stayed black.** Sound and picture now come back.

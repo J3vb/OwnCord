@@ -37,6 +37,11 @@ describe("REST client requests", () => {
 
   describe("multipart uploads", () => {
     const file = new File(["hello"], "pic.png", { type: "image/png" });
+    /** A JPEG that holds nothing but a comment. */
+    const photo = new File(
+      [Uint8Array.of(0xff, 0xd8, 0xff, 0xfe, 0, 4, 0x68, 0x69, 0xff, 0xd9)],
+      "me.jpg",
+    );
 
     async function sentForm(): Promise<FormData> {
       const body = callInit().body;
@@ -64,6 +69,27 @@ describe("REST client requests", () => {
       expect(sent.name).toBe("pic.png");
       expect(sent.size).toBe(5);
       expect(callHeaders()["Content-Type"]).toBeUndefined();
+    });
+
+    it.each([
+      ["uploadAvatar", (a: Api, f: File) => a.uploadAvatar(f), "UploadResponse"],
+      ["uploadBanner", (a: Api, f: File) => a.uploadBanner(f), "UploadResponse"],
+      ["uploadFile", (a: Api, f: File) => a.uploadFile(f), "UploadResponse"],
+      ["uploadGroupDmIcon", (a: Api, f: File) => a.uploadGroupDmIcon(9, f), "GroupDmOrNone"],
+      ["uploadEmoji", (a: Api, f: File) => a.uploadEmoji("party", f), "EmojiResponse"],
+    ] as const)("%s sends a photo without its camera data", async (_name, call, reply) => {
+      mockFetch.mockResolvedValue(okResponse(validReply(reply)));
+      await call(api, photo);
+      const sent = (await sentForm()).get("file") as File;
+      expect(sent.name).toBe("me.jpg");
+      expect([...new Uint8Array(await sent.arrayBuffer())]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
+    });
+
+    it("sends nothing when the session ends while the photo is cleaned", async () => {
+      const upload = api.uploadFile(photo);
+      api.setConfig({ host: "other.test", token: "other" });
+      await expect(upload).rejects.toMatchObject({ name: "AbortError" });
+      expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it("uploadEmoji sends the shortcode and the image", async () => {

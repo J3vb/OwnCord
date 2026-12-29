@@ -25,6 +25,7 @@ import {
   type OwnApiToken,
 } from "./apiShared";
 import type { ApiTransport } from "./apiShared";
+import { cleanPhoto } from "./media/cleanPhoto";
 
 /** The auth and account calls of the REST client. */
 export function createAccountApi(t: ApiTransport) {
@@ -154,9 +155,9 @@ export function createAccountApi(t: ApiTransport) {
      * On success the server has already pointed the user's avatar at the
      * served file and broadcast a user_update.
      */
-    uploadAvatar(file: File, signal?: AbortSignal): Promise<UploadResponse> {
+    async uploadAvatar(file: File, signal?: AbortSignal): Promise<UploadResponse> {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await t.session.run(cleanPhoto(file)));
 
       return t.request("UploadResponse", "POST", "/users/me/avatar", formData, signal, {
         multipart: true,
@@ -190,9 +191,9 @@ export function createAccountApi(t: ApiTransport) {
      * caller turns that into its own message. On success the server has already
      * broadcast a user_update.
      */
-    uploadBanner(file: File, signal?: AbortSignal): Promise<UploadResponse> {
+    async uploadBanner(file: File, signal?: AbortSignal): Promise<UploadResponse> {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", await t.session.run(cleanPhoto(file)));
 
       return t.request("UploadResponse", "POST", "/users/me/banner", formData, signal, {
         multipart: true,
