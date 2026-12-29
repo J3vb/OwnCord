@@ -627,12 +627,12 @@ func TestAdoptMisplaced_SkipsEmptyTablesUnderAnotherKey(t *testing.T) {
 // other way round. What was taken over is reported either way.
 func TestAdoptMisplaced_OwnMarkersBesideEmptyTablesUnderAnotherKey(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	otherKey, key := bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{8}, 32)
 	nothing := func(*MarkerStore) {}
 	for name, ownCarried := range map[string]bool{"own markers carried": true, "own markers in the database": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			ctx := context.Background()
 			data := t.TempDir()
 			path := filepath.Join(data, "chatserver.db")
 			carriedKey, insideKey := otherKey, key
