@@ -104,6 +104,7 @@ anything an operator must do first.)
 ### Fixed
 
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
+- **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.
 
 ### Known issues
 

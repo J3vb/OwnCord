@@ -507,8 +507,8 @@ func TestAdoptMisplaced_MarkersInsideTheDatabase(t *testing.T) {
 	recordTestMarker(t, 42)(ms)
 
 	// A crash after the merge and before the drop repeats the whole step.
-	if err := ms.adoptFrom(ctx, path); err != nil {
-		t.Fatal(err)
+	if took, err := ms.adoptFrom(ctx, path); err != nil || !took {
+		t.Fatalf("adoptFrom = %v, %v", took, err)
 	}
 	for i, wantFound := range []bool{true, false} {
 		if found, err := ms.AdoptMisplaced(ctx, d); err != nil || found != wantFound {
@@ -550,6 +550,76 @@ func TestAdoptMisplaced_RefusesMarkersUnderAnotherKey(t *testing.T) {
 	}
 	if tokens := markerTokens(t, ms); len(tokens) != 0 {
 		t.Errorf("a refused adoption merged %v", tokens)
+	}
+}
+
+// With no markers there is no erasure to keep, so another key does not refuse; the server's own markers
+// and floors stay as they were.
+func TestAdoptMisplaced_SkipsEmptyTablesUnderAnotherKey(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	otherKey, key := bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{8}, 32)
+	root := t.TempDir()
+	data := filepath.Join(root, "my#chat")
+	path := filepath.Join(data, "chatserver.db")
+	floorOnly := func(ms *MarkerStore) {
+		if err := ms.RaiseSequenceFloor(ctx, SequenceFloorUsers, 900); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeOldDatabase(t, path, "restored", otherKey, floorOnly)
+	if err := CarryMarkersForRestore(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(root, "my")
+	other, err := OpenMarkerStore(old, otherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	d := openForTest(t, path)
+	ms := openStoreIn(t, data, key)
+	recordTestMarker(t, 41)(ms)
+	for i := range 2 {
+		if adopted, err := ms.AdoptMisplaced(ctx, d); err != nil || adopted {
+			t.Fatalf("AdoptMisplaced call %d = %v, %v; want nothing adopted", i+1, adopted, err)
+		}
+	}
+	for _, table := range markerTables {
+		if has, err := hasTable(path, table); err != nil || has {
+			t.Errorf("the database still has %s: %v, %v", table, has, err)
+		}
+	}
+	if left, err := carriedMarkerFiles(path); err != nil || len(left) != 0 {
+		t.Errorf("carried files left: %v, %v", left, err)
+	}
+	if tokens := markerTokens(t, ms); len(tokens) != 1 || tokens[0] != ms.SubjectToken(41) {
+		t.Errorf("markers = %v, want only this server's own", tokens)
+	}
+	if floors, err := ms.SequenceFloors(ctx); err != nil || floors[SequenceFloorUsers] != 51 {
+		t.Errorf("floors = %v, %v; want users 51", floors, err)
+	}
+	if got := readProbe(t, d); got != "restored" {
+		t.Errorf("probe = %q", got)
+	}
+
+	// The server using the other file erases an account: now it holds something that must not be skipped.
+	again, err := OpenMarkerStore(old, otherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordTestMarker(t, 43)(again)
+	if err := again.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ms.AdoptMisplaced(ctx, d); !errors.Is(err, ErrMarkerKeyMismatch) {
+		t.Errorf("AdoptMisplaced after a marker = %v, want ErrMarkerKeyMismatch", err)
 	}
 }
 
