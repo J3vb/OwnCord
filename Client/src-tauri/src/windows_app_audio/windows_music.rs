@@ -6,7 +6,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::mpsc::Sender;
 
 use windows::core::Interface as _;
 use windows::Win32::Media::Audio::{
@@ -29,7 +28,7 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::Shell::ExtractIconExW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
-use super::follow::{follow, sound_target};
+use super::follow::{watch, Followed, Processes};
 use super::icon_png::icon_data_url;
 use super::music::{
     assemble_apps, check_music_target, exe_file_name, exe_stem, exe_unchanged, group_sessions,
@@ -397,36 +396,33 @@ pub fn resolve_music_pid(pid: u32, listed: Option<String>) -> Result<u32, String
     Ok(pid)
 }
 
-/// Tell `targets` which process plays the sound of the shared window's app
-/// `owner`, each time that changes, until the capture ends. Blocks. The
-/// process list is read only when other processes play than at the last look.
-pub fn watch_window_sound(owner: u32, shared: &Shared, targets: &Sender<u32>) {
+/// Keep `followed` on the process that plays the sound of the shared window's
+/// app `owner`, until the capture ends. Blocks. While the app's own capture
+/// hears sound, nothing is read.
+pub fn watch_window_sound(owner: u32, followed: &Followed, shared: &Shared) {
     let _com = ComGuard::init();
-    let mut seen = Vec::new();
-    follow(owner, shared, targets, |current| {
-        let playing = match playing_pids() {
-            Ok(playing) => playing,
-            Err(e) => {
-                log::debug!("[app_audio] reading what plays: {e}");
-                return current;
-            }
-        };
-        if playing == seen {
+    watch(followed, shared, |current, hears| {
+        if hears && current == owner {
             return current;
         }
-        let Ok(parents) = parent_map() else {
-            return current;
-        };
-        let target = sound_target(
-            owner,
-            current,
-            &playing,
-            &parents,
-            |pid| exe_path(pid).as_deref().and_then(exe_file_name),
-            process_created,
-            &own_family(&parents).0,
-        );
-        seen = playing;
-        target
+        look_for_sound(owner, current, hears).unwrap_or_else(|e| {
+            log::debug!("[app_audio] looking for the app's sound: {e}");
+            current
+        })
     });
+}
+
+fn look_for_sound(owner: u32, current: u32, hears: bool) -> Result<u32, String> {
+    let playing = playing_pids().map_err(|e| e.to_string())?;
+    if playing.is_empty() && current == owner {
+        return Ok(current);
+    }
+    let parents = parent_map()?;
+    let processes = Processes {
+        parent_of: &parents,
+        exe_of: |pid| exe_path(pid).as_deref().and_then(exe_file_name),
+        created: process_created,
+        own: &own_family(&parents).0,
+    };
+    Ok(processes.sound_target(owner, current, hears, &playing))
 }
