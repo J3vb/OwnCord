@@ -104,6 +104,7 @@ anything an operator must do first.)
 ### Changed
 
 - **Photos you send no longer hold the place where they were taken, or data about your camera.** The app takes that out before the upload; the picture itself stays the same.
+- **Drag the direct message tabs in the bottom bar into the order you want.** The other tabs make room while you drag, and the order stays after a restart.
 
 ### Fixed
 

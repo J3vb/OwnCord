@@ -1,11 +1,12 @@
 /**
  * The Command Deck's open DM tabs: which conversations have a tab in the
- * status bar, newest first. The list is kept on this device per server, under
+ * status bar. A new one goes in front, and a drag along the row puts a tab
+ * anywhere (dmTabDrag.ts). The list is kept on this device per server, under
  * the host the other per-server prefs use (`getChannelMutesHost`), so each
  * server reopens with its own tabs.
  *
  * Picking a conversation opens its tab, and x closes it. Picking one of the
- * tabs that did not fit promotes it to the newest, so it swaps into the row. A new message in a
+ * tabs that did not fit moves it to the front, so it swaps into the row. A new message in a
  * conversation without a tab brings the tab back; a conversation that leaves
  * the DM list (left here or on another device) loses it.
  */
@@ -16,7 +17,7 @@ import { loadPref, savePref } from "@lib/prefs/preferences";
 import { dmStore } from "@stores/dm.store";
 import type { DmChannel } from "@stores/dm.store";
 
-/** More tabs than this are dropped from the end: the oldest go first. */
+/** More tabs than this are dropped from the end of the row. */
 export const MAX_OPEN_TABS = 20;
 
 interface OpenTabsState {
@@ -55,7 +56,7 @@ function write(ids: readonly number[]): void {
   savePref(storageKey(host ?? null), next);
 }
 
-/** The open tabs' channel ids, newest first. */
+/** The open tabs' channel ids, in the order of the row. */
 export function openTabIds(): readonly number[] {
   return current().ids;
 }
@@ -67,11 +68,25 @@ export function openTab(channelId: number): void {
   write([channelId, ...ids]);
 }
 
-/** Make a conversation's tab the newest, opening it when it has none. */
+/** Put a conversation's tab in front, opening it when it has none. */
 export function promoteTab(channelId: number): void {
   const { ids } = current();
   if (ids[0] === channelId) return;
   write([channelId, ...ids.filter((id) => id !== channelId)]);
+}
+
+/** `ids` with `id` in the place of `target` and the rest closed up around it. */
+export function movedTo(ids: readonly number[], id: number, target: number): readonly number[] {
+  const to = ids.indexOf(target);
+  if (id === target || to < 0 || !ids.includes(id)) return ids;
+  return ids.filter((other) => other !== id).toSpliced(to, 0, id);
+}
+
+/** Move a tab to the place of another open tab. */
+export function moveTab(channelId: number, target: number): void {
+  const { ids } = current();
+  const next = movedTo(ids, channelId, target);
+  if (next !== ids) write(next);
 }
 
 /** Close several tabs in one change; ids without a tab are ignored. */
