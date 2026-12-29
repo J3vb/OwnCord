@@ -64,6 +64,16 @@ OwnCord's sound comes from WebView2's audio service, a grandchild of OwnCord. So
 a shared screen leaves out WebView2's browser process, the audio service's
 parent. If that process cannot be read, the share goes out without sound.
 
+An app that shows web pages through WebView2 has the same shape, so its shared
+window would be silent. While a window is shared, `follow.rs` looks once a
+second which processes play and moves the capture to the app's WebView2 browser
+process when the sound comes from there, and back when only the app itself
+plays. One process is captured at a time: while both play, the capture stays
+where it is, because on a Windows build that counts the whole tree two captures
+would double the sound. Only a child of the app that runs the same program as
+the process that plays counts, so an app started from a shared terminal stays
+out.
+
 ## Rules the capture keeps
 
 - Capture only through Windows Graphics Capture and DXGI. No hooks, no code

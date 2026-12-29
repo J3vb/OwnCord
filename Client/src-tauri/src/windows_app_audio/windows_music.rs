@@ -1,15 +1,17 @@
 //! Windows half of the music share: the default output's audio sessions, each
 //! app's name and icon, and the check that a picked pid is still the app that
-//! was listed.
+//! was listed. The watcher behind a shared window's sound (`follow.rs`) reads
+//! its sessions here too.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::mpsc::Sender;
 
 use windows::core::Interface as _;
 use windows::Win32::Media::Audio::{
     eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl2,
-    IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator,
+    IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
@@ -27,12 +29,14 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::Shell::ExtractIconExW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
+use super::follow::{follow, sound_target};
 use super::icon_png::icon_data_url;
 use super::music::{
     assemble_apps, check_music_target, exe_file_name, exe_stem, exe_unchanged, group_sessions,
     AudioSession, Listing,
 };
-use super::windows_impl::{own_family, parent_map};
+use super::windows_impl::{own_family, parent_map, process_created};
+use super::Shared;
 
 // -- music share: sessions, names, icons ----------------------------------
 
@@ -66,7 +70,39 @@ fn enumerate_sessions() -> windows::core::Result<Vec<AudioSession>> {
     unsafe {
         let enumerator: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+        device_sessions(&enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?)
+    }
+}
+
+/// The processes with sound playing right now, on any output: an app can be
+/// set to another output than the default one. In order, each once.
+fn playing_pids() -> windows::core::Result<Vec<u32>> {
+    let mut pids = Vec::new();
+    // SAFETY: as in `enumerate_sessions`.
+    unsafe {
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let devices = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        for index in 0..devices.GetCount()? {
+            // An output that goes away meanwhile must not hide the rest.
+            let sessions = devices.Item(index).and_then(|d| device_sessions(&d));
+            let playing = sessions.unwrap_or_default().into_iter();
+            pids.extend(playing.filter(|s| s.playing && s.pid != 0).map(|s| s.pid));
+        }
+    }
+    pids.sort_unstable();
+    pids.dedup();
+    Ok(pids)
+}
+
+/// Every live session on one output.
+///
+/// # Safety
+/// COM must be initialised on this thread.
+unsafe fn device_sessions(device: &IMMDevice) -> windows::core::Result<Vec<AudioSession>> {
+    // SAFETY: COM calls on interfaces this thread created; each result
+    // is checked and every interface is released on drop.
+    unsafe {
         let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
         let sessions = manager.GetSessionEnumerator()?;
         let count = sessions.GetCount()?;
@@ -359,4 +395,38 @@ pub fn resolve_music_pid(pid: u32, listed: Option<String>) -> Result<u32, String
         .unwrap_or_default();
     exe_unchanged(listed.as_deref(), &current).map_err(str::to_string)?;
     Ok(pid)
+}
+
+/// Tell `targets` which process plays the sound of the shared window's app
+/// `owner`, each time that changes, until the capture ends. Blocks. The
+/// process list is read only when other processes play than at the last look.
+pub fn watch_window_sound(owner: u32, shared: &Shared, targets: &Sender<u32>) {
+    let _com = ComGuard::init();
+    let mut seen = Vec::new();
+    follow(owner, shared, targets, |current| {
+        let playing = match playing_pids() {
+            Ok(playing) => playing,
+            Err(e) => {
+                log::debug!("[app_audio] reading what plays: {e}");
+                return current;
+            }
+        };
+        if playing == seen {
+            return current;
+        }
+        let Ok(parents) = parent_map() else {
+            return current;
+        };
+        let target = sound_target(
+            owner,
+            current,
+            &playing,
+            &parents,
+            |pid| exe_path(pid).as_deref().and_then(exe_file_name),
+            process_created,
+            &own_family(&parents).0,
+        );
+        seen = playing;
+        target
+    });
 }

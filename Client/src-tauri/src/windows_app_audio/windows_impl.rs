@@ -35,6 +35,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::*;
 
+use super::windows_music::watch_window_sound;
 pub use super::windows_music::{list_apps, resolve_music_pid};
 
 /// How long COM may take to activate the process loopback client.
@@ -188,7 +189,7 @@ pub(super) fn parent_map() -> Result<HashMap<u32, u32>, String> {
 
 /// When process `pid` was created, in FILETIME ticks; `None` when it cannot
 /// be opened (gone, or protected).
-fn process_created(pid: u32) -> Option<u64> {
+pub(super) fn process_created(pid: u32) -> Option<u64> {
     // SAFETY: the handle is checked, used for one query with valid out
     // pointers, and closed.
     unsafe {
@@ -493,7 +494,16 @@ fn activation_failed(step: &str, error: &windows::core::Error) -> String {
 /// Start the capture thread and wait until its client is running (or has
 /// failed). The thread is MTA: COM objects never leave it.
 pub fn spawn_capture(pid: u32, shared: Arc<Shared>) -> Result<std::thread::JoinHandle<()>, String> {
-    spawn_loopback(pid, false, shared)
+    spawn_loopback(pid, Scope::App, shared)
+}
+
+/// Capture a shared window's app `pid`, moving to its web engine's process
+/// when the sound comes from there (`follow.rs`).
+pub fn spawn_capture_window(
+    pid: u32,
+    shared: Arc<Shared>,
+) -> Result<std::thread::JoinHandle<()>, String> {
+    spawn_loopback(pid, Scope::Window, shared)
 }
 
 /// Capture every sound except that of `pid` and its children: a shared
@@ -503,18 +513,29 @@ pub fn spawn_capture_excluding(
     pid: u32,
     shared: Arc<Shared>,
 ) -> Result<std::thread::JoinHandle<()>, String> {
-    spawn_loopback(pid, true, shared)
+    spawn_loopback(pid, Scope::AllBut, shared)
+}
+
+/// What a capture of one process takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// Its sound.
+    App,
+    /// Its sound, followed to the process of its tree that plays it.
+    Window,
+    /// Every sound except its own.
+    AllBut,
 }
 
 fn spawn_loopback(
     pid: u32,
-    exclude: bool,
+    scope: Scope,
     shared: Arc<Shared>,
 ) -> Result<std::thread::JoinHandle<()>, String> {
     let (ready_tx, ready_rx) = mpsc::channel();
     let thread = std::thread::Builder::new()
         .name("app-audio-capture".into())
-        .spawn(move || capture_main(pid, exclude, &shared, ready_tx))
+        .spawn(move || capture_main(pid, scope, &shared, ready_tx))
         .map_err(|e| {
             log::warn!("[app_audio] spawn capture thread: {e}");
             "internal".to_string()
@@ -532,7 +553,13 @@ fn spawn_loopback(
     }
 }
 
-fn capture_main(pid: u32, exclude: bool, shared: &Shared, ready: mpsc::Sender<Result<(), String>>) {
+fn capture_main(
+    pid: u32,
+    scope: Scope,
+    shared: &Arc<Shared>,
+    ready: mpsc::Sender<Result<(), String>>,
+) {
+    let exclude = scope == Scope::AllBut;
     // SAFETY: balanced with CoUninitialize below when it succeeded.
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     if com.is_err() {
@@ -549,11 +576,10 @@ fn capture_main(pid: u32, exclude: bool, shared: &Shared, ready: mpsc::Sender<Re
             };
             log::info!("[app_audio] capturing {what} {pid}");
             let _ = ready.send(Ok(()));
-            capture_loop(&client, shared);
-            // SAFETY: the client was started above.
-            if let Err(e) = unsafe { client.audio.Stop() } {
-                log::debug!("[app_audio] Stop: {e}");
-            }
+            let targets = (scope == Scope::Window)
+                .then(|| spawn_watcher(pid, shared.clone()))
+                .flatten();
+            capture_loop(client, targets, shared);
         }
         Err(code) => {
             let _ = ready.send(Err(code));
@@ -564,11 +590,45 @@ fn capture_main(pid: u32, exclude: bool, shared: &Shared, ready: mpsc::Sender<Re
     unsafe { CoUninitialize() };
 }
 
-/// Drain the client into 10 ms frames until told to stop. Wakes at least
-/// every STOP_POLL, so the stop flag is seen within 100 ms.
-fn capture_loop(client: &Client, shared: &Shared) {
+/// Watch, on a thread of its own, which process plays the sound of the app
+/// `pid`. Listing the sessions could take longer than the capture's buffer
+/// holds. The thread ends by itself once the capture stops.
+fn spawn_watcher(pid: u32, shared: Arc<Shared>) -> Option<mpsc::Receiver<u32>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("app-audio-watch".into())
+        .spawn(move || watch_window_sound(pid, &shared, &tx))
+        .inspect_err(|e| log::warn!("[app_audio] spawn watch thread: {e}"))
+        .ok()
+        .map(|_| rx)
+}
+
+fn stop_client(client: &Client) {
+    // SAFETY: `open_client` started the client.
+    if let Err(e) = unsafe { client.audio.Stop() } {
+        log::debug!("[app_audio] Stop: {e}");
+    }
+}
+
+/// Drain the client into 10 ms frames until told to stop, then stop it. Wakes
+/// at least every STOP_POLL, so the stop flag is seen within 100 ms. A process
+/// from `targets` replaces the captured one; if it cannot be captured the
+/// capture stays where it is and follows no further.
+fn capture_loop(mut client: Client, mut targets: Option<mpsc::Receiver<u32>>, shared: &Shared) {
     let mut framer = Framer::default();
     while !shared.stopped() {
+        if let Some(pid) = targets.as_ref().and_then(|rx| rx.try_iter().last()) {
+            match open_client(pid, false) {
+                Ok(next) => {
+                    log::info!("[app_audio] the app's sound moved to process {pid}");
+                    stop_client(&std::mem::replace(&mut client, next));
+                }
+                Err(_) => {
+                    log::warn!("[app_audio] process {pid} could not be captured");
+                    targets = None;
+                }
+            }
+        }
         match client.ready.wait(STOP_POLL.as_millis() as u32) {
             Wait::Signalled => {}
             Wait::TimedOut => continue,
@@ -577,12 +637,13 @@ fn capture_loop(client: &Client, shared: &Shared) {
                 break;
             }
         }
-        if let Err(e) = drain(client, &mut framer, shared) {
+        if let Err(e) = drain(&client, &mut framer, shared) {
             log::warn!("[app_audio] capture ended: {e}");
             break;
         }
     }
     shared.request_stop();
+    stop_client(&client);
 }
 
 fn drain(client: &Client, framer: &mut Framer, shared: &Shared) -> windows::core::Result<()> {
