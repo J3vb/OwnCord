@@ -162,7 +162,7 @@ fn app_sounds_play_beside_the_call_and_each_other() {
             runtime.block_on(sound).expect("the sound plays");
         }
         // The sounds end by themselves, the call does not.
-        assert!(playing_on().contains(&"speakers".to_string()));
+        wait_for("the call alone", || playing_on() == ["speakers"]);
     });
 }
 
