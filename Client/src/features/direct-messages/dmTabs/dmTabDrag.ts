@@ -25,6 +25,8 @@ export interface TabDragInput {
   readonly step: number;
   /** Draws the row again. */
   readonly redraw: () => void;
+  /** The held tab moved, or is back in its place. */
+  readonly onMoved: () => void;
 }
 
 export interface TabDrag {
@@ -65,12 +67,17 @@ export function createTabDrag(input: TabDragInput): TabDrag {
     el.style.transform = "";
   }
 
+  function putBack(): void {
+    drop();
+    input.redraw();
+    input.onMoved();
+  }
+
   function end(): void {
     gesture?.destroy();
     gesture = null;
     if (held === null) return;
-    drop();
-    input.redraw();
+    putBack();
   }
 
   function arrange(next: readonly number[], visible: number): readonly number[] {
@@ -100,6 +107,7 @@ export function createTabDrag(input: TabDragInput): TabDrag {
     }
     el.classList.add("dragging");
     el.style.transform = `translateX(${left - slot * step}px)`;
+    input.onMoved();
   }
 
   function release(): void {
@@ -168,8 +176,7 @@ export function createTabDrag(input: TabDragInput): TabDrag {
         if (ev.key !== "Escape" || held === null || isImeCommit(ev)) return;
         ev.preventDefault();
         ev.stopPropagation();
-        drop();
-        input.redraw();
+        putBack();
       },
       { signal, capture: true },
     );

@@ -570,7 +570,11 @@ test.describe("Command Deck Direct dock and folder", () => {
     const held = page.locator(`.deck-dm-tab[data-channel-id="${TESS}"]`);
     const from = (await held.boundingBox())!;
     const last = (await page.locator(".deck-dm-tab").last().boundingBox())!;
-    const popupBefore = (await dmPopup(page).boundingBox())!;
+    const popupX = async () => Math.round((await dmPopup(page).boundingBox())!.x);
+    // The popup stands centred above its tab.
+    const above = (tab: { x: number; width: number }) =>
+      Math.round(tab.x + tab.width / 2 - 380 / 2);
+    await expect.poll(popupX).toBe(above(from));
 
     // Grabbed by its picture, which the browser would otherwise drag itself.
     const y = from.y + from.height / 2;
@@ -581,6 +585,17 @@ test.describe("Command Deck Direct dock and folder", () => {
     // The held tab is under the pointer and the others made room.
     expect(Math.abs((await held.boundingBox())!.x + 18 - (last.x - 60))).toBeLessThan(2);
     expect(await ids()).toEqual([CREW, MIRA, TESS]);
+    // The popup goes along, and Escape puts it back with its tab.
+    expect(await popupX()).toBeGreaterThan(above(from));
+    await page.keyboard.press("Escape");
+    expect(await ids()).toEqual([TESS, CREW, MIRA]);
+    expect(await popupX()).toBe(above(from));
+    await page.mouse.up();
+    await expect(dmPopup(page)).toBeVisible();
+
+    await page.mouse.move(from.x + 18, y);
+    await page.mouse.down();
+    await page.mouse.move(last.x - 60, y, { steps: 8 });
     await page.mouse.up();
 
     await expect(held).not.toHaveClass(/dragging/);
@@ -588,9 +603,7 @@ test.describe("Command Deck Direct dock and folder", () => {
     expect(Math.abs((await held.boundingBox())!.x - last.x)).toBeLessThan(1);
     // The release was no click: Tess's popup is still open, and moved with its tab.
     await expect(dmPopup(page)).toHaveAttribute("data-channel-id", String(TESS));
-    await expect
-      .poll(async () => Math.round((await dmPopup(page).boundingBox())!.x))
-      .toBeGreaterThan(Math.round(popupBefore.x));
+    await expect.poll(popupX).toBe(above(last));
     // The row is drawn from the saved order again after the narrow layout.
     await page.setViewportSize({ width: 780, height: 600 });
     await expect(held).toHaveCount(0);

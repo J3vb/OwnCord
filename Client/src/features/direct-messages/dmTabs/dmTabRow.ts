@@ -130,6 +130,8 @@ export interface DmTabRowInput {
   readonly onSelect: (dm: DmChannel) => void;
   /** A tab opens its chat in the popup chat: it says whether that is expanded. */
   readonly popup?: boolean;
+  /** A dragged tab moved, or the drag ended. */
+  readonly onDrag?: () => void;
   /** Where the focus goes when the "+N" button it was in goes away (the Direct button). */
   readonly focusFallback?: () => HTMLElement | null;
 }
@@ -224,7 +226,12 @@ export function createDmTabRow(input: DmTabRowInput): DmTabRow {
   });
   appendChildren(element, list, more.element);
   const rows = createRowOwners<DmTabModel>((model, signal) => buildTab(model, signal, input));
-  const drag = createTabDrag({ list, step: TAB_WIDTH + TAB_GAP, redraw: render });
+  const drag = createTabDrag({
+    list,
+    step: TAB_WIDTH + TAB_GAP,
+    redraw: render,
+    onMoved: () => input.onDrag?.(),
+  });
   let width: number | null = null;
 
   function render(): void {

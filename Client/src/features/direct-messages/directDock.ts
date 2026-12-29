@@ -16,7 +16,7 @@
  * chat shows focuses the main chat instead.
  */
 import { Disposable } from "@lib/disposable";
-import { createElement } from "@lib/dom";
+import { createElement, setOwnedTimeout } from "@lib/dom";
 import { createStore } from "@lib/store";
 import { isImeCommit } from "@lib/text/ime";
 import { placePopover } from "@lib/ui/deckPlacement";
@@ -139,6 +139,7 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
           else openChat(dm);
         },
         popup: input.popup !== undefined,
+        onDrag: () => popup?.follow(),
         focusFallback: () => button,
       });
       element.insertBefore(tabs.element, button);
@@ -176,6 +177,8 @@ export function createDirectDock(input: DirectDockInput): DirectDock {
     const want = ++popupWant;
     if (popup !== null) {
       popup.open(dm);
+      // A tab opened just now is drawn a moment later: stand above it then.
+      setOwnedTimeout(owner.signal, () => popup?.follow(), 0);
       return;
     }
     void import("./dmTabs/dmPopup").then(
