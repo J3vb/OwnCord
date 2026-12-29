@@ -28,10 +28,11 @@ expect_used = "deny"
 
 # The app plus the small crate of pure parsers it depends on (property-tested
 # and fuzzed on its own). The fuzz crate has its own lock file and nightly
-# toolchain, so it stays out.
+# toolchain, so it stays out. vendor/cpal has no tests of its own patches, so
+# our lints and tests leave it alone.
 [workspace]
 members = [".", "crates/owncord-parse", "vendor/livekit"]
-exclude = ["crates/owncord-parse/fuzz"]
+exclude = ["crates/owncord-parse/fuzz", "vendor/cpal"]
 
 [lib]
 name = "owncord_client_lib"
@@ -338,7 +339,9 @@ png = "0.18"
 # and RNNoise needs our own input stream (native_voice/capture.rs). The
 # `pulseaudio` host is a pure-Rust client (no libpulse link) that lists the
 # same device descriptions the device module showed; plain ALSA is the fallback.
-cpal = { version = "0.18", features = ["pulseaudio"] }
+# Comes from vendor/cpal through the [patch.crates-io] table at the end of this
+# file; the pin keeps the patch applied (it only counts while versions match).
+cpal = { version = "=0.18.2", features = ["pulseaudio"] }
 # The same pure-Rust PulseAudio protocol crate cpal's host uses, taken directly
 # for the screen-share audio capture (native_voice/share_audio.rs): it records
 # other applications' sink inputs over its public `protocol` module. Pinned to
@@ -397,8 +400,13 @@ tauri = { version = "2.13", features = ["test"] }
 # WP LP-8d: livekit 0.10.0 has no way to ask the SFU for a stereo publisher, so
 # the Linux share-audio track was encoded mono. vendor/livekit is the crates.io
 # package verbatim plus a ~15-line `stereo` option; see
-# vendor/livekit/OWNCORD-PATCH.md. Drop this table (and the directory) on the
+# vendor/livekit/OWNCORD-PATCH.md. Drop this line (and the directory) on the
 # first upstream release that ships the option; that is an SDK bump, so
 # re-verify the libwebrtc pin above.
 [patch.crates-io]
 livekit = { path = "vendor/livekit" }
+# cpal 0.18.2 refuses a second PulseAudio output stream beside a playing one,
+# and records nothing from a microphone that sends large pieces. vendor/cpal is
+# the crates.io package with both fixed; see vendor/cpal/OWNCORD-PATCH.md for
+# when each part can go.
+cpal = { path = "vendor/cpal" }

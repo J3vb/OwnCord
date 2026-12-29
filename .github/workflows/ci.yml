@@ -1655,7 +1655,9 @@ jobs:
             xvfb \
             xauth \
             dbus \
-            libxtst6
+            libxtst6 \
+            pulseaudio \
+            pulseaudio-utils
 
       # The Linux client links livekit, whose webrtc-sys crate needs clang >= 21
       # and the prebuilt libwebrtc (~148 MB download, ~800 MB extracted). The
@@ -1729,6 +1731,13 @@ jobs:
             | tee "$RUNNER_TEMP/ignored-gtk-test.log"
           grep -q "test result: ok. 1 passed" "$RUNNER_TEMP/ignored-gtk-test.log"
 
+      # Each of these starts a PulseAudio of its own.
+      - name: Rust sound tests on a real PulseAudio
+        run: |
+          cargo test --lib -- --ignored native_voice::pulse_tests:: \
+            | tee "$RUNNER_TEMP/ignored-pulse-tests.log"
+          grep -q "test result: ok. 3 passed" "$RUNNER_TEMP/ignored-pulse-tests.log"
+
       # The patched livekit crate's own unit tests; `--lib` above covers the
       # root package only. All of them: the test binary is the same whatever
       # the filter, so the unpatched modules cost only their run time.
@@ -1764,10 +1773,10 @@ jobs:
           cache: npm
           cache-dependency-path: Client/package-lock.json
 
-      # The vendored crate against the crates.io package its patch doc names:
+      # Each vendored crate against the crates.io package its patch doc names:
       # checksum, a marker in every patched source file, and the doc's digest
       # of the patched files (scripts/checks/check-vendor-upstream.mjs).
-      - name: Vendored livekit matches its upstream package and patch record
+      - name: Vendored crates match their upstream packages and patch records
         if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.livekitvendor == 'true') }}
         timeout-minutes: 5
         working-directory: .

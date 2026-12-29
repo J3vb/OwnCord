@@ -1452,4 +1452,6 @@ pub async fn native_voice_get_stats(
 }
 
 #[cfg(test)]
+mod pulse_tests;
+#[cfg(test)]
 mod tests;

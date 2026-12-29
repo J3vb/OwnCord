@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Fail when the vendored LiveKit crate differs from its crates.io package in a
-// way OWNCORD-PATCH.md does not record.
+// Fail when a vendored crate (Client/src-tauri/vendor/<crate>) differs from its
+// crates.io package in a way its OWNCORD-PATCH.md does not record.
 //
-//   node scripts/checks/check-vendor-upstream.mjs                 # downloads the package
-//   node scripts/checks/check-vendor-upstream.mjs --crate <file>  # a .crate already on disk
-//   node scripts/checks/check-vendor-upstream.mjs --print-digest  # the value to record
+//   node scripts/checks/check-vendor-upstream.mjs                 # downloads the packages
+//   node scripts/checks/check-vendor-upstream.mjs --print-digest  # the values to record
 //   node --test scripts/checks/check-vendor-upstream.test.mjs
 //
 // check-vendor-patches.mjs keeps the OWNCORD-PATCH markers and the doc's index
@@ -29,19 +28,18 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VENDORED } from "./check-vendor-patches.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const VENDOR_DIR = path.join(ROOT, "Client", "src-tauri", "vendor", "livekit");
 const DOC = "OWNCORD-PATCH.md";
 const MARKER = /OWNCORD-PATCH \([^)]+\)/;
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 /** The package version, its checksum and the recorded digest, as the doc states them. */
-export function parseDoc(doc) {
-  const pkg = /crates\.io package `livekit-(\d+\.\d+\.\d+)`\s+\(checksum\s+`([0-9a-f]{64})`\)/.exec(
-    doc,
-  );
+export function parseDoc(doc, name) {
+  const pkg = new RegExp(
+    `crates\\.io package \`${name}-(\\d+\\.\\d+\\.\\d+)\`\\s+\\(checksum\\s+\`([0-9a-f]{64})\`\\)`,
+  ).exec(doc);
   const digest = /^Patched files digest: `([0-9a-f]{64})`/m.exec(doc);
   return {
     version: pkg?.[1] ?? null,
@@ -122,8 +120,8 @@ export function checksumProblem(bytes, expected) {
   return got === expected ? null : `package sha256 is ${got}, ${DOC} states ${expected}`;
 }
 
-async function download(version) {
-  const url = `https://static.crates.io/crates/livekit/livekit-${version}.crate`;
+async function download(name, version) {
+  const url = `https://static.crates.io/crates/${name}/${name}-${version}.crate`;
   let last;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -138,42 +136,45 @@ async function download(version) {
   throw new Error(`could not download ${url}: ${last?.message}`);
 }
 
-async function main(argv) {
-  const crateArg = argv.indexOf("--crate");
-  const doc = parseDoc(readFileSync(path.join(VENDOR_DIR, DOC), "utf8"));
+/** Compare one vendored crate with its package; false when they disagree. */
+async function checkCrate({ name, dir }, printDigest) {
+  const doc = parseDoc(readFileSync(path.join(dir, DOC), "utf8"), name);
   if (!doc.version || !doc.checksum) {
-    console.error(`${DOC}: cannot read the package version and checksum`);
-    process.exit(1);
+    console.error(`vendored ${name}: ${DOC} does not state the package version and checksum`);
+    return false;
   }
-  const bytes = crateArg >= 0 ? readFileSync(argv[crateArg + 1]) : await download(doc.version);
+  const bytes = await download(name, doc.version);
   const bad = checksumProblem(bytes, doc.checksum);
   if (bad) {
-    console.error(bad);
-    process.exit(1);
+    console.error(`vendored ${name}: ${bad}`);
+    return false;
   }
-  const work = mkdtempSync(path.join(tmpdir(), "livekit-upstream-"));
+  const work = mkdtempSync(path.join(tmpdir(), `${name}-upstream-`));
   try {
     const crateFile = path.join(work, "pkg.crate");
     writeFileSync(crateFile, bytes);
     execFileSync("tar", ["-xzf", crateFile, "-C", work]);
-    const upstream = path.join(work, `livekit-${doc.version}`);
-    const { diff, digest, problems } = compareWithUpstream(upstream, VENDOR_DIR, doc.digest);
-    if (argv.includes("--print-digest")) {
-      console.log(digest);
-      return;
+    const upstream = path.join(work, `${name}-${doc.version}`);
+    const { diff, digest, problems } = compareWithUpstream(upstream, dir, doc.digest);
+    if (printDigest) {
+      console.log(`${name}: ${digest}`);
+      return true;
     }
     if (problems.length > 0) {
-      console.error(problems.join("\n"));
-      process.exit(1);
+      console.error(problems.map((p) => `vendored ${name}: ${p}`).join("\n"));
+      return false;
     }
     console.log(
-      `vendored livekit: package livekit-${doc.version} verified; ${diff.length} patched files match ${DOC}`,
+      `vendored ${name}: package ${name}-${doc.version} verified; ${diff.length} patched files match ${DOC}`,
     );
+    return true;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main(process.argv.slice(2));
+  for (const crate of VENDORED) {
+    if (!(await checkCrate(crate, process.argv.includes("--print-digest")))) process.exitCode = 1;
+  }
 }

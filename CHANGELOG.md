@@ -111,6 +111,9 @@ anything an operator must do first.)
 - **Signing in with a QR code: the code on the computer's sign-in screen is now covered in streamer mode.** The code in Add a phone already was.
 - **Linux: "Share audio" and "Share music" now send only sound that your apps play.**
 - **Linux: voice and video could pause for a moment in large calls when someone left.** A new call key is now prepared once, not once for each person.
+- **Linux with PulseAudio: app sounds did not play during a call or while another sound still played.** They play now. Desktops with PipeWire never had this, nor the next two.
+- **Linux with PulseAudio: choosing another output during a call did nothing.** The call moves to it now.
+- **Linux with PulseAudio: some microphones stayed silent.** They are heard now.
 
 ### Known issues
 

@@ -34,7 +34,7 @@ const CI_ONLY = {
   webclient: "Client E2E (web portal)",
   android: "Android APK",
   permissions: "permissions.ts mutation step",
-  livekitvendor: "vendored LiveKit patch tests",
+  livekitvendor: "vendored crate patch tests",
 };
 
 export function parseArgs(argv) {

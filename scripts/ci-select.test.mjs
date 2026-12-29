@@ -499,10 +499,11 @@ test("a Rust change reaches rust-tests and the native job, not the browser jobs"
   assert.equal(sel.browser, false);
 });
 
-test("the vendored livekit crate and the Rust lockfile select its test step", () => {
+test("the vendored crates and the Rust lockfile select its test step", () => {
   for (const path of [
     "Client/src-tauri/vendor/livekit/src/room/mod.rs",
     "Client/src-tauri/vendor/livekit/OWNCORD-PATCH.md",
+    "Client/src-tauri/vendor/cpal/src/host/pulseaudio/mod.rs",
     "Client/src-tauri/Cargo.lock",
   ]) {
     const sel = picked(`M\t${path}`);
