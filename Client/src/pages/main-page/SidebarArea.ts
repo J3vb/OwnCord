@@ -26,7 +26,7 @@ import type { ContentViewId, NavigationDestinations } from "../../features/navig
 import { mountServerHeader } from "./sidebar-area/sidebarHeader";
 import { mountChannelSidebar } from "./sidebar-area/sidebarChannels";
 import { mountDmSidebar } from "../../features/direct-messages/sidebarDms";
-import { mountMembersAndMode } from "./sidebar-area/sidebarContent";
+import { mountMembersAndMode, teardownSidebarContent } from "./sidebar-area/sidebarContent";
 import { mountVoiceAndSwitcher } from "./sidebar-area/sidebarVoiceSwitch";
 import type { SidebarScope } from "./sidebar-area/sidebarScope";
 
@@ -214,25 +214,7 @@ export function createSidebarArea(opts: SidebarAreaOptions): SidebarAreaResult {
     }
   });
 
-  sc.unsubscribers.push(() => {
-    if (sc.activeSidebarContent !== null) {
-      sc.activeSidebarContent.destroy?.();
-      sc.activeSidebarContent = null;
-    }
-    if (sc.inviteCleanup !== null) {
-      sc.inviteCleanup();
-      sc.inviteCleanup = null;
-    }
-    for (const comp of sc.channelModeExtras) {
-      comp.destroy?.();
-    }
-    sc.channelModeExtras = [];
-    for (const unsub of sc.channelModeUnsubs) {
-      unsub();
-    }
-    sc.channelModeUnsubs = [];
-    sc.destroyMemberSection();
-  });
+  sc.unsubscribers.push(() => teardownSidebarContent(sc));
 
   sc.unsubscribers.push(() => {
     sc.tornDown = true;

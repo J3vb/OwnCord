@@ -31,7 +31,7 @@ import type { DmFolderOptions } from "../../../features/direct-messages/dmFolder
 import type { SidebarScope } from "./sidebarScope";
 
 /** Destroy the mounted content and everything the previous mode added. */
-function teardownSidebarContent(sc: SidebarScope): void {
+export function teardownSidebarContent(sc: SidebarScope): void {
   if (sc.activeSidebarContent !== null) {
     sc.activeSidebarContent.destroy?.();
     sc.activeSidebarContent = null;

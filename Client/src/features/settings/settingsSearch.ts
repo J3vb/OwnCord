@@ -33,25 +33,13 @@ import { appearanceEntries } from "./settingsSearchAppearance";
 import { voiceVideoEntries } from "./settingsSearchVoice";
 import { layoutSearchKey } from "./screenLayoutRow";
 import { densitySearchKey } from "./appearanceDeck";
+import type { TabName } from "./settingsTabs";
 
 const s = settingsText;
 const a = accountText;
 
-/** The tabs the overlay can show; `SettingsOverlay`'s `TabName` is this union. */
-export type SearchableTab =
-  | "Account"
-  | "Safety"
-  | "My uploads"
-  | "Appearance"
-  | "Accessibility"
-  | "Voice & Video"
-  | "Text & Images"
-  | "Notifications"
-  | "Keybinds"
-  | "Streamer mode"
-  | "Advanced"
-  | "Logs"
-  | "About";
+/** The tabs search covers: every tab the overlay can show. */
+export type SearchableTab = TabName;
 
 /**
  * The label, description and section-heading text each tab shows, beyond its
