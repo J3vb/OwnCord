@@ -107,7 +107,7 @@ anything an operator must do first.)
 
 ### Fixed
 
-- **Windows: F5 or Ctrl+R could reload the app if it was too busy to catch the key, which left you as a ghost in the call.** The app no longer has the browser's own keys, such as reload and print; OwnCord's own shortcuts work as before.
+- **Windows: F5 or Ctrl+R could reload the app if the page missed the key, which left you as a ghost in the call.** The main window no longer has the browser's own keys, such as reload and print; OwnCord's own shortcuts work as before.
 - **Linux: after undeafening you heard nobody until you rejoined the call, and a stream you watched again stayed black.** Sound and picture now come back.
 - **A quote of a message with a spoiler, and the question before you delete one, said "Spoiler — revealed" while the spoiler was still hidden.** They now say "Spoiler".
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
