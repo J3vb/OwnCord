@@ -20,6 +20,8 @@ export const deviceSignInText = defineCatalog("deviceSignIn", {
   "pc.steps": "Open OwnCord on your phone, go to Settings › Account and tap Scan QR code.",
   "pc.qrLabel": "QR code to sign in with your phone",
   "pc.renews": "{server} · new code in {left}",
+  "pc.covered":
+    "The code is hidden while streamer mode is on. You can change that in Settings › Streamer mode.",
   "pc.usePassword": "Use a password instead",
   "pc.numberTitle": "Type this number on your phone",
   "pc.numberHint":

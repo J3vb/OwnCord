@@ -6,6 +6,7 @@
 import { errorText } from "@lib/api";
 import { Disposable } from "@lib/disposable";
 import { createElement, setText } from "@lib/dom";
+import { isStreamerModeActive, onStreamerModeChange } from "@lib/prefs/streamerMode";
 import type { DeviceCodeClaimed, DeviceCodeOpened, DeviceCodePoll } from "@lib/types";
 import { qrCodeSvg } from "@lib/ui/qrCode";
 import { deviceSignInText as t } from "../../i18n/deviceSignIn";
@@ -68,6 +69,11 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
   const title = createElement("h2", { class: "qr-sign-in-title", tabindex: "-1" });
   const hint = createElement("p", { class: "qr-sign-in-note" });
   const stage = createElement("div", { class: "qr-sign-in-stage" });
+  const covered = createElement(
+    "p",
+    { class: "qr-sign-in-note", "data-testid": "qr-sign-in-covered" },
+    t("pc.covered"),
+  );
   const status = createElement("p", { class: "qr-sign-in-note" });
   const problem = createElement("p", { class: "qr-sign-in-problem", role: "alert" });
   const again = createElement(
@@ -80,12 +86,26 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
     class: "btn-secondary-wide",
     "data-testid": "qr-sign-in-back",
   });
-  element.append(title, hint, stage, status, problem, again, back);
+  element.append(title, hint, stage, covered, status, problem, again, back);
 
   let round = new Disposable();
   let codes = 0;
   let failed = false;
+  let codeDrawn = false;
   life.signal.addEventListener("abort", () => round.destroy(), { once: true });
+
+  /** Like the server's address, the code does not show in streamer mode. The number does. */
+  function cover(): void {
+    const hide = codeDrawn && isStreamerModeActive();
+    stage.hidden = hide;
+    covered.hidden = !hide;
+  }
+
+  function fillStage(...content: Element[]): void {
+    codeDrawn = false;
+    stage.replaceChildren(...content);
+    cover();
+  }
 
   /** The code screen, before and while a code shows. */
   function showCodeScreen(): void {
@@ -102,7 +122,7 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
   function stop(message: string): void {
     round.destroy();
     failed = true;
-    stage.replaceChildren();
+    fillStage();
     setText(title, t("pc.title"));
     setText(hint, t("pc.steps"));
     setText(status, "");
@@ -114,7 +134,7 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
   function showNumber(poll: DeviceCodePoll): void {
     setText(title, t("pc.numberTitle"));
     setText(hint, "");
-    stage.replaceChildren(
+    fillStage(
       createElement(
         "div",
         { class: "qr-sign-in-number", role: "status", "data-testid": "qr-sign-in-number" },
@@ -133,6 +153,8 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
     }
     const frame = createElement("div", { class: "qr-sign-in-code", "data-testid": "qr-code" });
     frame.append(svg);
+    codeDrawn = true;
+    cover();
     stage.replaceChildren(frame);
   }
 
@@ -217,6 +239,8 @@ export function createSignInCodePanel(options: SignInCodePanelOptions): SignInCo
     { signal: life.signal },
   );
   back.addEventListener("click", goBack, { signal: life.signal });
+  onStreamerModeChange(cover, life.signal);
+  cover();
   start();
 
   return {

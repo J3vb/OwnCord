@@ -106,6 +106,9 @@ anything an operator must do first.)
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 - **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.
 - **Windows: sharing one window of an app that plays its sound from a built-in web page (WebView2) sent no sound.** The share now picks that sound up after a second or two.
+- **Signing in with a QR code: the code on the computer's sign-in screen is now covered in streamer mode.** The code in Add a phone already was.
+- **Linux: "Share audio" and "Share music" now send only sound that your apps play.**
+- **Linux: voice and video could pause for a moment in large calls when someone left.** A new call key is now prepared once, not once for each person.
 
 ### Known issues
 

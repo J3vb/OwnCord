@@ -2,7 +2,9 @@
 //! and a thread that answers the protocol. No sound server is needed.
 use std::sync::Mutex;
 
-use pulseaudio::protocol::{ChannelMap as Map, Props as P, ServerInfo, SinkInfo, SinkInputInfo};
+use pulseaudio::protocol::{
+    ChannelMap as Map, Props as P, RecordStreamMovedParams, ServerInfo, SinkInfo, SinkInputInfo,
+};
 
 use super::*;
 
@@ -283,6 +285,8 @@ struct Scene {
     /// (sink index, input index, client index, tone)
     inputs: Vec<(u32, u32, u32, Tone)>,
     clients: Vec<ClientInfo>,
+    /// The source a new recording is linked to.
+    source: Option<&'static CStr>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -300,8 +304,8 @@ struct Fake {
     conns: Shared<Vec<Arc<AtomicBool>>>,
     /// Set when a fake connection saw the client's EOF.
     eof: Arc<AtomicBool>,
-    /// A channel the fake announces as killed on its next turn.
-    kill: Shared<Option<u32>>,
+    /// What the fake says of its own accord on its next turn.
+    say: Shared<Option<Command>>,
 }
 
 fn at<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -314,24 +318,20 @@ fn serve(
     seen: Shared<Vec<Seen>>,
     stop: Arc<AtomicBool>,
     eof: Arc<AtomicBool>,
-    kill: Shared<Option<u32>>,
+    say: Shared<Option<Command>>,
 ) {
     let mut conn = Conn::new(sock).unwrap();
     let mut open: BTreeMap<u32, (Tone, u64)> = BTreeMap::new();
     let mut next_channel = 0;
     let mut next_audio = Instant::now();
     while !stop.load(Ordering::Acquire) {
-        let killed = at(&kill).take();
-        if let Some(channel) = killed {
-            open.remove(&channel);
-            let v = protocol::MAX_VERSION;
-            protocol::write_command_message(
-                &mut conn.sock,
-                0,
-                &Command::RecordStreamKilled(channel),
-                v,
-            )
-            .unwrap();
+        let said = at(&say).take();
+        if let Some(command) = said {
+            if let Command::RecordStreamKilled(channel) = command {
+                open.remove(&channel);
+            }
+            protocol::write_command_message(&mut conn.sock, 0, &command, protocol::MAX_VERSION)
+                .unwrap();
         }
         match conn.frame(next_audio) {
             Err(_) => {
@@ -412,6 +412,7 @@ fn serve(
                                 stream_index: next_channel,
                                 sample_spec: p.sample_spec,
                                 channel_map: p.channel_map,
+                                sink_name: s.source.map(CStr::to_owned),
                                 ..Default::default()
                             },
                             v,
@@ -460,34 +461,35 @@ impl Fake {
                 default_sink,
                 inputs,
                 clients,
+                source: Some(c"main.monitor"),
             })),
             seen: Arc::default(),
             conns: Arc::default(),
             eof: Arc::default(),
-            kill: Arc::default(),
+            say: Arc::default(),
         }
     }
 
     /// A `connect` for `run`: each call starts a fresh fake connection.
     fn connector(&self) -> impl FnMut() -> io::Result<UnixStream> {
-        let (scene, seen, conns, eof, kill) = (
+        let (scene, seen, conns, eof, say) = (
             Arc::clone(&self.scene),
             Arc::clone(&self.seen),
             Arc::clone(&self.conns),
             Arc::clone(&self.eof),
-            Arc::clone(&self.kill),
+            Arc::clone(&self.say),
         );
         move || {
             let (ours, theirs) = UnixStream::pair()?;
             let stop = Arc::new(AtomicBool::new(false));
             at(&conns).push(Arc::clone(&stop));
-            let (scene, seen, eof, kill) = (
+            let (scene, seen, eof, say) = (
                 Arc::clone(&scene),
                 Arc::clone(&seen),
                 Arc::clone(&eof),
-                Arc::clone(&kill),
+                Arc::clone(&say),
             );
-            thread::spawn(move || serve(theirs, scene, seen, stop, eof, kill));
+            thread::spawn(move || serve(theirs, scene, seen, stop, eof, say));
             Ok(ours)
         }
     }
@@ -769,12 +771,93 @@ fn a_killed_record_stream_is_recreated_by_the_next_poll() {
     let fake = Fake::new("main", vec![(1, 11, 1, Tone { hz: 440.0 })]);
     let run = Running::start(&fake, Duration::from_millis(100));
     wait_for("the first create", || !at(&fake.seen).is_empty());
-    *at(&fake.kill) = Some(1);
+    *at(&fake.say) = Some(Command::RecordStreamKilled(1));
     wait_for("the recreate", || at(&fake.seen).len() == 2);
     assert_eq!(*at(&fake.seen), vec![Seen::Create(11), Seen::Create(11)]);
     wait_for("the stream back", || {
         run.inputs.load(Ordering::Acquire) == 1
     });
+}
+
+#[test]
+fn a_recording_asks_for_its_stream_only() {
+    let params = record_params(7);
+    assert_eq!(params.direct_on_input_index, Some(7));
+    assert_eq!(params.props.get_bytes(DONT_FALLBACK), Some(&b"true\0"[..]));
+    let output = Some(c"both-ways");
+    assert!(is_playback(Some(c"alsa_output.pci.monitor"), output));
+    assert!(is_playback(Some(c"both-ways"), output));
+    assert!(is_playback(None, output) && is_playback(None, None));
+    assert!(!is_playback(Some(c"alsa_input.usb"), output));
+    assert!(!is_playback(Some(c"alsa_input.usb"), None));
+}
+
+fn silent(pcm: &[Vec<i16>]) -> bool {
+    pcm.iter().flatten().all(|&s| s == 0)
+}
+
+#[test]
+fn a_recording_of_anything_but_playback_is_given_up() {
+    let fake = Fake::new("main", vec![(1, 11, 1, Tone { hz: 440.0 })]);
+    at(&fake.scene).source = Some(c"alsa_input.usb");
+    let run = Running::start(&fake, Duration::from_millis(100));
+    wait_for("two tries", || at(&fake.seen).len() >= 4);
+    assert_eq!(
+        at(&fake.seen)[..4],
+        [
+            Seen::Create(11),
+            Seen::Delete(1),
+            Seen::Create(11),
+            Seen::Delete(2)
+        ]
+    );
+    assert_eq!(run.inputs.load(Ordering::Acquire), 0);
+    assert!(silent(&at(&run.frames)));
+
+    // The same stream, linked as it should be.
+    at(&fake.scene).source = Some(c"main.monitor");
+    wait_for("the sound", || !silent(&at(&run.frames)));
+}
+
+#[test]
+fn a_default_output_that_is_also_a_source_is_recorded() {
+    let fake = Fake::new("main", vec![(1, 11, 1, Tone { hz: 440.0 })]);
+    at(&fake.scene).source = Some(c"main");
+    let run = Running::start(&fake, Duration::from_millis(100));
+    wait_for("the sound", || !silent(&at(&run.frames)));
+    assert_eq!(*at(&fake.seen), [Seen::Create(11)]);
+}
+
+#[test]
+fn a_recording_that_moves_off_playback_is_given_up() {
+    let fake = Fake::new("main", vec![(1, 11, 1, Tone { hz: 440.0 })]);
+    let run = Running::start(&fake, Duration::from_millis(100));
+    wait_for("the sound", || !silent(&at(&run.frames)));
+    let moved = |name: &CStr| {
+        Command::RecordStreamMoved(RecordStreamMovedParams {
+            stream_index: 1,
+            device_index: 5,
+            device_name: name.to_owned(),
+            device_suspended: false,
+            buffer_attr: BufferAttr::default(),
+            configured_source_latency: 0,
+        })
+    };
+    *at(&fake.say) = Some(moved(c"other.monitor"));
+    wait_for("the move to be said", || at(&fake.say).is_none());
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(*at(&fake.seen), [Seen::Create(11)]);
+
+    at(&fake.scene).inputs[0].3 = Tone { hz: 660.0 };
+    *at(&fake.say) = Some(moved(c"alsa_input.usb"));
+    wait_for("the recreate", || at(&fake.seen).len() == 3);
+    let seen = ready_inputs(&fake);
+    assert!(seen.contains(&Seen::Delete(1)), "{seen:?}");
+    thread::sleep(Duration::from_millis(300));
+    let frames = at(&run.frames).clone();
+    let tail = frames[frames.len() - 10..].concat();
+    assert!(power(&tail, 660.0) > 500.0, "the new recording plays");
+    assert!(power(&tail, 440.0) < 100.0, "the old one is gone");
 }
 
 #[test]
