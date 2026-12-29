@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 
 use windows::core::Interface as _;
+use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl2,
     IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
@@ -28,7 +29,7 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::Shell::ExtractIconExW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
-use super::follow::{watch, Followed, Processes};
+use super::follow::{watch, Followed, Processes, SILENCE};
 use super::icon_png::icon_data_url;
 use super::music::{
     assemble_apps, check_music_target, exe_file_name, exe_stem, exe_unchanged, group_sessions,
@@ -69,13 +70,15 @@ fn enumerate_sessions() -> windows::core::Result<Vec<AudioSession>> {
     unsafe {
         let enumerator: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        device_sessions(&enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?)
+        let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+        let sessions = device_sessions(&device)?;
+        Ok(sessions.into_iter().map(|(session, _)| session).collect())
     }
 }
 
-/// The processes with sound playing right now, on any output: an app can be
-/// set to another output than the default one. In order, each once.
-fn playing_pids() -> windows::core::Result<Vec<u32>> {
+/// The processes that make sound right now, on any output: an app can be set
+/// to another output than the default one.
+fn audible_pids() -> windows::core::Result<Vec<u32>> {
     let mut pids = Vec::new();
     // SAFETY: as in `enumerate_sessions`.
     unsafe {
@@ -85,20 +88,34 @@ fn playing_pids() -> windows::core::Result<Vec<u32>> {
         for index in 0..devices.GetCount()? {
             // An output that goes away meanwhile must not hide the rest.
             let sessions = devices.Item(index).and_then(|d| device_sessions(&d));
-            let playing = sessions.unwrap_or_default().into_iter();
-            pids.extend(playing.filter(|s| s.playing && s.pid != 0).map(|s| s.pid));
+            for (session, control) in sessions.unwrap_or_default() {
+                if session.playing && session.pid != 0 && is_audible(&control) {
+                    pids.push(session.pid);
+                }
+            }
         }
     }
-    pids.sort_unstable();
-    pids.dedup();
     Ok(pids)
 }
+
+/// Whether a session's level is above silence. A running stream whose level
+/// cannot be read counts as sound.
+fn is_audible(control: &IAudioSessionControl2) -> bool {
+    control
+        .cast::<IAudioMeterInformation>()
+        // SAFETY: a plain query on a live interface.
+        .and_then(|meter| unsafe { meter.GetPeakValue() })
+        .map_or(true, |peak| peak > SILENCE)
+}
+
+/// One live session and the control it was read from.
+type LiveSession = (AudioSession, IAudioSessionControl2);
 
 /// Every live session on one output.
 ///
 /// # Safety
 /// COM must be initialised on this thread.
-unsafe fn device_sessions(device: &IMMDevice) -> windows::core::Result<Vec<AudioSession>> {
+unsafe fn device_sessions(device: &IMMDevice) -> windows::core::Result<Vec<LiveSession>> {
     // SAFETY: COM calls on interfaces this thread created; each result
     // is checked and every interface is released on drop.
     unsafe {
@@ -123,10 +140,8 @@ unsafe fn device_sessions(device: &IMMDevice) -> windows::core::Result<Vec<Audio
             let Ok(pid) = control2.GetProcessId() else {
                 continue;
             };
-            out.push(AudioSession {
-                pid,
-                playing: state == AudioSessionStateActive,
-            });
+            let playing = state == AudioSessionStateActive;
+            out.push((AudioSession { pid, playing }, control2));
         }
         Ok(out)
     }
@@ -413,7 +428,11 @@ pub fn watch_window_sound(owner: u32, followed: &Followed, shared: &Shared) {
 }
 
 fn look_for_sound(owner: u32, current: u32, hears: bool) -> Result<u32, String> {
-    let playing = playing_pids().map_err(|e| e.to_string())?;
+    // Without the sessions the captured process is still checked.
+    let playing = audible_pids().unwrap_or_else(|e| {
+        log::debug!("[app_audio] reading what plays: {e}");
+        Vec::new()
+    });
     if playing.is_empty() && current == owner {
         return Ok(current);
     }

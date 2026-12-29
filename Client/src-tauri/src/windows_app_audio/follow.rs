@@ -8,9 +8,9 @@
 //!
 //! One process is captured at a time: capturing the app and its web pages
 //! together would double the web sound on a Windows build that counts the
-//! whole tree. So a capture that hears sound stays where it is, and only a
-//! silent one moves. Where Windows counts the whole tree the app's own capture
-//! already hears its web pages, and nothing moves.
+//! whole tree. So a capture that hears sound stays where it is, and a silent
+//! one moves only to a process that makes sound at that moment. Where Windows
+//! counts the whole tree the app's own capture already hears its web pages.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -22,8 +22,11 @@ use super::{Shared, STOP_POLL};
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// WebView2's program, the browser process and its audio service alike.
 const WEBVIEW_EXE: &str = "msedgewebview2.exe";
-/// A sample at or below this (-80 dB) is silence.
-const SILENCE: f32 = 0.0001;
+/// After a move that failed, this many looks pass before the next try: a try
+/// holds the capture up for as long as Windows takes to refuse it.
+const LOOKS_AFTER_FAILURE: u32 = 30;
+/// A sample or peak at or below this (-80 dB) is silence.
+pub(super) const SILENCE: f32 = 0.0001;
 
 /// What the watcher needs to know about the running processes.
 pub struct Processes<'a, E, C> {
@@ -68,7 +71,7 @@ where
     /// The process to capture for a window whose app is `owner`, while
     /// `current` (`owner` or an earlier answer) is captured, `hears` says
     /// whether that capture brought sound since the last look, and the
-    /// processes in `playing` have a running sound stream.
+    /// processes in `playing` make sound right now.
     ///
     /// The answer is always `owner` or a WebView2 browser process it started,
     /// so an app that somebody started from the shared one is never picked.
@@ -76,19 +79,20 @@ where
         // A web engine that is gone, its id perhaps reused, is left at once.
         let gone = current != owner && !self.is_webview_child(current, owner);
         let current = if gone { owner } else { current };
-        if hears && !gone {
+        let plays = |target: u32| {
+            playing
+                .iter()
+                .any(|&pid| pid == target || self.is_child(pid, target))
+        };
+        if (hears && !gone) || plays(current) {
             return current;
         }
-        let owner_plays = playing
-            .iter()
-            .any(|&pid| pid == owner || self.is_child(pid, owner) && pid != current);
-        if current != owner && owner_plays {
+        if plays(owner) {
             return owner;
         }
         playing
             .iter()
-            .filter_map(|&pid| self.browser_of(pid, owner))
-            .find(|&browser| browser != current)
+            .find_map(|&pid| self.browser_of(pid, owner))
             .unwrap_or(current)
     }
 }
@@ -99,6 +103,8 @@ pub(super) struct Followed {
     captured: AtomicU32,
     wanted: AtomicU32,
     heard: AtomicBool,
+    /// Looks to skip after a failed move.
+    rest: AtomicU32,
 }
 
 impl Followed {
@@ -107,6 +113,7 @@ impl Followed {
             captured: AtomicU32::new(owner),
             wanted: AtomicU32::new(owner),
             heard: AtomicBool::new(false),
+            rest: AtomicU32::new(0),
         }
     }
 
@@ -129,9 +136,10 @@ impl Followed {
         self.captured.store(pid, Ordering::Release);
     }
 
-    /// The wanted process could not be captured: the capture stays, and the
-    /// next look may ask again.
+    /// The wanted process could not be captured: the capture stays, and a look
+    /// after [`LOOKS_AFTER_FAILURE`] may ask again.
     pub fn stayed(&self) {
+        self.rest.store(LOOKS_AFTER_FAILURE, Ordering::Release);
         let captured = self.captured.load(Ordering::Acquire);
         self.wanted.store(captured, Ordering::Release);
     }
@@ -140,6 +148,11 @@ impl Followed {
     /// since the last look, and answers which process to capture.
     fn look(&self, pick: impl FnOnce(u32, bool) -> u32) {
         if self.wanted().is_some() {
+            return;
+        }
+        let rest = self.rest.load(Ordering::Acquire);
+        if rest > 0 {
+            self.rest.store(rest - 1, Ordering::Release);
             return;
         }
         let current = self.captured.load(Ordering::Acquire);
@@ -234,11 +247,33 @@ mod tests {
     }
 
     #[test]
-    fn a_silent_stream_does_not_hide_the_other_source() {
+    fn sound_that_starts_in_the_captured_process_is_not_left() {
         for own_sound in [APP, HELPER] {
-            assert_eq!(target(APP, false, &[own_sound, SERVICE]), BROWSER);
-            assert_eq!(target(BROWSER, false, &[own_sound, SERVICE]), APP);
+            assert_eq!(target(APP, false, &[own_sound, SERVICE]), APP);
+            assert_eq!(target(BROWSER, false, &[own_sound, SERVICE]), BROWSER);
         }
+    }
+
+    #[test]
+    fn a_silent_web_page_gives_way_to_the_app_itself() {
+        for own_sound in [APP, HELPER] {
+            assert_eq!(target(BROWSER, false, &[own_sound]), APP);
+        }
+    }
+
+    #[test]
+    fn the_audible_one_of_several_web_engines_is_picked() {
+        // The app has web engines 20 -> 21 and 30 -> 31.
+        let parents = HashMap::from([(20, APP), (21, 20), (30, APP), (31, 30)]);
+        let web = |pid: u32| (pid != APP).then(|| WEBVIEW_EXE.to_string());
+        let processes = Processes {
+            parent_of: &parents,
+            exe_of: web,
+            created: born,
+            own: &HashSet::new(),
+        };
+        assert_eq!(processes.sound_target(APP, 20, false, &[31]), 30);
+        assert_eq!(processes.sound_target(APP, 30, false, &[21]), 20);
     }
 
     #[test]
@@ -314,8 +349,9 @@ mod tests {
                 own: &own,
             };
             let picked = |playing: &[u32]| processes.sound_target(APP, BROWSER, true, playing);
-            assert_eq!(picked(&[BROWSER, 22]), 21);
+            assert_eq!(picked(&[22]), 21);
             assert_eq!(picked(&[BROWSER]), APP);
+            assert_eq!(picked(&[]), APP);
         }
     }
 
@@ -339,11 +375,14 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_move_is_tried_again_at_the_next_look() {
+    fn a_failed_move_is_tried_again_later() {
         let followed = Followed::new(APP);
         followed.look(|_, _| BROWSER);
         followed.stayed();
         assert_eq!(followed.wanted(), None);
+        for _ in 0..LOOKS_AFTER_FAILURE {
+            followed.look(|_, _| panic!("looked too soon after a failure"));
+        }
         followed.look(|current, _| {
             assert_eq!(current, APP);
             BROWSER
@@ -367,6 +406,10 @@ mod tests {
         followed.hear(&[0.0, -0.2]);
         followed.hear(&[0.0, 0.0]);
         assert!(heard());
+        assert!(!heard());
+        // Sound from before a move says nothing about the new process.
+        followed.hear(&[0.5]);
+        followed.moved(BROWSER);
         assert!(!heard());
     }
 

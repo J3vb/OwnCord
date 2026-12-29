@@ -67,7 +67,7 @@ parent. If that process cannot be read, the share goes out without sound.
 An app that shows web pages through WebView2 has the same shape, so capturing
 the app alone would send silence. While a window is shared, `follow.rs` looks
 once a second whether the capture brought sound. When it did not, and the app's
-own WebView2 has a sound stream running, the capture moves to that WebView2
+own WebView2 makes sound at that moment, the capture moves to that WebView2
 browser process; it moves back the same way. A capture that hears sound stays,
 so when the app and its web page play at the same moment only the first is
 shared. Capturing both would double the sound on a Windows build that counts
