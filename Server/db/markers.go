@@ -108,6 +108,10 @@ var ErrMarkerKeyMismatch = errors.New("marker store: the marker file was created
 // fingerprint: adopting the present key would void every marker if it was regenerated.
 var ErrMarkerKeyUnverified = errors.New("marker store: the marker file holds markers but records no erasure key")
 
+// errNoMarkersToAdopt is the ErrMarkerKeyMismatch of a source file that holds no markers: nothing in it
+// needs the other key.
+var errNoMarkersToAdopt = fmt.Errorf("%w, but holds no markers", ErrMarkerKeyMismatch)
+
 // OpenMarkerStore opens (creating if absent) the marker file with the 32-byte erasure
 // key; ":memory:" is for tests.
 func OpenMarkerStore(path string, key []byte) (*MarkerStore, error) {
@@ -171,7 +175,8 @@ const markerFileEscapeHatch = "do not delete or move markers.sqlite to get past 
 
 // bindMarkerKey holds the file to one erasure key: an empty file adopts it, a file
 // with markers must prove it, one without a fingerprint is refused
-// (ErrMarkerKeyUnverified).
+// (ErrMarkerKeyUnverified). A file whose markers are being taken over and that has none returns
+// errNoMarkersToAdopt instead of a logged refusal.
 // The statement that overrides a refusal is offered only for the store itself, not for a file whose
 // markers are being taken over: that can be the main database or another server's.
 func bindMarkerKey(sqlDB *sql.DB, path, fp string, isStore bool) error {
@@ -187,6 +192,15 @@ func bindMarkerKey(sqlDB *sql.DB, path, fp string, isStore bool) error {
 	case err == nil:
 		if hmac.Equal([]byte(stored), []byte(fp)) {
 			return nil
+		}
+		if !isStore {
+			var markers int
+			if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM deletion_markers`).Scan(&markers); err != nil {
+				return fmt.Errorf("marker store: counting markers under another key: %w", err)
+			}
+			if markers == 0 {
+				return errNoMarkersToAdopt
+			}
 		}
 		slog.Error("erasure markers: this marker file was created under a different erasure key, so every marker in it names a subject the running key cannot match; the start-up replay would erase nothing and a restored backup would leave its erased accounts serving. Start with the erasure key this file was written under — or, if the key really was rotated and this one is now the key of record, repoint the file at it with the statement below, run against the marker file (docs/security.md, \"Erasure marker key\")",
 			"marker_file", path,
