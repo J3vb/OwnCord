@@ -216,9 +216,9 @@ var markerTables = [...]string{"deletion_markers", "sequence_floors", "floor_pro
 // AdoptMisplaced folds into the store the markers an earlier version wrote outside it: in database
 // itself, when both paths were cut to the same file, in a copy a restore set aside
 // (CarryMarkersForRestore), or in the file the store's own unescaped path named. adopted reports
-// whether there were any. The first two are dropped once the store holds them; the other file is left
+// whether any of them was taken over. The first two are dropped once the store holds them; the other file is left
 // alone and read again only when it has changed. Markers under another erasure key refuse, as
-// OpenMarkerStore does; tables under another key that hold no markers count as none.
+// OpenMarkerStore does; tables under another key that hold no markers are not taken over.
 func (m *MarkerStore) AdoptMisplaced(ctx context.Context, database *DB) (adopted bool, err error) {
 	if isMemoryPath(m.path) {
 		return false, nil
@@ -292,7 +292,7 @@ func (m *MarkerStore) adoptFromDatabase(ctx context.Context, database *DB, base 
 		return false, err
 	}
 	if !took {
-		slog.Info("erasure markers: removed empty marker tables of another server from the database", "path", m.path)
+		slog.Info("erasure markers: removed marker tables written under another erasure key from the database; they held no markers", "database", base)
 		return adopted, nil
 	}
 	slog.Warn("erasure markers: took over the markers an earlier version kept inside the database; if this database was put back from a backup, accounts erased after that backup was made may be missing from them",

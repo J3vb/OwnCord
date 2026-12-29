@@ -623,6 +623,50 @@ func TestAdoptMisplaced_SkipsEmptyTablesUnderAnotherKey(t *testing.T) {
 	}
 }
 
+// A restore set this server's own markers aside and brought in another server's empty tables, or the
+// other way round. What was taken over is reported either way.
+func TestAdoptMisplaced_OwnMarkersBesideEmptyTablesUnderAnotherKey(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	otherKey, key := bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{8}, 32)
+	nothing := func(*MarkerStore) {}
+	for name, ownCarried := range map[string]bool{"own markers carried": true, "own markers in the database": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			data := t.TempDir()
+			path := filepath.Join(data, "chatserver.db")
+			carriedKey, insideKey := otherKey, key
+			carried, inside := nothing, recordTestMarker(t, 41)
+			if ownCarried {
+				carriedKey, insideKey = insideKey, carriedKey
+				carried, inside = inside, carried
+			}
+			writeOldDatabase(t, path, "replaced", carriedKey, carried)
+			if err := CarryMarkersForRestore(ctx, path); err != nil {
+				t.Fatal(err)
+			}
+			if err := removeAll(path); err != nil {
+				t.Fatal(err)
+			}
+			writeOldDatabase(t, path, "restored", insideKey, inside)
+			d := openForTest(t, path)
+			ms := openStoreIn(t, data, key)
+			if adopted, err := ms.AdoptMisplaced(ctx, d); err != nil || !adopted {
+				t.Fatalf("AdoptMisplaced = %v, %v; want the own markers adopted", adopted, err)
+			}
+			if tokens := markerTokens(t, ms); len(tokens) != 1 || tokens[0] != ms.SubjectToken(41) {
+				t.Errorf("markers = %v, want this server's own", tokens)
+			}
+			if has, err := hasTable(path, "deletion_markers"); err != nil || has {
+				t.Errorf("the database still has marker tables: %v, %v", has, err)
+			}
+			if left, err := carriedMarkerFiles(path); err != nil || len(left) != 0 {
+				t.Errorf("carried files left: %v, %v", left, err)
+			}
+		})
+	}
+}
+
 // Only the data folder's path was cut: the markers lie alone in the other file, which stays.
 func TestAdoptMisplaced_MarkersInAnotherFile(t *testing.T) {
 	t.Parallel()
