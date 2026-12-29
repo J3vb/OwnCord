@@ -828,7 +828,8 @@ picked up within about a second.
   every application, OwnCord included. This matches Windows, which loops back
   the default render endpoint.
 - **Anything but playback.** A recording is kept only when the server links it
-  to an application's stream or an output's monitor (`is_playback`).
+  to an application's stream, an output's monitor, or a default output that is
+  itself a source too (`is_playback`).
 
 **Lifetime.** The audio belongs to the share's capture. A codec republish and
 a Change source keep it; Stop, leave and a replaced share release it, and a
