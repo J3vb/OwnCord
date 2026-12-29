@@ -41,7 +41,9 @@
 //      encode VP9, and a failure under CI;
 //  14. the same for a native VP9 screen share;
 //  15. the negative control: with a wrong key not one frame of the VP9 camera
-//      or share decodes.
+//      or share decodes;
+//  16. a remote track dropped and asked for again (deafen and undeafen, a
+//      stream closed and watched again) plays again.
 // Not exercised here: the X11 capturer and the Wayland portal (CI has no
 // display); see docs/architecture/voice-e2ee.md.
 // Requires OWNCORD_E2E_LIVEKIT_BINARY and OWNCORD_NATIVE_VOICE_PEER.
@@ -668,6 +670,58 @@ test("a native peer with the wrong key hears silence and is heard as silence", a
     `native peer events relative to settle: ${seen}`,
   ).toEqual([]);
 });
+
+// Deafening drops every remote microphone and undeafening asks for it again;
+// closing a stream and watching it again does the same to a video. The short
+// gap is a quick double press.
+for (const gapMs of [300, 2_000]) {
+  test(`a native peer plays the others again after dropping their tracks for ${gapMs} ms`, async ({
+    page,
+  }) => {
+    const { key, url } = await joinRoom(page, true);
+    const { peer, events } = runCollectingPeer(
+      nativePeerArgs(
+        url,
+        key,
+        18,
+        "--volume",
+        "1",
+        "--resubscribe-after",
+        "7",
+        "--resubscribe-gap",
+        String(gapMs),
+      ),
+    );
+    await peer.done;
+
+    const dropped = events.findIndex((e) => e.type === "resubscribe" && e.subscribed === false);
+    const asked = events.findIndex((e) => e.type === "resubscribe" && e.subscribed === true);
+    const loudest = (list: NativeLine["event"][]) =>
+      Math.max(0, ...list.filter((e) => e.type === "playout").map((e) => Number(e.rms)));
+    const frames = (list: NativeLine["event"][]) =>
+      list
+        .filter((e) => e.type === "video" && e.identity === "user-1")
+        .reduce((sum, e) => sum + Number(e.frames), 0);
+    const summary = events
+      .filter((e) => ["trackSubscribed", "trackUnsubscribed", "resubscribe"].includes(e.type))
+      .map((e) => `${e.type}${e.subscribed === undefined ? "" : `:${String(e.subscribed)}`}`)
+      .join(" ");
+
+    expect(dropped, summary).toBeGreaterThan(0);
+    expect(asked, summary).toBeGreaterThan(dropped);
+    expect(loudest(events.slice(0, dropped)), summary).toBeGreaterThan(100);
+    expect(frames(events.slice(0, dropped)), summary).toBeGreaterThan(0);
+    // A frame can still come over the old track: both must be reported anew.
+    const after = events.slice(asked);
+    expect(after.filter((e) => e.type === "trackSubscribed").length, summary).toBe(2);
+    // The first playout reports can still hold sound from before the drop.
+    const settled = after.slice(
+      after.findIndex((_, i) => after.slice(0, i).filter((e) => e.type === "playout").length > 2),
+    );
+    expect(loudest(settled), summary).toBeGreaterThan(100);
+    expect(frames(settled), summary).toBeGreaterThan(0);
+  });
+}
 
 type NativeVideo = { identity: string; frames: number; width: number; height: number; at: number };
 

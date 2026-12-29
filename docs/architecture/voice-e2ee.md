@@ -318,7 +318,8 @@ RMS 0 and counts decryption errors, and the native side hears silence.
   one remote participant grew the process from 17 to 27 threads — **+2 per
   cycle**, idle. The interop test pins that rate as the ceiling. Long sessions
   with many joins accumulate them; a patch or an SDK fix is the follow-up.
-  Mute/unmute creates no cryptor: the interop test's ten mute cycles must
+  Undeafening and watching a stream again also subscribe anew, so each makes a
+  cryptor per track. Mute/unmute creates no cryptor: the interop test's ten mute cycles must
   leave the thread count flat.
 - #1187 (bundled BoringSSL vs a dynamic OpenSSL): `cargo tree -i openssl-sys`
   and `-i native-tls` match nothing — the client is rustls-only.

@@ -258,7 +258,6 @@ export const messagingText = defineCatalog("messaging", {
   "toast.channelIdCopyFailed": "Couldn't copy the channel ID",
 
   "spoiler.reveal": "Spoiler — click to reveal",
-  "spoiler.revealed": "Spoiler — revealed",
   "spoiler.attachment": "Spoiler",
   "channel.goTo": "Go to #{channel}",
   "message.jumpIn": "Jump to message in {channel}",

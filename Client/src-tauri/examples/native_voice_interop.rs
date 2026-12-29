@@ -78,8 +78,12 @@
 //! per-user volume menu does, pulls the session's own playout mix at the
 //! device cadence (CI has no sound device to play it on) and reports its RMS
 //! once per second, next to the direct decode's `audio` events.
+//! `--resubscribe-after SECS` with `--resubscribe-gap MS` drops every remote
+//! track after SECS seconds and asks for it again MS milliseconds later, as
+//! deafening and undeafening do, and reports both steps (`resubscribe`).
 #[cfg(target_os = "linux")]
 mod linux {
+    use std::collections::{BTreeSet, VecDeque};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
@@ -232,6 +236,24 @@ mod linux {
         }
     }
 
+    /// When to drop and ask again for the remote tracks (`--resubscribe-after`).
+    fn resubscribe_steps() -> Result<VecDeque<(tokio::time::Instant, bool)>, String> {
+        let Some(after) = arg("--resubscribe-after") else {
+            return Ok(VecDeque::new());
+        };
+        let after: u64 = after.parse().map_err(|_| "--resubscribe-after")?;
+        let gap: u64 = arg("--resubscribe-gap")
+            .as_deref()
+            .unwrap_or("0")
+            .parse()
+            .map_err(|_| "--resubscribe-gap")?;
+        let drop_at = tokio::time::Instant::now() + Duration::from_secs(after);
+        Ok(VecDeque::from([
+            (drop_at, false),
+            (drop_at + Duration::from_millis(gap), true),
+        ]))
+    }
+
     /// Waits for a subscriber to acknowledge `camera_sid` on `CAMERA_ACK_TOPIC`.
     /// A subscriber that needs a negotiation of its own (the browser peer)
     /// must finish it before the camera it just subscribed to goes away:
@@ -243,7 +265,7 @@ mod linux {
     /// after the negotiation. Other events are kept for the main loop in `run`.
     async fn await_camera_bound(
         room_events: &mut tokio::sync::mpsc::UnboundedReceiver<RoomEvent>,
-        pending_events: &mut std::collections::VecDeque<RoomEvent>,
+        pending_events: &mut VecDeque<RoomEvent>,
         camera_sid: &str,
     ) -> Result<(), String> {
         let acked = tokio::time::timeout(CAMERA_SUBSCRIBE_TIMEOUT, async {
@@ -623,7 +645,7 @@ mod linux {
             NativeSession::connect(&url, &token, shared_key_material(&key), sink()).await?;
         session.subscribe_all_remote();
         let mut room_events = session.subscribe_room_events();
-        let mut pending_events = std::collections::VecDeque::new();
+        let mut pending_events = VecDeque::new();
         emit(
             serde_json::json!({ "event": { "type": "joined", "identity": session.local_identity() } }),
         );
@@ -822,18 +844,30 @@ mod linux {
         if volume.is_some() {
             meters.push(tokio::spawn(meter_playout(session.playout_mixer())));
         }
+        let mut resubscribe = resubscribe_steps()?;
+        let mut seen_tracks: BTreeSet<(String, String)> = BTreeSet::new();
         let deadline = tokio::time::sleep(Duration::from_secs(secs));
         tokio::pin!(deadline);
         loop {
+            let step = resubscribe.front().copied();
             tokio::select! {
                 _ = &mut deadline => break,
+                _ = tokio::time::sleep_until(step.map_or_else(tokio::time::Instant::now, |s| s.0)), if step.is_some() => {
+                    resubscribe.pop_front();
+                    let subscribed = step.is_some_and(|s| s.1);
+                    for (identity, sid) in &seen_tracks {
+                        session.set_subscribed(identity, sid, subscribed)?;
+                    }
+                    emit(serde_json::json!({ "event": { "type": "resubscribe", "subscribed": subscribed } }));
+                }
                 ev = async {
                     match pending_events.pop_front() {
                         Some(ev) => Some(ev),
                         None => room_events.recv().await,
                     }
                 } => match ev {
-                    Some(RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), participant, .. }) => {
+                    Some(RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(track), publication, participant }) => {
+                        seen_tracks.insert((participant.identity().to_string(), publication.sid().to_string()));
                         if let Some(v) = volume {
                             session.set_volume(participant.identity().as_str(), v);
                         }
@@ -841,6 +875,7 @@ mod linux {
                         meters.push(tokio::spawn(meter(participant.identity().to_string(), track)));
                     }
                     Some(RoomEvent::TrackSubscribed { track: RemoteTrack::Video(track), publication, participant }) => {
+                        seen_tracks.insert((participant.identity().to_string(), publication.sid().to_string()));
                         let url = format!("{frames_url}/remote/{}", publication.sid());
                         meters.push(tokio::spawn(watch(participant.identity().to_string(), url)));
                         meters.push(tokio::spawn(receive_stats(participant.identity().to_string(), track)));

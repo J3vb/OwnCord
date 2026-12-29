@@ -112,7 +112,7 @@ function fillLoadedReply(bar: HTMLElement, ref: Message): void {
   // A sticker message has no text of its own: say what it is.
   const plain =
     stickerReplyText(ref.sticker, ref.content) ??
-    Array.from(markdownToPlainText(ref.content, messagingText("spoiler.revealed")))
+    Array.from(markdownToPlainText(ref.content, messagingText("spoiler.attachment")))
       .slice(0, 100)
       .join("");
   // A message that is only an attachment (or only a spoiler) has no plain
@@ -133,7 +133,7 @@ function fillSnippetReply(
 ): void {
   const snippet =
     stickerReplyPreview(referenced.content) ??
-    markdownToPlainText(referenced.content, messagingText("spoiler.revealed"));
+    markdownToPlainText(referenced.content, messagingText("spoiler.attachment"));
   fillReplyQuote(
     bar,
     { imported: referenced.imported_author, webhook: referenced.webhook_author },

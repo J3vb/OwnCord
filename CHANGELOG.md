@@ -103,6 +103,8 @@ anything an operator must do first.)
 
 ### Fixed
 
+- **Linux: after undeafening you heard nobody until you rejoined the call, and a stream you watched again stayed black.** Sound and picture now come back.
+- **A quote of a message with a spoiler, and the question before you delete one, said "Spoiler — revealed" while the spoiler was still hidden.** They now say "Spoiler".
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
 - **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.
 - **Windows: sharing one window of an app that plays its sound from a built-in web page (WebView2) sent no sound.** The share now picks that sound up after a second or two.
