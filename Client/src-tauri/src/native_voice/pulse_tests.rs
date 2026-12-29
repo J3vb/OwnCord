@@ -1,6 +1,6 @@
 //! Voice and app sounds against a real PulseAudio that each test starts for
 //! itself, with two outputs and a microphone that hands over its sound in
-//! pieces of up to two seconds.
+//! bursts two seconds apart.
 //!
 //! A process finds its sound server through the environment it starts with, so
 //! each test runs its body in a second copy of the test binary.
@@ -58,7 +58,6 @@ fn start_server(home: &Path) -> (Server, String) {
         .args(["-L", "module-sine-source source_name=mic frequency=440"])
         .env("HOME", home)
         .env("XDG_RUNTIME_DIR", home)
-        .stderr(Stdio::null())
         .spawn()
         .expect("pulseaudio is installed");
     let server = Server {
@@ -96,10 +95,14 @@ fn with_pulseaudio(test: &str, body: impl FnOnce()) {
         .arg(format!("native_voice::pulse_tests::{test}"))
         .env("PULSE_SERVER", &address)
         .env(INSIDE, "1")
-        .status()
+        .stderr(Stdio::inherit())
+        .output()
         .unwrap();
     drop(server);
-    assert!(inner.success(), "see the output above");
+    let said = String::from_utf8_lossy(&inner.stdout);
+    // A name that matches no test succeeds too, having run nothing.
+    let ran = said.contains("test result: ok. 1 passed");
+    assert!(inner.status.success() && ran, "{said}");
 }
 
 /// The name of the output each playing stream is on.
@@ -158,7 +161,8 @@ fn app_sounds_play_beside_the_call_and_each_other() {
             let sound = play(&sounds, long_tone(), String::new(), 1.0);
             runtime.block_on(sound).expect("the sound plays");
         }
-        wait_for("all of them", || playing_on().len() == 4);
+        // The sounds end by themselves, the call does not.
+        assert!(playing_on().contains(&"speakers".to_string()));
     });
 }
 

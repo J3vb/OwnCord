@@ -304,8 +304,8 @@ the next read reports.
 
 **Interop test (CI).** `Client/tests/e2e/native-voice/interop.spec.ts`, run by
 ci.yml's `rust-tests` job: `examples/native_voice_interop.rs` drives the app's
-`NativeSession` (a synthetic 440 Hz sine as the microphone, since the runner
-has no sound server) against livekit-client in Chromium, over a local
+`NativeSession` (a synthetic 440 Hz sine as the microphone, since this test
+runs without a sound server) against livekit-client in Chromium, over a local
 `livekit-server`, both holding the same key. Measured 2026-09-22 (livekit
 0.9.1, libwebrtc 0.3.48, livekit-server 1.13.5): the browser decodes the
 native sine at its exact RMS (0.1726) with 0 encryption errors; the native side
@@ -322,9 +322,11 @@ RMS 0 and counts decryption errors, and the native side hears silence.
   leave the thread count flat.
 - #1187 (bundled BoringSSL vs a dynamic OpenSSL): `cargo tree -i openssl-sys`
   and `-i native-tls` match nothing — the client is rustls-only.
-- Not exercised: real device capture and playout. Every box this was built on
-  has no sound server; a capture that cannot open is handled (listen-only, the
-  existing toast) but the happy path on PulseAudio/PipeWire is untested here.
+- Not exercised: capture and playout on real hardware. A capture that cannot
+  open is handled (listen-only, the existing toast).
+  `native_voice/pulse_tests.rs` opens the microphone, plays app sounds beside a
+  call and moves a call to another output on a private PulseAudio with virtual
+  devices; ci.yml's `rust-tests` job runs it.
 
 ### Phase 1b: devices, detection, and what stays out
 
@@ -874,7 +876,7 @@ while the room is connected so it never races a resume's ICE restart. It reads
 the outbound codec's `sdpFmtpLine`, which Chromium (WebView2) fills from the
 answer; a browser that reports it otherwise leaves the watch idle.
 
-**Not exercised here.** No sound server exists in CI, so the webview side is
+**Not exercised here.** The share tests run without a sound server: the webview side is
 proved with fakes (the track, the room routing, the picker) and the capture by
 the fake-server tests in LP-8a. **Known limits:** ALSA-only, JACK-only and
 PipeWire without pipewire-pulse setups have no PulseAudio-protocol server, so
@@ -976,9 +978,8 @@ own playout mix at the device cadence and compares it with the direct decode
 of the browser peer's E2EE audio — measured 2026-09-23: mixed RMS 1487 vs
 direct 2962, a ratio of 0.50. `getSessionDebugInfo().native.rust.audioStreams`
 counts the per-track readers. **Not exercised on real hardware:** the `cpal`
-output stream itself (no sound server on the build box or the CI runner) and
-the PulseAudio host's device list and switching; they need a PipeWire or
-PulseAudio desktop.
+output stream and the PulseAudio host's device list and switching;
+`native_voice/pulse_tests.rs` covers them on virtual devices.
 
 ### Audio parity: RNNoise and the capture path
 
@@ -1054,7 +1055,7 @@ straight, the backlog a stalled output callback leaves behind (the steady
 level after a pull stays under that bound). Two seconds is deliberately slow:
 a moment of network jitter refills a queue briefly and must not cost audio.
 
-**Proof, with synthetic audio (CI has no sound server).** `capture.rs`'s unit
+**Proof, with synthetic audio.** `capture.rs`'s unit
 tests: RNNoise removes over 90% of the energy of steady white noise that the
 plain chain keeps (the noise-suppression energy test); feeding the played
 signal as the reference cancels a pure echo of it by over 10 dB once
