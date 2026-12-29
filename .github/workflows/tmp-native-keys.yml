@@ -1,0 +1,68 @@
+name: Tmp native keys
+on:
+  push:
+    branches: [claude/project-thread-2zmnfs]
+permissions:
+  contents: read
+jobs:
+  keys:
+    name: keys ${{ matrix.variant }}
+    runs-on: windows-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after-1, after-2]
+    env:
+      OWNCORD_FLAKES: "1"
+      OWNCORD_E2E_LIVEKIT_BINARY: tests/e2e/.bin/livekit-server.exe
+      RUN: npx playwright test --config tests/e2e/config/playwright.config.native.ts --project native-extra --grep F5 --retries=0 --reporter=list
+    defaults:
+      run:
+        working-directory: Client/
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          check-latest: true
+          cache-dependency-path: Server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: Client/src-tauri
+          save-if: false
+          shared-key: ""
+          prefix-key: v0-rust
+      - name: Old app and old test
+        if: matrix.variant == 'before'
+        run: git checkout origin/dev -- src-tauri/src/lib.rs tests/e2e/native/native-extra.spec.ts
+      - run: npm ci
+      - run: npm run test:e2e:build-server
+      - run: node tests/e2e/scripts/install-livekit.mjs
+      - run: node tests/e2e/scripts/native-test-config.mjs
+      - run: npm run tauri build -- --no-bundle --features e2e-auto-confirm --config tests/e2e/.bin/tauri.native.json
+      - name: Idle machine, 40 times
+        run: $RUN --repeat-each=40 --output test-results/idle
+      - name: Loaded machine, 40 times
+        if: ${{ !cancelled() }}
+        run: |
+          for i in 1 2 3 4; do node -e "const e=Date.now()+18*60e3; while(Date.now()<e);" & done
+          $RUN --repeat-each=40 --output test-results/loaded
+          code=$?
+          kill $(jobs -p) || true
+          exit $code
+      - name: New test on the old app, must fail
+        if: ${{ !cancelled() && matrix.variant == 'before' }}
+        run: |
+          git checkout "$GITHUB_SHA" -- tests/e2e/native/native-extra.spec.ts
+          if $RUN --repeat-each=2 --output test-results/proof; then echo "::error::new test passed on the old app"; exit 1; fi
