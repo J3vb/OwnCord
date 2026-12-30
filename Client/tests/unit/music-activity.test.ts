@@ -62,6 +62,11 @@ function fakeWs(initial: ConnectionState = "connected") {
   return fakeActivityWs<Sent["listening"]>("listening_update", "listening", initial);
 }
 
+/** The titles sent so far, null for a clear. */
+function shownTitles(fake: ReturnType<typeof fakeWs>): Array<string | null> {
+  return fake.sent.map((s) => s.listening?.title ?? null);
+}
+
 /** Let promise continuations run. */
 async function flush(): Promise<void> {
   for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -500,6 +505,16 @@ describe("music activity loop", () => {
   });
 
   describe("the player choices", () => {
+    /** A running loop whose song others already see. */
+    async function startPlaying() {
+      const fake = fakeWs();
+      current = playing();
+      start(fake);
+      await flush();
+      return fake;
+    }
+    const hide = (id: string) => saveMusicPrefs(withPlayerHidden(EMPTY_MUSIC_PREFS, id, true));
+
     it("passes the hidden player ids to every read", async () => {
       const fake = fakeWs();
       saveMusicPrefs(withPlayerHidden(EMPTY_MUSIC_PREFS, "vlc", true));
@@ -533,6 +548,85 @@ describe("music activity loop", () => {
       expect(fake.sent.map((s) => s.listening?.title ?? null)).toEqual(["Blue in Green", null]);
       await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS * 2);
       expect(fake.sent).toHaveLength(2);
+    });
+
+    it("hiding the shown player clears its song before the next player's, which the server may refuse", async () => {
+      const fake = await startPlaying();
+
+      const next = playing({ title: "So What", player: "VLC", playerId: "vlc" });
+      detect.mockImplementation(async () => next);
+      hide("spotify.exe");
+      // At once: the read for the next player has not answered yet.
+      expect(shownTitles(fake)).toEqual(["Blue in Green", null]);
+      await flush();
+      expect(shownTitles(fake)).toEqual(["Blue in Green", null, "So What"]);
+
+      // Refused for now: nothing is shown until the next poll sends it again.
+      expect(handleActivityRefusal("RATE_LIMITED", fake.sent[2]!.id)).toBe(true);
+      expect(fake.sent).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS);
+      expect(shownTitles(fake)).toEqual(["Blue in Green", null, "So What", "So What"]);
+    });
+
+    it("hiding the shown player clears its song when the host cannot say what plays", async () => {
+      const fake = await startPlaying();
+      current = UNKNOWN;
+      hide("SPOTIFY.exe");
+      expect(shownTitles(fake)).toEqual(["Blue in Green", null]);
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS * 2);
+      expect(fake.sent).toHaveLength(2);
+    });
+
+    it("hiding the shown player clears its song while a read is still running", async () => {
+      const fake = await startPlaying();
+      detect.mockImplementation(() => new Promise<MediaReading>(() => undefined));
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS);
+      hide("spotify.exe");
+      expect(shownTitles(fake)).toEqual(["Blue in Green", null]);
+    });
+
+    it("clears a hidden player's song that a refused song would have replaced", async () => {
+      const fake = await startPlaying();
+      current = playing({ title: "So What", player: "VLC", playerId: "vlc" });
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS);
+      // The first player is hidden before the refusal of the second's song
+      // arrives: the server still shows the first song.
+      hide("spotify.exe");
+      await flush();
+      expect(shownTitles(fake)).toEqual(["Blue in Green", "So What"]);
+      expect(handleActivityRefusal("RATE_LIMITED", fake.sent[1]!.id)).toBe(true);
+      expect(shownTitles(fake)).toEqual(["Blue in Green", "So What", null]);
+    });
+
+    it("clears a hidden player's song that stayed after the next song was refused for good", async () => {
+      const fake = await startPlaying();
+      current = playing({ title: "So What", player: "VLC", playerId: "vlc" });
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS);
+      expect(handleActivityRefusal("BAD_REQUEST", fake.sent[1]!.id)).toBe(true);
+      // The refused song still plays; it is not sent again.
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS);
+      expect(shownTitles(fake)).toEqual(["Blue in Green", "So What"]);
+      hide("spotify.exe");
+      expect(shownTitles(fake)).toEqual(["Blue in Green", "So What", null]);
+    });
+
+    it("sends a refused clear again on the next poll, also when the host cannot say", async () => {
+      const fake = await startPlaying();
+      current = UNKNOWN;
+      hide("spotify.exe");
+      await flush();
+      expect(handleActivityRefusal("REQUEST_TIMEOUT", fake.sent[1]!.id)).toBe(true);
+      // Not at once: a server that keeps refusing must not be asked in a loop.
+      expect(fake.sent).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(MUSIC_ACTIVITY_POLL_MS);
+      expect(shownTitles(fake)).toEqual(["Blue in Green", null, null]);
+    });
+
+    it("hiding another player leaves the shown song alone", async () => {
+      const fake = await startPlaying();
+      hide("vlc");
+      await flush();
+      expect(fake.sent).toHaveLength(1);
     });
 
     it("a song from a player hidden while the read ran is not sent", async () => {
