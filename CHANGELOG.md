@@ -116,6 +116,7 @@ anything an operator must do first.)
 - **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.
 - **Windows: sharing one window of an app that plays its sound from a built-in web page (WebView2) sent no sound.** The share now picks that sound up after a second or two.
 - **Signing in with a QR code: the code on the computer's sign-in screen is now covered in streamer mode.** The code in Add a phone already was.
+- **A game or music player you hid could stay on your profile for several seconds, or longer.** It now goes away at once.
 - **Linux: "Share audio" and "Share music" now send only sound that your apps play.**
 - **Linux: voice and video could pause for a moment in large calls when someone left.** A new call key is now prepared once, not once for each person.
 - **Linux with PulseAudio: app sounds did not play during a call or while another sound still played.** They play now. Desktops with PipeWire never had this, nor the next two.

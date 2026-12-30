@@ -61,7 +61,7 @@ async function startWith(start: (fake: ReturnType<typeof fakeWs>) => unknown) {
 }
 
 /** Makes every scan wait until the test releases it, in call order. */
-function holdScans(detect: Mock<() => Promise<GameScan>>) {
+function holdScans(detect: Mock<(prefs: unknown) => Promise<GameScan>>) {
   const releases: Array<(g: GameScan) => void> = [];
   detect.mockImplementation(() => new Promise((resolve) => releases.push(resolve)));
   return releases;
@@ -661,8 +661,8 @@ describe("game activity loop", () => {
 
 describe("game activity loop: the user's own game choices", () => {
   let loop: GameActivityLoop | null = null;
-  let current: DetectedGame | null;
-  const detect = vi.fn(async (_prefs: unknown) => current);
+  let current: GameScan;
+  const detect = vi.fn(async (_prefs: unknown): Promise<GameScan> => current);
 
   function start(fake: ReturnType<typeof fakeWs>) {
     loop = startGameActivity({
@@ -797,7 +797,58 @@ describe("game activity loop: the user's own game choices", () => {
     );
     saveGamePrefs(withHidden(loadGamePrefs(), "Factorio", true));
     await flush();
-    expect(sentNames(fake)).toEqual(["Factorio", "VALORANT"]);
+    expect(sentNames(fake)).toEqual(["Factorio", null, "VALORANT"]);
+  });
+
+  const hideFactorio = () => saveGamePrefs(withHidden(loadGamePrefs(), "factorio", true));
+
+  it("hiding the shown game clears it before the next game, which the server may refuse", async () => {
+    const fake = await begin(factorio);
+    detect.mockImplementation(async () => valorant);
+    hideFactorio();
+    // At once: the scan for the next game has not answered yet.
+    expect(sentNames(fake)).toEqual(["Factorio", null]);
+    await flush();
+    expect(handleActivityRefusal("RATE_LIMITED", fake.sent[2]!.id)).toBe(true);
+    // Nothing is shown until the next poll sends the next game again.
+    expect(fake.sent).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS);
+    expect(sentNames(fake)).toEqual(["Factorio", null, "VALORANT", "VALORANT"]);
+  });
+
+  it("hiding the shown game clears it while a scan is still running", async () => {
+    const fake = await begin(factorio);
+    holdScans(detect);
+    await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS);
+    hideFactorio();
+    expect(sentNames(fake)).toEqual(["Factorio", null]);
+  });
+
+  it.each(["RATE_LIMITED", "BAD_REQUEST"])(
+    "clears a hidden game that a game refused with %s would have replaced",
+    async (code) => {
+      const fake = await begin(factorio);
+      current = valorant;
+      await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS);
+      // The first game is hidden before the refusal of the second arrives: the
+      // server still shows the first.
+      hideFactorio();
+      await flush();
+      expect(sentNames(fake)).toEqual(["Factorio", "VALORANT"]);
+      expect(handleActivityRefusal(code, fake.sent[1]!.id)).toBe(true);
+      expect(sentNames(fake)).toEqual(["Factorio", "VALORANT", null]);
+    },
+  );
+
+  it("sends a refused clear again on the next poll, also while scans are refused as busy", async () => {
+    const fake = await begin(factorio);
+    current = "busy";
+    hideFactorio();
+    await flush();
+    expect(handleActivityRefusal("REQUEST_TIMEOUT", fake.sent[1]!.id)).toBe(true);
+    expect(fake.sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(GAME_ACTIVITY_POLL_MS);
+    expect(sentNames(fake)).toEqual(["Factorio", null, null]);
   });
 
   it("a hide while a scan is running drops that scan's answer and sends one frame from the next", async () => {

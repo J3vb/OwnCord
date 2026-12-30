@@ -16,10 +16,11 @@
  *    per-attempt ownership `ws.ts` keeps with its generation counter).
  *  - The user's own choices (`gameActivityPrefs`) apply here: manual
  *    programs and hidden names go to the detector with every scan, a rename is
- *    applied to the name before it is sent, and any change scans at once, so
- *    hiding the game being shown sends the next game or `null` in one frame
- *    (never the hidden name again). Every detected name is added to the device's history for the
- *    Settings list.
+ *    applied to the name before it is sent, and any change scans at once.
+ *    Hiding the game the server shows clears it first, before the scan for the
+ *    next one: that scan can take a while or be refused as busy, and the server
+ *    can refuse the next game, but it never limits a clear. Every detected name
+ *    is added to the device's history for the Settings list.
  *  - An admin can turn game activity off for the whole server. The
  *    server clears every shown game itself, so the loop sends nothing, not even
  *    a `null`: it stops scanning, forgets what it sent, and sends the current
@@ -42,6 +43,7 @@ import {
   isGameActivityShared,
   setActivityRefusalHandler,
 } from "./gameActivityBridge";
+import { createSentFrames } from "./sentFrames";
 import { onGameActivityPolicy, serverSupportsGameActivity } from "../net/serverCapabilities";
 import type { WsClient } from "../ws";
 import {
@@ -84,9 +86,6 @@ const MAX_NAME_CHARS = 128;
 function shownName(name: string): string {
   return Array.from(name.trim()).slice(0, MAX_NAME_CHARS).join("");
 }
-
-/** Frames kept for matching a refusal to its send. */
-const MAX_TRACKED_FRAMES = 8;
 
 export interface GameActivityOptions {
   readonly ws: Pick<WsClient, "send" | "on" | "onStateChange" | "getState">;
@@ -136,16 +135,11 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
    *  not hold up the current connection's own. */
   let scanning: number | null = null;
   let destroyed = false;
-  /** Envelope ids of the frames on the wire, to claim their refusals. */
-  const sentIds: string[] = [];
+  /** The frames on the wire, and the detected name of the game that is shown. */
+  const frames = createSentFrames();
 
   const live = (): boolean => !destroyed && ws.getState() === "connected";
   const active = (): boolean => enabled() && supported();
-
-  function remember(id: string): void {
-    sentIds.push(id);
-    if (sentIds.length > MAX_TRACKED_FRAMES) sentIds.shift();
-  }
 
   /** Send the shown game (`name` is already renamed and trimmed) or the clear. */
   function transmit(game: DetectedGame | null, name: string | null): void {
@@ -159,14 +153,20 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
               : { name, started_at: Math.trunc(game.startedAtMs) },
         },
       });
-      remember(id);
       lastSent = name;
       lastDetected = game === null || name === null ? null : game.name;
+      frames.sent(id, lastDetected);
     } catch (err) {
       // The socket dropped between the check and the send; the next
       // connection starts over.
       log.warn("activity_update not sent", { error: err instanceof Error ? err.message : "" });
     }
+  }
+
+  /** Take back the shown game when it is hidden. */
+  function clearHiddenGame(): void {
+    if (frames.shown === null || !live() || !active()) return;
+    if (isHidden(loadGamePrefs(), frames.shown)) transmit(null, null);
   }
 
   /** One scan; a failed one is "no game". */
@@ -226,12 +226,10 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
       // The choices changed under this scan: it knows nothing of them, and the
       // scan queued below decides what is sent (one frame, not two).
       if (rescan) return;
-      // A refused scan knows nothing about the game: keep what was sent,
-      // unless the user has hidden it since.
+      // A refused scan knows nothing about the game: keep what was sent, unless
+      // it is hidden and the server refused its clear.
       if (game === "busy") {
-        if (lastDetected !== null && isHidden(loadGamePrefs(), lastDetected)) {
-          transmit(null, null);
-        }
+        clearHiddenGame();
         return;
       }
       applyAnswer(game);
@@ -252,12 +250,12 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
     void poll();
   }
 
-  /** The user's game choices changed. A scan now answers under the new ones:
-   *  a game just hidden is replaced by the next one the host finds, or cleared,
-   *  in one frame, and the hidden name is never sent again. A scan already
+  /** The user's game choices changed. A game just hidden is cleared at once;
+   *  then a scan under the new choices finds the next one. A scan already
    *  running is dropped for a fresh one. */
   function onGamePrefsChanged(): void {
     if (destroyed || !enabled()) return;
+    clearHiddenGame();
     if (scanning === epoch) rescan = true;
     else void poll();
   }
@@ -268,7 +266,7 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
     // A new connection: the server starts it with no activity.
     lastSent = null;
     lastDetected = null;
-    sentIds.length = 0;
+    frames.reset();
     void poll();
   });
   // A first connect learns the capability from `ready`, which lands after the
@@ -286,6 +284,7 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
     if (destroyed) return;
     lastSent = null;
     lastDetected = null;
+    frames.serverCleared();
     if (nowOn) void poll();
   });
   disposable.addCleanup(unsubPolicy);
@@ -306,10 +305,12 @@ export function startGameActivity(options: GameActivityOptions): GameActivityLoo
 
   setActivityRefusalHandler((code, id) => {
     if (destroyed || id === undefined) return false;
-    const at = sentIds.indexOf(id);
-    if (at === -1) return false;
-    sentIds.splice(at, 1);
+    const refused = frames.refused(id);
+    if (refused === null) return false;
     if (RETRYABLE_REFUSALS.has(code)) lastSent = undefined;
+    // A refused clear waits for the next poll, so a server that keeps refusing
+    // is not asked in a loop.
+    if (refused === "set") clearHiddenGame();
     log.debug("activity_update refused", { code });
     return true;
   });
