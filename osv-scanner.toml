@@ -52,6 +52,18 @@ reason = "chrono unmaintained, no patched version; reached only via livekit 0.10
 # (BoringSSL, ffmpeg, openh264, ...) are not crates and are outside osv-scanner's
 # graph; deny.toml carries the note on their licensing.
 
+# --- Go: the OTLP trace exporters ---
+#
+# The advisory lists the parent otlptrace module without a fixed version, since
+# that module dropped the affected code in 1.3.0, so the scan matches every
+# later release too. The exporter the server uses, otlptracegrpc, is on the
+# fixed 1.48.0. The same id covers the older exporters in the bundled LiveKit
+# binary (next section), so this entry also expires with those.
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "otlptrace 1.48.0 does not hold the affected code and otlptracegrpc is on the fixed 1.48.0; the 1.47.0 exporters in the prebuilt livekit-server 1.14.1 wait on the next LiveKit release"
+
 # --- Server image only: the bundled LiveKit binary ---
 #
 # Found by the image scan (scripts/checks/osv-shipped.mjs) in the prebuilt
@@ -89,3 +101,13 @@ reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt l
 id = "GO-2026-7052"
 effectiveUntil = "2027-01-31T00:00:00Z"
 reason = "Server image only: Go stdlib 1.27.4 and x/net 0.63.0 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GHSA-49pp-h3pg-v763"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: OpenTelemetry trace exporters 1.47.0 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
+
+[[IgnoredVulns]]
+id = "GHSA-g3pw-h497-xqr9"
+effectiveUntil = "2027-01-31T00:00:00Z"
+reason = "Server image only: OpenTelemetry trace exporters 1.47.0 in the prebuilt livekit-server 1.14.1; waits on the next LiveKit release"
