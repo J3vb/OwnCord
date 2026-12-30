@@ -45,6 +45,7 @@ import { Disposable } from "../disposable";
 import { createLogger } from "../logger";
 import { ServerMessageType as S } from "../protocolTypes";
 import { setMusicRefusalHandler } from "./gameActivityBridge";
+import { createSentFrames } from "./sentFrames";
 import { onGameActivityPolicy, serverSupportsListeningActivity } from "../net/serverCapabilities";
 import type { WsClient } from "../ws";
 import {
@@ -83,9 +84,6 @@ const RETRYABLE_REFUSALS: ReadonlySet<string> = new Set([
 const MAX_TITLE_CHARS = 128;
 const MAX_PLAYER_CHARS = 64;
 
-/** Frames kept for matching a refusal to its send. */
-const MAX_TRACKED_FRAMES = 8;
-
 /** Text as the server will show it: trimmed and cut at its limit by whole
  *  characters, so a long title is shortened rather than refused. */
 function clip(text: string, max: number): string {
@@ -105,15 +103,6 @@ interface Song {
 /** What the server shows for a song: the same key means the same shown song. */
 function songKey(song: Pick<Song, "title" | "artist" | "player">): string {
   return JSON.stringify([song.title, song.artist, song.player]);
-}
-
-/** A frame on the wire, kept to claim its refusal. */
-interface SentFrame {
-  readonly id: string;
-  readonly clears: boolean;
-  /** The player whose song the server showed before this frame, and still
-   *  shows when it refuses the frame. */
-  replaced: string | null;
 }
 
 export interface MusicActivityOptions {
@@ -168,8 +157,6 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
    *  undefined = unknown (a refused frame), where the next poll sends the
    *  current answer even when it is "nothing". */
   let lastSent: string | null | undefined = null;
-  /** The id of the player whose song the server shows, or null. */
-  let shownPlayer: string | null = null;
   /** The player choices changed while a read was running: that read answered
    *  under the old ones, so its answer is dropped and one more read runs at
    *  once. */
@@ -181,16 +168,11 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
    *  not hold up the current connection's own. */
   let scanning: number | null = null;
   let destroyed = false;
-  /** The latest frames, oldest first. */
-  const sentFrames: SentFrame[] = [];
+  /** The frames on the wire, and the id of the player whose song is shown. */
+  const frames = createSentFrames();
 
   const live = (): boolean => !destroyed && ws.getState() === "connected";
   const active = (): boolean => enabled() && supported();
-
-  function remember(frame: SentFrame): void {
-    sentFrames.push(frame);
-    if (sentFrames.length > MAX_TRACKED_FRAMES) sentFrames.shift();
-  }
 
   /** Send the shown song, or the clear when `song` is null. */
   function transmit(song: Song | null): void {
@@ -210,9 +192,8 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
                 },
         },
       });
-      remember({ id, clears: song === null, replaced: shownPlayer });
+      frames.sent(id, song === null ? null : song.playerId);
       lastSent = song === null ? null : songKey(song);
-      shownPlayer = song === null ? null : song.playerId;
     } catch (err) {
       // The socket dropped between the check and the send; the next
       // connection starts over.
@@ -222,8 +203,8 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
 
   /** Take back the shown song when its player is hidden. */
   function clearHiddenSong(): void {
-    if (shownPlayer === null || !live() || !active()) return;
-    if (isPlayerHidden(loadMusicPrefs(), shownPlayer)) transmit(null);
+    if (frames.shown === null || !live() || !active()) return;
+    if (isPlayerHidden(loadMusicPrefs(), frames.shown)) transmit(null);
   }
 
   /** One read; a failed one is "unknown". */
@@ -312,8 +293,7 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
     if (state !== "connected") return;
     // A new connection: the server starts it with no song.
     lastSent = null;
-    shownPlayer = null;
-    sentFrames.length = 0;
+    frames.reset();
     void poll();
   });
   // A first connect learns the capability from `ready`, which lands after the
@@ -330,7 +310,7 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
   const unsubPolicy = onGameActivityPolicy((nowOn) => {
     if (destroyed) return;
     lastSent = null;
-    shownPlayer = null;
+    frames.serverCleared();
     if (nowOn) void poll();
   });
 
@@ -351,19 +331,12 @@ export function startMusicActivity(options: MusicActivityOptions): MusicActivity
 
   setMusicRefusalHandler((code, id) => {
     if (destroyed || id === undefined) return false;
-    const at = sentFrames.findIndex((f) => f.id === id);
-    const refused = sentFrames[at];
-    if (refused === undefined) return false;
-    sentFrames.splice(at, 1);
-    // The song this frame would have replaced is still shown, unless a later
-    // frame replaced it.
-    const later = sentFrames[at];
-    if (later === undefined) shownPlayer = refused.replaced;
-    else later.replaced = refused.replaced;
+    const refused = frames.refused(id);
+    if (refused === null) return false;
     if (RETRYABLE_REFUSALS.has(code)) lastSent = undefined;
     // A refused clear waits for the next poll, so a server that keeps refusing
     // is not asked in a loop.
-    if (!refused.clears) clearHiddenSong();
+    if (refused === "set") clearHiddenSong();
     log.debug("listening_update refused", { code });
     return true;
   });
