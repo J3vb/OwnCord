@@ -445,6 +445,7 @@ pub fn run() {
             http_proxy::start_http_proxy,
             external_content::external_preview,
             external_content::external_image,
+            external_content::external_server_list,
             #[cfg(not(target_os = "android"))]
             idle::system_idle_ms,
             #[cfg(target_os = "android")]

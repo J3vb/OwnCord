@@ -104,6 +104,9 @@ export const externalContent: ExternalContentBroker = {
     return refusal(body);
   },
 
+  // The web client belongs to one server and has no server list.
+  serverList: async () => UNAVAILABLE,
+
   async image(_partition, source): Promise<ExternalContentResult<Blob>> {
     const params: Record<string, string> =
       "handle" in source ? { handle: source.handle } : { url: source.url };

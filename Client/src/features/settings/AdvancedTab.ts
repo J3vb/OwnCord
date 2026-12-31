@@ -17,6 +17,11 @@ import { settingsText as t } from "../../i18n/settings";
 import { gameActivityText } from "../../i18n/gameActivity";
 import { buildSettingsSection } from "./settingsSection";
 import {
+  hasDiscovery,
+  SHOW_DISCOVERY_DEFAULT,
+  SHOW_DISCOVERY_PREF,
+} from "../discovery/discoveryPref";
+import {
   CONFIRM_SERVER_SWITCH_DEFAULT,
   CONFIRM_SERVER_SWITCH_PREF,
 } from "../server-rail/switchConfirmPref";
@@ -51,6 +56,16 @@ export function buildAdvancedTab(signal: AbortSignal): HTMLDivElement {
       desc: t("advanced.confirmServerSwitch.desc"),
       fallback: CONFIRM_SERVER_SWITCH_DEFAULT,
     },
+    ...(hasDiscovery()
+      ? [
+          {
+            key: SHOW_DISCOVERY_PREF,
+            label: t("advanced.showDiscovery.label"),
+            desc: t("advanced.showDiscovery.desc"),
+            fallback: SHOW_DISCOVERY_DEFAULT,
+          },
+        ]
+      : []),
   ];
 
   const general = buildSettingsSection({ label: t("advanced.general") });

@@ -55,10 +55,28 @@ export interface ExternalPreview {
 export type ExternalImageSource =
   { readonly handle: ExternalImageHandle } | { readonly url: string };
 
+/** One row of the public server list, as the file has it: unchecked text by its owner. */
+export interface ListedServer {
+  readonly host: string;
+  readonly name: string;
+  readonly description: string;
+  readonly tags: readonly string[];
+  readonly languages: readonly string[];
+  readonly region: string;
+  readonly registration: string;
+  readonly icon_hash: string;
+  readonly cert_sha256: string;
+  readonly protocol_epoch: number;
+  readonly status: string;
+}
+
 export interface ExternalContentBroker {
   /** Fetch `url` and reduce it to its preview metadata (Open Graph for HTML,
    *  the title for an oEmbed JSON document). */
   preview(partition: string, url: string): Promise<ExternalContentResult<ExternalPreview>>;
   /** Fetch one vetted image and hand back its bytes. */
   image(partition: string, source: ExternalImageSource): Promise<ExternalContentResult<Blob>>;
+  /** Fetch the public server list at `url`. It belongs to no server, so it names no partition and
+   *  nothing of it is kept on this side. */
+  serverList(url: string): Promise<ExternalContentResult<readonly ListedServer[]>>;
 }

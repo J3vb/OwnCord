@@ -107,8 +107,8 @@ platform invoke bindings, including all conditional platform/feature handlers:
 | Measure                                                    | Value |
 | ---------------------------------------------------------- | ----- |
 | Files under `Client/src/` importing `@tauri-apps/*`        | 34    |
-| Distinct `invoke` command names called from `Client/src/`  | 146   |
-| `#[tauri::command]` handlers in `Client/src-tauri/`        | 146   |
+| Distinct `invoke` command names called from `Client/src/`  | 147   |
+| `#[tauri::command]` handlers in `Client/src-tauri/`        | 147   |
 | TS calls with no matching Rust handler                     | 0     |
 | Uses of the `window.__TAURI__` global                      | 0     |
 | Environment-detection helper (`isDesktop()` or equivalent) | 1     |
@@ -223,6 +223,7 @@ detect_media
 download_and_install_update
 external_image
 external_preview
+external_server_list
 frontend_ready
 get_gpu_adapters
 get_identity_pin
@@ -680,10 +681,11 @@ unrepresentable. `preview(partition, url)` returns the typed minimum (title,
 description, site name, dimensions, and an opaque image handle) and
 `image(partition, source)` returns the bytes of a handle or of a URL the caller
 already holds, both as a result union whose failure is one of six refusal
-classes rather than a thrown error. Two methods, two native commands
-(`external_preview` returns JSON, `external_image` returns raw IPC bytes over
-`tauri::ipc::Response`), because a raw-bytes response cannot also carry the
-JSON. The suite is `externalContent.suite.ts`, run against the desktop binding.
+classes rather than a thrown error. Those two methods have a native
+command each (`external_preview` returns JSON, `external_image` returns raw IPC
+bytes over `tauri::ipc::Response`), because a raw-bytes response cannot also
+carry the JSON. `serverList(url)` (`external_server_list`) returns the
+typed rows of the public server list for the Discover tab. The suite is `externalContent.suite.ts`, run against the desktop binding.
 
 **`HttpClient` gained one member (B11b):** `onUploadProgress(handler)` — a
 subscription to the `upload-progress` event the Rust HTTP proxy emits while an

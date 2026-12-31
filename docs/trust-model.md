@@ -191,6 +191,10 @@ Some things stay:
     people can join, and a hash of the code that proves an application is yours.
   - A listed server's address is public. The list is a file in a GitHub
     repository of its own; your server never contacts it.
+  - The desktop app downloads that list from GitHub (`raw.githubusercontent.com`)
+    only when someone opens the Discover tab on the sign-in page. It contacts a
+    listed server only when that person picks it. Turn the tab off under
+    **Settings > Advanced**.
 - **No shared accounts.** The same username on two servers is two different
   people.
 - **No telemetry, no phone-home.** A server on a network without internet

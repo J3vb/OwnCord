@@ -688,6 +688,15 @@ Klipy, link previews) until the viewer has given the per-server consent
 described there. The update download is not a broker fetch. It happens only
 after the user accepts an update, and that preference does not gate it.
 
+The Discover tab on the sign-in page adds one address: the public server list at
+`raw.githubusercontent.com`, fetched through the broker without a member
+session, so there is no per-server consent to ask for
+(`Client/src/features/discovery/serverList.ts`,
+`Client/src-tauri/crates/owncord-parse/src/server_list.rs`). It is fetched only when
+the tab is open, never at start-up, and **Settings > Advanced** turns the tab
+off. A listed server is contacted only once the user picks it, for the same
+health and server info requests the sign-in page makes for a saved server.
+
 The **browser client** reaches only the server that served it. Its link
 previews, GIFs and outside images come from the server's external-content
 broker (`Server/externalcontent`, mounted only with

@@ -84,6 +84,7 @@ vi.mock("../../src/app/connectProfiles", () => ({
   ],
 }));
 vi.mock("../../src/app/serverHealth", () => ({
+  checkHealth: vi.fn(),
   probeServerInfo: vi.fn(),
   runHealthChecks: hoisted.runHealthChecks,
   serverInfoFor: vi.fn(),

@@ -274,6 +274,24 @@ describe("ConnectPage", () => {
     page.destroy?.();
   });
 
+  it("pickServer does what a click on a row does: ends another wait and takes over the notice", () => {
+    const onAutoLoginCancel = vi.fn();
+    const page = mountPage(container, { onAutoLoginCancel });
+    page.updateCompatibility("localhost:8443", "client-older", 3);
+    page.pickServer("localhost:8443");
+    const notice = container.querySelector(".incompatible-notice")!;
+    expect(notice.classList).toContain("visible");
+    page.showServerWait("Home Server", "localhost:8443");
+
+    page.pickServer("new.example:8443");
+
+    expect(onAutoLoginCancel).toHaveBeenCalledOnce();
+    expect(notice.classList).not.toContain("visible");
+    expect(qs<HTMLInputElement>(container, "#host").value).toBe("new.example:8443");
+
+    page.destroy?.();
+  });
+
   it("toggling a checkbox leaves the server wait running", () => {
     const onAutoLoginCancel = vi.fn();
     const page = mountPage(container, { onAutoLoginCancel });

@@ -42,6 +42,7 @@ describe("browser external content", () => {
     await expect(
       externalContent.image("p#0", { handle: "h1" as ExternalImageHandle }),
     ).resolves.toEqual(refused);
+    await expect(externalContent.serverList("https://list.example.com/")).resolves.toEqual(refused);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(beacon).not.toHaveBeenCalled();
   });

@@ -15,6 +15,9 @@ import {
   takeReadingPosition,
 } from "../../src/features/messaging/message-list/readingPositions";
 import { noteTrustedCert, trustedCertForLink } from "@lib/net/trustedCerts";
+import { matchesListedCert, noteListedCert } from "@lib/net/listedCert";
+import { loadServerList } from "../../src/features/discovery/serverList";
+import { desktop } from "../../src/platform/desktop";
 import { claimRequest, isClaimedRequest } from "../../src/lib/net/requestClaims";
 import { claimPollRequest, isPollRequest } from "../../src/features/messaging/pollRequests";
 import { pollCardState } from "../../src/features/messaging/message-list/pollCard";
@@ -811,6 +814,21 @@ const PROBES: readonly Probe[] = [
         "ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01:cd:23:ef:45:ab:01",
       ),
     isInitial: () => trustedCertForLink("probe.test:8443") === undefined,
+  },
+  {
+    name: "net:listedCert",
+    mutate: () => noteListedCert("probe.test:8443", "ab"),
+    isInitial: () => matchesListedCert("probe.test:8443", "ab") === null,
+  },
+  {
+    name: "discovery:serverList",
+    mutate: async () => {
+      vi.spyOn(desktop.externalContent, "serverList")
+        .mockResolvedValueOnce({ ok: true, value: [] })
+        .mockResolvedValueOnce({ ok: false, failure: "unavailable" });
+      expect(await loadServerList()).toEqual([]);
+    },
+    isInitial: async () => (await loadServerList()) === null,
   },
   {
     name: "net:requestClaims",

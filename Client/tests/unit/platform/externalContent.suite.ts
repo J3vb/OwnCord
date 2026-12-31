@@ -113,6 +113,32 @@ export function describeExternalContentSuite(
       });
     });
 
+    describe("serverList", () => {
+      const url = "https://list.example.com/servers.json";
+
+      checkBroker("resolves the rows the native broker returned", async () => {
+        const rows = [{ host: "chat.example.com", name: "Chat" }];
+        ctx.native.answers(rows);
+        await expect(ctx.subject.serverList(url)).resolves.toEqual({ ok: true, value: rows });
+      });
+
+      checkBroker("resolves a refusal as its failure class", async () => {
+        ctx.native.refuses("oversized");
+        await expect(ctx.subject.serverList(url)).resolves.toEqual({
+          ok: false,
+          failure: "oversized",
+        });
+      });
+
+      check("resolves no native host as unavailable, not a throw", async () => {
+        ctx.native.unavailable();
+        await expect(ctx.subject.serverList(url)).resolves.toEqual({
+          ok: false,
+          failure: "unavailable",
+        });
+      });
+    });
+
     describe("image", () => {
       checkBroker("resolves the bytes the native broker returned as a Blob", async () => {
         ctx.native.answers(new Uint8Array([71, 73, 70, 56]).buffer);

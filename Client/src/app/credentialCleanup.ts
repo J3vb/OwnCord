@@ -7,6 +7,8 @@
 // also quietly removes any stored sign-in no saved server keeps any more.
 // Nothing here runs at import time.
 
+import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
+import type { ServerProfile } from "@lib/presence/profiles";
 import { deleteCredential, loadCredential } from "../features/connection/credentials";
 
 /** Why a removal is waiting: the saved servers no longer keep the sign-in
@@ -75,6 +77,23 @@ export function removeSignedOutSignIn(host: string): Promise<boolean> {
  *  still running, must not delete it or come back to the list. */
 export function keepSavedSignIn(host: string): void {
   refused.set(host, { reason: null, saves: savesOf(host) + 1 });
+}
+
+/** A saved sign-in nobody keeps: not the live session's host, and no profile
+ *  on the host keeps the password or auto-connect. A profile saved before
+ *  the password flag existed keeps its sign-in. */
+export function isSignInUnwanted(
+  host: string,
+  liveHost: string | undefined,
+  profiles: readonly ServerProfile[],
+): boolean {
+  const key = normalizeHostForCertCompare(host);
+  if (liveHost !== undefined && normalizeHostForCertCompare(liveHost) === key) return false;
+  return !profiles.some(
+    (p) =>
+      normalizeHostForCertCompare(p.host) === key &&
+      (p.autoConnect === true || p.rememberPassword !== false),
+  );
 }
 
 /** Try every refused removal again: a sign-out's always, any other for the

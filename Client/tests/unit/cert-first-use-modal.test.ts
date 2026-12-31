@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { noteListedCert } from "@lib/net/listedCert";
 import { createCertFirstUseModal } from "../../src/features/connection/CertMismatchModal";
 
 describe("createCertFirstUseModal (F4/F8)", () => {
@@ -33,6 +34,27 @@ describe("createCertFirstUseModal (F4/F8)", () => {
 
     modal.destroy?.();
     expect(container.querySelector(".modal-overlay")).toBeNull();
+  });
+
+  it.each([
+    ["aa:bb", "This matches the fingerprint in the OwnCord server list."],
+    ["cc:dd", "This is not the fingerprint in the OwnCord server list."],
+    ["", null],
+  ])("says how the certificate compares with the server list (%s)", (listed, expected) => {
+    noteListedCert("example.com:8443", listed);
+    const container = document.createElement("div");
+    const modal = createCertFirstUseModal({
+      host: "example.com:8443",
+      fingerprint: "AA:BB",
+      onAccept: vi.fn(),
+      onReject: vi.fn(),
+    });
+    modal.mount(container);
+    const line = container.querySelector(".cert-listed, .cert-not-listed");
+    if (expected === null) expect(line).toBeNull();
+    else expect(line?.textContent).toContain(expected);
+    modal.destroy?.();
+    noteListedCert("example.com:8443", "");
   });
 
   it("does not reject when a drag-select ends on the backdrop, and a backdrop click rejects", () => {

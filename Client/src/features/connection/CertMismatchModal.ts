@@ -7,6 +7,8 @@
 import type { MountableComponent } from "@lib/text/safeRender";
 import { connectText } from "../../i18n/connect";
 import { buildRow, createTrustPrompt } from "./trustPrompt";
+import { matchesListedCert } from "@lib/net/listedCert";
+import { discoverText } from "../../i18n/discover";
 import { markSensitive } from "@lib/prefs/streamerMode";
 
 /** The Host row; its value is hidden in streamer mode. */
@@ -61,13 +63,22 @@ export interface CertFirstUseModalOptions {
  * cannot silently capture credentials. Mirrors an SSH known-hosts prompt.
  */
 export function createCertFirstUseModal(options: CertFirstUseModalOptions): MountableComponent {
+  const lines = [{ className: "cert-desc", text: connectText("cert.firstUse.description") }];
+  // The list's word is a hint beside the prompt; the user still decides.
+  const listed = matchesListedCert(options.host, options.fingerprint);
+  if (listed !== null) {
+    lines.push({
+      className: `cert-desc ${listed ? "cert-listed" : "cert-not-listed"}`,
+      text: discoverText(listed ? "cert.listed" : "cert.notListed"),
+    });
+  }
   return createTrustPrompt({
     titleId: "cert-first-use-title",
     title: connectText("cert.firstUse.title"),
     closeLabel: connectText("common.close"),
     icon: "triangle-alert",
     heading: connectText("cert.firstUse.heading"),
-    lines: [{ className: "cert-desc", text: connectText("cert.firstUse.description") }],
+    lines,
     rows: [
       hostRow(options.host),
       buildRow(connectText("cert.firstUse.fingerprint"), options.fingerprint, true),
