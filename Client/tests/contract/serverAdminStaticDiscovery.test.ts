@@ -205,11 +205,16 @@ describe("Server/admin/static — Discovery card", () => {
   });
 
   it("previews the text as plain text", async () => {
-    const b = await boot([], { settings: LISTED });
-    b.type("s-discovery_description", '<img src="x"> hello');
+    const hostile = '<img src="x"> hello';
+    const b = await boot([], { settings: { ...LISTED, discovery_description: hostile } });
     const preview = b.byId("discoveryPreview");
-    expect(preview.querySelector("img")).toBeNull();
-    expect(preview.textContent).toContain('Club<img src="x"> hello');
+    const showsItAsText = (): void => {
+      expect(preview.querySelector("img")).toBeNull();
+      expect(preview.textContent).toContain(`Club${hostile}`);
+    };
+    showsItAsText();
+    b.type("s-discovery_description", `${hostile} again`);
+    showsItAsText();
     expect(preview.textContent).toContain("Gaming");
     expect(preview.textContent).toContain("Dutch");
     expect(preview.textContent).toContain("Europe");

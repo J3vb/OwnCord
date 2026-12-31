@@ -57,18 +57,25 @@ function discoveryCard(v,facts){
     +'<fieldset class="discovery-tags" aria-describedby="discoveryTagsState"><legend class="setting-name">Tags</legend><div class="setting-desc" id="discoveryTagsState">Choose up to '+DISCOVERY_TAGS_MAX+'</div><div class="discovery-tag-grid">'+tagBoxes+'</div></fieldset><data hidden id="s-discovery_tags" value="'+esc(tags.join(','))+'"></data>'
     +'<div class="setting-row" role="group" aria-labelledby="discoveryLangName" aria-describedby="discoveryLangDesc"><div class="setting-info"><div class="setting-name" id="discoveryLangName">Languages</div><div class="setting-desc" id="discoveryLangDesc">What people speak on your server. Up to '+DISCOVERY_LANGS_MAX+'</div></div><div class="setting-ctrl afk-ctrl">'+langSelects+'</div></div><data hidden id="s-discovery_languages" value="'+esc(langs.join(','))+'"></data>'
     +settingsRow('discovery_region','Region','Where most of your members are, or where the server runs',afkSelect('s-discovery_region',regions,v('discovery_region'),' aria-describedby="s-discovery_region-desc" data-change-action="discoveryChanged"'+off))
-    +'<h4 class="setting-sub">Preview</h4><div id="discoveryPreview">'+discoveryPreviewHtml({name:v('server_name'),icon:v('server_icon'),description:v('discovery_description'),tags,langs,region:v('discovery_region')})+'</div>'
+    +'<h4 class="setting-sub">Preview</h4><div id="discoveryPreview">'+discoveryPreview({name:v('server_name'),icon:v('server_icon'),description:v('discovery_description'),tags,langs,region:v('discovery_region')}).outerHTML+'</div>'
     +(owner?discoveryApplyHtml(facts,on):''));
 }
 
-/* What the list will show, as plain text. */
-function discoveryPreviewHtml(p){
-  const chips=p.tags.map(t=>'<span class="badge badge-accent">'+esc(discoveryTagName(t))+'</span>')
-    .concat(p.langs.map(c=>'<span class="badge badge-muted">'+esc(discoveryLangName(c))+'</span>'),p.region?['<span class="badge badge-muted">'+esc(DISCOVERY_REGIONS[p.region]||p.region)+'</span>']:[]).join('');
-  return'<div class="discovery-preview">'+(p.icon?'<img class="server-icon-preview" src="/api/v1/server-icon?v='+encodeURIComponent(p.icon)+'" alt="" width="48" height="48">':'')
-    +'<div class="discovery-preview-text"><div class="discovery-preview-name">'+esc(p.name||'Unnamed server')+'</div>'
-    +'<div class="setting-desc">'+esc(p.description||'No description yet.')+'</div>'
-    +(chips?'<div class="discovery-chips">'+chips+'</div>':'')+'</div></div>';
+/* What the list will show. The owner's text goes in through textContent. */
+function discoveryPreview(p){
+  const box=importEl('div','discovery-preview'),text=importEl('div','discovery-preview-text');
+  if(p.icon){
+    const img=document.createElement('img');
+    img.className='server-icon-preview';img.src='/api/v1/server-icon?v='+encodeURIComponent(p.icon);img.alt='';img.width=48;img.height=48;
+    box.append(img);
+  }
+  text.append(importEl('div','discovery-preview-name',p.name||'Unnamed server'),importEl('div','setting-desc',p.description||'No description yet.'));
+  const chips=[...p.tags.map(t=>importEl('span','badge badge-accent',discoveryTagName(t))),
+    ...p.langs.map(c=>importEl('span','badge badge-muted',discoveryLangName(c))),
+    ...(p.region?[importEl('span','badge badge-muted',DISCOVERY_REGIONS[p.region]||p.region)]:[])];
+  if(chips.length){const row=importEl('div','discovery-chips');row.append(...chips);text.append(row)}
+  box.append(text);
+  return box;
 }
 
 function discoveryApplyHtml(facts,on){
@@ -126,7 +133,7 @@ function syncDiscoveryLists(){
 function syncDiscovery(){
   const box=document.getElementById('discoveryPreview');if(!box)return;
   const form=settingsFormValues(['server_name',...DISCOVERY_KEYS]);
-  box.innerHTML=discoveryPreviewHtml({name:form.server_name,icon:(state._settings||{}).server_icon,description:form.discovery_description,tags:discoveryList(form.discovery_tags),langs:discoveryList(form.discovery_languages),region:form.discovery_region});
+  box.replaceChildren(discoveryPreview({name:form.server_name,icon:(state._settings||{}).server_icon,description:form.discovery_description,tags:discoveryList(form.discovery_tags),langs:discoveryList(form.discovery_languages),region:form.discovery_region}));
   syncDiscoveryApply();
 }
 function discoveryChanged(){syncDiscoveryLists();markSettingsChanged()}
