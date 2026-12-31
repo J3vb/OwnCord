@@ -103,7 +103,9 @@ tokio-rustls = { version = "0.26", default-features = false }
 # TCP keepalive on the REST tunnel's pooled upstream sockets (http_pool.rs);
 # tokio exposes none. Already in the dependency tree through tokio.
 socket2 = { version = "0.6", features = ["all"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# aws_lc_rs is the provider the app installs (tofu.rs). ring stays in the tree:
+# reqwest and the updater plugin turn it on, and the app uses its digest and rand.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 # Mozilla root bundle: the TOFU renewal rule's public-validity check, and the
 # updater's verifier for non-pinned hosts where the system store is not used
 # (Android, or a system store that cannot be read).
@@ -396,6 +398,15 @@ tokio = { version = "1", features = ["test-util"] }
 # Mock runtime, so the updater plugin runs against the shipped tauri.conf.json
 # in update_commands tests without a window.
 tauri = { version = "2.13", features = ["test"] }
+# Self-signed certificates for the in-memory TLS handshakes in tofu.rs tests.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
+
+# aws-lc's own small build: opt-level "s" makes its build script leave out the
+# big precomputed tables and the AVX-512 code. Built for speed, it added about
+# 0.5 MB to the Windows installers and 1.1 MB to the .deb packages. Handshakes
+# are rare here, so their speed does not matter; AES-GCM keeps its assembly.
+[profile.release.package.aws-lc-sys]
+opt-level = "s"
 
 # WP LP-8d: livekit 0.10.0 has no way to ask the SFU for a stereo publisher, so
 # the Linux share-audio track was encoded mono. vendor/livekit is the crates.io

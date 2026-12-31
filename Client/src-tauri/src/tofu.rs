@@ -58,28 +58,28 @@ pub(crate) fn fingerprint_hex(cert_der: &[u8]) -> String {
 // Identical across every verifier; single-homed here so the three proxies don't
 // each re-implement it.
 
-/// rustls 0.23.48 deprecated `ring::default_provider` in favour of aws-lc-rs,
-/// which this build does not use; ring stays the provider until that move.
-#[allow(deprecated)]
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
+/// aws-lc-rs, rustls' own default. It offers the X25519MLKEM768 key exchange
+/// first and the classical groups after it, so a server or reverse proxy that
+/// does not know that group still connects.
+fn crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::aws_lc_rs::default_provider()
 }
 
-/// Makes ring the process-wide rustls provider. Dependencies that build their
-/// own rustls config from the process default find it set from startup on;
-/// before, the first proxy connection installed it as a side effect. A
-/// provider some dependency already installed is kept.
+/// Makes aws-lc-rs the process-wide rustls provider. Dependencies that build
+/// their own rustls config take the process default, and ring when there is
+/// none, so this runs at startup. A provider some dependency already installed
+/// is kept.
 pub(crate) fn install_default_crypto_provider() {
-    let _ = ring_provider().install_default();
+    let _ = crypto_provider().install_default();
 }
 
-/// A client config that trusts exactly `verifier`, on the ring provider with
+/// A client config that trusts exactly `verifier`, on [`crypto_provider`] with
 /// rustls' default protocol versions. Every proxy builds its TLS config here.
 pub(crate) fn client_config_with_verifier(
     verifier: Arc<dyn rustls::client::danger::ServerCertVerifier>,
 ) -> Result<rustls::ClientConfig, rustls::Error> {
     Ok(
-        rustls::ClientConfig::builder_with_provider(Arc::new(ring_provider()))
+        rustls::ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
             .with_safe_default_protocol_versions()?
             .dangerous()
             .with_custom_certificate_verifier(verifier)
@@ -96,7 +96,7 @@ pub(crate) fn verify_tls12(
         message,
         cert,
         dss,
-        &ring_provider().signature_verification_algorithms,
+        &crypto_provider().signature_verification_algorithms,
     )
 }
 
@@ -109,12 +109,12 @@ pub(crate) fn verify_tls13(
         message,
         cert,
         dss,
-        &ring_provider().signature_verification_algorithms,
+        &crypto_provider().signature_verification_algorithms,
     )
 }
 
 pub(crate) fn default_verify_schemes() -> Vec<rustls::SignatureScheme> {
-    ring_provider()
+    crypto_provider()
         .signature_verification_algorithms
         .supported_schemes()
 }
@@ -135,7 +135,7 @@ fn web_pki_verifier() -> Option<Arc<dyn rustls::client::danger::ServerCertVerifi
             roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
             rustls::client::WebPkiServerVerifier::builder_with_provider(
                 Arc::new(roots),
-                Arc::new(ring_provider()),
+                Arc::new(crypto_provider()),
             )
             .build()
             .ok()
@@ -153,7 +153,7 @@ fn web_pki_verifier() -> Option<Arc<dyn rustls::client::danger::ServerCertVerifi
 /// do. The pinned server never reaches this verifier.
 fn unpinned_host_verifier() -> Option<Arc<dyn rustls::client::danger::ServerCertVerifier>> {
     #[cfg(not(target_os = "android"))]
-    match rustls_platform_verifier::Verifier::new(Arc::new(ring_provider())) {
+    match rustls_platform_verifier::Verifier::new(Arc::new(crypto_provider())) {
         Ok(system) => return Some(Arc::new(system)),
         Err(e) => log::warn!("[tofu] system trust store unavailable, using bundled roots: {e}"),
     }
@@ -497,7 +497,7 @@ mod tests {
     }
 
     #[test]
-    fn client_config_offers_tls12_and_tls13_on_ring() {
+    fn client_config_offers_tls12_and_tls13_with_every_suite() {
         let config = client_config_with_verifier(Arc::new(PinnedVerifier::new("aa:bb".into())))
             .expect("tls config");
         let suites = &config.crypto_provider().cipher_suites;
@@ -507,15 +507,83 @@ mod tests {
         assert!(suites
             .iter()
             .any(|s| s.version() == &rustls::version::TLS12));
-        let ring: Vec<_> = ring_provider()
+        let all: Vec<_> = crypto_provider()
             .cipher_suites
             .iter()
             .map(|s| s.suite())
             .collect();
         let used: Vec<_> = suites.iter().map(|s| s.suite()).collect();
         assert_eq!(
-            used, ring,
-            "the helper must use the ring provider's full suite list"
+            used, all,
+            "the helper must use the provider's full suite list"
+        );
+    }
+
+    /// Runs a TLS handshake in memory between the config every proxy uses and
+    /// a server with `groups`; returns the key exchange group both ends chose.
+    fn negotiated_group(
+        groups: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
+    ) -> rustls::NamedGroup {
+        let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).expect("cert");
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(made.signing_key.serialize_der());
+        let provider = rustls::crypto::CryptoProvider {
+            kx_groups: groups,
+            ..crypto_provider()
+        };
+        let server = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .expect("versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![made.cert.der().clone()], key.into())
+            .expect("server config");
+        let pin = fingerprint_hex(made.cert.der());
+        let client =
+            client_config_with_verifier(Arc::new(PinnedVerifier::new(pin))).expect("tls config");
+
+        let mut server = rustls::ServerConnection::new(Arc::new(server)).expect("server");
+        let name = "localhost".try_into().expect("name");
+        let mut client = rustls::ClientConnection::new(Arc::new(client), name).expect("client");
+        while client.is_handshaking() || server.is_handshaking() {
+            let mut wire = Vec::new();
+            while client.wants_write() {
+                client.write_tls(&mut wire).expect("client write");
+            }
+            let mut unread = wire.as_slice();
+            while !unread.is_empty() {
+                server.read_tls(&mut unread).expect("server read");
+                server.process_new_packets().expect("server accepts");
+            }
+            let mut wire = Vec::new();
+            while server.wants_write() {
+                server.write_tls(&mut wire).expect("server write");
+            }
+            let mut unread = wire.as_slice();
+            while !unread.is_empty() {
+                client.read_tls(&mut unread).expect("client read");
+                client.process_new_packets().expect("client accepts");
+            }
+        }
+        let chosen = client.negotiated_key_exchange_group().expect("group");
+        assert_eq!(
+            Some(chosen.name()),
+            server.negotiated_key_exchange_group().map(|g| g.name())
+        );
+        chosen.name()
+    }
+
+    #[test]
+    fn a_server_that_knows_the_hybrid_group_gets_it() {
+        assert_eq!(
+            negotiated_group(crypto_provider().kx_groups),
+            rustls::NamedGroup::X25519MLKEM768
+        );
+    }
+
+    #[test]
+    fn a_server_without_the_hybrid_group_still_connects() {
+        assert_eq!(
+            negotiated_group(vec![rustls::crypto::aws_lc_rs::kx_group::X25519]),
+            rustls::NamedGroup::X25519
         );
     }
 
