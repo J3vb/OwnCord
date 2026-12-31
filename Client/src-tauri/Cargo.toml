@@ -401,6 +401,13 @@ tauri = { version = "2.13", features = ["test"] }
 # Self-signed certificates for the in-memory TLS handshakes in tofu.rs tests.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
 
+# aws-lc's own small build: opt-level "s" makes its build script leave out the
+# big precomputed tables and the AVX-512 code. Built for speed, it added about
+# 0.5 MB to the Windows installers and 1.1 MB to the .deb packages. Handshakes
+# are rare here, so their speed does not matter; AES-GCM keeps its assembly.
+[profile.release.package.aws-lc-sys]
+opt-level = "s"
+
 # WP LP-8d: livekit 0.10.0 has no way to ask the SFU for a stereo publisher, so
 # the Linux share-audio track was encoded mono. vendor/livekit is the crates.io
 # package verbatim plus a ~15-line `stereo` option; see
