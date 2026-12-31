@@ -71,6 +71,7 @@ describe("Server/admin/static — Server icon control", () => {
     await new Promise((resolve) => b.doc.defaultView?.setTimeout(resolve, 0));
     expect(calls.some((c) => c.path === "/server-icon" && c.method === "DELETE")).toBe(true);
     expect(b.doc.querySelector("#serverIconRow img")).toBeNull();
+    expect(b.doc.querySelector("#discoveryPreview img")).toBeNull();
     expect(b.doc.querySelector("button[data-action='removeServerIcon']")).toBeNull();
   });
 
@@ -86,6 +87,9 @@ describe("Server/admin/static — Server icon control", () => {
 
     expect(calls.some((c) => c.path === "/server-icon" && c.method === "PUT")).toBe(true);
     expect(b.doc.querySelector("#serverIconRow img")?.getAttribute("src")).toBe(
+      `/api/v1/server-icon?v=${HASH}`,
+    );
+    expect(b.doc.querySelector("#discoveryPreview img")?.getAttribute("src")).toBe(
       `/api/v1/server-icon?v=${HASH}`,
     );
   });

@@ -54,10 +54,14 @@ func seesHostFacts(r *http.Request) bool {
 
 // settingsForCaller drops the rows that hold a host path (the backup folder acknowledgement) from a settings
 // reply unless the caller sees host facts, the same rule GET /config applies to backup_dir. all is a fresh map
-// from the store and is changed in place.
+// from the store and is changed in place. The Discovery apply code goes to the owner alone: it proves who runs
+// the server.
 func settingsForCaller(r *http.Request, all map[string]string) map[string]string {
 	if !seesHostFacts(r) {
 		delete(all, service.BackupDiskAckKey)
+	}
+	if !isOwnerFromContext(r) {
+		delete(all, service.DiscoveryApplyTokenKey)
 	}
 	return all
 }

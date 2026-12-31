@@ -4,6 +4,7 @@ package api
 // is a product decision that changes the no-anonymous-access proof and needs docs/trust-model.md updated first.
 var publicRouteFacts = []*RouteFact{
 	publicRoute("GET /health", "liveness probe; unauthenticated by design and answers status/uptime only (TestHealthEndpoint*)"),
+	publicRoute("GET /api/v1/discovery", "what the owner wrote for the public server list, only while the owner has Discovery on, else 404; the apply code as a hash alone, no user data, per-IP rate-limited (TestDiscovery*, docs/trust-model.md)"),
 	publicRoute("GET /api/v1/health", "the same probe under the versioned prefix"),
 	publicRoute("GET /api/v1/info", "server name only, for the client's handshake; no version (C-2) and no user data (TestAPIV1Info*)"),
 	publicRoute("GET /api/v1/server-icon", "the owner-uploaded server icon PNG, same exposure as server-info; 404 when none, nosniff, five-minute cache (TestServerIcon*)"),

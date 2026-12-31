@@ -84,7 +84,7 @@ func NewRouter(cfg *config.Config, database *db.DB, ver string, logBuf *admin.Ri
 	var hubAlive func() bool
 	healthHandler := handleHealth(routerHealthDeps(cfg, database, &getOnlineUsers, &hubAlive))
 	r.Get("/health", healthHandler)
-	mountPublicV1(r, cfg, healthHandler, rt.Services)
+	mountPublicV1(r, cfg, healthHandler, &rt)
 
 	hub := rt.Hub
 	getOnlineUsers = func() int { return hub.UserCount() }

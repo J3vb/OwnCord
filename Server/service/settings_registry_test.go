@@ -39,6 +39,11 @@ var settingSamples = map[string]string{
 	MentionSpamLimitKey:         "30",
 	VoiceTextChatEnabledKey:     "1",
 	VoiceVideoFECEnabledKey:     "false",
+	DiscoveryEnabledKey:         "1",
+	DiscoveryDescriptionKey:     " A  place to play ",
+	DiscoveryTagsKey:            "music, Gaming",
+	DiscoveryLanguagesKey:       "nl,EN",
+	DiscoveryRegionKey:          "eu",
 }
 
 // TestSettingDefs_SamplesCoverEveryWritableRow: a sample per writable row and none for a key the PATCH
@@ -89,6 +94,7 @@ func TestSettingDefs_OwnerOnlyKeys(t *testing.T) {
 	want := []string{
 		BackupDiskAckKey, BackupScopeKey, "backup_retention", "backup_schedule",
 		UploadAllowedExtensionsKey, UploadBlockedExtensionsKey, VoiceOwnerMovableKey,
+		DiscoveryEnabledKey, DiscoveryDescriptionKey, DiscoveryTagsKey, DiscoveryLanguagesKey, DiscoveryRegionKey,
 	}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

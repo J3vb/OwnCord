@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/J3vb/OwnCord/Server/auth"
 	"github.com/J3vb/OwnCord/Server/db"
 )
 
@@ -60,17 +58,7 @@ const AppealContactKey = "appeal_contact"
 // MaxAppealContactLen characters: no control characters, invisible characters or stacked combining marks.
 // Empty clears it. It is stored and shown as text, so no markup is stripped.
 func NormalizeAppealContact(v string) (string, error) {
-	if len(v) > MaxAppealContactLen*4 {
-		return "", fmt.Errorf("%s must be at most %d characters", AppealContactKey, MaxAppealContactLen)
-	}
-	contact := auth.CollapseSpaces(v)
-	if err := auth.ValidateVisibleText(contact); err != nil {
-		return "", fmt.Errorf("%s %w", AppealContactKey, err)
-	}
-	if utf8.RuneCountInString(contact) > MaxAppealContactLen {
-		return "", fmt.Errorf("%s must be at most %d characters", AppealContactKey, MaxAppealContactLen)
-	}
-	return contact, nil
+	return normalizeVisibleLine(AppealContactKey, v, MaxAppealContactLen)
 }
 
 // NormalizeVoiceQuality lower-cases and trims a voice quality preset and requires one the voice code accepts.

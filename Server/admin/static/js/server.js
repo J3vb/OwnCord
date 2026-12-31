@@ -157,7 +157,9 @@ const RAID_NUMBERS={
   mention_spam_limit:{label:'Mentions per minute',unit:''},
 };
 const RAID_KEYS=[...Object.keys(RAID_NUMBERS),AUTO_LOCKDOWN_KEY];
-const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,VIDEO_FEC_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS];
+/* The Discovery card (discovery.js). */
+const DISCOVERY_KEYS=['discovery_enabled','discovery_description','discovery_tags','discovery_languages','discovery_region'];
+const SETTINGS_KEYS=['server_name','motd','appeal_contact','registration_mode','require_2fa','afk_timeout_seconds',ROOM_MAX_KEY,VIDEO_CAP_KEY,UPLOAD_MBPS_KEY,WELCOME_KEY,OWNER_MOVABLE_KEY,GAME_ACTIVITY_KEY,VOICE_TEXT_CHAT_KEY,VIDEO_FEC_KEY,NOTIF_DEFAULT_KEY,...EXT_KEYS,...RAID_KEYS,...DISCOVERY_KEYS];
 /* A raid setting as the server reads it: unset is its default, a toggle is true/false. */
 function raidNorm(k,v){
   if(k===AUTO_LOCKDOWN_KEY)return boolNorm(k,v);
@@ -181,7 +183,7 @@ function raidSettingsProblem(body){
 /* An extension list as the server stores it: lower case, no dots, deduped,
    comma-separated; so a respelled but equal list is not a change. */
 function extListNorm(v){return[...new Set(String(v||'').split(/[\s,]+/).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))].join(',')}
-function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);return k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY||k===VIDEO_FEC_KEY||k==='require_2fa'?boolNorm(k,v):k==='afk_timeout_seconds'?(v||settingDefault(k)):k===VIDEO_CAP_KEY?(String(v||'').trim()||settingDefault(k)):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
+function settingNorm(k,v){if(RAID_KEYS.includes(k))return raidNorm(k,v);if(k==='discovery_description')return String(v||'').replace(/\s+/g,' ').trim();return k==='discovery_enabled'||k===OWNER_MOVABLE_KEY||k===GAME_ACTIVITY_KEY||k===VOICE_TEXT_CHAT_KEY||k===VIDEO_FEC_KEY||k==='require_2fa'?boolNorm(k,v):k==='afk_timeout_seconds'?(v||settingDefault(k)):k===VIDEO_CAP_KEY?(String(v||'').trim()||settingDefault(k)):k===ROOM_MAX_KEY?roomMaxNorm(v):k===UPLOAD_MBPS_KEY?String(uploadMbps(v)):EXT_KEYS.includes(k)?extListNorm(v):(v||'')}
 function settingsFormValues(keys){
   const out={};
   keys.forEach(k=>{
@@ -235,6 +237,7 @@ function showServerIcon(hash){
   state._settings={...state._settings,server_icon:hash};
   const row=document.getElementById('serverIconRow');
   if(row)row.outerHTML=serverIconRow(hash);
+  syncDiscovery();
 }
 /* The picture as a 128 px PNG, centre cropped to a square. */
 async function serverIconBlob(file){
@@ -290,6 +293,7 @@ async function renderSettings(){
     +serverIconRow(v('server_icon')));
   html+=settingsCard('Access & registration',regModeCards(v('registration_mode')||'invite'));
   html+=await raidCard(v);
+  html+=discoveryCard(v,facts);
   html+=settingsCard('Security',
     '<div class="setting-row"><div class="setting-info"><div class="setting-name" id="s-require_2fa-name">Require two-factor authentication</div><div class="setting-desc" id="s-require_2fa-desc">Every member must turn on 2FA before they can use the server</div></div><div class="setting-ctrl"><button class="toggle '+(on?'on':'')+'" id="s-require_2fa" role="switch" aria-checked="'+on+'" aria-labelledby="s-require_2fa-name" aria-describedby="s-require_2fa-desc" data-action="toggleSetting"></button></div></div>');
   html+=await voiceCard(v('afk_timeout_seconds')||settingDefault('afk_timeout_seconds'),isOwner()?settingNorm(OWNER_MOVABLE_KEY,v(OWNER_MOVABLE_KEY))==='true':null,settingNorm(VIDEO_CAP_KEY,v(VIDEO_CAP_KEY)),v(UPLOAD_MBPS_KEY),settingNorm(ROOM_MAX_KEY,v(ROOM_MAX_KEY)),settingNorm(VIDEO_FEC_KEY,v(VIDEO_FEC_KEY))==='true');
@@ -543,6 +547,7 @@ function setSettingsChanged(changed){
   const s=document.getElementById('settingsSaveState');if(s)s.textContent=changed?'Unsaved changes':'All changes saved';
   const bar=document.getElementById('settingsSaveBar');if(bar)bar.classList.toggle('dirty',changed);
   ['saveSettingsBtn','discardSettingsBtn'].forEach(id=>{const b=document.getElementById(id);if(b instanceof HTMLButtonElement)b.disabled=!changed});
+  syncDiscovery();
 }
 
 function markSettingsChanged(){

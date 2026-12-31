@@ -306,6 +306,20 @@ input,select,textarea{font-family:inherit;border:none}
 .modal-body code{font-family:var(--font-mono);font-size:12px}
 .restart-wait{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--text-muted)}
 .restart-wait .spinner{width:14px;height:14px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite;flex-shrink:0}
+/* Discovery card. */
+.setting-ctrl .form-textarea{display:block;width:360px}
+.toggle:disabled{opacity:.5;cursor:not-allowed}
+.discovery-tags{border:0;margin-top:12px;padding:0 0 12px;border-bottom:1px solid var(--border);min-width:0}
+.discovery-tag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:0 12px;margin-top:6px}
+.discovery-tag-grid .check-row{font-size:13px}
+.discovery-tag-grid .check-row:has(input:disabled){opacity:.5;cursor:not-allowed}
+.discovery-preview{display:flex;gap:12px;align-items:flex-start;padding:12px;margin-top:8px;background:var(--bg-primary);border:1px solid var(--border);border-radius:var(--radius-md)}
+.discovery-preview-text{min-width:0;overflow-wrap:anywhere}
+.discovery-preview-name{font-weight:600;color:var(--header-primary)}
+.discovery-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.discovery-apply-note{margin-top:12px}
+.discovery-apply{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding-top:12px}
+.discovery-apply .btn{text-decoration:none}
 @media(max-width:600px){
   .setting-row{flex-direction:column;align-items:stretch;gap:8px}
   .setting-ctrl{margin-left:0}

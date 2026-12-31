@@ -577,8 +577,14 @@ BPR-083):
 
 - **No federation and no cross-server messaging.** Servers never talk to each
   other. There is no protocol for it and no route that would carry it.
-- **No directory, discovery or public listing.** Nobody can find your server
-  unless you give them the address or an invite link.
+- **No listing you did not ask for.** Nobody can find your server unless you
+  give them the address or an invite link, or you switch Discovery on
+  (`discovery_enabled`, off by default, owner only) and apply for the public
+  server list. The list is a file in its own GitHub repository. The server's
+  whole part is `GET /api/v1/discovery` (`Server/api/discovery.go`): what the
+  owner wrote about it, whether new people can join, and the hash of the code
+  that proves an application comes from its owner. It answers `404` while
+  Discovery is off, and the server never contacts the list.
 - **No global identity.** An account is a row in one server's database
   (`users`, `Server/migrations/001_initial_schema.sql`). The same username on
   two servers is two unrelated people; nothing links them, and a ban, a role or
@@ -599,7 +605,8 @@ inspected so it cannot pass by looking at nothing:
 - `TestAbsenceContract_NoFederationDirectoryOrListingRoutes` — builds the
   production router with every optional route family on and walks the whole
   mounted tree, admin and plugin subrouters included. Mounting a `/directory`
-  route makes it red; that run is in the B2-7 evidence block.
+  route makes it red; that run is in the B2-7 evidence block. It allows exactly
+  one route, `GET /api/v1/discovery`.
 - `TestAbsenceContract_NoFederationDirectoryOrListingWireTypes` — every
   WebSocket message type in `protocol/schema.json`, both directions.
 - `TestAbsenceContract_NoFederationDirectoryOrListingConfigKeys` — every

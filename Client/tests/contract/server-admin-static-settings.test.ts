@@ -247,6 +247,7 @@ describe("Server/admin/static — Settings page", () => {
       "General",
       "Access & registration",
       "New members and raids",
+      "Discovery",
       "Security",
       "Voice",
       "Voice channel chat",

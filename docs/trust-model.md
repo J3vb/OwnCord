@@ -183,7 +183,14 @@ Some things stay:
 ## What OwnCord does not have
 
 - **No federation.** Servers never talk to each other.
-- **No directory.** Nobody finds your server unless you give them the address.
+- **No listing you did not ask for.** Nobody finds your server unless you give
+  them the address, or you switch Discovery on in the admin panel (it is off by
+  default) and apply for the public server list.
+  - While it is on, anyone who knows the address can read what you wrote for the
+    list: a description, tags, languages and a region. They also see whether new
+    people can join, and a hash of the code that proves an application is yours.
+  - A listed server's address is public. The list is a file in a GitHub
+    repository of its own; your server never contacts it.
 - **No shared accounts.** The same username on two servers is two different
   people.
 - **No telemetry, no phone-home.** A server on a network without internet

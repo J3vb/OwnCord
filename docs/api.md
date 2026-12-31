@@ -38,7 +38,7 @@ Note: chi's `middleware.RealIP` is deliberately **not** used -- forwarding heade
 
 <!-- gendocs:routes:start -->
 
-Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 307 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`). Auth and Deadline are the route's row in `Server/api/route_facts_*.go`: auth is `public` (answers without a bearer token), `session` (any authenticated account, some with a permission check of their own) or `admin` (the admin panel perimeter or the Administrator permission); deadline is `bound` (the 15 s request deadline applies) or `exempt` (streams or runs long by design).
+Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 308 routes, from the `otel,wazero` build with every optional family enabled (uploads, voice, the GIF proxy, the browser client portal, and telemetry with the Prometheus exporter, which is what mounts `/metrics`). Auth and Deadline are the route's row in `Server/api/route_facts_*.go`: auth is `public` (answers without a bearer token), `session` (any authenticated account, some with a permission check of their own) or `admin` (the admin panel perimeter or the Administrator permission); deadline is `bound` (the 15 s request deadline applies) or `exempt` (streams or runs long by design).
 
 | Method  | Path                                                                 | Auth    | Deadline |
 | ------- | -------------------------------------------------------------------- | ------- | -------- |
@@ -187,6 +187,7 @@ Generated from the mounted router by `cd Server && go run -tags otel,wazero ./cm
 | GET     | `/api/v1/channels/{id}/threads`                                      | session | bound    |
 | GET     | `/api/v1/client-update/{target}/{current_version}`                   | public  | exempt   |
 | GET     | `/api/v1/diagnostics/connectivity`                                   | admin   | bound    |
+| GET     | `/api/v1/discovery`                                                  | public  | bound    |
 | GET     | `/api/v1/dm-requests/`                                               | session | bound    |
 | POST    | `/api/v1/dm-requests/{id}/accept`                                    | session | bound    |
 | POST    | `/api/v1/dm-requests/{id}/block`                                     | session | bound    |
@@ -4892,6 +4893,40 @@ Answers `200` with the PNG, `Content-Type: image/png`,
 `ETag` equal to the quoted `icon` hash from `server-info` (`If-None-Match`
 answers `304`). Answers `404 NOT_FOUND` when the server has no icon file.
 
+### GET /api/v1/discovery
+
+What the owner wrote about this server for the public server list. The list
+reads it to check an application and to keep a listed server up to date. Off by
+default: the owner switches it on in the admin panel (`discovery_enabled`).
+
+**Auth:** None
+
+| Field                 | Type     | Description                                                                                                                                               |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `description`         | string   | One line of plain text, up to 300 characters; `""` when none is set                                                                                       |
+| `tags`                | string[] | Up to 5 of the tags in [Every writable setting](#every-writable-setting)                                                                                  |
+| `languages`           | string[] | Up to 3 ISO 639-1 codes, in the owner's order                                                                                                             |
+| `region`              | string   | `EU`, `NA`, `SA`, `AS`, `OC`, `AF` or `""`                                                                                                                |
+| `accepts_new_members` | boolean  | `true` while a person without an invite can join: `registration_mode` is `open` or `approval`, and no lockdown is on                                      |
+| `apply_token_hash`    | string   | SHA-256 (hex) of the code the owner sends with an application. Only the owner is shown the code, so a match proves the application comes from this server |
+
+```json
+{
+  "description": "Board games on Fridays",
+  "tags": ["gaming", "friends"],
+  "languages": ["en", "nl"],
+  "region": "EU",
+  "accepts_new_members": true,
+  "apply_token_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+}
+```
+
+The name, icon and protocol epoch are in
+[`GET /api/v1/server-info`](#get-apiv1server-info). Answers `404 NOT_FOUND`
+while Discovery is off, which takes a listed server out of the list, and
+`500 INTERNAL_ERROR` when the settings cannot be read. Limited to 30 requests a
+minute per address, and cached server-side for **5 seconds**.
+
 ---
 
 ## Metrics
@@ -6362,7 +6397,8 @@ is generated from the same source.
 - `min`, `max` (`int` only): the accepted range. `allows_zero`: `0` is also
   accepted (off, or no limit) though `min` is above it. `allows_empty`: blank is
   also accepted (automatic).
-- `options` (`enum` only): every accepted value; blank is listed when it is one.
+- `options` (`enum`, and a `list` with fixed choices): every accepted value;
+  blank is listed when it is one.
 - `owner_only`: a PATCH touching the key needs the Owner role.
 - `client`: every member's app is told the value (`auth_ok`'s
   `server_settings` and the `server_settings` frame).
@@ -6388,7 +6424,8 @@ A flat map of key → string value. Allowed keys: `server_name`,
 `voice_max_video_kbps`, `server_upload_mbps`, `default_notification_level`,
 `join_alarm_count`, `join_alarm_minutes`, `join_alarm_auto_lockdown`,
 `new_member_wait_minutes`, `mention_spam_limit`, `voice_text_chat_enabled`,
-`voice_video_fec_enabled`.
+`voice_video_fec_enabled`, `discovery_enabled`, `discovery_description`,
+`discovery_tags`, `discovery_languages`, `discovery_region`.
 Boolean settings
 accept `1/0/true/false` and are normalized to `1`/`0`. `registration_mode`
 accepts `closed`, `invite`, `approval` or `open` (case-insensitive, stored
@@ -6429,6 +6466,17 @@ mode off. Like the backup policy they need the **Owner** role (`403 FORBIDDEN` o
 can move the owner between voice channels: `true` (the default while no row
 exists) or `false`, also accepted as `1`/`0`. It is stored as `true`/`false`.
 Only the **Owner** role may change it (`403 FORBIDDEN` otherwise).
+
+`discovery_enabled` (default `false`) and the four `discovery_*` texts are what
+[`GET /api/v1/discovery`](#get-apiv1discovery) answers. All five need the
+**Owner** role (`403 FORBIDDEN` otherwise), because being listed makes the
+server's address public. The description is one line of up to 300 characters;
+the tags (up to 5) and languages (up to 3) are comma-separated and each must be
+one of the setting's options. Switching Discovery on makes a new
+`discovery_apply_token`, the code that proves an application for the list comes
+from the owner; switching it off clears it. A PATCH cannot write that row, and
+only the owner sees it in the GET and PATCH replies. Like every setting,
+Discovery comes back as it was in a backup you restore.
 
 `game_activity_enabled` (WP 8.3e-2) decides whether members' game activity and,
 since WP 8.10a, the song they are listening to are shown on this server (the
@@ -6567,37 +6615,42 @@ user has TOTP enabled.
 
 <!-- gendocs:settings:start -->
 
-Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 27 settings. The default is the stored value in force while no row exists.
+Generated from `service.SettingsSchema` by `cd Server && go run -tags otel,wazero ./cmd/gendocs` — do not edit by hand; `make docs-verify` fails when it drifts. 32 settings. The default is the stored value in force while no row exists.
 
-| Key                          | Kind    | Default            | Accepts                                | Owner only | Sent to apps |
-| ---------------------------- | ------- | ------------------ | -------------------------------------- | ---------- | ------------ |
-| `server_name`                | text    | `OwnCord Server`   | —                                      | no         | no           |
-| `motd`                       | text    | `Welcome!`         | —                                      | no         | no           |
-| `appeal_contact`             | text    | blank              | —                                      | no         | no           |
-| `require_2fa`                | bool    | `0`                | `true`, `false`, `1`, `0`              | no         | no           |
-| `registration_mode`          | enum    | `invite`           | `closed`, `invite`, `approval`, `open` | no         | no           |
-| `backup_schedule`            | enum    | `off`              | `off`, `daily`, `weekly`               | yes        | no           |
-| `backup_retention`           | int     | `0`                | `0` or 7 to 3650                       | yes        | no           |
-| `backup_scope`               | enum    | `unset`            | `database`, `everything`               | yes        | no           |
-| `backup_disk_ack`            | text    | blank              | —                                      | yes        | no           |
-| `retention_days`             | int     | `0`                | 0 to 3650                              | no         | no           |
-| `upload_blocked_extensions`  | list    | config.yaml's list | —                                      | yes        | no           |
-| `upload_allowed_extensions`  | list    | config.yaml's list | —                                      | yes        | no           |
-| `afk_timeout_seconds`        | enum    | `300`              | `60`, `300`, `900`, `1800`, `3600`     | no         | no           |
-| `voice_owner_movable`        | bool    | `true`             | `true`, `false`, `1`, `0`              | yes        | no           |
-| `game_activity_enabled`      | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
-| `welcome_channel_id`         | channel | blank              | —                                      | no         | no           |
-| `voice_max_video_kbps`       | int     | `0`                | `0` or 300 to 50000                    | no         | yes          |
-| `voice_room_max_users`       | int     | `200`              | `0` or 2 to 1000                       | no         | no           |
-| `server_upload_mbps`         | int     | `0`                | 0 to 100000                            | no         | no           |
-| `default_notification_level` | enum    | blank              | blank, `all`, `mentions`               | no         | yes          |
-| `join_alarm_count`           | int     | `10`               | `0` or 2 to 1000                       | no         | no           |
-| `join_alarm_minutes`         | int     | `5`                | 1 to 60                                | no         | no           |
-| `join_alarm_auto_lockdown`   | bool    | `false`            | `true`, `false`, `1`, `0`              | no         | no           |
-| `new_member_wait_minutes`    | int     | blank              | blank or 0 to 1440                     | no         | no           |
-| `mention_spam_limit`         | int     | `30`               | 0 to 1000                              | no         | no           |
-| `voice_text_chat_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
-| `voice_video_fec_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`              | no         | yes          |
+| Key                          | Kind    | Default            | Accepts                                                                                                                                                                                                                      | Owner only | Sent to apps |
+| ---------------------------- | ------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------ |
+| `server_name`                | text    | `OwnCord Server`   | —                                                                                                                                                                                                                            | no         | no           |
+| `motd`                       | text    | `Welcome!`         | —                                                                                                                                                                                                                            | no         | no           |
+| `appeal_contact`             | text    | blank              | —                                                                                                                                                                                                                            | no         | no           |
+| `require_2fa`                | bool    | `0`                | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | no         | no           |
+| `registration_mode`          | enum    | `invite`           | `closed`, `invite`, `approval`, `open`                                                                                                                                                                                       | no         | no           |
+| `backup_schedule`            | enum    | `off`              | `off`, `daily`, `weekly`                                                                                                                                                                                                     | yes        | no           |
+| `backup_retention`           | int     | `0`                | `0` or 7 to 3650                                                                                                                                                                                                             | yes        | no           |
+| `backup_scope`               | enum    | `unset`            | `database`, `everything`                                                                                                                                                                                                     | yes        | no           |
+| `backup_disk_ack`            | text    | blank              | —                                                                                                                                                                                                                            | yes        | no           |
+| `retention_days`             | int     | `0`                | 0 to 3650                                                                                                                                                                                                                    | no         | no           |
+| `upload_blocked_extensions`  | list    | config.yaml's list | —                                                                                                                                                                                                                            | yes        | no           |
+| `upload_allowed_extensions`  | list    | config.yaml's list | —                                                                                                                                                                                                                            | yes        | no           |
+| `afk_timeout_seconds`        | enum    | `300`              | `60`, `300`, `900`, `1800`, `3600`                                                                                                                                                                                           | no         | no           |
+| `voice_owner_movable`        | bool    | `true`             | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | yes        | no           |
+| `game_activity_enabled`      | bool    | `true`             | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | no         | yes          |
+| `welcome_channel_id`         | channel | blank              | —                                                                                                                                                                                                                            | no         | no           |
+| `voice_max_video_kbps`       | int     | `0`                | `0` or 300 to 50000                                                                                                                                                                                                          | no         | yes          |
+| `voice_room_max_users`       | int     | `200`              | `0` or 2 to 1000                                                                                                                                                                                                             | no         | no           |
+| `server_upload_mbps`         | int     | `0`                | 0 to 100000                                                                                                                                                                                                                  | no         | no           |
+| `default_notification_level` | enum    | blank              | blank, `all`, `mentions`                                                                                                                                                                                                     | no         | yes          |
+| `join_alarm_count`           | int     | `10`               | `0` or 2 to 1000                                                                                                                                                                                                             | no         | no           |
+| `join_alarm_minutes`         | int     | `5`                | 1 to 60                                                                                                                                                                                                                      | no         | no           |
+| `join_alarm_auto_lockdown`   | bool    | `false`            | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | no         | no           |
+| `new_member_wait_minutes`    | int     | blank              | blank or 0 to 1440                                                                                                                                                                                                           | no         | no           |
+| `mention_spam_limit`         | int     | `30`               | 0 to 1000                                                                                                                                                                                                                    | no         | no           |
+| `voice_text_chat_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | no         | yes          |
+| `voice_video_fec_enabled`    | bool    | `true`             | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | no         | yes          |
+| `discovery_enabled`          | bool    | `false`            | `true`, `false`, `1`, `0`                                                                                                                                                                                                    | yes        | no           |
+| `discovery_description`      | text    | blank              | —                                                                                                                                                                                                                            | yes        | no           |
+| `discovery_tags`             | list    | blank              | a list of `gaming`, `community`, `friends`, `roleplay`, `esports`, `streaming`, `music`, `art`, `movies-tv`, `anime`, `books`, `technology`, `programming`, `science`, `education`, `language-learning`, `sports`, `hobbies` | yes        | no           |
+| `discovery_languages`        | list    | blank              | a list of 184 fixed values, see `GET /settings/schema`                                                                                                                                                                       | yes        | no           |
+| `discovery_region`           | enum    | blank              | blank, `EU`, `NA`, `SA`, `AS`, `OC`, `AF`                                                                                                                                                                                    | yes        | no           |
 
 <!-- gendocs:settings:end -->
 

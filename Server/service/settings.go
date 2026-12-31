@@ -221,7 +221,11 @@ func (s *SettingsService) Patch(ctx context.Context, actorID int64, updates map[
 		previousRetention = strconv.Itoa(days)
 	}
 
-	if err := s.st.ApplySettings(ctx, normalized); err != nil {
+	stored, err := s.withDiscoveryToken(ctx, normalized)
+	if err != nil {
+		return nil, fmt.Errorf("Patch: %w", err)
+	}
+	if err := s.st.ApplySettings(ctx, stored); err != nil {
 		return nil, fmt.Errorf("Patch: %w", err)
 	}
 	s.afterSave(normalized)
