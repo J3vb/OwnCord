@@ -1,0 +1,267 @@
+/* ═══ The connect page's Discover tab ═══ */
+/* `has-discover` is on .connect-page while the tab exists and `discovering`
+   while it is open (app/discoverTab.ts). The list takes the server panel's
+   place and the picked server's details take the form's. */
+
+.has-discover .server-panel-header h2 {
+  display: none;
+}
+.connect-page .discover-tabs {
+  display: flex;
+  gap: 2px;
+}
+.connect-page .discover-tab {
+  min-height: 32px;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.connect-page .discover-tab:hover {
+  color: var(--text-normal);
+}
+.connect-page .discover-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--header-primary);
+}
+
+.connect-page:not(.discovering) :is(.discover-list, .discover-details),
+.connect-page.discovering
+  .server-panel
+  > :not(.server-branding, .server-panel-header, .discover-list),
+.connect-page.discovering .form-panel > :not(.discover-details, .settings-gear),
+.connect-page.discovering .server-panel-toggle {
+  display: none !important;
+}
+
+.discover-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+.discover-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.discover-bar .form-input {
+  width: auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+.discover-bar .discover-search {
+  flex: 1 1 180px;
+}
+.discover-bar .discover-filter {
+  flex: 0 1 auto;
+  max-width: 160px;
+}
+
+.discover-cards {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.discover-card {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text-normal);
+  text-align: left;
+}
+.discover-card:hover {
+  background: var(--bg-hover);
+}
+.discover-card[aria-current="true"] {
+  background: var(--bg-active);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.discover-card:focus-visible {
+  outline-offset: -2px;
+}
+.discover-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  color: #fff;
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+.discover-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.discover-card-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.discover-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--header-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.discover-open,
+.discover-approval {
+  flex: none;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.discover-open {
+  color: var(--text-positive);
+}
+.discover-approval {
+  color: var(--text-warning);
+}
+.discover-desc {
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.discover-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.discover-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-normal);
+}
+.discover-message {
+  margin: 0;
+  padding: 20px 12px;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+.discover-list .discover-retry {
+  align-self: center;
+  width: auto;
+  padding: 8px 16px;
+}
+.discover-foot {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}
+.discover-link {
+  color: var(--text-link);
+  font-size: var(--font-size-xs);
+}
+
+.discover-details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 440px;
+  color: var(--text-normal);
+  font-size: var(--font-size-sm);
+}
+.discover-details > .discover-icon {
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+}
+.discover-title {
+  margin: 0;
+  color: var(--header-primary);
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.discover-about {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.discover-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 9px 16px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+}
+.discover-facts > dt {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.discover-facts > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.discover-facts > .discover-address {
+  font-family: var(--font-mono);
+}
+.discover-status[data-reach="reachable"] {
+  color: var(--text-positive);
+}
+.discover-status[data-reach="offline"] {
+  color: var(--text-danger);
+}
+.discover-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text-warning);
+  border-radius: var(--radius-sm);
+  line-height: 1.45;
+}
+.discover-details .discover-link {
+  align-self: flex-start;
+  min-height: 24px;
+  line-height: 24px;
+}
+
+/* Side by side, the list needs more room than the saved servers do. */
+@media (min-width: 801px) {
+  .connect-page.discovering .server-panel {
+    width: min(58%, 760px);
+  }
+  .connect-page.discovering .form-panel {
+    overflow-y: auto;
+  }
+  html.layout-deck .connect-page.deck-login.discovering .server-panel {
+    width: auto;
+  }
+  html.layout-deck .connect-page.deck-login .discover-details {
+    max-width: none;
+  }
+  html.layout-deck .connect-page.deck-login .discover-tabs {
+    align-self: stretch;
+    margin: 0 0 -1px -8px;
+  }
+}

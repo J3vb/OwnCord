@@ -8,6 +8,7 @@
 // order where this code used to be inline.
 
 import { reconnectAfterCertAccept } from "@lib/net/certReconnect";
+import { answeredLook } from "@lib/net/listedCert";
 import { refuseOtherCert, scannedCertFor } from "@lib/net/scannedCert";
 import { createLogger } from "@lib/logger";
 import { isCertDeclined, normalizeHostForCertCompare } from "@lib/ws";
@@ -115,7 +116,7 @@ export function installCertPrompts(
   // credential is ever sent to an unconfirmed host. This fires during the connect
   // page's health check (the first TLS contact), before login.
   ws.onCertFirstUse((evt: CertTofuEvent) => {
-    if (certModalActive) return;
+    if (answeredLook(evt.host) || certModalActive) return;
     // Someone scanned a code that names this server's certificate: that comparison replaces the
     // first prompt, and another certificate is refused without the offer to trust it.
     const scanned = scannedCertFor(evt.host);

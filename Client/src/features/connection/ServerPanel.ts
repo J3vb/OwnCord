@@ -6,6 +6,7 @@ import { createElement, setText, appendChildren, clearChildren } from "@lib/dom"
 import { createIcon } from "@lib/icons";
 import type { Compatibility, HealthStatus, ServerProfile } from "@lib/presence/profiles";
 import { loadCredential } from "./credentials";
+import { getIconColor, getIconInitials } from "./serverIcon";
 import { createLogger } from "@lib/logger";
 import { connectText } from "../../i18n/connect";
 import {
@@ -29,30 +30,6 @@ export interface SimpleProfile {
   readonly host: string;
   /** An unsaved placeholder (fresh install); it never blocks adding the same host. */
   readonly synthetic?: boolean;
-}
-
-/** Color palette for server icons. */
-const ICON_COLORS = [
-  "#5865F2",
-  "#57F287",
-  "#FEE75C",
-  "#EB459E",
-  "#ED4245",
-  "#3BA55D",
-  "#FAA61A",
-  "#5865F2",
-];
-
-function getIconColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  }
-  return ICON_COLORS[Math.abs(hash) % ICON_COLORS.length] ?? "#5865f2";
-}
-
-function getIconInitials(name: string): string {
-  return name.charAt(0).toUpperCase();
 }
 
 // ---------------------------------------------------------------------------

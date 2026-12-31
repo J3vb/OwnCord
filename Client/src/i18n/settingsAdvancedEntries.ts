@@ -6,6 +6,9 @@ export const settingsAdvancedEntries = {
   "advanced.confirmServerSwitch.label": "Ask before switching servers",
   "advanced.confirmServerSwitch.desc":
     "Show a confirmation when you pick a different server from the server list.",
+  "advanced.showDiscovery.label": "Show server discovery",
+  "advanced.showDiscovery.desc":
+    "Show a Discover tab with public servers next to your saved servers. When this is off, the list is never downloaded.",
   "advanced.general": "General",
   "advanced.debug": "Debug",
   "advanced.devtools.label": "Open DevTools",

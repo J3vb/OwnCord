@@ -44,7 +44,10 @@ vi.mock("../../src/app/connectProfiles", () => ({
   createConnectProfiles: () => [() => route.profiles, ...Array(3).fill(() => {})],
 }));
 vi.mock("../../src/app/healthSchedule", () => ({ scheduleHealthChecks: () => {} }));
-vi.mock("../../src/app/serverHealth", () => ({ runHealthChecks: () => {} }));
+vi.mock("../../src/app/serverHealth", () => ({
+  checkHealth: vi.fn(),
+  runHealthChecks: () => {},
+}));
 
 import { createServerPanel, type SimpleProfile } from "../../src/features/connection/ServerPanel";
 import {

@@ -14,6 +14,7 @@ import type {
   ExternalContentFailure,
   ExternalContentResult,
   ExternalPreview,
+  ListedServer,
 } from "../contracts/externalContent";
 import { createLogger } from "@lib/logger";
 import { ipcBytes } from "./ipcBytes";
@@ -32,7 +33,7 @@ const FAILURES: readonly string[] = [
 ] satisfies readonly ExternalContentFailure[];
 
 // Each command is named literally at its call site below, so the
-// platform-contracts count (a grep for the literal command name) sees both.
+// platform-contracts count (a grep for the literal command name) sees them.
 function settle<T>(result: NativeResult<T>): ExternalContentResult<T> {
   if (result.ok) return result;
   const { reason } = result.error;
@@ -57,6 +58,9 @@ function sniffImageType(bytes: Uint8Array): string {
 export const externalContent: ExternalContentBroker = {
   preview: async (partition, url) =>
     settle(await tryInvoke<ExternalPreview>("external_preview", { partition, url })),
+
+  serverList: async (url) =>
+    settle(await tryInvoke<readonly ListedServer[]>("external_server_list", { url })),
 
   async image(partition, source) {
     const args = "handle" in source ? { handle: source.handle } : { url: source.url };

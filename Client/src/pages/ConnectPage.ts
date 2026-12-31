@@ -70,6 +70,13 @@ const defaultProfiles = (): readonly SimpleProfile[] => [
 // ConnectPage
 // ---------------------------------------------------------------------------
 
+type FillServer = (
+  host: string,
+  username?: string,
+  autoConnect?: boolean,
+  rememberPassword?: boolean,
+) => void;
+
 export function createConnectPage(
   callbacks: ConnectPageCallbacks,
   initialProfiles: readonly SimpleProfile[] = defaultProfiles(),
@@ -98,12 +105,10 @@ export function createConnectPage(
   /** Re-render the server profile list with updated data. */
   refreshProfiles(profiles: readonly SimpleProfile[]): void;
   /** Pre-select a server by host — fills the login form and loads saved credentials. */
-  selectServer(
-    host: string,
-    username?: string,
-    autoConnect?: boolean,
-    rememberPassword?: boolean,
-  ): void;
+  selectServer: FillServer;
+  /** The user picked a server outside the list: `selectServer` in sign-in mode, and what a click on
+   *  a row does. */
+  pickServer: FillServer;
   /** Pre-fill + switch to register mode from an owncord:// invite deep link. */
   applyInviteLink(code: string, host?: string): void;
   /** Resubmit a sign-in refused because `host`'s certificate was not confirmed yet. */
@@ -184,24 +189,23 @@ export function createConnectPage(
     }
   }
 
+  const fillServer: FillServer = (host, username, autoConnect, rememberPassword) => {
+    loginForm.setHost(host);
+    if (username) {
+      loginForm.setCredentials(username);
+    }
+    // A saved profile sets both boxes; a host with no profile gets the
+    // defaults (stay signed in, password not remembered).
+    loginForm.setAutoConnect(autoConnect ?? true);
+    loginForm.setRememberPassword(rememberPassword ?? false);
+  };
+
   const serverPanel = createServerPanel(
     {
       signal,
-      onServerClick(
-        host: string,
-        username?: string,
-        autoConnect?: boolean,
-        rememberPassword?: boolean,
-      ) {
+      onServerClick(host, ...saved) {
         loginForm.cancelServerWaitUnless(host);
-        loginForm.setHost(host);
-        if (username) {
-          loginForm.setCredentials(username);
-        }
-        // A saved profile sets both boxes; a host with no profile gets the
-        // defaults (stay signed in, password not remembered).
-        loginForm.setAutoConnect(autoConnect ?? true);
-        loginForm.setRememberPassword(rememberPassword ?? false);
+        fillServer(host, ...saved);
         // The notice appears only for the host the user selects — never for a
         // background-probe profile.
         selectHost(host);
@@ -407,18 +411,14 @@ export function createConnectPage(
       // still takes its saved profile's flags.
       applySavedFlags(loginForm.getHost().trim());
     },
-    selectServer(
-      host: string,
-      username?: string,
-      autoConnect?: boolean,
-      rememberPassword?: boolean,
-    ): void {
-      loginForm.setHost(host);
-      if (username) {
-        loginForm.setCredentials(username);
-      }
-      loginForm.setAutoConnect(autoConnect ?? true);
-      loginForm.setRememberPassword(rememberPassword ?? false);
+    pickServer(host, ...saved): void {
+      loginForm.cancelServerWaitUnless(host);
+      loginForm.startSignIn(host);
+      this.selectServer(host, ...saved);
+      selectHost(host);
+    },
+    selectServer(host, username, autoConnect, rememberPassword): void {
+      fillServer(host, username, autoConnect, rememberPassword);
       // A profile that opted out must not pick up a stored credential that outlived the opt-out.
       if (rememberPassword === false) return;
       // Load saved credentials asynchronously (same flow as clicking a server card)

@@ -345,6 +345,7 @@ export async function installRealTransport(
           return true;
         case "external_preview":
         case "external_image":
+        case "external_server_list":
           // No external network in this stack: the broker refuses. Teardown
           // also names a fresh partition with an empty-URL preview.
           throw new Error("unavailable");

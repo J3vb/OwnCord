@@ -472,6 +472,19 @@ describe("AdvancedTab — Toggles & Structure", () => {
     expect(localStorage.getItem("owncord:settings:confirmServerSwitch")).toBe("true");
   });
 
+  it("shows server discovery by default, and turning it off is stored", () => {
+    mountTab(container);
+
+    const row = Array.from(container.querySelectorAll(".setting-row")).find(
+      (r) => r.querySelector(".setting-label")?.textContent === "Show server discovery",
+    );
+    const toggle = row?.querySelector(".toggle") as HTMLElement;
+    expect(toggle.classList.contains("on")).toBe(true);
+
+    toggle.click();
+    expect(localStorage.getItem("owncord:settings:showServerDiscovery")).toBe("false");
+  });
+
   it("renders DevTools button in Debug section", () => {
     mountTab(container);
 

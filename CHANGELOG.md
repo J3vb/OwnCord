@@ -103,6 +103,7 @@ anything an operator must do first.)
 
 ### Added
 
+- **You can find public servers in the new Discover tab on the desktop sign-in page.** Search or filter the list, look at a server's details and join it from there. The app only contacts a server when you pick it. The tab is on by default; turn it off under Settings > Advanced.
 - **Server owners can get ready for the public server list with the new Discovery card under Settings in the admin panel.** It is off until you turn it on. You write a description, pick tags, languages and a region, and apply with one button; being listed makes your server's address public.
 
 ### Changed

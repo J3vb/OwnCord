@@ -274,6 +274,42 @@ describe("ConnectPage", () => {
     page.destroy?.();
   });
 
+  it("pickServer does what a click on a row does: ends another wait and takes over the notice", () => {
+    const onAutoLoginCancel = vi.fn();
+    const page = mountPage(container, { onAutoLoginCancel });
+    page.updateCompatibility("localhost:8443", "client-older", 3);
+    page.pickServer("localhost:8443");
+    const notice = container.querySelector(".incompatible-notice")!;
+    expect(notice.classList).toContain("visible");
+    page.showServerWait("Home Server", "localhost:8443");
+
+    page.pickServer("new.example:8443");
+
+    expect(onAutoLoginCancel).toHaveBeenCalledOnce();
+    expect(notice.classList).not.toContain("visible");
+    expect(qs<HTMLInputElement>(container, "#host").value).toBe("new.example:8443");
+
+    page.destroy?.();
+  });
+
+  it("pickServer starts a sign-in with an empty password box, unless the server stays the same", () => {
+    const page = mountPage(container);
+    page.applyInviteLink("", "a.example:8443");
+    const password = qs<HTMLInputElement>(container, "#password");
+    const mode = () => qs(container, ".connect-form .btn-text").textContent;
+    password.value = "typed-password";
+    expect(mode()).toBe("Register");
+
+    page.pickServer("a.example:8443");
+    expect(mode()).toBe("Sign in");
+    expect(password.value).toBe("typed-password");
+
+    page.pickServer("b.example:8443", undefined, false, false);
+    expect(password.value).toBe("");
+
+    page.destroy?.();
+  });
+
   it("toggling a checkbox leaves the server wait running", () => {
     const onAutoLoginCancel = vi.fn();
     const page = mountPage(container, { onAutoLoginCancel });

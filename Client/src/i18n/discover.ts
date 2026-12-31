@@ -1,0 +1,81 @@
+import { defineCatalog } from "./format";
+
+/** The Discover tab of the connect page. Only lazy modules read it. */
+export const discoverText = /* @__PURE__ */ defineCatalog("discover", {
+  "tabs.label": "Servers",
+  "tabs.mine": "My servers",
+  "tabs.discover": "Discover",
+
+  "filter.search": "Search servers",
+  "filter.tag": "Tag",
+  "filter.language": "Language",
+  "filter.region": "Region",
+  "filter.anyTag": "All tags",
+  "filter.anyLanguage": "All languages",
+  "filter.anyRegion": "All regions",
+
+  "list.label": "Listed servers",
+  "list.loading": "Loading the server list...",
+  "list.failed": "The server list could not be loaded.",
+  "list.retry": "Try again",
+  "list.empty": "No servers are listed yet.",
+  "list.noMatch": "No server matches your search.",
+  "list.count": { one: "{count} server.", other: "{count} servers." },
+  "list.note": "Each one is run by its own owner, not by OwnCord.",
+  "list.yours": "List your own server",
+
+  "signUp.open": "Open sign-up",
+  "signUp.approval": "Needs approval",
+
+  "details.none": "Pick a server to see more about it.",
+  "details.status": "Status",
+  "details.address": "Address",
+  "details.signUp": "Sign-up",
+  "details.signUp.open": "Open to everyone",
+  "details.signUp.approval": "The owner approves each account",
+  "details.languages": "Languages",
+  "details.region": "Region",
+  "details.tags": "Tags",
+  "details.warning":
+    "The owner of this server can read your messages. Use a password you don't use anywhere else.",
+  "details.clientOlder": "This server needs a newer version of OwnCord.",
+  "details.serverOlder": "This server runs a version that is too old for your OwnCord.",
+  "details.join": "Join {name}",
+  "details.saved": "Sign in to {name}",
+  "details.report": "Report this server",
+
+  "status.checking": "Checking...",
+  "status.reachable": "Reachable",
+  "status.ping": "Reachable · {ms} ms",
+  "status.offline": "Not reachable right now",
+
+  "tag.gaming": "gaming",
+  "tag.community": "community",
+  "tag.friends": "friends",
+  "tag.roleplay": "roleplay",
+  "tag.esports": "esports",
+  "tag.streaming": "streaming",
+  "tag.music": "music",
+  "tag.art": "art",
+  "tag.movies-tv": "movies and TV",
+  "tag.anime": "anime",
+  "tag.books": "books",
+  "tag.technology": "technology",
+  "tag.programming": "programming",
+  "tag.science": "science",
+  "tag.education": "education",
+  "tag.language-learning": "language learning",
+  "tag.sports": "sports",
+  "tag.hobbies": "hobbies",
+
+  "region.EU": "Europe",
+  "region.NA": "North America",
+  "region.SA": "South America",
+  "region.AS": "Asia",
+  "region.OC": "Oceania",
+  "region.AF": "Africa",
+
+  "cert.listed": "This matches the fingerprint in the OwnCord server list.",
+  "cert.notListed":
+    "This is not the fingerprint in the OwnCord server list. The server may have a new certificate since the list was last checked. If you are not sure, ask the server's owner.",
+});

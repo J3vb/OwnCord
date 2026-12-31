@@ -8,5 +8,6 @@ pub mod invite;
 pub mod notify;
 pub mod pins;
 pub mod proxy;
+pub mod server_list;
 pub mod store;
 pub mod voice;

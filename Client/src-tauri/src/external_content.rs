@@ -34,6 +34,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use owncord_parse::server_list::{self, ListedServer};
 use serde::Serialize;
 use tokio::sync::Semaphore;
 use url::{Host, Url};
@@ -48,6 +49,12 @@ use url::{Host, Url};
 /// comment is left off because config_gates.rs forbids third-party host
 /// literals in this crate, and a site keying on the token does not need it.
 const USER_AGENT: &str = "facebookexternalhit/1.1";
+/// The server list is OwnCord's own file, so that request says who asks. No
+/// version, for the reason above.
+const LIST_USER_AGENT: &str = "OwnCord";
+/// The list belongs to no signed-in server, so its fetch joins no partition:
+/// nothing of it is kept here and no partition is replaced by it.
+const LIST_PARTITION: &str = "server-list";
 
 /// Redirects followed by hand before the fetch is refused.
 const MAX_REDIRECTS: usize = 3;
@@ -69,6 +76,8 @@ struct Limits {
     json_bytes: usize,
     /// An image larger than this is refused.
     image_bytes: usize,
+    /// A server list larger than this is refused.
+    list_bytes: usize,
     /// Bytes all in-flight fetches may hold at once (the
     /// aggregate cross-caller budget).
     in_flight_bytes: usize,
@@ -76,6 +85,7 @@ struct Limits {
     cache_bytes: usize,
     page_deadline: Duration,
     image_deadline: Duration,
+    list_deadline: Duration,
 }
 
 impl Limits {
@@ -83,10 +93,12 @@ impl Limits {
         html_bytes: 50_000,
         json_bytes: 64 * 1024,
         image_bytes: 16 * 1024 * 1024,
+        list_bytes: 1_000_000,
         in_flight_bytes: 64 * 1024 * 1024,
         cache_bytes: 64 * 1024 * 1024,
         page_deadline: Duration::from_secs(5),
         image_deadline: Duration::from_secs(15),
+        list_deadline: Duration::from_secs(15),
     };
 }
 
@@ -594,6 +606,7 @@ pub struct ExternalPreview {
 enum Want {
     Page,
     Image,
+    List,
 }
 
 struct Fetched {
@@ -779,10 +792,16 @@ impl ExternalContentState {
         Ok(bytes)
     }
 
+    pub async fn server_list(&self, url: &str) -> Result<Vec<ListedServer>, Failure> {
+        let fetched = self.fetch(LIST_PARTITION, url, Want::List).await?;
+        server_list::parse(&fetched.body).ok_or(Failure::WrongType)
+    }
+
     async fn fetch(&self, partition: &str, raw: &str, want: Want) -> Result<Fetched, Failure> {
         let deadline = match want {
             Want::Page => self.limits.page_deadline,
             Want::Image => self.limits.image_deadline,
+            Want::List => self.limits.list_deadline,
         };
         // The deadline covers the wait for a permit as well as the fetch.
         tokio::time::timeout(deadline, async {
@@ -855,10 +874,15 @@ impl ExternalContentState {
             let accept = match want {
                 Want::Page => "text/html, application/json;q=0.9",
                 Want::Image => "image/*",
+                Want::List => "application/json, text/plain",
             };
-            let mut resp = client
+            let mut request = client
                 .get(url.clone())
-                .header(reqwest::header::ACCEPT, accept)
+                .header(reqwest::header::ACCEPT, accept);
+            if want == Want::List {
+                request = request.header(reqwest::header::USER_AGENT, LIST_USER_AGENT);
+            }
+            let mut resp = request
                 .timeout(deadline.saturating_sub(started.elapsed()))
                 .send()
                 .await
@@ -904,6 +928,10 @@ impl ExternalContentState {
                 Want::Page if is_json(&content_type) => (self.limits.json_bytes, false),
                 Want::Image if IMAGE_TYPES.contains(&content_type.as_str()) => {
                     (self.limits.image_bytes, false)
+                }
+                // A raw file host serves every text file as text/plain.
+                Want::List if is_json(&content_type) || content_type == "text/plain" => {
+                    (self.limits.list_bytes, false)
                 }
                 _ => return Err(Failure::WrongType),
             };
@@ -1174,6 +1202,18 @@ pub async fn external_image(
         .await
         .map_err(|f| f.as_str().to_string())?;
     Ok(tauri::ipc::Response::new(bytes.as_ref().clone()))
+}
+
+/// The rows of the public server list at `url`, never the file itself.
+#[tauri::command]
+pub async fn external_server_list(
+    state: tauri::State<'_, ExternalContentState>,
+    url: String,
+) -> Result<Vec<ListedServer>, String> {
+    state
+        .server_list(&url)
+        .await
+        .map_err(|f| f.as_str().to_string())
 }
 
 #[cfg(test)]

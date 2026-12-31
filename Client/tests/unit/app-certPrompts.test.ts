@@ -145,6 +145,18 @@ beforeEach(async () => {
 });
 
 describe("installCertPrompts", () => {
+  it("tells a look at a listed server instead of prompting, until the look ends", async () => {
+    // The prompts were loaded fresh for this test, so take the look from the same module graph.
+    const { startLook } = await import("@lib/net/listedCert");
+    const onAnswer = vi.fn();
+    const end = startLook(EVT.host, onAnswer);
+    await openFirstUse();
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    expect(modals).toHaveLength(0);
+    end();
+    expect((await openFirstUse()).kind).toBe("first-use");
+  });
+
   it("registers both listeners and starts the native cert listener once", () => {
     expect(ws.onCertFirstUse).toHaveBeenCalledTimes(1);
     expect(ws.onCertMismatch).toHaveBeenCalledTimes(1);

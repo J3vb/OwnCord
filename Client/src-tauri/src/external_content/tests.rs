@@ -139,10 +139,12 @@ fn small_limits() -> Limits {
         html_bytes: 64,
         json_bytes: 256,
         image_bytes: 32,
+        list_bytes: 1000,
         in_flight_bytes: 1024,
         cache_bytes: 1024,
         page_deadline: Duration::from_secs(2),
         image_deadline: Duration::from_secs(2),
+        list_deadline: Duration::from_secs(2),
     }
 }
 
@@ -773,4 +775,95 @@ fn a_used_client_moves_to_the_back_of_the_eviction_order() {
     assert!(!clients
         .by_key
         .contains_key(&("h1.example.com".to_string(), 443, vec![addr])));
+}
+
+// --- The server list --------------------------------------------------------
+
+const ROW: &str = r#"{"id":7,"host":"chat.example.com","name":"Chat","description":"Hi",
+"tags":["gaming"],"languages":["en"],"region":"EU","registration":"open","icon_hash":"",
+"cert_sha256":"","protocol_epoch":2,"status":"online","listed_at":"2026-12-31T00:00:00Z"}"#;
+
+fn list_routes(path: &str) -> Option<Vec<u8>> {
+    let text = [("Content-Type", "text/plain; charset=utf-8")];
+    let json = [("Content-Type", "application/json")];
+    let html = [("Content-Type", "text/html")];
+    let list = format!(r#"{{"schema":1,"servers":[{ROW},{{"host":7}},{ROW}]}}"#);
+    Some(match path {
+        "/text" => response("200 OK", &text, list.as_bytes()),
+        "/json" => response("200 OK", &json, list.as_bytes()),
+        "/html" => response("200 OK", &html, list.as_bytes()),
+        "/schema" => response("200 OK", &text, br#"{"schema":2,"servers":[]}"#),
+        "/prose" => response("200 OK", &text, b"not a list"),
+        "/exact" => response("200 OK", &text, &padded(1000)),
+        "/over" => response("200 OK", &text, &padded(1001)),
+        _ => response("404 Not Found", &[], b""),
+    })
+}
+
+/// An empty list, `len` bytes long.
+fn padded(len: usize) -> Vec<u8> {
+    format!("{:<len$}", r#"{"schema":1,"servers":[]}"#).into_bytes()
+}
+
+#[tokio::test]
+async fn the_server_list_is_its_well_formed_rows() {
+    let base = serve(list_routes).await;
+    let b = broker();
+    for path in ["/text", "/json"] {
+        let rows = b.server_list(&format!("{base}{path}")).await.unwrap();
+        assert_eq!(rows.len(), 2, "{path}");
+        assert_eq!(rows[0].host, "chat.example.com");
+        assert_eq!(rows[0].tags, ["gaming"]);
+        assert_eq!(rows[0].protocol_epoch, 2);
+    }
+}
+
+#[tokio::test]
+async fn anything_but_a_list_of_this_format_is_refused() {
+    let base = serve(list_routes).await;
+    let b = broker();
+    for (path, failure) in [
+        ("/html", Failure::WrongType),
+        ("/schema", Failure::WrongType),
+        ("/prose", Failure::WrongType),
+        ("/over", Failure::Oversized),
+        ("/gone", Failure::Unavailable),
+    ] {
+        let got = b.server_list(&format!("{base}{path}")).await.err();
+        assert_eq!(got, Some(failure), "{path}");
+    }
+    assert_eq!(b.server_list(&format!("{base}/exact")).await, Ok(vec![]));
+}
+
+#[tokio::test]
+async fn the_server_list_leaves_the_signed_in_partition_alone() {
+    let base = serve(list_routes).await;
+    let b = broker();
+    let handle = b.enter("alice").handles.mint("kept".into());
+    b.server_list(&format!("{base}/text")).await.unwrap();
+    assert!(b.enter("alice").handles.by_id.contains_key(&handle));
+}
+
+/// The request head as the server sees it.
+#[tokio::test]
+async fn the_list_request_names_owncord_without_a_version() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://127.0.0.1:{}/",
+        listener.local_addr().unwrap().port()
+    );
+    let server = tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 4096];
+        let n = sock.read(&mut buf).await.unwrap();
+        let _ = sock.write_all(&response("404 Not Found", &[], b"")).await;
+        String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase()
+    });
+    let _ = broker().server_list(&url).await;
+    let head = server.await.unwrap();
+    let agents: Vec<_> = head
+        .lines()
+        .filter(|l| l.starts_with("user-agent:"))
+        .collect();
+    assert_eq!(agents, ["user-agent: owncord"]);
 }

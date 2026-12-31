@@ -22,7 +22,6 @@ import { bracketBareIPv6Host } from "@lib/ws";
 import { createConnectPage } from "@pages/ConnectPage";
 import { setTransientError, setUpdateRequiredHost, uiStore } from "@stores/ui.store";
 import type { UpdateRequired } from "@stores/ui.store";
-import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
 import { desktop } from "../platform/desktop";
 import { connectText } from "../i18n/connect";
 import { unregisterPushForHost } from "../features/push/pushInstance";
@@ -31,11 +30,18 @@ import { showToastWhenReady } from "@lib/ui/toast";
 import { createAutoLogin } from "./autoLogin";
 import { createConnectProfiles } from "./connectProfiles";
 import {
+  isSignInUnwanted,
   removeSavedSignIn,
   removeUnwantedSignIns,
   retryRefusedRemovals,
 } from "./credentialCleanup";
-import { probeServerInfo, runHealthChecks, serverInfoFor, serverInfoProbing } from "./serverHealth";
+import {
+  checkHealth,
+  probeServerInfo,
+  runHealthChecks,
+  serverInfoFor,
+  serverInfoProbing,
+} from "./serverHealth";
 import { createQrSignIn } from "./qrSignIn";
 import { scheduleHealthChecks } from "./healthSchedule";
 import { abandonInFlight, sessionTarget, signInPending, startSession } from "./session";
@@ -136,6 +142,21 @@ export function renderConnect(
       undefined,
       connectPage.getAutoConnect(),
     );
+  }
+
+  function addServer(name: string, host: string): void {
+    profileManager.addProfile({
+      name,
+      host,
+      username: "",
+      autoConnect: false,
+      rememberPassword: false,
+      color: "#5865F2",
+    });
+    persistProfiles();
+    connectPage.refreshProfiles(getProfileList());
+    // Check health for the new profile
+    runHealthChecks(connectPage, getProfileList(), pageOwner);
   }
 
   const connectPage = createConnectPage(
@@ -268,20 +289,7 @@ export function renderConnect(
           );
         }
       },
-      onAddProfile(name, host) {
-        profileManager.addProfile({
-          name,
-          host,
-          username: "",
-          autoConnect: false,
-          rememberPassword: false,
-          color: "#5865F2",
-        });
-        persistProfiles();
-        connectPage.refreshProfiles(getProfileList());
-        // Check health for the new profile
-        runHealthChecks(connectPage, getProfileList(), pageOwner);
-      },
+      onAddProfile: addServer,
       onDeleteProfile(profileId) {
         // Look the host up before removal: deleting a saved profile must
         // also drop its OS credential, or re-adding the same host resumes
@@ -325,21 +333,8 @@ export function renderConnect(
     getProfileList(),
   );
 
-  // A saved sign-in nobody keeps: not the live session's host, and no profile
-  // on the host keeps the password or auto-connect. A profile saved before
-  // the password flag existed keeps its sign-in.
-  function signInUnwanted(host: string): boolean {
-    const key = normalizeHostForCertCompare(host);
-    const live = sessionTarget()?.host;
-    if (live !== undefined && normalizeHostForCertCompare(live) === key) return false;
-    return !profileManager
-      .getAll()
-      .some(
-        (p) =>
-          normalizeHostForCertCompare(p.host) === key &&
-          (p.autoConnect === true || p.rememberPassword !== false),
-      );
-  }
+  const signInUnwanted = (host: string): boolean =>
+    isSignInUnwanted(host, sessionTarget()?.host, profileManager.getAll());
 
   // Once the profiles are loaded: retry the saved sign-in removals the
   // credential store refused while a session ran, reporting any it still
@@ -375,6 +370,23 @@ export function renderConnect(
   if (isDeckDesktop()) {
     void import("../features/connection/deckServerBrowser").then(
       (m) => m.mountDeckServerBrowser(appEl, pageOwner.signal, getProfileList),
+      () => {},
+    );
+  }
+
+  // The Discover tab, in its own chunk. A failed load leaves the page without it.
+  let leaveDiscover: (() => void) | undefined;
+  if (!__OWNCORD_WEB__) {
+    void import("./discoverTab").then(
+      (m) => {
+        leaveDiscover = m.mountDiscoverTab(appEl, pageOwner, {
+          page: connectPage,
+          getProfiles: getProfileList,
+          addServer,
+          checkHealth,
+          recheck: () => runHealthChecks(connectPage, getProfileList(), pageOwner),
+        });
+      },
       () => {},
     );
   }
@@ -473,6 +485,9 @@ export function renderConnect(
       connectPage.resubmitAfterCertAccept(acceptedHost);
       resumeAfterCertAccept(acceptedHost);
     },
-    (code, host) => connectPage.applyInviteLink(code, host),
+    (code, host) => {
+      leaveDiscover?.();
+      connectPage.applyInviteLink(code, host);
+    },
   ];
 }

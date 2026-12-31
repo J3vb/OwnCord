@@ -201,7 +201,8 @@ test.describe("connect and shell text", () => {
     page,
   }) => {
     await startAtLargestText(page, { memberListLeft: true });
-    await expect(page.locator(".server-panel-header h2")).toHaveText("Servers");
+    await expect(page.locator("#server-tab-mine")).toHaveText("My servers");
+    await expect(page.locator("#server-tab-discover")).toHaveText("Discover");
     await expect(page.locator(".btn-add-server")).toHaveText("+ Add Server");
     await expect(page.locator(".brand-tagline")).toHaveText(
       "Self-hosted chat — Your server, your rules",
@@ -311,7 +312,9 @@ test.describe("connect and shell text", () => {
       await expect(page.locator(".connect-form")).toBeVisible({ timeout: 5_000 });
       await page.setViewportSize({ width: 940, height: 500 });
       for (const [el, english] of [
-        [page.locator(".server-panel-header h2"), "Servers"],
+        // The tabs stand in the heading's place.
+        [page.locator("#server-tab-mine"), "My servers"],
+        [page.locator("#server-tab-discover"), "Discover"],
         [page.locator(".btn-add-server"), "+ Add Server"],
         [page.locator("label[for='host']"), "Server Address"],
         [page.locator("label[for='username']"), "Username"],

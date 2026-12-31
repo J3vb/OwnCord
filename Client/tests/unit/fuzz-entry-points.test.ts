@@ -93,6 +93,10 @@ const commandCovered: Record<string, Covered> = {
     source: "server host, then every request head through the tunnel",
     targets: [`${parseTests}/proxy_properties.rs`, `${fuzzTargets}/livekit_request_head.rs`],
   },
+  external_server_list: {
+    source: "address of the public server list, then the file found there",
+    targets: [`${parseTests}/server_list_properties.rs`],
+  },
 };
 
 /** Tauri commands whose text the native side parses or acts on, with no fuzz or property target yet. */

@@ -229,6 +229,8 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     s("advanced.confirmServerSwitch.label"),
     s("advanced.confirmServerSwitch.desc"),
     ...desktopOnly(
+      s("advanced.showDiscovery.label"),
+      s("advanced.showDiscovery.desc"),
       s("advanced.launchOnLogin.label"),
       s("advanced.launchOnLogin.desc"),
       s("advanced.minimizeToTray.label"),

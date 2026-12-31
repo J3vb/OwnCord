@@ -700,6 +700,8 @@ export function buildTauriMockScript(opts: {
   externalContent?: {
     preview?: Record<string, Record<string, unknown> | string>;
     image?: Record<string, number[] | string>;
+    /** The rows of the public server list, or the broker's refusal class. */
+    serverList?: Record<string, unknown>[] | string;
   };
   /** The apps the music share picker lists (the Windows and the Linux host
    *  answer the same shape). Without it the list is empty. */
@@ -1191,6 +1193,11 @@ export function buildTauriMockScript(opts: {
             return new Uint8Array(bytes).buffer;
           }
           throw "unavailable";
+        }
+        if (cmd === "external_server_list") {
+          window.__mockServerList ??= ${JSON.stringify(opts.externalContent?.serverList ?? "unavailable")};
+          if (typeof window.__mockServerList === "string") throw window.__mockServerList;
+          return window.__mockServerList;
         }
         const error = new Error("Unexpected IPC command: " + cmd);
         console.error("[tauri-mock]", error.message);

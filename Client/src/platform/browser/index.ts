@@ -188,6 +188,7 @@ const globalShortcuts: GlobalShortcuts = {
 const inertExternalContent: ExternalContentBroker = {
   preview: async () => ({ ok: false, failure: "unavailable" }),
   image: async () => ({ ok: false, failure: "unavailable" }),
+  serverList: async () => ({ ok: false, failure: "unavailable" }),
 };
 
 const inertHttp: HttpClient = {
