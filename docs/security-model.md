@@ -875,6 +875,10 @@ The Tauri desktop client uses the following security measures.
 - All three native tunnels share one TOFU module and one pin store. The
   WebSocket and HTTP tunnels pin on first use. The LiveKit tunnel only checks
   an existing pin. See [trust-model.md](trust-model.md).
+- The desktop and Android apps ask for the X25519MLKEM768 key exchange first,
+  which is safe against a quantum computer, and the server accepts it. A reverse
+  proxy that does not know it gets a classical key exchange, and the connection
+  works the same.
 - **A certificate mismatch opens a modal** that the user must acknowledge.
   Saving a pin that changes what is trusted also needs a native OS
   confirmation dialog, in `accept_cert_fingerprint`. That command is the only
