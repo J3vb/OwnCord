@@ -350,10 +350,16 @@ func TestAuthCharacterization_UnknownUserTakesAsLongAsWrongPassword(t *testing.T
 	// cost. The minimum is the sample least polluted by the scheduler, and it
 	// still rejects a skipped compare: that drops the unknown path to the
 	// store-scan floor, an order of magnitude below the bcrypt compare.
-	const samples = 4
-	wrongSamples := make([]time.Duration, 0, samples)
-	unknownSamples := make([]time.Duration, 0, samples)
-	for range samples {
+	//
+	// When every sample of one arm was delayed, its minimum is noise too, so
+	// keep sampling until both arms have had an undisturbed run. That cannot
+	// hide a skipped compare: no number of samples brings a bcrypt compare
+	// down to the store-scan floor.
+	const minSamples, maxSamples = 4, 40
+	wrongSamples := make([]time.Duration, 0, maxSamples)
+	unknownSamples := make([]time.Duration, 0, maxSamples)
+	for len(wrongSamples) < minSamples ||
+		(len(wrongSamples) < maxSamples && !constantWork(wrongSamples, unknownSamples)) {
 		wrongSamples = append(wrongSamples, sample("timed"))
 		unknownSamples = append(unknownSamples, sample("nobody"))
 	}

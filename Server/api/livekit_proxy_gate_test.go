@@ -96,10 +96,17 @@ func gatedProxy(t *testing.T, backend string, gate *recordingGate) string {
 	return proxy.Listener.Addr().String()
 }
 
-// plainBackend serves handler as the HTTP backend of a proxy.
+// plainBackend serves handler as the HTTP backend of a proxy and ends every
+// answer with a body. The proxy and http.Get share http.DefaultTransport, which
+// counts a connection as idle before it hands over an answer without a body,
+// and httptest.Server.Close closes that transport's idle connections. So a
+// parallel test closing its server could turn an empty answer into a 502.
 func plainBackend(t *testing.T, handler http.HandlerFunc) string {
 	t.Helper()
-	srv := httptest.NewServer(handler)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler(w, r)
+		_, _ = w.Write([]byte("OK"))
+	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }

@@ -314,6 +314,9 @@ func hubWithLiveKit(t *testing.T, status int) *ws.Hub {
 		body, _ := proto.Marshal(&livekit.ListRoomsResponse{})
 		w.Header().Set("Content-Type", "application/protobuf")
 		_, _ = w.Write(body)
+		// An empty list is zero bytes. Flushing sends it as a chunked body, so
+		// it cannot be cut off the way plainBackend describes.
+		w.(http.Flusher).Flush()
 	}))
 	t.Cleanup(srv.Close)
 
