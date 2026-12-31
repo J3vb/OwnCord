@@ -101,6 +101,10 @@ anything an operator must do first.)
 
 ## Unreleased
 
+### Added
+
+- **Server owners can get ready for the public server list with the new Discovery card under Settings in the admin panel.** It is off until you turn it on. You write a description, pick tags, languages and a region, and apply with one button; being listed makes your server's address public.
+
 ### Changed
 
 - **Photos you send no longer hold the place where they were taken, or data about your camera.** The app takes that out before the upload; the picture itself stays the same.

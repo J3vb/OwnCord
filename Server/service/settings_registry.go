@@ -64,6 +64,12 @@ var settingDefs = []settingDef{
 	{key: MentionSpamLimitKey, normalize: normalizeMentionSpamLimit, facts: intFacts(strconv.Itoa(MentionSpamDefaultLimit), 0, MentionSpamMaxLimit)},
 	{key: VoiceTextChatEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceTextChatEnabledFromRead), facts: boolFacts("true")},
 	{key: VoiceVideoFECEnabledKey, normalize: normalizeBoolSetting, client: clientValue(VoiceVideoFECEnabledFromRead), facts: boolFacts("true")},
+	// Owner only: switching it on makes the server's address public.
+	{key: DiscoveryEnabledKey, normalize: normalizeBoolSetting, ownerOnly: true, facts: boolFacts("false")},
+	{key: DiscoveryDescriptionKey, normalize: normalizeDiscoveryDescription, ownerOnly: true, facts: textFacts("")},
+	{key: DiscoveryTagsKey, normalize: normalizeDiscoveryTags, ownerOnly: true, facts: choicesFacts(discoveryTagOptions)},
+	{key: DiscoveryLanguagesKey, normalize: normalizeDiscoveryLanguages, ownerOnly: true, facts: choicesFacts(discoveryLanguageOptions)},
+	{key: DiscoveryRegionKey, normalize: normalizeDiscoveryRegion, ownerOnly: true, facts: enumFacts("", discoveryRegionOptions...)},
 
 	// Shown on the settings page but read by nothing: config.yaml owns them.
 	{key: "max_upload_bytes", refusal: "set in config.yaml"},
@@ -71,6 +77,7 @@ var settingDefs = []settingDef{
 	// Their own route: the server icon is a file plus its hash (PUT /admin/api/server-icon), the lockdown rows
 	// go through /api/v1/server/lockdown.
 	{key: ServerIconKey, refusal: "set with the server icon upload"},
+	{key: DiscoveryApplyTokenKey, refusal: "made by the server when Discovery is switched on"},
 	{key: db.LockdownUntilKey, refusal: "set with the lockdown switch"},
 	{key: db.LockdownReasonKey, refusal: "set with the lockdown switch"},
 }
@@ -251,7 +258,7 @@ const (
 	SettingEnum SettingKind = "enum"
 	// SettingText is free text the normalizer bounds.
 	SettingText SettingKind = "text"
-	// SettingList is a comma-separated list.
+	// SettingList is a comma-separated list; with Options, each item is one of them.
 	SettingList SettingKind = "list"
 	// SettingChannel is a channel id, or blank for none.
 	SettingChannel SettingKind = "channel"
@@ -279,6 +286,11 @@ type settingFacts struct {
 func boolFacts(def string) settingFacts { return settingFacts{kind: SettingBool, def: &def} }
 func textFacts(def string) settingFacts { return settingFacts{kind: SettingText, def: &def} }
 func listFacts() settingFacts           { return settingFacts{kind: SettingList} }
+
+// choicesFacts is a list whose every item is one of options; blank is none.
+func choicesFacts(options []string) settingFacts {
+	return settingFacts{kind: SettingList, def: new(""), options: options}
+}
 
 func channelFacts() settingFacts {
 	def := ""

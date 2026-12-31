@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -55,21 +56,36 @@ func settingLimits(s service.SettingSchema) string {
 		}
 		return out
 	case service.SettingEnum:
-		opts := make([]string, 0, len(s.Options))
-		for _, o := range s.Options {
-			if o == "" {
-				opts = append(opts, "blank")
-				continue
-			}
-			opts = append(opts, code(o))
+		return optionNames(s.Options)
+	case service.SettingList:
+		if len(s.Options) == 0 {
+			return "—"
 		}
-		return strings.Join(opts, ", ")
+		if len(s.Options) > maxListedOptions {
+			return fmt.Sprintf("a list of %d fixed values, see `GET /settings/schema`", len(s.Options))
+		}
+		return "a list of " + optionNames(s.Options)
 	case service.SettingBool:
 		return "`true`, `false`, `1`, `0`"
-	case service.SettingText, service.SettingList, service.SettingChannel:
+	case service.SettingText, service.SettingChannel:
 		return "—"
 	}
 	return "—"
+}
+
+// maxListedOptions is how many choices of a list row the table spells out.
+const maxListedOptions = 30
+
+func optionNames(options []string) string {
+	names := make([]string, 0, len(options))
+	for _, o := range options {
+		if o == "" {
+			names = append(names, "blank")
+			continue
+		}
+		names = append(names, code(o))
+	}
+	return strings.Join(names, ", ")
 }
 
 func yesNo(b bool) string {

@@ -79,12 +79,15 @@ const (
 
 // mountPublicV1 registers the unauthenticated /api/v1 routes; each must be a public row in route_facts_public.go
 // (auth_posture_test.go) and keep build identity off.
-func mountPublicV1(r chi.Router, cfg *config.Config, healthHandler http.HandlerFunc, svc *service.Services) {
+func mountPublicV1(r chi.Router, cfg *config.Config, healthHandler http.HandlerFunc, rt *Runtime) {
+	svc := rt.Services
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", healthHandler)
 		r.Get("/info", handleInfo(cfg, svc))
 		r.Get("/server-info", handleServerInfo(cfg, svc))
 		r.Get("/server-icon", handleServerIcon(svc))
+		r.With(RateLimitMiddleware(rt.Limiter, "discovery:", discoveryRateLimitPerMinute, time.Minute, cfg.Server.TrustedProxies)).
+			Get("/discovery", handleDiscovery(svc))
 	})
 }
 

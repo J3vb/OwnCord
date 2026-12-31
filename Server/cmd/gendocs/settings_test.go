@@ -19,6 +19,9 @@ func TestSettingLimits(t *testing.T) {
 		{"blank", service.SettingSchema{Kind: service.SettingInt, Min: new(0), Max: new(1440), AllowsEmpty: true}, "blank or 0 to 1440"},
 		{"enum with blank", service.SettingSchema{Kind: service.SettingEnum, Options: []string{"", "all"}}, "blank, `all`"},
 		{"switch", service.SettingSchema{Kind: service.SettingBool}, "`true`, `false`, `1`, `0`"},
+		{"list with choices", service.SettingSchema{Kind: service.SettingList, Options: []string{"art", "music"}}, "a list of `art`, `music`"},
+		{"list with many choices", service.SettingSchema{Kind: service.SettingList, Options: make([]string, 31)}, "a list of 31 fixed values, see `GET /settings/schema`"},
+		{"free list", service.SettingSchema{Kind: service.SettingList}, "—"},
 		{"text", service.SettingSchema{Kind: service.SettingText}, "—"},
 	}
 	for _, tt := range tests {

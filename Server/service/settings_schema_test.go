@@ -79,7 +79,9 @@ func TestSettingsSchema_FactsMatchNormalizers(t *testing.T) {
 				if _, ok := accepts("maybe"); ok {
 					t.Error("switch accepts a bogus value")
 				}
-			case SettingText, SettingList:
+			case SettingList:
+				checkListFacts(t, f, accepts)
+			case SettingText:
 				if f.min != 0 || f.max != 0 || len(f.options) > 0 || f.allowsZero || f.allowsEmpty {
 					t.Errorf("kind %q declares int or enum facts", f.kind)
 				}
@@ -87,6 +89,24 @@ func TestSettingsSchema_FactsMatchNormalizers(t *testing.T) {
 				t.Errorf("kind %q is not checked here", f.kind)
 			}
 		})
+	}
+}
+
+func checkListFacts(t *testing.T, f settingFacts, accepts func(string) (string, bool)) {
+	t.Helper()
+	if f.min != 0 || f.max != 0 || f.allowsZero || f.allowsEmpty {
+		t.Error("a list declares int facts")
+	}
+	if len(f.options) == 0 {
+		return
+	}
+	for _, o := range f.options {
+		if out, ok := accepts(o); !ok || out != o {
+			t.Errorf("option %q normalizes to %q (accepted %v)", o, out, ok)
+		}
+	}
+	if _, ok := accepts(f.options[0] + ",bogus-option"); ok {
+		t.Error("a bogus option accepted")
 	}
 }
 

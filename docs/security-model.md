@@ -60,12 +60,15 @@ disagreement is a bug in this page.
     A stored secret that is not in the encrypted form is refused, never used
     as it is.
 - **Each server stands alone.** There is no federation, no messaging between
-  servers, no directory or discovery, and no global identity. An account is a
+  servers, and no global identity. An account is a
   row in one server's database. The same username on two servers is two
   unrelated people.
   - Three tests in `Server/api/absence_contract_test.go` fail if a route, a
     WebSocket message type or a config key uses words like federation,
-    directory, discovery or listing.
+    directory, discovery or listing. One route is allowed:
+    `GET /api/v1/discovery`, where a server describes itself for the public
+    server list while its owner has Discovery switched on. It is off by default,
+    and the server never contacts the list.
   - They check words, not behaviour. A feature that makes the server talk to
     another server must first update [docs/trust-model.md](trust-model.md)
     ("What OwnCord does not have") and its outbound-connection table.

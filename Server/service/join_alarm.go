@@ -101,7 +101,7 @@ func joinAlarmWindow(ctx context.Context, st settingGetter) time.Duration {
 }
 
 func (j *JoinAlarm) config(ctx context.Context) joinAlarmConfig {
-	auto, err := getBooleanSetting(ctx, j.st, JoinAlarmAutoLockdownKey, false)
+	auto, err := getBooleanSetting(ctx, j.st, JoinAlarmAutoLockdownKey)
 	if err != nil {
 		slog.Warn("join alarm: reading a setting failed", "key", JoinAlarmAutoLockdownKey, "err", err)
 		auto = false

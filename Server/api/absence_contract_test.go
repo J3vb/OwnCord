@@ -18,8 +18,8 @@ import (
 )
 
 // absentPattern names the feature families OwnCord promises not to have:
-// no federation between servers, no server directory or discovery, no
-// public listing. docs/trust-model.md states the promise; the tests in this
+// no federation between servers, and no server directory, discovery or public
+// listing beyond allowedDiscoveryRoute. docs/trust-model.md states the promise; the tests in this
 // file are the proof at the three boundaries a new feature has to cross —
 // an HTTP route, a WebSocket message type, a configuration key. They pin
 // vocabulary, not semantics: a feature smuggled under a neutral name passes,
@@ -27,6 +27,12 @@ import (
 // network capture checks. A hit here is a design change that needs that
 // document updated first, not a silent addition.
 var absentPattern = regexp.MustCompile(`(?i)federat|directory|discover|listing`)
+
+// allowedDiscoveryRoute is the one exception: the page a server answers about
+// itself, and only while its owner has Discovery switched on (404 otherwise,
+// see TestDiscovery_OffIs404). The server lists no other server and
+// contacts nobody for it.
+const allowedDiscoveryRoute = "GET /api/v1/discovery"
 
 // fullRouter builds the production router with every optional route family
 // switched on (uploads, voice, GIF proxy) so the walk below sees the whole
@@ -86,8 +92,13 @@ func TestAbsenceContract_NoFederationDirectoryOrListingRoutes(t *testing.T) {
 
 	var total, adminRoutes int
 	var hits []string
+	sawAllowed := false
 	walk := func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		total++
+		if method+" "+route == allowedDiscoveryRoute {
+			sawAllowed = true
+			return nil
+		}
 		if strings.HasPrefix(route, "/admin/") {
 			adminRoutes++
 		}
@@ -107,6 +118,9 @@ func TestAbsenceContract_NoFederationDirectoryOrListingRoutes(t *testing.T) {
 	}
 	if adminRoutes == 0 {
 		t.Fatal("walk saw no /admin/ routes; the mounted admin subrouter was not traversed")
+	}
+	if !sawAllowed {
+		t.Errorf("allowed route %q no longer exists; drop the exception", allowedDiscoveryRoute)
 	}
 
 	if len(hits) > 0 {
