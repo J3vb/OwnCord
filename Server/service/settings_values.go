@@ -74,11 +74,12 @@ type settingGetter interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 }
 
-func getBooleanSetting(ctx context.Context, st settingGetter, key string, defaultValue bool) (bool, error) {
+// getBooleanSetting reads a boolean setting; one that was never saved is off.
+func getBooleanSetting(ctx context.Context, st settingGetter, key string) (bool, error) {
 	value, err := st.GetSetting(ctx, key)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
-			return defaultValue, nil
+			return false, nil
 		}
 		return false, err
 	}

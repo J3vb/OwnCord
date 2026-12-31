@@ -208,7 +208,7 @@ func (s *deviceSignIn) signInApproved(ctx context.Context, grant *auth.DeviceGra
 	if user.PendingApproval() {
 		return nil, 0, ErrAccountPending
 	}
-	require2FA, err := getBooleanSetting(ctx, s.st, "require_2fa", false)
+	require2FA, err := getBooleanSetting(ctx, s.st, "require_2fa")
 	if err != nil {
 		slog.Error("device sign-in: reading require_2fa failed", "err", err, "user_id", userID)
 		return nil, 0, ErrAuthPolicyUnavailable

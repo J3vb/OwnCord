@@ -409,5 +409,5 @@ func (s *AuthService) DisableTOTP(ctx context.Context, p Principal, password str
 }
 
 func (s *AuthService) require2FAEnabled(ctx context.Context) (bool, error) {
-	return getBooleanSetting(ctx, s.st, "require_2fa", false)
+	return getBooleanSetting(ctx, s.st, "require_2fa")
 }

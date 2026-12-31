@@ -82,7 +82,7 @@ func (s *SettingsService) Discovery(ctx context.Context) (DiscoveryListing, erro
 		return DiscoveryListing{}, fmt.Errorf("Discovery: %w", err)
 	}
 	rows := settingRows(all)
-	enabled, err := getBooleanSetting(ctx, rows, DiscoveryEnabledKey, false)
+	enabled, err := getBooleanSetting(ctx, rows, DiscoveryEnabledKey)
 	if err != nil {
 		return DiscoveryListing{}, fmt.Errorf("Discovery: %w", err)
 	}
@@ -125,7 +125,7 @@ func (s *SettingsService) withDiscoveryToken(ctx context.Context, updates map[st
 		if err != nil {
 			return nil, err
 		}
-		if was, err := getBooleanSetting(ctx, settingRows(all), DiscoveryEnabledKey, false); err == nil && was {
+		if was, err := getBooleanSetting(ctx, settingRows(all), DiscoveryEnabledKey); err == nil && was {
 			code = all[DiscoveryApplyTokenKey]
 		}
 		if code == "" {
