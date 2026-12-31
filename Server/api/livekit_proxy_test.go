@@ -155,6 +155,7 @@ func TestLiveKitProxy_OriginGateHTTP(t *testing.T) {
 	t.Parallel()
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK")) // an empty answer can be cut off, see plainBackend
 	}))
 	defer backend.Close()
 
@@ -191,6 +192,7 @@ func TestLiveKitProxy_ForwardsOnlySignalPaths(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		backendHits++
 		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("OK")) // an empty answer can be cut off, see plainBackend
 	}))
 	defer backend.Close()
 	gate := func(ctx context.Context, presented string) (ws.VoiceSessionTicket, error) {
