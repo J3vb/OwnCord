@@ -27,7 +27,8 @@
   color: var(--header-primary);
 }
 
-.connect-page:not(.discovering) :is(.discover-list, .discover-details),
+.connect-page:not(.discovering)
+  :is(.server-panel > .discover-list, .form-panel > .discover-details),
 .connect-page.discovering
   .server-panel
   > :not(.server-branding, .server-panel-header, .discover-list),
@@ -264,4 +265,138 @@
     align-self: stretch;
     margin: 0 0 -1px -8px;
   }
+}
+
+/* On a desktop the filters sit in the list's own bar; a phone moves them into a sheet. */
+.discover-bar :is(.discover-filters, .discover-filter-row) {
+  display: contents;
+}
+.discover-bar .discover-filter-label {
+  display: none;
+}
+
+/* ═══ Discover in the Android app: a page over the connect page (app/discoverPage.ts) ═══ */
+/* Under the connect page's dialogs (login.css) and the bottom sheet. */
+.discover-page {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  height: var(--app-height, 100dvh);
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom, 0px) var(--safe-left);
+  background: var(--bg-primary);
+  outline: none;
+}
+.discover-page > * {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+.discover-page-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 0 8px;
+}
+.discover-page-bar > h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--header-primary);
+  font-size: var(--font-size-lg);
+}
+.discover-page-bar > button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-normal);
+  font-size: var(--font-size-md);
+}
+.discover-page-bar > .discover-page-filters {
+  padding: 0 12px;
+  background: var(--bg-hover);
+  font-weight: 600;
+}
+.discover-page.discover-picked :is(.discover-list, .discover-page-filters),
+.discover-page:not(.discover-picked) > .discover-details {
+  display: none;
+}
+.discover-page .discover-search {
+  height: 44px;
+  font-size: 16px;
+}
+.discover-page :is(.discover-desc, .discover-meta, .discover-open, .discover-approval) {
+  font-size: var(--font-size-sm);
+}
+.discover-page .discover-retry {
+  min-height: 44px;
+}
+.discover-page .discover-link {
+  display: inline-block;
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+  line-height: 44px;
+}
+.discover-page > .discover-details {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 16px 16px;
+  overflow-y: auto;
+  outline: none;
+}
+.discover-page .discover-details > * {
+  flex-shrink: 0;
+}
+.discover-page .discover-details > .discover-link {
+  order: 1;
+}
+/* The spread hides what scrolls past the button. */
+.discover-page .discover-details > .discover-join {
+  position: sticky;
+  bottom: 0;
+  order: 2;
+  min-height: 48px;
+  margin-top: auto;
+  box-shadow: 0 0 0 16px var(--bg-primary);
+}
+.discover-filter-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+}
+.discover-filter-sheet .discover-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.discover-filter-sheet .discover-filter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.discover-filter-sheet .discover-filter-label {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+.discover-filter-sheet .discover-filter {
+  height: 48px;
+  font-size: 16px;
+}
+.server-panel .discover-browse {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  margin: 4px 12px 12px;
+}
+.server-panel:has(.server-item[data-profile-id]) .discover-browse {
+  display: none;
 }

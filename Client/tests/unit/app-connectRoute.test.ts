@@ -33,6 +33,10 @@ const hoisted = vi.hoisted(() => ({
   unregisterPush: vi.fn(),
   switchTo: vi.fn(),
   abandonInFlight: vi.fn(),
+  leaveDiscover: vi.fn(),
+}));
+vi.mock("../../src/app/discoverTab", () => ({
+  mountDiscover: () => ({ leave: hoisted.leaveDiscover, browse: () => null }),
 }));
 vi.mock("../../src/features/push/pushInstance", () => ({
   unregisterPushForHost: hoisted.unregisterPush,
@@ -332,6 +336,15 @@ describe("renderConnect", () => {
       routePushOpen("beta.example", "Beta");
       expect(hoisted.abandonInFlight).toHaveBeenCalledTimes(2);
       expect(hoisted.switchTo).toHaveBeenLastCalledWith("beta.example");
+    });
+
+    it("closes Discover, which would cover the sign-in", async () => {
+      const [, , applyInvite] = mount();
+      await vi.dynamicImportSettled();
+      routePushOpen("beta.example", "Beta");
+      expect(hoisted.leaveDiscover).toHaveBeenCalledTimes(1);
+      applyInvite("xyz", undefined);
+      expect(hoisted.leaveDiscover).toHaveBeenCalledTimes(2);
     });
   });
 

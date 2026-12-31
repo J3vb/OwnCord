@@ -94,6 +94,7 @@ export const connectText = defineCatalog("connect", {
   "servers.add.namePlaceholder": "My Server",
   "servers.add.hostLabel": "Host Address",
   "servers.add.submit": "Add Server",
+  "servers.add.browse": "Browse servers",
   "servers.add.invalidHost": "Invalid server address (expected host or host:port)",
   "servers.add.duplicateHost": "This server is already in your list.",
 

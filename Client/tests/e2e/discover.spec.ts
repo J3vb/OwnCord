@@ -5,68 +5,12 @@
  */
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { buildTauriMockScript, BASE_SESSION_ROUTES, healthReply } from "./helpers";
 import { findUnnamedControls, keyboardReachable, Q1, textContrast } from "./support/accessibility";
 import { undersizedTargets } from "./support/a11yHarness";
+import { FINGERPRINT, LISTED, openSignIn, SERVERS, tunnels } from "./support/discover";
 
-const LISTED = "games.example:8443";
-const FINGERPRINT = Array.from({ length: 32 }, (_, i) => (i + 16).toString(16)).join(":");
-
-const listed = (host: string, name: string, extra: Record<string, unknown> = {}) => ({
-  host,
-  name,
-  description: "Weekly co-op nights and a relaxed voice channel.",
-  tags: ["gaming", "friends"],
-  languages: ["en"],
-  region: "EU",
-  registration: "open",
-  cert_sha256: FINGERPRINT,
-  protocol_epoch: 2,
-  status: "online",
-  ...extra,
-});
-
-const SERVERS = [
-  listed(LISTED, "Game Night"),
-  listed("music.example:8443", "Studio Corner", {
-    description: "Producers and DJs who share work in progress.",
-    tags: ["music"],
-    languages: ["nl", "en"],
-    region: "NA",
-    registration: "approval",
-  }),
-  listed("down.example:8443", "Not running", { status: "offline" }),
-];
-
-/** Counts the servers this client opens a tunnel to, and gives each one its own route. */
-function recordTunnels(): void {
-  const w = window as unknown as {
-    __tunnels: string[];
-    __TAURI_INTERNALS__: { invoke: (cmd: string, args?: { remoteHost?: string }) => unknown };
-  };
-  w.__tunnels = [];
-  const inner = w.__TAURI_INTERNALS__.invoke;
-  w.__TAURI_INTERNALS__.invoke = (cmd, args) => {
-    if (cmd !== "start_http_proxy") return inner(cmd, args);
-    const host = args?.remoteHost ?? "";
-    w.__tunnels.push(host);
-    return Promise.resolve({ port: 45123, token: `t-${host.replace(/\W/g, "-")}` });
-  };
-}
-
-async function openDiscover(page: Page, serverList: Record<string, unknown>[] | string = SERVERS) {
-  await page.addInitScript(
-    buildTauriMockScript({
-      httpRoutes: [
-        ...BASE_SESSION_ROUTES,
-        { pattern: "/api/v1/health", status: 200, body: healthReply({ online_users: 6 }) },
-      ],
-      simulateWsFlow: true,
-      wrappers: [recordTunnels],
-      externalContent: { serverList },
-    }),
-  );
-  await page.goto("/");
+async function openDiscover(page: Page, serverList?: Record<string, unknown>[] | string) {
+  await openSignIn(page, serverList);
   await page.getByRole("tab", { name: "Discover" }).click();
 }
 
@@ -91,17 +35,12 @@ for (const layout of ["classic", "deck"] as const) {
       await openDiscover(page);
       await expect(page.locator(".discover-card")).toHaveCount(2);
       await expect(page.locator(".login-form, .form-container").first()).toBeHidden();
-      const before = await page.evaluate(
-        () => (window as unknown as { __tunnels: string[] }).__tunnels,
-      );
-      expect(before).not.toContain(LISTED);
+      expect(await tunnels(page)).not.toContain(LISTED);
 
       await card(page, "Game Night").click();
       await expect(details(page).locator("h2")).toHaveText("Game Night");
       await expect(details(page).locator(".discover-status")).toContainText("Reachable");
-      const after = await page.evaluate(
-        () => (window as unknown as { __tunnels: string[] }).__tunnels,
-      );
+      const after = await tunnels(page);
       expect(after).toContain(LISTED);
       expect(after).not.toContain("music.example:8443");
 
@@ -168,6 +107,16 @@ test("a list that cannot be loaded can be tried again", async ({ page }) => {
     (window as unknown as { __mockServerList: unknown }).__mockServerList = rows;
   }, SERVERS);
   await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".discover-card")).toHaveCount(2);
+});
+
+test("the Add Server dialog leads to the tab", async ({ page }) => {
+  await openSignIn(page);
+  await expect(page.getByRole("tab", { name: "Discover" })).toBeVisible();
+  await page.locator(".btn-add-server").click();
+  await page.getByTestId("browse-servers").click();
+  await expect(page.locator(".modal-overlay")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Discover" })).toBeFocused();
   await expect(page.locator(".discover-card")).toHaveCount(2);
 });
 

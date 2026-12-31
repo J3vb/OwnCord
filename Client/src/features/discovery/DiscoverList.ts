@@ -15,6 +15,8 @@ import {
 
 export interface DiscoverList {
   readonly element: HTMLElement;
+  /** The tag, language and region choices; a phone moves them out of the list into a sheet. */
+  readonly filters: HTMLElement;
   /** Show the list, downloading it when there is no fresh copy, and `onPick` the picked server again. */
   load(): void;
 }
@@ -60,14 +62,17 @@ function buildCard(server: DiscoverServer): HTMLElement {
   return card;
 }
 
-/** A filter that offers only what the loaded servers have. */
+/** A filter that offers only what the loaded servers have. Its label is on screen in a sheet only. */
 function buildFilter(name: string, label: string, any: string) {
+  const row = createElement("label", { class: "discover-filter-row" });
   const element = createElement("select", {
     class: "form-input discover-filter",
     "aria-label": label,
     "data-testid": `discover-${name}`,
   });
+  row.append(createElement("span", { class: "discover-filter-label" }, label), element);
   return {
+    row,
     element,
     offer(values: readonly (readonly [value: string, text: string])[]): void {
       const chosen = element.value;
@@ -83,6 +88,7 @@ function buildFilter(name: string, label: string, any: string) {
 export function createDiscoverList(
   signal: AbortSignal,
   onPick: (server: DiscoverServer | null, byUser: boolean) => void,
+  onFiltered?: (chosen: number) => void,
 ): DiscoverList {
   const element = createElement("div", {
     class: "discover-list",
@@ -99,8 +105,10 @@ export function createDiscoverList(
   const tag = buildFilter("tag", t("filter.tag"), t("filter.anyTag"));
   const language = buildFilter("language", t("filter.language"), t("filter.anyLanguage"));
   const region = buildFilter("region", t("filter.region"), t("filter.anyRegion"));
+  const filters = createElement("div", { class: "discover-filters" });
+  filters.append(tag.row, language.row, region.row);
   const bar = createElement("div", { class: "discover-bar" });
-  bar.append(search, tag.element, language.element, region.element);
+  bar.append(search, filters);
 
   const cards = createElement("ul", { class: "discover-cards", "aria-label": t("list.label") });
   const message = createElement("p", { class: "discover-message", role: "status" });
@@ -152,6 +160,7 @@ export function createDiscoverList(
       onPick(null, false);
     }
     mark();
+    onFiltered?.([tag, language, region].filter((f) => f.element.value !== "").length);
     count.textContent = t("list.count", { count: matches.length });
     if (servers.length === 0) say(t("list.empty"));
     else say(matches.length === 0 ? t("list.noMatch") : "");
@@ -190,7 +199,7 @@ export function createDiscoverList(
     if (again !== undefined) onPick(again, false);
   }
 
-  bar.addEventListener("input", render, { signal });
+  for (const el of [search, filters]) el.addEventListener("input", render, { signal });
   retry.addEventListener("click", () => void load(), { signal });
   cards.addEventListener(
     "click",
@@ -207,5 +216,5 @@ export function createDiscoverList(
   foot.hidden = true;
   say("");
   offerFilters();
-  return { element, load: () => void load() };
+  return { element, filters, load: () => void load() };
 }

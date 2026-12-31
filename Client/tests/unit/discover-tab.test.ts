@@ -5,39 +5,22 @@
  * tab is left keeps its answer to itself until it ends.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DiscoverServer } from "../../src/features/discovery/serverList";
+import {
+  directory,
+  FINGERPRINT as FP,
+  HOST_A as A,
+  HOST_B as B,
+  listedServer as server,
+  serverListMock,
+} from "../helpers/discoverServers";
 
-const h = vi.hoisted(() => ({ servers: [] as unknown[] | null, checkHealth: vi.fn() }));
-vi.mock("../../src/features/discovery/serverList", async (original) => ({
-  ...(await original<typeof import("../../src/features/discovery/serverList")>()),
-  loadServerList: () => Promise.resolve(h.servers),
-}));
+vi.mock("../../src/features/discovery/serverList", (original) => serverListMock(original));
 
 import { answeredLook, matchesListedCert } from "@lib/net/listedCert";
 import { SessionScope } from "@lib/net/sessionScope";
 import { savePref } from "@lib/prefs/preferences";
-import { mountDiscoverTab } from "../../src/app/discoverTab";
+import { mountDiscover } from "../../src/app/discoverTab";
 import { SHOW_DISCOVERY_PREF } from "../../src/features/discovery/discoveryPref";
-
-const FP = Array.from({ length: 32 }, () => "ab").join(":");
-const server = (
-  host: string,
-  name: string,
-  over: Partial<DiscoverServer> = {},
-): DiscoverServer => ({
-  host,
-  name,
-  description: "About it.",
-  tags: ["gaming"],
-  languages: ["en"],
-  region: "EU",
-  needsApproval: false,
-  certSha256: FP,
-  protocolEpoch: 2,
-  ...over,
-});
-const A = "a.example:8443";
-const B = "b.example:8443";
 
 interface Readout {
   updateHealthStatus(host: string, s: { status: string; latencyMs: number | null }): void;
@@ -49,6 +32,7 @@ let finish: (() => void)[];
 const page = { pickServer: vi.fn(), applyInviteLink: vi.fn() };
 const addServer = vi.fn();
 const recheck = vi.fn();
+const checkHealth = vi.fn();
 
 const $ = <T extends HTMLElement>(selector: string): T => app.querySelector<T>(selector)!;
 const tab = (name: "mine" | "discover") => $<HTMLButtonElement>(`#server-tab-${name}`);
@@ -56,11 +40,11 @@ const cards = () => [...app.querySelectorAll<HTMLButtonElement>(".discover-card"
 const status = () => $(".discover-status").textContent;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const mount = () =>
-  mountDiscoverTab(app, owner, {
+  mountDiscover(app, owner, {
     page,
     addServer,
     recheck,
-    checkHealth: h.checkHealth,
+    checkHealth,
     getProfiles: () => profiles as never,
   });
 async function open(): Promise<void> {
@@ -78,8 +62,11 @@ beforeEach(() => {
   owner = new SessionScope({ host: "", generation: 0 });
   profiles = [];
   finish = [];
-  h.servers = [server(A, "Alpha"), server(B, "Beta", { needsApproval: true, tags: ["music"] })];
-  h.checkHealth
+  directory.servers = [
+    server(A, "Alpha"),
+    server(B, "Beta", { needsApproval: true, tags: ["music"] }),
+  ];
+  checkHealth
     .mockReset()
     .mockImplementation(() => new Promise<boolean>((resolve) => finish.push(() => resolve(true))));
   vi.clearAllMocks();
@@ -92,6 +79,16 @@ afterEach(async () => {
 });
 
 describe("the tab", () => {
+  it("opens from the Add Server dialog's button, and only while its setting is on", async () => {
+    const { browse } = mount();
+    browse()!();
+    await settle();
+    expect(cards()).toHaveLength(2);
+    expect(document.activeElement).toBe(tab("discover"));
+    savePref(SHOW_DISCOVERY_PREF, false);
+    expect(browse()).toBeNull();
+  });
+
   it("follows its setting while the page is open", async () => {
     savePref(SHOW_DISCOVERY_PREF, false);
     mount();
@@ -105,7 +102,7 @@ describe("the tab", () => {
   });
 
   it("goes back to the saved servers when the page asks, and by the arrow keys", async () => {
-    const leave = mount();
+    const { leave } = mount();
     await open();
     expect($(".connect-page").classList).toContain("discovering");
     leave();
@@ -120,11 +117,11 @@ describe("picking a server", () => {
   it("contacts that one only and shows what the check finds", async () => {
     mount();
     await open();
-    expect(h.checkHealth).not.toHaveBeenCalled();
+    expect(checkHealth).not.toHaveBeenCalled();
     cards()[0]!.click();
-    expect(h.checkHealth.mock.calls.map((c) => c[1])).toEqual([A]);
+    expect(checkHealth.mock.calls.map((c) => c[1])).toEqual([A]);
     expect(status()).toBe("Checking...");
-    const readout = h.checkHealth.mock.calls[0]![0] as Readout;
+    const readout = checkHealth.mock.calls[0]![0] as Readout;
     readout.updateHealthStatus(A, { status: "online", latencyMs: 12 });
     expect(status()).toBe("Reachable · 12 ms");
     readout.updateHealthStatus(A, { status: "offline", latencyMs: null });
@@ -140,7 +137,7 @@ describe("picking a server", () => {
     await open();
     cards()[0]!.click();
     expect(answeredLook(A)).toBe(true);
-    (h.checkHealth.mock.calls[0]![0] as Readout).updateHealthStatus(A, {
+    (checkHealth.mock.calls[0]![0] as Readout).updateHealthStatus(A, {
       status: "offline",
       latencyMs: null,
     });
@@ -148,7 +145,7 @@ describe("picking a server", () => {
   });
 
   it("keeps a running look after the tab is left, and ends it with its check", async () => {
-    const leave = mount();
+    const { leave } = mount();
     await open();
     cards()[0]!.click();
     leave();
@@ -159,7 +156,7 @@ describe("picking a server", () => {
   });
 
   it("warns when the server and this version do not fit", async () => {
-    h.servers = [server(A, "Alpha", { protocolEpoch: 99 })];
+    directory.servers = [server(A, "Alpha", { protocolEpoch: 99 })];
     mount();
     await open();
     cards()[0]!.click();
@@ -202,7 +199,7 @@ describe("Join", () => {
     profiles = [{ host: A, username: "", autoConnect: false, rememberPassword: false }];
     await open();
     expect($(".discover-join").textContent).toBe("Sign in to Alpha");
-    expect(h.checkHealth).toHaveBeenCalledTimes(1);
+    expect(checkHealth).toHaveBeenCalledTimes(1);
   });
 
   it("uses what a newer copy of the list says about the picked server", async () => {
@@ -210,7 +207,7 @@ describe("Join", () => {
     await open();
     cards()[0]!.click();
     tab("mine").click();
-    h.servers = [server(A, "Alpha", { certSha256: FP.replaceAll("ab", "cd") })];
+    directory.servers = [server(A, "Alpha", { certSha256: FP.replaceAll("ab", "cd") })];
     await open();
     $(".discover-join").click();
     expect(matchesListedCert(A, FP)).toBe(false);
@@ -250,11 +247,11 @@ describe("the list", () => {
   });
 
   it("says so when it cannot be loaded, and tries again", async () => {
-    h.servers = null;
+    directory.servers = null;
     mount();
     await open();
     expect($(".discover-message").textContent).toBe("The server list could not be loaded.");
-    h.servers = [];
+    directory.servers = [];
     $(".discover-retry").click();
     await settle();
     expect($(".discover-message").textContent).toBe("No servers are listed yet.");

@@ -27,7 +27,9 @@ import { connectText } from "../i18n/connect";
 import { unregisterPushForHost } from "../features/push/pushInstance";
 import { takePushOpens } from "../features/push/pushOpenRoute";
 import { showToastWhenReady } from "@lib/ui/toast";
+import { isAndroidApp } from "@lib/hostOs";
 import { createAutoLogin } from "./autoLogin";
+import type { DiscoverMount } from "./discoverBrowse";
 import { createConnectProfiles } from "./connectProfiles";
 import {
   isSignInUnwanted,
@@ -159,6 +161,7 @@ export function renderConnect(
     runHealthChecks(connectPage, getProfileList(), pageOwner);
   }
 
+  let discover: DiscoverMount | undefined;
   const connectPage = createConnectPage(
     {
       // The mode is read from the per-host snapshot `runHealthChecks` fills
@@ -290,6 +293,7 @@ export function renderConnect(
         }
       },
       onAddProfile: addServer,
+      browseServers: () => discover?.browse() ?? null,
       onDeleteProfile(profileId) {
         // Look the host up before removal: deleting a saved profile must
         // also drop its OS credential, or re-adding the same host resumes
@@ -374,12 +378,12 @@ export function renderConnect(
     );
   }
 
-  // The Discover tab, in its own chunk. A failed load leaves the page without it.
-  let leaveDiscover: (() => void) | undefined;
+  // Discover: a page of its own in the Android app, a tab on a desktop, each in its own chunk.
+  // A failed load leaves the connect page without it.
   if (!__OWNCORD_WEB__) {
-    void import("./discoverTab").then(
+    void (isAndroidApp() ? import("./discoverPage") : import("./discoverTab")).then(
       (m) => {
-        leaveDiscover = m.mountDiscoverTab(appEl, pageOwner, {
+        discover = m.mountDiscover(appEl, pageOwner, {
           page: connectPage,
           getProfiles: getProfileList,
           addServer,
@@ -471,6 +475,7 @@ export function renderConnect(
   takePushOpens(pageOwner.signal, (host) => {
     deactivatePendingMessages();
     abandonInFlight();
+    discover?.leave();
     switchTo(host);
   });
 
@@ -486,7 +491,7 @@ export function renderConnect(
       resumeAfterCertAccept(acceptedHost);
     },
     (code, host) => {
-      leaveDiscover?.();
+      discover?.leave();
       connectPage.applyInviteLink(code, host);
     },
   ];

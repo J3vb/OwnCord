@@ -1,10 +1,16 @@
 import { defineCatalog } from "./format";
 
-/** The Discover tab of the connect page. Only lazy modules read it. */
+/** Discover, the public server list of the connect page. Only lazy modules read it. */
 export const discoverText = /* @__PURE__ */ defineCatalog("discover", {
   "tabs.label": "Servers",
   "tabs.mine": "My servers",
   "tabs.discover": "Discover",
+
+  "page.browse": "Browse servers",
+  "page.back": "Back",
+  "page.filters": "Filters",
+  "page.filtersChosen": "Filters ({count})",
+  "page.done": "Done",
 
   "filter.search": "Search servers",
   "filter.tag": "Tag",

@@ -43,6 +43,8 @@ export interface ConnectPageCallbacks {
   /** Sign in with a QR code that a signed-in phone scans. */
   qrSignIn?: QrSignInSource;
   onAddProfile?(name: string, host: string): void;
+  /** Opens the public server list, or null while there is none to open. */
+  browseServers?(): (() => void) | null;
   onDeleteProfile?(profileId: string): void;
   onToggleAutoLogin?(profileId: string, enabled: boolean): void;
   onAutoLoginCancel?(): void;
@@ -217,6 +219,7 @@ export function createConnectPage(
         }
       },
       onAddProfile: callbacks.onAddProfile,
+      browseServers: callbacks.browseServers,
       onDeleteProfile: callbacks.onDeleteProfile,
       onToggleAutoLogin: callbacks.onToggleAutoLogin,
     },
