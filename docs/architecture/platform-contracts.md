@@ -685,7 +685,7 @@ classes rather than a thrown error. Those two methods have a native
 command each (`external_preview` returns JSON, `external_image` returns raw IPC
 bytes over `tauri::ipc::Response`), because a raw-bytes response cannot also
 carry the JSON. `serverList(url)` (`external_server_list`) returns the
-typed rows of the public server list for the Discover tab. The suite is `externalContent.suite.ts`, run against the desktop binding.
+typed rows of the public server list for Discover. The suite is `externalContent.suite.ts`, run against the desktop binding.
 
 **`HttpClient` gained one member (B11b):** `onUploadProgress(handler)` — a
 subscription to the `upload-progress` event the Rust HTTP proxy emits while an

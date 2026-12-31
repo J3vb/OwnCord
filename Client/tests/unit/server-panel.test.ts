@@ -925,6 +925,24 @@ describe("ServerPanel", () => {
       expect(container.querySelector(".modal-footer .btn-primary")?.textContent).toBe("Add Server");
     });
 
+    it("leads to the public server list, and leaves the button out when there is none", () => {
+      const open = vi.fn();
+      const browseServers = vi.fn<() => (() => void) | null>(() => open);
+      mountPanel({ ...makeOpts(), browseServers }, SIMPLE_PROFILES);
+      const addBtn = container.querySelector(".btn-add-server") as HTMLElement;
+      const browseBtn = () => container.querySelector<HTMLElement>("[data-testid=browse-servers]");
+
+      addBtn.click();
+      browseBtn()!.click();
+      expect(container.querySelector(".modal-overlay")).toBeNull();
+      expect(open).toHaveBeenCalledOnce();
+
+      browseServers.mockReturnValue(null);
+      addBtn.click();
+      expect(container.querySelector(".modal-overlay")).not.toBeNull();
+      expect(browseBtn()).toBeNull();
+    });
+
     it("closes modal when Cancel is clicked", () => {
       mountPanel(makeOpts(), SIMPLE_PROFILES);
 

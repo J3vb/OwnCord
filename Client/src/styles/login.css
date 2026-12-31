@@ -1500,7 +1500,8 @@
   .server-item .srv-name {
     font-size: var(--font-size-md);
   }
-  .btn-add-server {
+  .btn-add-server,
+  .btn-secondary-wide {
     min-height: 44px;
   }
   .form-panel {

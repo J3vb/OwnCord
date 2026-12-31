@@ -34,6 +34,7 @@ import { voiceVideoEntries } from "./settingsSearchVoice";
 import { layoutSearchKey } from "./screenLayoutRow";
 import { densitySearchKey } from "./appearanceDeck";
 import type { TabName } from "./settingsTabs";
+import { hasDiscovery } from "../discovery/discoveryPref";
 
 const s = settingsText;
 const a = accountText;
@@ -228,9 +229,10 @@ export const SETTINGS_SEARCH_INDEX: Readonly<Record<SearchableTab, () => readonl
     s("advanced.developerMode.desc"),
     s("advanced.confirmServerSwitch.label"),
     s("advanced.confirmServerSwitch.desc"),
+    ...(hasDiscovery()
+      ? [s("advanced.showDiscovery.label"), s("advanced.showDiscovery.desc")]
+      : []),
     ...desktopOnly(
-      s("advanced.showDiscovery.label"),
-      s("advanced.showDiscovery.desc"),
       s("advanced.launchOnLogin.label"),
       s("advanced.launchOnLogin.desc"),
       s("advanced.minimizeToTray.label"),

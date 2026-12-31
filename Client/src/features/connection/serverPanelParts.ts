@@ -134,10 +134,12 @@ export interface AddServerModalOptions {
   /** The list last rendered, read when the user saves. */
   readonly getKnownProfiles: () => readonly KnownProfileRef[];
   readonly onAddProfile: (name: string, host: string) => void;
+  /** Opens the public server list; null leaves its button out. */
+  readonly browse: (() => void) | null;
 }
 
 export function openAddServerModal(opts: AddServerModalOptions): void {
-  const { anchor, signal, getKnownProfiles, onAddProfile } = opts;
+  const { anchor, signal, getKnownProfiles, onAddProfile, browse } = opts;
 
   const header = createElement("div", { class: "modal-header" });
   const title = createElement("h3", { id: "add-server-title" }, connectText("servers.add.title"));
@@ -252,6 +254,23 @@ export function openAddServerModal(opts: AddServerModalOptions): void {
   closeBtn.addEventListener("click", closeModal, { signal: modalOwner.signal });
   cancelBtn.addEventListener("click", closeModal, { signal: modalOwner.signal });
   saveBtn.addEventListener("click", handleSave, { signal: modalOwner.signal });
+
+  if (browse !== null) {
+    const browseBtn = createElement(
+      "button",
+      { class: "btn-secondary-wide", type: "button", "data-testid": "browse-servers" },
+      connectText("servers.add.browse"),
+    );
+    browseBtn.addEventListener(
+      "click",
+      () => {
+        closeModal();
+        browse();
+      },
+      { signal: modalOwner.signal },
+    );
+    body.appendChild(browseBtn);
+  }
 
   // Enter key submits
   hostAddrInput.addEventListener(

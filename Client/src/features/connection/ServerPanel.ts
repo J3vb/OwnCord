@@ -52,6 +52,8 @@ export interface ServerPanelOptions {
   /** Called after async credential lookup succeeds (may set password). */
   readonly onCredentialLoaded: (host: string, username: string, hasPassword?: boolean) => void;
   readonly onAddProfile?: (name: string, host: string) => void;
+  /** Opens the public server list; null or absent while there is none to open. */
+  readonly browseServers?: () => (() => void) | null;
   readonly onDeleteProfile?: (profileId: string) => void;
   /** Called when the user toggles auto-login on a server profile. */
   readonly onToggleAutoLogin?: (profileId: string, enabled: boolean) => void;
@@ -381,6 +383,7 @@ export function createServerPanel(
       signal,
       getKnownProfiles: () => knownProfiles,
       onAddProfile,
+      browse: opts.browseServers?.() ?? null,
     });
   }
 
