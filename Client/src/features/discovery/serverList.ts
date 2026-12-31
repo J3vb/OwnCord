@@ -6,6 +6,7 @@
 
 import { isValidHost } from "@lib/net/hostValidation";
 import { normalizeHostForCertCompare } from "@lib/net/hostNormalize";
+import { renewListedCerts } from "@lib/net/listedCert";
 import { registerSessionReset } from "@lib/net/sessionRegistry";
 import { desktop } from "../../platform/desktop";
 import type { ListedServer } from "../../platform/contracts/externalContent";
@@ -123,6 +124,7 @@ async function download(): Promise<readonly DiscoverServer[] | null> {
     const key = server === null ? "" : normalizeHostForCertCompare(server.host);
     if (server !== null && !byHost.has(key)) byHost.set(key, server);
   }
+  renewListedCerts((host) => byHost.get(host)?.certSha256);
   cached = { at: Date.now(), servers: [...byHost.values()] };
   return cached.servers;
 }

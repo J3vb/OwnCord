@@ -178,7 +178,7 @@ describe("Join", () => {
     expect(answeredLook(A)).toBe(false);
     expect(matchesListedCert(A, FP.toUpperCase())).toBe(true);
     expect(addServer).toHaveBeenCalledWith("Alpha", A);
-    expect(page.pickServer).toHaveBeenCalledWith(A);
+    expect(page.pickServer).toHaveBeenCalledWith(A, undefined, false, false);
     expect(page.applyInviteLink).toHaveBeenCalledWith("", A);
     expect($(".connect-page").classList).not.toContain("discovering");
   });

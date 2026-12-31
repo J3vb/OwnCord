@@ -6,6 +6,7 @@ const serverList = vi.hoisted(() => vi.fn());
 vi.mock("../../src/platform/desktop", () => ({ desktop: { externalContent: { serverList } } }));
 
 import { filterServers, loadServerList, readRow } from "../../src/features/discovery/serverList";
+import { matchesListedCert, noteListedCert } from "../../src/lib/net/listedCert";
 import { runSessionResets } from "../../src/lib/net/sessionRegistry";
 
 const FP = Array.from({ length: 32 }, () => "ab").join(":");
@@ -91,7 +92,10 @@ describe("the kept copy", () => {
     expect(serverList).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
     answer(row(), row({ host: "b.example:8443" }));
+    noteListedCert(row().host, "ab:cd");
     expect(await loadServerList()).toHaveLength(2);
+    // A certificate noted from the older copy follows the new one.
+    expect(matchesListedCert(row().host, FP)).toBe(true);
   });
 
   it("stays when a later download fails", async () => {

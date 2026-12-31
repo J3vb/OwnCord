@@ -292,6 +292,24 @@ describe("ConnectPage", () => {
     page.destroy?.();
   });
 
+  it("pickServer starts a sign-in with an empty password box, unless the server stays the same", () => {
+    const page = mountPage(container);
+    page.applyInviteLink("", "a.example:8443");
+    const password = qs<HTMLInputElement>(container, "#password");
+    const mode = () => qs(container, ".connect-form .btn-text").textContent;
+    password.value = "typed-password";
+    expect(mode()).toBe("Register");
+
+    page.pickServer("a.example:8443");
+    expect(mode()).toBe("Sign in");
+    expect(password.value).toBe("typed-password");
+
+    page.pickServer("b.example:8443", undefined, false, false);
+    expect(password.value).toBe("");
+
+    page.destroy?.();
+  });
+
   it("toggling a checkbox leaves the server wait running", () => {
     const onAutoLoginCancel = vi.fn();
     const page = mountPage(container, { onAutoLoginCancel });

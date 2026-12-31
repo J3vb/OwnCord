@@ -20,6 +20,11 @@ export function noteListedCert(host: string, fingerprint: string): void {
   else listed.set(key, fingerprint);
 }
 
+/** A newer copy of the list is here: it replaces what older copies said. */
+export function renewListedCerts(fingerprintOf: (host: string) => string | undefined): void {
+  for (const host of listed.keys()) noteListedCert(host, fingerprintOf(host) ?? "");
+}
+
 /** Whether `fingerprint` is the one the list gives for `host`; null when the list gives none. */
 export function matchesListedCert(host: string, fingerprint: string): boolean | null {
   const known = listed.get(normalizeHostForCertCompare(host));

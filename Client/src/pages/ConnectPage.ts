@@ -106,7 +106,8 @@ export function createConnectPage(
   refreshProfiles(profiles: readonly SimpleProfile[]): void;
   /** Pre-select a server by host — fills the login form and loads saved credentials. */
   selectServer: FillServer;
-  /** The user picked a server outside the list: `selectServer`, and what a click on a row does. */
+  /** The user picked a server outside the list: `selectServer` in sign-in mode, and what a click on
+   *  a row does. */
   pickServer: FillServer;
   /** Pre-fill + switch to register mode from an owncord:// invite deep link. */
   applyInviteLink(code: string, host?: string): void;
@@ -412,6 +413,7 @@ export function createConnectPage(
     },
     pickServer(host, ...saved): void {
       loginForm.cancelServerWaitUnless(host);
+      loginForm.startSignIn(host);
       this.selectServer(host, ...saved);
       selectHost(host);
     },

@@ -98,6 +98,8 @@ export interface LoginFormApi {
   showServerWait(serverName: string, host: string): void;
   /** Report a cancel when waiting on a server other than `host`. */
   cancelServerWaitUnless(host: string): void;
+  /** Sign-in mode for a server picked outside the form; a typed password stays with its server. */
+  startSignIn(host: string): void;
   /** Hide the waiting line without reporting a cancel. */
   hideServerWait(): void;
   showError(message: string): void;
@@ -249,6 +251,11 @@ export function createLoginForm(opts: LoginFormOptions): LoginFormApi {
       setText(st.serverWaitText, connectText("login.waitingForServer", { server: serverName }));
       st.serverWaitHost = host;
       st.serverWait.hidden = false;
+    },
+
+    startSignIn(host: string): void {
+      if (host !== lf.currentHost()) st.passwordInput.value = "";
+      if (st.formMode !== "login") lf.handleToggleMode();
     },
 
     cancelServerWaitUnless(host: string): void {

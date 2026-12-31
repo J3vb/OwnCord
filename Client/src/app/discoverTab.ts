@@ -169,7 +169,7 @@ function buildTab(
     const saved = savedProfile(server.host);
     if (saved === undefined) {
       addServer(server.name, server.host);
-      page.pickServer(server.host);
+      page.pickServer(server.host, undefined, false, false);
       page.applyInviteLink("", server.host);
     } else {
       page.pickServer(saved.host, saved.username, saved.autoConnect, saved.rememberPassword);
