@@ -120,6 +120,8 @@ anything an operator must do first.)
 - **The chat window from the bottom bar opened beside its tab when that tab was new.** It now opens right above it.
 - **A quote of a message with a spoiler, and the question before you delete one, said "Spoiler — revealed" while the spoiler was still hidden.** They now say "Spoiler".
 - **Signing in with a QR code: a code scanned in its last seconds was replaced or cancelled on the computer.** The computer now shows the number, or asks for it, as usual.
+- **Signing in with a QR code: a sign-in you approved late could end with "That took too long" when the connection dropped for a moment.** The computer now keeps asking until the server answers.
+- **Windows: F5 or Ctrl+R in a popped-out stream or call left that window blank.** Those keys do nothing there now.
 - **A server could refuse to start after restoring a backup from another server that once had `#` or `?` in its folder path.** It now starts when that backup holds no records of erased accounts or messages.
 - **Windows: sharing one window of an app that plays its sound from a built-in web page (WebView2) sent no sound.** The share now picks that sound up after a second or two.
 - **Signing in with a QR code: the code on the computer's sign-in screen is now covered in streamer mode.** The code in Add a phone already was.
