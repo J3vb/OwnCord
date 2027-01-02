@@ -504,8 +504,29 @@ test.describe("New-install defaults", () => {
     await expect(page.locator("body")).toHaveClass(/theme-light/);
     expect(await hasDeckClass(page)).toBe(true);
     expect(await storedDefaults(page)).toEqual(moved);
-    // Nothing is left to ask for the notice, so none can show.
+    // Nothing is left to ask for the notice, so none can show: this start has
+    // room for the new app's.
     expect(await pending()).toBeNull();
+    await expect(page.getByTestId("new-app-notice")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+  });
+
+  test("the new app's notice shows once, with its download link", async ({ page }) => {
+    await startFullSession(page);
+    const notice = page.getByTestId("new-app-notice");
+    await expect(notice.getByRole("heading")).toHaveText("There is a new OwnCord app");
+    await expect(notice.getByRole("link", { name: "Download the new app" })).toHaveAttribute(
+      "href",
+      "https://github.com/J3vb/OwnCord-GPUI/releases/latest",
+    );
+    await notice.getByRole("button", { name: "Later" }).click();
+    await expect(notice).toHaveCount(0);
+
+    await page.reload();
+    await navigateToMainPage(page);
+    expect(
+      await page.evaluate(() => localStorage.getItem("owncord:settings:newAppNoticeSeen")),
+    ).toBe("true");
     await expect(notice).toHaveCount(0);
   });
 

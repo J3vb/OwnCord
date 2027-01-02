@@ -76,8 +76,8 @@ export const overlayFeatures: readonly PageFeature[] = [
     void import("../../features/moderation/joinAlarmBanner").then(({ startJoinAlarmBanner }) => {
       if (!st.tornDown) st.unsubscribers.push(startJoinAlarmBanner(root, st.api));
     }),
-  // Release notes, once, on the first start after an update, then the
-  // one-time Command Deck notice. Loaded on demand so the prompts stay out of
+  // Release notes, once, on the first start after an update, then a one-time
+  // notice: Command Deck's or the new app's. Loaded on demand so the prompts stay out of
   // the eager MainPage chunk (bundle budget).
   (st, root) => {
     void import("../../features/layout-notice/startupNotices").then(({ createStartupNotices }) => {

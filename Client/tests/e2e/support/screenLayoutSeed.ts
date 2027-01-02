@@ -11,7 +11,8 @@ export type ScreenLayoutOption = "classic" | "deck" | "fresh";
  * pop-out windows. It also writes the marker that the one-time move to Command
  * Deck is settled (`owncord:settings:deckSwitchDone`), so a seeded Classic
  * stays Classic whatever else a spec stores. A spec that tests the move itself
- * must start from `"fresh"` or clear that marker before the app loads.
+ * must start from `"fresh"` or clear that marker before the app loads. The
+ * marker that the new app's notice was seen keeps that dialog out of the way.
  */
 export async function seedScreenLayout(
   context: BrowserContext,
@@ -24,6 +25,8 @@ export async function seedScreenLayout(
       if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(value));
       const settled = "owncord:settings:deckSwitchDone";
       if (localStorage.getItem(settled) === null) localStorage.setItem(settled, "true");
+      const seen = "owncord:settings:newAppNoticeSeen";
+      if (localStorage.getItem(seen) === null) localStorage.setItem(seen, "true");
     } catch {
       // Storage is unavailable on this document (an opaque origin): nothing to seed.
     }

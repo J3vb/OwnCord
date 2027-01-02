@@ -615,6 +615,7 @@ test.describe("Settings — Notifications Tab", () => {
       localStorage.clear();
       localStorage.setItem("owncord:settings:screenLayout", JSON.stringify("classic"));
       localStorage.setItem("owncord:settings:deckSwitchDone", "true");
+      localStorage.setItem("owncord:settings:newAppNoticeSeen", "true");
     });
     await mockSession(page, { seedMutes: [999] });
     await page.reload();

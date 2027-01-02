@@ -799,8 +799,12 @@ body .toast-container.toast-container--under-dialog {
   display: flex;
   gap: var(--space-2);
 }
-/* The one-time Command Deck notice, in the same look: two short paragraphs. */
-.layout-notice-body p + p {
+/* The one-time notices, in the same look: a few short paragraphs. */
+.new-app-notice {
+  width: min(560px, calc(100vw - 32px));
+}
+.layout-notice-body p + p,
+.new-app-notice-body p + p {
   margin-top: var(--space-3);
 }
 
