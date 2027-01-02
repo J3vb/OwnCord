@@ -15462,6 +15462,75 @@
         "test": "Client/scripts/bundled-appimage.test.mjs (skipped on win32)",
         "revertProof": "not run: needs a Windows machine"
       }
+    },
+    {
+      "id": "OC-0668",
+      "title": "An approved QR sign-in could end as too late after a dropped poll",
+      "file": "Client/src/features/device-sign-in/signInCode.ts",
+      "line": 173,
+      "severity": "low",
+      "why": "The rule that 'waiting' after the countdown ends the sign-in also applied after a phone had joined, but the server answers 'waiting' while it writes the approved session.",
+      "repro": "Approve the number after the code's own two minutes, while the computer's poll is dropped and the session write takes longer than two seconds.",
+      "evidence": "Vault issue #164. Reproduced in the panel test with a dropped poll followed by waiting and approved.",
+      "suggestedFix": "Apply the rule only before a device joined.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-28",
+      "hunt": "nightly-bughunt",
+      "lens": "client-state",
+      "finder": "opus",
+      "fixedDate": "2027-01-02",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src/features/device-sign-in/signInCodePanel.test.ts (keeps an approved sign-in the server still writes after the code ran out)",
+        "revertProof": "fail (the panel stops without the fix)"
+      }
+    },
+    {
+      "id": "OC-0669",
+      "title": "The small-patch rule of a release missed files of permissions, sign-in and calls",
+      "file": "scripts/release/verify-nightly-drills.mjs",
+      "line": 156,
+      "severity": "medium",
+      "why": "The rule knows these files by words in their path, and files such as middleware.go and channel_perms.go have none of them, so a patch of them needed no full nightly run of its own.",
+      "repro": "Ask patchProblem about a one-line change of Server/api/middleware.go.",
+      "evidence": "Vault issue #165. The paths it names were not refused.",
+      "suggestedFix": "Add the missing path names and test them.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-29",
+      "hunt": "nightly-bughunt",
+      "lens": "tooling",
+      "finder": "opus",
+      "fixedDate": "2027-01-02",
+      "fix": {
+        "commit": "pending",
+        "test": "scripts/release/verify-nightly-drills.test.mjs (a risky path refuses however small)",
+        "revertProof": "fail (Server/api/middleware.go is accepted without the fix)"
+      }
+    },
+    {
+      "id": "OC-0670",
+      "title": "F5 or Ctrl+R in a pop-out window left it blank on Windows",
+      "file": "Client/src-tauri/src/popout.rs",
+      "line": 61,
+      "severity": "low",
+      "why": "The browser's own keys were turned off for the main window only. A pop-out is a blank page that the app fills, so a reload empties it.",
+      "repro": "On Windows pop out a stream, click in it and press F5.",
+      "evidence": "Vault issue #166. Traced by reading; not run on Windows.",
+      "suggestedFix": "Turn the keys off on the pop-out builder too.",
+      "confidence": "high",
+      "status": "fixed",
+      "found": "2026-12-31",
+      "hunt": "nightly-bughunt",
+      "lens": "client-ui",
+      "finder": "opus",
+      "fixedDate": "2027-01-02",
+      "fix": {
+        "commit": "pending",
+        "test": "Client/src-tauri/src/popout.rs (every_window_leaves_the_browser_keys_to_the_page)",
+        "revertProof": "fail (reads the builder; the keys themselves need a Windows machine)"
+      }
     }
   ]
 }

@@ -140,7 +140,7 @@ export function repeat(
 
 export interface SignInWatch {
   poll(): Promise<DeviceCodePoll>;
-  /** When the code runs out. Asked after it and still waiting, the sign-in is gone. */
+  /** When the code runs out. Asked after it and still waiting for a device, the sign-in is gone. */
   readonly until?: number;
   /** A device with a session joined; called once. */
   onConfirm?(poll: DeviceCodePoll): void;
@@ -170,7 +170,8 @@ export function watchSignIn(signal: AbortSignal, watch: SignInWatch): void {
       confirmed = true;
       watch.onConfirm?.(poll);
     }
-    if (poll.status === "waiting" && late) {
+    // A device that joined gets longer than the code: then the server ends the wait.
+    if (poll.status === "waiting" && late && !confirmed) {
       watch.onOver("gone");
       return null;
     }

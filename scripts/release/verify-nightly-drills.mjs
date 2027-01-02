@@ -158,6 +158,10 @@ const NEEDS_OWN_RUN = [
   /^Client\/src\/features\/(connection|device-sign-in)\//,
   /voice|livekit|e2ee|crypt|tofu|dpapi|secret|credential|(^|[/_.-])auth|preauth/i,
   /permission|session|login|logout|sign-?(in|out)|password|recover|totp|token|vouch/i,
+  /(^|\/)middleware\.go$|(^|[/_-])(perms?|gates?|access)([_./-]|$)/i,
+  /(^|[/_-])(roles?|owner|identity|moderation_guards|device_code)([_./-]|$)/i,
+  /(^|[/_-])(call|dm_ring|push_ring)|[a-z]Call(?!back)/,
+  /(^|\/)(identity|role|cert)[^/]*\.ts$|\/(ws|http)_proxy\.rs$|\/(http_pool|proxy_common)\.rs$/i,
 ];
 const needsOwnRun = (path) =>
   !NOT_SHIPPED.test(path) && !path.endsWith(".css") && NEEDS_OWN_RUN.some((re) => re.test(path));

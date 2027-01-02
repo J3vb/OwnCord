@@ -63,6 +63,9 @@ pub fn on_new_window<R: Runtime>(
         .inner_size(960.0, 540.0)
         .min_inner_size(320.0, 180.0)
         .window_features(features)
+        // As on the main window (lib.rs): F5 or Ctrl+R would reload the blank
+        // page and lose the stream or call that was moved into it.
+        .browser_accelerator_keys(false)
         .on_navigation(|url| url.scheme() != "owncord")
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
@@ -145,6 +148,16 @@ mod tests {
         assert!(is_popout_window("owncord-popout-1000002"));
         assert!(!is_popout_window("main"));
         assert!(!is_popout_window("owncord-popout"));
+    }
+
+    /// A window only shows in a running app, so this reads the builders.
+    #[test]
+    fn every_window_leaves_the_browser_keys_to_the_page() {
+        for source in [include_str!("lib.rs"), include_str!("popout.rs")] {
+            let code = source.split("mod tests").next().unwrap();
+            assert!(code.contains("WebviewWindowBuilder::"));
+            assert!(code.contains(".browser_accelerator_keys(false)"));
+        }
     }
 
     #[test]

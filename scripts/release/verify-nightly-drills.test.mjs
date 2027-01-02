@@ -431,6 +431,9 @@ test("only X.Y.Z with Z above 0 is a patch, and it belongs to X.Y.0", () => {
 test("a small change outside the risky paths is a small patch", () => {
   assert.equal(patchProblem(ahead(changed("Client/src/styles/app/deck.css"))), null);
   assert.equal(patchProblem(ahead(changed("Client/a.ts", PATCH_LIMITS.lines))), null);
+  for (const path of ["Server/service/message_poll.go", "Client/src/lib/onCallback.ts"]) {
+    assert.equal(patchProblem(ahead(changed(path, 1))), null);
+  }
 });
 
 test("one line or one file over the limit is not small; tests and docs do not count", () => {
@@ -463,6 +466,25 @@ test("a risky path refuses however small, also when the file was moved away from
     "Client/src/features/connection/login-form/loginFormSubmit.ts",
     "Client/src/app/qrSignIn.ts",
     "Client/src-tauri/src/active_session.rs",
+    "Server/api/middleware.go",
+    "Server/api/device_code_handler.go",
+    "Server/admin/middleware.go",
+    "Server/admin/handlers_roles.go",
+    "Server/service/access_explain.go",
+    "Server/service/category_perms.go",
+    "Server/service/channel_perms.go",
+    "Server/service/message_perms.go",
+    "Server/service/message_send_gates.go",
+    "Server/service/moderation_guards.go",
+    "Server/service/role_mutations.go",
+    "Server/service/owner_grant.go",
+    "Server/service/identity_key.go",
+    "Server/service/call_log.go",
+    "Server/service/dm_ring.go",
+    "Client/src-tauri/src/call_service.rs",
+    "Client/src-tauri/src/ws_proxy.rs",
+    "Client/src/features/direct-messages/DmCallPanel.ts",
+    "Client/src/lib/net/identityPins.ts",
   ]) {
     assert.match(patchProblem(ahead(changed(path, 1))), new RegExp(`it changes ${path}`));
   }

@@ -103,6 +103,21 @@ describe("the QR code on the sign-in form", () => {
     expect(s.source.open).toHaveBeenCalledOnce();
   });
 
+  it("keeps an approved sign-in the server still writes after the code ran out", async () => {
+    const s = setup(
+      [
+        { status: "confirm", number: "47", username: "anna" },
+        new TypeError("offline"),
+        { status: "waiting" },
+        { status: "approved", token: "tok", user: { id: 1, username: "anna" } },
+      ],
+      3,
+    );
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(s.text()).not.toContain("That took too long");
+    expect(s.onApproved).toHaveBeenCalledExactlyOnceWith("anna", "tok");
+  });
+
   it("shows a new code when the server stays silent after the old one ran out", async () => {
     const s = setup();
     s.source.poll.mockReturnValue(new Promise(() => {}));
