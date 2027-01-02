@@ -32,7 +32,7 @@ function buildBody(): HTMLElement {
   );
   appendChildren(
     body,
-    createElement("p", {}, t("dialog.same")),
+    createElement("p", {}, `${t("dialog.same")} ${t("dialog.noScreenReader")}`),
     along,
     createElement("p", {}, t("dialog.keepsWorking")),
   );

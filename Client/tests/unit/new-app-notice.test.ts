@@ -42,7 +42,7 @@ describe("the new app's notice", () => {
     expect(dialog.querySelector(".whats-new-eyebrow")!.textContent).toBe("OwnCord");
     expect(dialog.querySelector("h3")!.textContent).toBe("There is a new OwnCord app");
     expect([...dialog.querySelectorAll(".modal-body p")].map((p) => p.textContent)).toEqual([
-      "It looks and works like this one.",
+      "It looks and works like this one. It does not work with a screen reader.",
       "Your servers and settings can come along. You only sign in again.",
       "This app keeps working, but it only gets security fixes from now on.",
     ]);
