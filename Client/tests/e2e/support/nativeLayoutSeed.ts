@@ -3,7 +3,7 @@ import type { ScreenLayoutOption } from "./screenLayoutSeed";
 /**
  * Runs at the start of the document that follows a fresh native launch's first
  * load: clears storage once, then stores the layout and marks the one-time
- * move to Command Deck settled. The clear removes what the first load and its
+ * move to Command Deck settled and the new app's notice seen. The clear removes what the first load and its
  * unload wrote, so none of it reads as an earlier install.
  * The `sessionStorage` guard keeps a later `page.reload()` in a spec from
  * clearing again; a process relaunch starts a new session and attaches no
@@ -16,6 +16,7 @@ export function seedNativeDocument(layout: string): void {
   localStorage.clear();
   localStorage.setItem("owncord:settings:screenLayout", JSON.stringify(layout));
   localStorage.setItem("owncord:settings:deckSwitchDone", "true");
+  localStorage.setItem("owncord:settings:newAppNoticeSeen", "true");
 }
 
 /** What the app shows after the seeded load; read in the page. */

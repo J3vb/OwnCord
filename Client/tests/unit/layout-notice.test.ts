@@ -1,5 +1,5 @@
 // The one-time Command Deck notice: its text, every way to close it, and its
-// place after the What's new dialog.
+// place after the What's new dialog and before the new app's notice.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The version this start reports; the What's new check reads it first.
@@ -12,21 +12,21 @@ vi.mock("../../src/features/whats-new/changelogSource", () => ({
 import { layoutNoticeText as t } from "../../src/i18n/layoutNotice";
 import { createLayoutNotice } from "../../src/features/layout-notice/layoutNotice";
 import { createStartupNotices } from "../../src/features/layout-notice/startupNotices";
+import { newAppNoticePending } from "../../src/features/new-app-notice/newAppNotice";
 import { markVersionSeen } from "../../src/features/whats-new/seenVersion";
 import { feedbackPending } from "../../src/features/feedback-notice/feedbackNotice";
+import { clearHost, hostDesktopApp } from "../helpers/androidHost";
 import { expectConsole } from "../helpers/console";
+import { buildNoticePage, noticeByTestId, type NoticePage } from "../helpers/startupNotice";
 
 const NOTICE_KEY = "owncord:settings:deckSwitchNotice";
-const notice = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>("[data-testid=layout-notice-dialog]");
-const whatsNew = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>("[data-testid=whats-new-dialog]");
-const feedback = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>("[data-testid=feedback-notice]");
+const notice = (): HTMLElement | null => noticeByTestId("layout-notice-dialog");
+const whatsNew = (): HTMLElement | null => noticeByTestId("whats-new-dialog");
+const newApp = (): HTMLElement | null => noticeByTestId("new-app-notice");
+const feedback = (): HTMLElement | null => noticeByTestId("feedback-notice");
 
 describe("the Command Deck notice", () => {
-  let container: HTMLDivElement;
-  let opener: HTMLButtonElement;
+  let page: NoticePage;
   const onOpenAppearance = vi.fn();
   let component: ReturnType<typeof createLayoutNotice>;
 
@@ -34,23 +34,15 @@ describe("the Command Deck notice", () => {
     localStorage.clear();
     localStorage.setItem(NOTICE_KEY, "true");
     onOpenAppearance.mockClear();
-    container = document.createElement("div");
-    opener = document.createElement("button");
-    document.body.append(opener, container);
-    opener.focus();
+    page = buildNoticePage("layout-notice-dialog");
     component = createLayoutNotice(onOpenAppearance);
   });
   afterEach(() => {
     component.destroy?.();
-    container.remove();
-    opener.remove();
+    page.remove();
   });
 
-  async function shown(): Promise<HTMLElement> {
-    component.mount(container);
-    await vi.waitFor(() => expect(notice()).not.toBeNull());
-    return notice()!;
-  }
+  const shown = (): Promise<HTMLElement> => page.shown(component);
 
   it("reads its text from the catalog, with the way back in bold", async () => {
     const dialog = await shown();
@@ -100,12 +92,10 @@ describe("the Command Deck notice", () => {
     close();
     expect(notice()).toBeNull();
     expect(localStorage.getItem(NOTICE_KEY)).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    expect(document.activeElement).toBe(page.opener);
     expect(onOpenAppearance).not.toHaveBeenCalled();
     const again = createLayoutNotice(onOpenAppearance);
-    again.mount(container);
-    await vi.dynamicImportSettled();
-    expect(notice()).toBeNull();
+    await page.expectNothingShown(again);
     again.destroy?.();
   });
 
@@ -129,7 +119,7 @@ describe("the Command Deck notice", () => {
     button.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
     button.dispatchEvent(handled);
     expect(notice()).not.toBeNull();
-    opener.focus();
+    page.opener.focus();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(notice()).not.toBeNull();
     expect(localStorage.getItem(NOTICE_KEY)).toBe("true");
@@ -147,9 +137,7 @@ describe("the Command Deck notice", () => {
 
   it("shows nothing without the flag", async () => {
     localStorage.removeItem(NOTICE_KEY);
-    component.mount(container);
-    await vi.dynamicImportSettled();
-    expect(notice()).toBeNull();
+    await page.expectNothingShown(component);
   });
 
   it("a page torn down under it removes it and keeps the flag for the next page", async () => {
@@ -160,10 +148,7 @@ describe("the Command Deck notice", () => {
   });
 
   it("a page torn down before the dialog loads shows nothing", async () => {
-    component.mount(container);
-    component.destroy?.();
-    await vi.dynamicImportSettled();
-    expect(notice()).toBeNull();
+    await page.expectNothingAfterTeardown(component);
   });
 });
 
@@ -261,5 +246,49 @@ describe("startup notices", () => {
     expect(whatsNew()).toBeNull();
     expect(notice()).toBeNull();
     expect(localStorage.getItem(NOTICE_KEY)).toBe("true");
+  });
+
+  describe("with the new app's notice waiting too", () => {
+    beforeEach(() => {
+      hostDesktopApp();
+      markVersionSeen("2.1.0");
+      appVersion.mockResolvedValue("2.1.0");
+    });
+    afterEach(clearHost);
+
+    it("shows one notice per start: Command Deck first, the new app next time", async () => {
+      notices.mount(container);
+      await vi.waitFor(() => expect(notice()).not.toBeNull());
+      notice()!.querySelector<HTMLElement>("[data-testid=layout-notice-done]")!.click();
+      await vi.dynamicImportSettled();
+      expect(newApp()).toBeNull();
+
+      notices.destroy?.();
+      notices = createStartupNotices(openSettings);
+      notices.mount(container);
+      await vi.waitFor(() => expect(newApp()).not.toBeNull());
+      expect(notice()).toBeNull();
+    });
+
+    it("waits for What's new to close", async () => {
+      localStorage.removeItem(NOTICE_KEY);
+      markVersionSeen("2.0.0");
+      notices.mount(container);
+      await vi.waitFor(() => expect(whatsNew()).not.toBeNull());
+      await vi.dynamicImportSettled();
+      expect(newApp()).toBeNull();
+      whatsNew()!.querySelector<HTMLElement>(".whats-new-actions .ac-btn:not(.secondary)")!.click();
+      await vi.waitFor(() => expect(newApp()).not.toBeNull());
+      expect(whatsNew()).toBeNull();
+    });
+
+    it("signing out takes it away and keeps it for the next start", async () => {
+      localStorage.removeItem(NOTICE_KEY);
+      notices.mount(container);
+      await vi.waitFor(() => expect(newApp()).not.toBeNull());
+      notices.destroy?.();
+      expect(newApp()).toBeNull();
+      expect(newAppNoticePending()).toBe(true);
+    });
   });
 });

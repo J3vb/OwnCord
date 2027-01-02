@@ -103,6 +103,7 @@ anything an operator must do first.)
 
 ### Added
 
+- **The app for Windows and Linux (x86-64) now tells you once that there is a new OwnCord app, with a link to download it.** Your servers and settings can come along. This app keeps working, but it only gets security fixes from now on.
 - **You can find public servers in the new Discover tab on the desktop sign-in page.** Search or filter the list, look at a server's details and join it from there. The app only contacts a server when you pick it. The tab is on by default; turn it off under Settings > Advanced.
 - **The Android app has the public server list too.** Tap Browse servers on the sign-in page or under Add Server.
 - **Server owners can get ready for the public server list with the new Discovery card under Settings in the admin panel.** It is off until you turn it on. You write a description, pick tags, languages and a region, and apply with one button; being listed makes your server's address public.

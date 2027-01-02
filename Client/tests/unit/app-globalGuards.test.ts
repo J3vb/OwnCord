@@ -27,6 +27,10 @@ vi.mock("@lib/ui/touchInput", () => ({ installTouchInput }));
 vi.mock("../../src/features/voice/lockedPhone", () => ({ installLockedPhone }));
 
 import { installGlobalGuards, lockPageZoom } from "../../src/app/globalGuards";
+import {
+  NEW_APP_URL,
+  showNewAppNoticeDialog,
+} from "../../src/features/new-app-notice/NewAppNoticeDialog";
 import { connectText } from "../../src/i18n/connect";
 
 let added: Array<[string, EventListenerOrEventListenerObject]> = [];
@@ -123,7 +127,7 @@ describe("installGlobalGuards", () => {
     expect(devToolsOpen).not.toHaveBeenCalled();
   });
 
-  it("opens a plain external link in the default browser and logs a failed open", async () => {
+  it("opens a plain external link in the default browser and says when that fails", async () => {
     installGlobalGuards();
     const ev = click(link("https://example.com/a", false));
     expect(ev.defaultPrevented).toBe(true);
@@ -134,6 +138,15 @@ describe("installGlobalGuards", () => {
     await vi.waitFor(() =>
       expect(warn).toHaveBeenCalledWith("external link open failed", expect.any(Error)),
     );
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(connectText("link.openFailed"), "error");
+  });
+
+  it("opens the new app's download page, though its dialog closes on the same click", () => {
+    installGlobalGuards();
+    showNewAppNoticeDialog(document.body, vi.fn());
+    click(document.querySelector("[data-testid=new-app-notice] a")!);
+    expect(document.querySelector("[data-testid=new-app-notice]")).toBeNull();
+    expect(open).toHaveBeenCalledExactlyOnceWith(NEW_APP_URL);
   });
 
   it("ignores clicks outside a target=_blank link and links that are not http(s)", () => {

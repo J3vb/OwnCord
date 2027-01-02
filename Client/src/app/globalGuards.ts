@@ -70,9 +70,10 @@ export function installGlobalGuards(): void {
     const href = (link as HTMLAnchorElement).href;
     if (href && (href.startsWith("http://") || href.startsWith("https://"))) {
       const open = (url: string): void => {
-        desktop.urlOpener
-          .open(url)
-          .catch((err: unknown) => log.warn("external link open failed", err));
+        desktop.urlOpener.open(url).catch((err: unknown) => {
+          log.warn("external link open failed", err);
+          showToast(connectText("link.openFailed"), "error");
+        });
       };
       if (!link.classList.contains("masked")) {
         open(href);
