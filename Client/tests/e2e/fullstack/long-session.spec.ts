@@ -150,8 +150,14 @@ async function runCycle(
   await picker.locator(".ep-emoji").first().click();
   const mine = editedRow.locator(".reaction-chip.me");
   await expect(mine).toHaveCount(1);
+  // Alice's own chip flips on the click, before the server has handled it. Only
+  // Bob's page shows that it did, and the purge below goes over REST: one that
+  // overtakes the removal leaves the server no message to remove it from.
+  const seenByBob = rowWithText(bob, edited).locator(".reaction-chip:not(.add-reaction)");
+  await expect(seenByBob).toHaveCount(1);
   await mine.click();
-  await expect(editedRow.locator(".reaction-chip.me")).toHaveCount(0);
+  await expect(mine).toHaveCount(0);
+  await expect(seenByBob).toHaveCount(0);
 
   // Drain this cycle's messages. The pass bars compare samples across cycles,
   // so without this every cycle's two new rows are growth by construction and
